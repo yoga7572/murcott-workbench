@@ -7,7 +7,7 @@ Rex2 is a lightweight workbench for people and coding agents to discuss a change
 Use Node.js 24 with its built-in SQLite module. The command line needs no dependency install. This example creates an isolated local ledger with synthetic CSV export data.
 
 ```sh
-node --test ledger.test.mjs
+node --test ledger.test.mjs integration.test.mjs
 workspace="$(mktemp -d)"
 node room.mjs demo "$workspace/data"
 node room.mjs brief "$workspace/data" export

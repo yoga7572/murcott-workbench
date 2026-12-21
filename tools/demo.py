@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import time
 
-SOURCE = Path(__file__).resolve().parent
+SOURCE = Path(__file__).resolve().parents[1]
 PROFILE = """
 (version 1)
 (allow default)
@@ -51,9 +51,9 @@ def run(root, options):
         shutil.copyfile(Path(binary).resolve(strict=True), tools / name)
         (tools / name).chmod(0o700)
     (tools / "hc").symlink_to("herdr-core")
-    shutil.copytree(SOURCE / "workbench", mod)
+    shutil.copytree(SOURCE / "mods" / "workbench", mod)
     for name in ("ledger.mjs", "room.mjs"):
-        shutil.copyfile(SOURCE / name, mod / name)
+        shutil.copyfile(SOURCE / "core" / name, mod / name)
     sock = root / "run/core.sock"
     env = dict(HOME=root, ZDOTDIR=root, CFFIXED_USER_HOME=root, TMPDIR=root / "tmp",
                XDG_CONFIG_HOME=root / "config", XDG_STATE_HOME=root / "state",
@@ -87,7 +87,7 @@ def run(root, options):
     for asset in ("locale.mjs", "product.mjs"):
         destination = mod / asset
         if not destination.is_file():
-            destination.write_bytes((Path(__file__).resolve().parent / "workbench" / asset).read_bytes())
+            destination.write_bytes((Path(__file__).resolve().parents[1] / "mods" / "workbench" / asset).read_bytes())
     call("node", mod / "room.mjs", "demo", home / "workbench-data")
     server, window = None, None
     try:

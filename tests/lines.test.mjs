@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { init, append, show, event } from './ledger.mjs';
-import { brief } from './room.mjs';
+import { init, append, show, event } from '../core/ledger.mjs';
+import { brief } from '../core/room.mjs';
 
 // Parallel development and independent review on one task.
 const P = 'rex2-lines', owner = 'owner', task = 'mask';

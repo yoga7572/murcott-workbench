@@ -5,13 +5,13 @@ import {spawnSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {append as put, show as see, event} from './ledger.mjs'
-import {brief, demo, room, search, DEMO_PROJECT as P} from './room.mjs'
-import {PRODUCT_NAME, README_CHILD_ENV} from './workbench/product.mjs'
+import {append as put, show as see, event} from '../core/ledger.mjs'
+import {brief, demo, room, search, DEMO_PROJECT as P} from '../core/room.mjs'
+import {PRODUCT_NAME, README_CHILD_ENV} from '../mods/workbench/product.mjs'
 
 const append = (dir, who, c) => put(dir, P, who, c)
 const show = (dir, task) => see(dir, P, task,'product')
-const cli = fileURLToPath(new URL('./room.mjs', import.meta.url))
+const cli = fileURLToPath(new URL('../core/room.mjs', import.meta.url))
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(),'workbench-'))
@@ -67,7 +67,7 @@ test('a new dispatch keeps the last rejection visible without carrying its verdi
 test('a dropped append response can be reconciled by reopening the receipt, without sending again', t=>{
   const {dir,read,event}=fixture(t)
   const cmd={...event('q1'),scope:'aside',id:'stable-1',text:'收到吗？'}
-  const result=spawnSync(process.execPath,[fileURLToPath(new URL('./ledger.mjs',import.meta.url)),'append',dir,P,'reviewer'],
+  const result=spawnSync(process.execPath,[fileURLToPath(new URL('../core/ledger.mjs',import.meta.url)),'append',dir,P,'reviewer'],
     {input:JSON.stringify(cmd),stdio:['pipe','ignore','pipe']})
   assert.equal(result.stdout,null)
   const hits=read().history.filter(x=>x.command.id===cmd.id)
@@ -93,7 +93,7 @@ test('separate context for a new reader survives 50 questions and a long tool lo
 
 test('I 按编号直达原件不受 50 条后续提及影响，搜索回报总数并说明截断', t=>{
   const {dir}=fixture(t)
-  const text='node --test --test-name-pattern="same job" integration.test.mjs'
+  const text='node --test --test-name-pattern="same job" tests/integration.test.mjs'
   append(dir,'developer',{task:'export',kind:'reply',ref:'done1',id:'orig-run',text})
   for(let i=0;i<50;i++) room('note',dir,P,'export','旁问 '+i+'：orig-run 还要再跑吗？','panel')
   const hit=event(dir,P,'export','orig-run','product')
@@ -116,10 +116,10 @@ const readmeHarness=String.raw`
 readme_node=$1
 mode=$2
 node() {
-  if [ "$#" -ge 3 ] && [ "$1" = room.mjs ] && [ "$2" = demo ]; then
+  if [ "$#" -ge 3 ] && [ "$1" = core/room.mjs ] && [ "$2" = demo ]; then
     case "$3" in "$TMPDIR"/*/data) ;; *) return 96 ;; esac
   fi
-  if [ "$mode" = fail ] && [ "$#" -ge 3 ] && [ "$1" = room.mjs ] && [ "$2" = get ]; then
+  if [ "$mode" = fail ] && [ "$#" -ge 3 ] && [ "$1" = core/room.mjs ] && [ "$2" = get ]; then
     test -s "$3/ledger.sqlite" || return 97
     printf '%s\n' 'injected failure after ledger creation' >&2
     return 98
@@ -137,7 +137,7 @@ test('M README 示例：原样执行子套件和示例，成功与失败均清�
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   const temp=join(root,'examples with spaces')
   mkdirSync(temp)
-  const cwd=fileURLToPath(new URL('.',import.meta.url))
+  const cwd=fileURLToPath(new URL('../',import.meta.url))
   const readme=readFileSync(join(cwd,'README.md'),'utf8')
   assert.equal(readme.split('\n')[0],'# '+PRODUCT_NAME)
   const blocks=[...readme.matchAll(/^\x60\x60\x60sh\n([\s\S]*?)^\x60\x60\x60$/gm)]

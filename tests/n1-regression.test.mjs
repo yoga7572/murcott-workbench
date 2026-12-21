@@ -5,10 +5,10 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
-import {project,append,show,event} from './ledger.mjs'
-import {brief,search,room,demo} from './room.mjs'
-import {panelLocales,panelStrings} from './workbench/locale.mjs'
-import {WORKBENCH_MODULE,WORKBENCH_DATA_DIR} from './workbench/product.mjs'
+import {project,append,show,event} from '../core/ledger.mjs'
+import {brief,search,room,demo} from '../core/room.mjs'
+import {panelLocales,panelStrings} from '../mods/workbench/locale.mjs'
+import {WORKBENCH_MODULE,WORKBENCH_DATA_DIR} from '../mods/workbench/product.mjs'
 
 const O='product', T='t'
 function sample(){
@@ -71,8 +71,8 @@ test('P1-2 fixed viewer on view, note, brief, direct get and CLI; no write on in
   assert.equal(reply.messages.find(e=>e.text==='hello').actor,'B')
   assert.ok(reply.brief.hiddenCount>0)
   const full=()=>show(...args,O),count=full().history.length
-  const ledgerCLI=fileURLToPath(new URL('./ledger.mjs',import.meta.url))
-  const roomCLI=fileURLToPath(new URL('./room.mjs',import.meta.url))
+  const ledgerCLI=fileURLToPath(new URL('../core/ledger.mjs',import.meta.url))
+  const roomCLI=fileURLToPath(new URL('../core/room.mjs',import.meta.url))
   for(const [f,cli,argv] of [
     [show,ledgerCLI,['show',...args]], [event,ledgerCLI,['get',...args,'q1']],
     ...[['brief'],['view','123'],['get','q1'],['note','no-write']].map(([op,...tail])=>
@@ -217,7 +217,7 @@ test('candidate uniqueness is task-local; project projection returns protocol on
   assert.equal(project(O,h.events,'missing',O).protocol,3)
 })
 function mountPanel(bound,exec){
-  const source=readFileSync(new URL('./workbench/main.js',import.meta.url),'utf8')
+  const source=readFileSync(new URL('../mods/workbench/main.js',import.meta.url),'utf8')
   // Replace imports with a host adapter, then execute real init, refresh,
   // rendering and post. The demo case takes props from demo.py, not a fixture.
   const code=source.replace(/^import .+$/gm,'').replace('export default class','return class')
@@ -254,7 +254,7 @@ test('workbench passes bound project and viewer through the actual refresh argv'
 })
 test('demo.py tab.new supplies a non-owner viewer through the panel to the real room',async t=>{
   const {put,args:db}=local(t)
-  const py=readFileSync(new URL('./demo.py',import.meta.url),'utf8')
+  const py=readFileSync(new URL('../tools/demo.py',import.meta.url),'utf8')
   const launch=py.match(/^\s*tab = command\("tab\.new", mod="workbench",[^\r\n]*\bprops=(\{[^\r\n]*\})\)\s*$/m)
   assert.ok(launch,'demo.py must open the workbench with explicit props')
   const bound=JSON.parse(launch[1])

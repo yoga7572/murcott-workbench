@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
-import { init, append, show, project } from './ledger.mjs';
+import { init, append, show, project } from '../core/ledger.mjs';
 
-const cli = fileURLToPath(new URL('./ledger.mjs', import.meta.url));
+const cli = fileURLToPath(new URL('../core/ledger.mjs', import.meta.url));
 const owner = 'owner', task = 'csv-mask', P = 'rex2-test';
 const e = (id, kind, fields) => ({ id, kind, task, ...fields });
 const say = e('q', 'say', { scope: 'main', text: 'CSV 导出要隐藏手机号。' });

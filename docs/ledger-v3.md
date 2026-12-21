@@ -95,7 +95,7 @@ Lines expose their own dispatch revision even before a report arrives.
 
 ## Verification / scope
 
-From the isolated extracted flat project on Node 24 run `node --test` with a
+From the isolated project root on Node 24 run `node --test` with a
 POSIX shell available. No package install, git history, network or live database
 is required. The README check runs the exact fenced commands in a fresh temp
 area; its nested full test run skips only the already-running README check.
@@ -118,7 +118,7 @@ Original 26 test blocks retained (8 ledger, 11 lines, 7 integration):
   Dropped-response reconciliation checks exactly the original evidence fields
   (attribution is additive). M now executes the README shell block itself,
   exercises the explicit reviewer example and verifies the wrong-project rejection.
-- n1-regression.test.mjs: P1-1 through P1-4 (both whole-brief histories),
+- tests/n1-regression.test.mjs: P1-1 through P1-4 (both whole-brief histories),
   P2-1 through P2-5, omitted/empty/extra read arguments and the search boundary
   matrix; includes same-seat parallel jobs and the panel's actual argument order.
 

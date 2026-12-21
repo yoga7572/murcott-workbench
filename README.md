@@ -13,12 +13,12 @@ Use Node.js 24 with its built-in SQLite module. The command line needs no depend
   workspace="$(mktemp -d "${TMPDIR:-/tmp}/murcott-demo.XXXXXX")"
   trap 'rm -rf -- "$workspace"' 0
   trap 'exit 1' HUP INT TERM
-  node room.mjs demo "$workspace/data"
-  node room.mjs brief "$workspace/data" demo export product
-  node room.mjs brief "$workspace/data" demo export reviewer
-  node room.mjs view "$workspace/data" demo export 123 product
-  node room.mjs note "$workspace/data" demo export 'Which cases still fail?' panel
-  node room.mjs get "$workspace/data" demo export ex1 product
+  node core/room.mjs demo "$workspace/data"
+  node core/room.mjs brief "$workspace/data" demo export product
+  node core/room.mjs brief "$workspace/data" demo export reviewer
+  node core/room.mjs view "$workspace/data" demo export 123 product
+  node core/room.mjs note "$workspace/data" demo export 'Which cases still fail?' panel
+  node core/room.mjs get "$workspace/data" demo export ex1 product
 )
 ```
 
@@ -28,15 +28,15 @@ The example records completed work on a development line, an independent review 
 
 ## What is here
 
-- `ledger.mjs` stores an ordered local history of decisions, assignments, candidates and receipts. A stale receipt remains searchable.
+- `core/ledger.mjs` stores an ordered local history of decisions, assignments, candidates and receipts. A stale receipt remains searchable.
   - A task can have several live dispatch lines at once. Each dispatch names its `line` and `role` (`dev` or `review`); a review dispatch names its `target` candidate. A new dispatch replaces only the previous dispatch on the same line; late work from a replaced seat is kept and marked obsolete.
   - An owner `rule` states what it voids: `"*"` for every dispatch, or a strictly ascending list of job identifiers (not dispatch event ids) (empty: none). Lines it does not void stay current; a judgment made before the current rule is flagged `decisionPredatesRule`.
   - A dev dispatch may `reuse` an existing candidate id; otherwise a candidate id cannot be delivered twice within a task. Reuse takes effect only on delivery of that same candidate.
   - Anyone may file a counterexample on a candidate. One filed by a seat commissioned for that candidate counts as a review finding, even without its optional tuple.
   - A review seat cannot see peers’ findings or discussion on its candidate until its live assignments there have receipts. See the [v3 protocol](docs/ledger-v3.md) for attribution and redaction.
   - `get` returns one event by task and id (author, text, sequence number, obsolete flag), independent of search.
-- `room.mjs` retrieves the original request, current decision, candidate and exceptions. It supports discussion and targeted search.
-- `workbench/` contains the Herdr panel source. It expects the two modules in the host’s `mods/workbench/` directory and a separately initialized local ledger in `workbench-data/`. The host is built separately.
+- `core/room.mjs` retrieves the original request, current decision, candidate and exceptions. It supports discussion and targeted search.
+- `mods/workbench/` contains the Herdr panel source. It expects the two modules in the host’s `mods/workbench/` directory and a separately initialized local ledger in `workbench-data/`. The host is built separately.
 
 ## Evidence and trust
 

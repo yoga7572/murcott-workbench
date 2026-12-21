@@ -4,10 +4,10 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TextDecoder } from 'node:util';
 
-// CLI: node ledger.mjs init DIR PROJECT OWNER     (DIR must not already exist)
-//      node ledger.mjs append DIR PROJECT ACTOR   (one JSON command on stdin)
-//      node ledger.mjs show DIR PROJECT TASK VIEWER
-//      node ledger.mjs get DIR PROJECT TASK EVENT_ID VIEWER
+// CLI: node core/ledger.mjs init DIR PROJECT OWNER     (DIR must not already exist)
+//      node core/ledger.mjs append DIR PROJECT ACTOR   (one JSON command on stdin)
+//      node core/ledger.mjs show DIR PROJECT TASK VIEWER
+//      node core/ledger.mjs get DIR PROJECT TASK EVENT_ID VIEWER
 // ACTOR and VIEWER are trusted launch arguments from the outer identity
 // binding, NOT credentials. Give bots neither direct CLI launch nor
 // directory access. PROJECT is what the caller expects the ledger to belong

@@ -7,19 +7,29 @@ Rex2 is a lightweight workbench for people and coding agents to discuss a change
 Use Node.js 24 with its built-in SQLite module. The command line needs no dependency install. This example creates an isolated local ledger with synthetic CSV export data.
 
 ```sh
-node --test ledger.test.mjs integration.test.mjs
+node --test
 workspace="$(mktemp -d)"
 node room.mjs demo "$workspace/data"
-node room.mjs brief "$workspace/data" export
-node room.mjs view "$workspace/data" export 123
-node room.mjs note "$workspace/data" export 'Which cases still fail?'
+node room.mjs brief "$workspace/data" demo export
+node room.mjs brief "$workspace/data" demo export reviewer
+node room.mjs view "$workspace/data" demo export 123
+node room.mjs note "$workspace/data" demo export 'Which cases still fail?'
+node room.mjs get "$workspace/data" demo export ex1
 ```
 
-The example records completed work and a failed review. A short phone number still appears in the export. Adding a discussion note leaves that finding intact. The temporary directory belongs to this example and can be removed afterwards.
+Every command after `demo` names the project the caller expects (`demo` here). A ledger records its project and format version when it is created and refuses a different project or an unknown or older format. The optional last argument of `brief` is the viewing seat; without it the owner's full view is shown.
+
+The example records completed work on a development line, an independent review line on the same candidate, and a failed review. A short phone number still appears in the export. Adding a discussion note leaves that finding intact. The temporary directory belongs to this example and can be removed afterwards.
 
 ## What is here
 
 - `ledger.mjs` stores an ordered local history of decisions, assignments, candidates and receipts. A stale receipt remains searchable.
+  - A task can have several live dispatch lines at once. Each dispatch names its `line` and `role` (`dev` or `review`); a review dispatch names its `target` candidate. A new dispatch replaces only the previous dispatch on the same line; late work from a replaced seat is kept and marked obsolete.
+  - An owner `rule` states what it voids: `"*"` for every dispatch, or an ascending list of dispatch ids (empty: none). Lines it does not void stay current; a judgment made before the current rule is flagged `decisionPredatesRule`.
+  - A dev dispatch may `reuse` an existing candidate id; otherwise a candidate id cannot be delivered twice.
+  - Anyone may file a counterexample on a candidate. One filed with a review seat's own dispatch tuple counts as that review's finding.
+  - A review seat does not see other review seats' receipts and counterexamples on its candidate until it has filed its own receipt.
+  - `get` returns one event by task and id (author, text, sequence number, obsolete flag), independent of search.
 - `room.mjs` retrieves the original request, current decision, candidate and exceptions. It supports discussion and targeted search.
 - `workbench/` contains the Herdr panel source. It expects the two modules in the host’s `mods/workbench/` directory and a separately initialized local ledger in `workbench-data/`. The host is built separately.
 
@@ -27,4 +37,4 @@ The example records completed work and a failed review. A short phone number sti
 
 For a review, share the repository, exact commit, file and symbol, decision reference and test result. Readers can inspect the same revision with `git show <commit>:<path>`. Keep personal chat, credentials and runtime databases outside version control.
 
-The ledger trusts the caller to bind identity and protect access to the files. A terminal status or a chat message cannot establish authorization. The local panel posts discussion only. Separate simultaneous assignments on one task and authenticated cross-device routing are still under development.
+The ledger trusts the caller to bind identity and protect access to the files. A terminal status or a chat message cannot establish authorization. The local panel posts discussion only. Authenticated cross-device routing is still under development. The `workbench/` panel still calls the room without a project argument and needs a matching update.

@@ -6,8 +6,8 @@ import { TextDecoder } from 'node:util';
 
 // CLI: node ledger.mjs init DIR PROJECT OWNER     (DIR must not already exist)
 //      node ledger.mjs append DIR PROJECT ACTOR   (one JSON command on stdin)
-//      node ledger.mjs show DIR PROJECT TASK [VIEWER]
-//      node ledger.mjs get DIR PROJECT TASK EVENT_ID [VIEWER]
+//      node ledger.mjs show DIR PROJECT TASK VIEWER
+//      node ledger.mjs get DIR PROJECT TASK EVENT_ID VIEWER
 // ACTOR and VIEWER are trusted launch arguments from the outer identity
 // binding, NOT credentials. Give bots neither direct CLI launch nor
 // directory access. PROJECT is what the caller expects the ledger to belong
@@ -17,6 +17,8 @@ import { TextDecoder } from 'node:util';
 // Bumped on any incompatible change to the stored schema or command format.
 // Stored in PRAGMA user_version and in meta.format; anything else is refused.
 export const FORMAT = 2;
+export const PROTOCOL = 3;
+const exact = (args, n) => need(args.length === n, `expected exactly ${n} arguments`);
 
 function need(ok, why) {
   if (!ok) throw new Error(why);
@@ -26,7 +28,7 @@ const obj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const str = x => typeof x === 'string' && x.trim().length > 0;
 const words = s => (s ? s.split(' ') : []);
 // [required fields, optional fields]. `void` is '*' (all dispatches) or a
-// strictly ascending list of dispatch ids (possibly empty: none).
+// strictly ascending list of job identifiers (possibly empty: none).
 const schema = new Map(Object.entries({
   say: ['scope text'], reply: ['ref text'], rule: ['prev rev void ref text'],
   dispatch: ['rev line gen role job seat', 'target reuse'],
@@ -50,7 +52,7 @@ function validate(actor, c) {
     else if (k === 'void')
       need(c[k] === '*' || (Array.isArray(c[k]) && c[k].every((x, i) =>
         ident(x) && (i === 0 || c[k][i - 1] < x))),
-        'void must be "*" or a strictly ascending list of dispatch ids');
+        'void must be "*" or a strictly ascending list of job identifiers');
     else need(ident(c[k]), `invalid ${k}`);
   }
   if (c.kind === 'say') need(['main', 'aside'].includes(c.scope), 'scope');
@@ -74,7 +76,7 @@ function key(actor, c) {
 function machine(owner) {
   need(ident(owner), 'owner');
   const seen = new Map(), tasks = new Map();
-  function put(actor, c) {
+  function put(actor, c, stored = false) {
     validate(actor, c);
     const sig = key(actor, c), old = seen.get(c.id);
     if (old) {
@@ -120,7 +122,12 @@ function machine(owner) {
         need(c.prev === t.rev && c.rev === t.rev + 1, 'stale rule');
         if (c.void === '*') for (const id of t.jobs.keys()) t.voided.add(id);
         else {
-          for (const id of c.void) need(t.jobs.has(id), `unknown dispatch in void list: ${id}`);
+          for (const id of c.void) if (!t.jobs.has(id)) {
+            const wrong = seen.get(id)?.event.command;
+            if (wrong?.task === c.task && wrong.kind === 'dispatch')
+              throw Error('void expects job "' + wrong.job + '", not dispatch event id "' + id + '"');
+            throw Error('unknown dispatch job in void list: ' + id);
+          }
           for (const id of c.void) t.voided.add(id);
         }
         t.rev = c.rev; t.rule = c.id; t.ruleSeq = seq;
@@ -128,6 +135,9 @@ function machine(owner) {
       case 'dispatch': {
         owned();
         const line = t.lines.get(c.line);
+        const other = seen.get(c.job)?.event.command;
+        if (!stored) need(!(other?.task === c.task && other.kind === 'dispatch') && !t.jobs.has(c.id),
+          'dispatch event id collides with another dispatch job');
         need(c.rev === t.rev && c.gen === (line?.gen ?? 0) + 1 && !t.jobs.has(c.job),
           'stale or reused dispatch');
         need(!line || (line.role === c.role && line.target === c.target),
@@ -147,7 +157,7 @@ function machine(owner) {
         need(!j.proposal, 'new dispatch required for replacement');
         need(!t.candidates.has(c.cand) || j.reuse === c.cand,
           'reused candidate (dispatch must explicitly reuse it)');
-        j.proposal = c.cand; t.candidates.add(c.cand);
+        j.proposal = c.cand; j.proposalId = c.id; t.candidates.add(c.cand);
         break;
       }
       case 'receipt': {
@@ -191,99 +201,131 @@ function machine(owner) {
     const j = t.jobs.get(id);
     return !!j && t.lines.get(j.line).job === id && !t.voided.has(id);
   }
-  function view(task, viewer = owner) {
-    need(ident(task), 'task');
-    need(ident(viewer), 'viewer');
-    const t = tasks.get(task), cmd = id => seen.get(id)?.event.command;
-    if (!t) return {
-      task, viewer, revision: 0, rule: null, assignment: null, generation: null,
-      assignee: null, candidate: null, work: 'NO_RECEIPT', receipt: null,
-      verdict: 'UNDECIDED', decision: null, decisionPredatesRule: false,
-      lines: [], history: []
-    };
-    const isLive = id => live(t, id);
-    const candLive = x => [...t.lines.values()].some(L => {
-      const j = t.jobs.get(L.job);
-      return isLive(L.job) && (L.role === 'review' ? L.target === x
-        : j.proposal === x || j.reuse === x);
-    });
-    // Blind review: a review seat that has not yet filed its own receipt on
-    // a candidate does not see other review seats' findings on it.
-    const hidden = new Set(), blindTo = new Set();
-    if (viewer !== owner) {
-      const reviewers = new Map(); // cand -> Set(seat)
-      for (const j of t.jobs.values()) if (j.role === 'review') {
-        if (!reviewers.has(j.target)) reviewers.set(j.target, new Set());
-        reviewers.get(j.target).add(j.seat);
-      }
-      for (const [x, seats] of reviewers) {
-        if (!seats.has(viewer)) continue;
-        const filed = t.events.some(({ actor, command: c }) => c.kind === 'receipt' &&
-          actor === viewer && c.cand === x && t.jobs.get(c.job).role === 'review');
-        if (filed) continue;
-        for (const s of seats) if (s !== viewer) blindTo.add(x + '\0' + s);
-      }
-      for (const { actor, command: c } of t.events) {
-        if ((c.kind === 'counter' || c.kind === 'receipt') && blindTo.has(c.cand + '\0' + actor))
-          hidden.add(c.id);
-        // Discussion that quotes a hidden record is hidden with it. The
-        // owner's own rules and judgments stay visible.
-        else if (c.ref && !['rule', 'judge'].includes(c.kind) && hidden.has(c.ref))
-          hidden.add(c.id);
-      }
+  function view(task, viewer) {
+    exact(arguments, 2);
+    need(ident(task) && ident(viewer), 'task and viewer required');
+    const t = tasks.get(task);
+    const base = { protocol: PROTOCOL, task, viewer, revision: t?.rev ?? 0, rule: t?.rule ?? null,
+      assignment: null, generation: null, assignee: null, candidate: null, work: 'NO_RECEIPT',
+      receipt: null, verdict: 'UNDECIDED', decision: null, decisionPredatesRule: false,
+      hiddenCount: 0, redactedCount: 0, lines: [], history: [] };
+    if (!t) return base;
+    const jobs = [...t.jobs.values()];
+    const active = j => live(t, j.job);
+    const current = jobs.filter(active);
+    const liveCandidates = new Set(current.map(j => j.role === 'review' ? j.target : j.proposal)
+      .filter(Boolean));
+    // Replaced/voided reviewers cannot use their old receipts to open another
+    // seat's work. If a seat holds parallel jobs on x, ALL live x jobs must be in.
+    const myTargets = new Set(jobs.filter(j => j.role === 'review' && j.seat === viewer)
+      .map(j => j.target));
+    const locked = new Set();
+    for (const x of myTargets) {
+      const mine = current.filter(j => j.role === 'review' && j.target === x && j.seat === viewer);
+      if (viewer !== owner && (!mine.length || mine.some(j => !j.receipt))) locked.add(x);
     }
+    // Build attribution in event order (never borrow a FUTURE commission).
+    const commissions = new Map(), delivered = new Map(), metadata = new Map();
+    const taint = new Set(), hidden = new Set(), redacted = new Set();
+    let revision = 0;
+    const reviewAt = (seat, cand) => commissions.get(seat)?.get(cand);
+    for (const { actor, command: c, seq } of t.events) {
+      if (c.kind === 'rule') revision = c.rev;
+      const direct = t.jobs.get(c.job);
+      if (c.kind === 'dispatch' && direct.role === 'review') {
+        if (!commissions.has(c.seat)) commissions.set(c.seat, new Map());
+        commissions.get(c.seat).set(c.target, direct);
+      }
+      if (c.kind === 'candidate') delivered.set(c.cand, direct);
+      const parent = metadata.get(c.ref);
+      const assignments = commissions.get(actor);
+      const discussion = ['say','reply','ask'].includes(c.kind);
+      const cand = c.cand ?? c.target ?? (c.kind === 'dispatch' ? c.reuse : null)
+        ?? parent?.cand ?? (discussion && assignments?.size === 1 ? assignments.keys().next().value : null);
+      const commission = reviewAt(actor, cand);
+      const inherited = t.jobs.get(parent?.job);
+      // A drive-by counter has a candidate but no commission: a development
+      // provenance is displayed when known; its validity follows the candidate.
+      const bound = direct ?? (c.kind === 'counter' ? commission : null);
+      const source = bound ?? (discussion ? commission : null) ??
+        (c.kind === 'counter' ? delivered.get(c.cand) : inherited);
+      const obsolete = c.kind === 'rule' ? c.rev !== t.rev
+        : c.kind === 'judge' ? !active(direct) || direct.decision !== c.id
+        : c.kind === 'counter' && !bound ? !liveCandidates.has(c.cand)
+        : bound ? !active(bound) : false;
+      const meta = { cand, job: source?.job ?? null, line: source?.line ?? null,
+        dispatchRevision: source?.rev ?? null, revision,
+        commissioned: c.kind === 'counter' && !!commission,
+        predatesRule: seq < t.ruleSeq, dispatchPredatesRule: !!source && source.rev < t.rev,
+        obsolete };
+      // revision is the rule in force WHEN the record was written (not the
+      // potentially older revision of its job). Rule zero means pre-decision.
+      metadata.set(c.id, meta);
+      const ownCommission = commissions.get(actor);
+      const scoped = ['counter','receipt','candidate','dispatch','judge'].includes(c.kind);
+      // Discussion has no authoritative candidate scope. A public ref is not
+      // a license to publish a peer reviewer's free text while either is blind.
+      const official = actor === owner && ['dispatch','rule','judge'].includes(c.kind);
+      const peer = viewer !== owner && actor !== viewer && !official && ownCommission &&
+        (scoped ? locked.has(cand) && ownCommission.has(cand)
+          : [...ownCommission.keys()].some(x => locked.has(x)));
+      const quoted = taint.has(c.ref) || taint.has(c.receipt);
+      const keepFact = actor === owner && (c.kind === 'rule' || c.kind === 'judge');
+      let command = structuredClone(c);
+      if (peer || quoted) {
+        taint.add(c.id);
+        if (keepFact) {
+          redacted.add(c.id);
+          delete command.text; delete command.ref; delete command.receipt;
+          if (!scoped) Object.assign(meta, {cand:null, job:null, line:null, dispatchRevision:null,
+            dispatchPredatesRule:false});
+        } else hidden.add(c.id);
+      }
+      base.history.push({ seq, actor, command, ...meta, redacted: redacted.has(c.id) });
+    }
+    base.history = base.history.filter(e => !hidden.has(e.command.id));
+    base.redactedCount = redacted.size;
+    base.hiddenCount = hidden.size + redacted.size;
+    const visible = new Map(base.history.map(e => [e.command.id,e]));
     const lines = [...t.lines].map(([line, L]) => {
       const j = t.jobs.get(L.job);
-      const blind = L.role === 'review' && blindTo.has(L.target + '\0' + j.seat);
-      const receipt = blind ? null : j.receipt;
-      return {
-        line, role: L.role, job: L.job, generation: j.gen, seat: j.seat,
-        target: L.target ?? null, reuse: j.reuse ?? null, voided: t.voided.has(L.job),
-        candidate: L.role === 'dev' ? j.proposal : L.target,
-        work: blind ? 'HIDDEN' : cmd(receipt)?.work ?? 'NO_RECEIPT', receipt,
-        verdict: L.role === 'dev' ? cmd(j.decision)?.verdict ?? 'UNDECIDED' : null,
-        decision: j.decision,
-        decisionPredatesRule: !!j.decision && j.decisionSeq < t.ruleSeq
-      };
+      const blind = L.role === 'review' && locked.has(L.target) && j.seat !== viewer;
+      const report = visible.get(j.receipt);
+      const receipt = blind ? null : report?.command.id ?? null;
+      const decision = visible.get(j.decision);
+      const proposal = L.role === 'review' ? L.target :
+        (visible.has(j.proposalId) ? j.proposal : null);
+      return { line, role: L.role, job:j.job, generation:j.gen, seat:j.seat,
+        target:L.target ?? null, reuse:j.reuse ?? null, voided:t.voided.has(j.job),
+        revision:j.rev, dispatchPredatesRule:j.rev < t.rev, candidate:proposal,
+        work:blind || (j.receipt && !report) ? 'HIDDEN' : report?.command.work ?? 'NO_RECEIPT',
+        receipt, receiptPredatesRule:!!receipt && report.predatesRule,
+        verdict:L.role === 'dev' ? decision?.command.verdict ?? 'UNDECIDED' : null,
+        decision:decision?.command.id ?? null, decisionPredatesRule:!!decision?.predatesRule };
     });
-    // The headline is the most recently dispatched live development line.
-    const main = [...t.jobs.values()].reverse().find(j => j.role === 'dev' && isLive(j.job));
-    const head = main ? lines.find(l => l.job === main.job) : null;
-    return {
-      task, viewer, revision: t.rev, rule: t.rule,
-      assignment: head?.job ?? null, generation: head?.generation ?? null,
-      assignee: head?.seat ?? null, candidate: head?.candidate ?? null,
-      work: head?.work ?? 'NO_RECEIPT', receipt: head?.receipt ?? null,
-      verdict: head?.verdict ?? 'UNDECIDED', decision: head?.decision ?? null,
-      decisionPredatesRule: head?.decisionPredatesRule ?? false,
-      lines,
-      history: t.events.filter(e => !hidden.has(e.command.id))
-        .map(({ actor, command: c, seq }) => ({
-          seq, actor, command: structuredClone(c),
-          obsolete: c.kind === 'rule' ? c.rev !== t.rev
-            : c.kind === 'judge' ? !isLive(c.job) || t.jobs.get(c.job).decision !== c.id
-            : c.kind === 'counter' && !Object.hasOwn(c, 'job') ? !candLive(c.cand)
-            : Object.hasOwn(c, 'job') ? !isLive(c.job)
-            : false
-        }))
-    };
+    const main = current.findLast(j => j.role === 'dev');
+    const head = main && lines.find(l => l.job === main.job);
+    return { ...base, assignment:head?.job ?? null, generation:head?.generation ?? null,
+      assignee:head?.seat ?? null, candidate:head?.candidate ?? null, work:head?.work ?? 'NO_RECEIPT',
+      receipt:head?.receipt ?? null, verdict:head?.verdict ?? 'UNDECIDED',
+      decision:head?.decision ?? null, decisionPredatesRule:head?.decisionPredatesRule ?? false, lines };
   }
-  // Direct lookup by task + event id. Independent of search ranking or of
-  // how many later messages mention the id.
-  function get(task, id, viewer = owner) {
-    need(ident(task) && ident(id), 'task and event id');
+  function get(task,id,viewer) {
+    exact(arguments,3);
+    need(ident(task) && ident(id) && ident(viewer),'task, event id and viewer required');
     const rec = seen.get(id)?.event;
-    need(rec && rec.command.task === task, `no event ${id} in task ${task}`);
-    const entry = view(task, viewer).history.find(e => e.command.id === id);
-    need(entry, `event ${id} is not visible to ${viewer}`);
-    return { task, id, seq: entry.seq, actor: entry.actor, kind: entry.command.kind,
-      text: entry.command.text ?? null, obsolete: entry.obsolete, command: entry.command };
+    need(rec && rec.command.task === task,`no event ${id} in task ${task}`);
+    const entry = view(task,viewer).history.find(e => e.command.id === id);
+    need(entry,`event ${id} is not visible to ${viewer}`);
+    return { protocol:PROTOCOL, task, id, ...entry, kind:entry.command.kind,
+      text:entry.command.text ?? null };
   }
   return { put, view, get };
 }
 
 // Pure projection of ordered, externally bound envelopes. No input mutation.
-export function project(owner, events, task, viewer = owner) {
+export function project(owner, events, task, viewer) {
+  exact(arguments,4); need(ident(viewer), 'viewer required');
   need(Array.isArray(events), 'events');
   const m = machine(owner);
   for (const e of events) m.put(e.actor, e.command);
@@ -291,6 +333,7 @@ export function project(owner, events, task, viewer = owner) {
 }
 
 export function init(dir, project, owner) {
+  exact(arguments,3);
   need(ident(project), 'project');
   need(ident(owner), 'owner');
   mkdirSync(dir, { mode: 0o700 }); // exclusive: never bootstrap a missing old DB
@@ -336,7 +379,7 @@ function withLedger(dir, project, writable, fn) {
     let next = 1;
     for (const row of db.prepare('SELECT * FROM events ORDER BY seq').iterate()) {
       const c = JSON.parse(row.body);
-      need(row.seq === next++ && c.id === row.id && m.put(row.actor, c),
+      need(row.seq === next++ && c.id === row.id && m.put(row.actor, c, true),
         'damaged history');
     }
     const result = fn(m, db);
@@ -345,17 +388,20 @@ function withLedger(dir, project, writable, fn) {
   } finally { db.close(); } // closing an uncommitted transaction rolls it back
 }
 export function append(dir, project, actor, command) {
+  exact(arguments,4);
   return withLedger(dir, project, true, (m, db) => {
     const fresh = m.put(actor, command);
     if (fresh) db.prepare('INSERT INTO events(id,actor,body) VALUES (?,?,?)')
       .run(command.id, actor, JSON.stringify(command));
-    return { id: command.id, inserted: fresh };
+    return { protocol:PROTOCOL, id: command.id, inserted: fresh };
   });
 }
 export function show(dir, project, task, viewer) {
+  exact(arguments,4); need(ident(viewer), 'viewer required');
   return withLedger(dir, project, false, m => m.view(task, viewer));
 }
 export function event(dir, project, task, id, viewer) {
+  exact(arguments,5); need(ident(viewer), 'viewer required');
   return withLedger(dir, project, false, m => m.get(task, id, viewer));
 }
 
@@ -363,11 +409,11 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   try {
     const [op, dir, project, ...rest] = process.argv.slice(2);
     const usage = 'usage: init DIR PROJECT OWNER | append DIR PROJECT ACTOR | ' +
-      'show DIR PROJECT TASK [VIEWER] | get DIR PROJECT TASK EVENT_ID [VIEWER]';
-    const arity = { init: [1, 1], append: [1, 1], show: [1, 2], get: [2, 3] }[op];
+      'show DIR PROJECT TASK VIEWER | get DIR PROJECT TASK EVENT_ID VIEWER';
+    const arity = { init: [1, 1], append: [1, 1], show: [2, 2], get: [3, 3] }[op];
     need(arity && dir && project && rest.length >= arity[0] && rest.length <= arity[1], usage);
     let result;
-    if (op === 'init') { init(dir, project, rest[0]); result = { initialized: true, project }; }
+    if (op === 'init') { init(dir, project, rest[0]); result = { protocol:PROTOCOL, initialized: true, project }; }
     else if (op === 'show') result = show(dir, project, rest[0], rest[1]);
     else if (op === 'get') result = event(dir, project, rest[0], rest[1], rest[2]);
     else {

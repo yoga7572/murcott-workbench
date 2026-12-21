@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync, rmSync, truncateSync, statSync, existsSync} from 'node:fs'
+import {readdirSync,readFileSync, mkdtempSync, rmSync, truncateSync, statSync, existsSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -9,7 +9,7 @@ import {append as put, show as see, event} from './ledger.mjs'
 import {brief, demo, room, search, DEMO_PROJECT as P} from './room.mjs'
 
 const append = (dir, who, c) => put(dir, P, who, c)
-const show = (dir, task) => see(dir, P, task)
+const show = (dir, task) => see(dir, P, task,'product')
 const cli = fileURLToPath(new URL('./room.mjs', import.meta.url))
 
 function fixture(t) {
@@ -30,7 +30,7 @@ test('a shortened final page rejects both read and append', t=>{
   const file=join(dir,'ledger.sqlite')
   truncateSync(file,statSync(file).size-1)
   assert.throws(read)
-  assert.throws(()=>room('note',dir,P,'export','x'))
+  assert.throws(()=>room('note',dir,P,'export','x','panel'))
 })
 
 test('same job cannot erase rejection by delivering a different candidate', t=>{
@@ -43,20 +43,21 @@ test('same job cannot erase rejection by delivering a different candidate', t=>{
   assert.equal(read().verdict,'FAIL')
   append(dir,'product',{...stale,ref:'j1',text:'explicit correction'})
   assert.equal(read().verdict,'PASS')
-  assert.equal(brief(read()).previousFailure.id,'j1')
+  assert.equal(brief(read(),'product').previousFailure.id,'j1')
 })
 
 test('a new dispatch keeps the last rejection visible without carrying its verdict', t=>{
   const {dir,read,event}=fixture(t)
   append(dir,'product',{...event('job1'),id:'job2',gen:2,job:'dev-2'})
-  const current=brief(read())
+  const current=brief(read(),'product')
   assert.equal(current.previousFailure.id,'j1')
   assert.equal(current.verdict,'UNDECIDED')
   assert.equal(current.report,null)
   // The review line on csv-v1 is not replaced by re-dispatching the build
   // line, so its counterexample and the question it prompted stay current.
-  assert.deepEqual(current.counterexamples.map(x=>x.id),['ex1'])
-  assert.deepEqual(current.reviewerCounterexamples.map(x=>x.id),['ex1'])
+  assert.deepEqual(current.counterexamples,[])
+  assert.equal(current.byOtherCandidate[0].candidate,'csv-v1')
+  assert.deepEqual(current.byOtherCandidate[0].reviewerCounterexamples.map(x=>x.id),['ex1'])
   assert.deepEqual(current.questions.map(x=>x.id),['ask1'])
   assert.equal(current.proposal,null)
   assert.equal(current.lines.find(l=>l.line==='check').candidate,'csv-v1')
@@ -69,21 +70,21 @@ test('a dropped append response can be reconciled by reopening the receipt, with
     {input:JSON.stringify(cmd),stdio:['pipe','ignore','pipe']})
   assert.equal(result.stdout,null)
   const hits=read().history.filter(x=>x.command.id===cmd.id)
-  assert.deepEqual(hits.map(({seq,...x})=>x),[{actor:'reviewer',command:cmd,obsolete:false}])
+  assert.deepEqual(hits.map(({actor,command,obsolete})=>({actor,command,obsolete})),[{actor:'reviewer',command:cmd,obsolete:false}])
   assert.equal(read().verdict,'FAIL')
 })
 
 test('separate context for a new reader survives 50 questions and a long tool log', t=>{
   const {dir,read}=fixture(t)
-  const initial=brief(read())
-  for(let i=0;i<50;i++) room('note',dir,P,'export','旁问 '+i+' 需要支持其他格式吗？')
+  const initial=brief(read(),'product')
+  for(let i=0;i<50;i++) room('note',dir,P,'export','旁问 '+i+' 需要支持其他格式吗？','panel')
   append(dir,'developer',{task:'export',kind:'reply',ref:'c1',id:'log',text:'output line\n'.repeat(5000)})
   const current=read()
-  assert.deepEqual(brief(current),initial)
-  assert.equal(search(current,'旁问 49').total,1)
-  assert.equal(search(current,'短号码').messages.some(x=>x.id==='r1'),true)
-  assert.equal(search(current,'ex1').messages.some(x=>x.id==='ex1'),true)
-  assert.equal(search(current).messages.length,25)
+  assert.deepEqual(brief(current,'product'),initial)
+  assert.equal(search(current,'product','旁问 49').total,1)
+  assert.equal(search(current,'product','短号码').messages.some(x=>x.id==='r1'),true)
+  assert.equal(search(current,'product','ex1').messages.some(x=>x.id==='ex1'),true)
+  assert.equal(search(current,'product').messages.length,25)
   assert.equal(initial.original.id,'q1')
   assert.equal(initial.counterexamples[0].id,'ex1')
   assert.equal(initial.questions[0].id,'ask1')
@@ -93,36 +94,51 @@ test('I 按编号直达原件不受 50 条后续提及影响，搜索回报总�
   const {dir}=fixture(t)
   const text='node --test --test-name-pattern="same job" integration.test.mjs'
   append(dir,'developer',{task:'export',kind:'reply',ref:'done1',id:'orig-run',text})
-  for(let i=0;i<50;i++) room('note',dir,P,'export','旁问 '+i+'：orig-run 还要再跑吗？')
-  const hit=event(dir,P,'export','orig-run')
+  for(let i=0;i<50;i++) room('note',dir,P,'export','旁问 '+i+'：orig-run 还要再跑吗？','panel')
+  const hit=event(dir,P,'export','orig-run','product')
   assert.deepEqual([hit.id,hit.actor,hit.kind,hit.text,hit.obsolete],['orig-run','developer','reply',text,false])
   assert.equal(hit.seq,10)
-  assert.deepEqual(room('get',dir,P,'export','orig-run'),hit)
-  const r=spawnSync(process.execPath,[cli,'get',dir,P,'export','orig-run'],{encoding:'utf8'})
+  assert.deepEqual(room('get',dir,P,'export','orig-run','product'),hit)
+  const r=spawnSync(process.execPath,[cli,'get',dir,P,'export','orig-run','product'],{encoding:'utf8'})
   assert.equal(r.status,0,r.stderr); assert.deepEqual(JSON.parse(r.stdout),hit)
-  const found=search(show(dir,'export'),'orig-run')
+  const found=search(show(dir,'export'),'product','orig-run')
   assert.deepEqual([found.total,found.shown,found.truncated,found.limit],[51,25,true,25])
   assert.equal(found.messages.some(x=>x.id==='orig-run'),false) // ranking alone loses it
-  assert.throws(()=>event(dir,P,'export','no-such-id'),/no event/)
-  assert.throws(()=>event(dir,P,'other-task','orig-run'),/no event/)
+  assert.throws(()=>event(dir,P,'export','no-such-id','product'),/no event/)
+  assert.throws(()=>event(dir,P,'other-task','orig-run','product'),/no event/)
 })
 
-test('M README 示例：demo 后 brief、view、note、get 命令行照跑', t=>{
-  const root=mkdtempSync(join(tmpdir(),'workbench-cli-'))
+test('M README 示例：逐行执行，包括 node --test 和明确的 reviewer 视图',
+  {skip: process.env.REX_README_CHILD==='1' ? 'outer M is running the exact shell block' : false}, t=>{
+  const root=mkdtempSync(join(tmpdir(),'workbench-readme-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
-  const dir=join(root,'data')
-  const run=(...args)=>{
-    const r=spawnSync(process.execPath,[cli,...args],{encoding:'utf8'})
-    assert.equal(r.status,0,r.stderr)
-    return JSON.parse(r.stdout)
-  }
-  assert.deepEqual(run('demo',dir),{initialized:true,project:'demo'})
-  const b=run('brief',dir,'demo','export')
-  assert.deepEqual([b.verdict,b.work,b.candidate,b.counterexamples[0].id],['FAIL','DONE','csv-v1','ex1'])
-  assert.ok(run('view',dir,'demo','export','123').messages.some(x=>x.id==='ex1'))
-  const n=run('note',dir,'demo','export','Which cases still fail?')
+  const cwd=fileURLToPath(new URL('.',import.meta.url))
+  const readme=readFileSync(join(cwd,'README.md'),'utf8')
+  const blocks=[...readme.matchAll(/^\x60\x60\x60sh\n([\s\S]*?)^\x60\x60\x60$/gm)]
+  assert.equal(blocks.length,1)
+  const script=blocks[0][1]
+  assert.deepEqual(script.trim().split('\n'), [
+    'node --test','workspace="$(mktemp -d)"','node room.mjs demo "$workspace/data"',
+    'node room.mjs brief "$workspace/data" demo export product',
+    'node room.mjs brief "$workspace/data" demo export reviewer',
+    'node room.mjs view "$workspace/data" demo export 123 product',
+    "node room.mjs note \"$workspace/data\" demo export 'Which cases still fail?' panel",
+    'node room.mjs get "$workspace/data" demo export ex1 product'
+  ])
+  const env={...process.env,TMPDIR:root,REX_README_CHILD:'1'}
+  delete env.NODE_TEST_CONTEXT
+  const r=spawnSync('sh',['-eu','-c',script],{cwd,env,encoding:'utf8',maxBuffer:8*1024*1024})
+  assert.equal(r.status,0,r.stderr+'\n'+r.stdout)
+  const [demo,b,v,h,n,g]=r.stdout.trimEnd().split('\n').slice(-6).map(s=>JSON.parse(s))
+  assert.equal(demo.project,'demo'); assert.equal(demo.initialized,true)
+  assert.deepEqual([b.viewer,b.verdict,b.work,b.candidate,b.counterexamples[0].id],
+    ['product','FAIL','DONE','csv-v1','ex1'])
+  assert.equal(v.viewer,'reviewer')
+  assert.ok(h.messages.some(x=>x.id==='ex1'))
   assert.equal(n.messages[0].text,'Which cases still fail?')
-  assert.equal(run('get',dir,'demo','export','ex1').actor,'reviewer')
-  const bad=spawnSync(process.execPath,[cli,'brief',dir,'elsewhere','export'],{encoding:'utf8'})
-  assert.notEqual(bad.status,0); assert.match(bad.stderr,/project mismatch/)
+  assert.equal(g.actor,'reviewer')
+  const example=readdirSync(root).map(p=>join(root,p,'data')).find(p=>existsSync(join(p,'ledger.sqlite')))
+  assert.ok(example)
+  const bad=spawnSync(process.execPath,[cli,'brief',example,'elsewhere','export','product'],{encoding:'utf8'})
+  assert.notEqual(bad.status,0);assert.match(bad.stderr,/project mismatch/)
 })

@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, truncateSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, truncateSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
 import { init, append, show, project } from './ledger.mjs';
 
 const cli = fileURLToPath(new URL('./ledger.mjs', import.meta.url));
@@ -18,8 +17,8 @@ const rule = e('v1', 'rule', { prev: 0, rev: 1, void: [], ref: 'q', text: '隐�
 const a = { rev: 1, gen: 1, job: 'j1', seat: 'alpha' };
 const b = { rev: 1, gen: 2, job: 'j2', seat: 'beta' };
 // Both dispatches sit on the same development line: b replaces a.
-const dispatch = x => e(x.job, 'dispatch', { ...x, line: 'dev', role: 'dev' });
-const cand = (x, id) => e(id, 'candidate', { ...x, cand: id, ref: x.job, text: '合成候选 ' + id });
+const dispatch = x => e('dispatch-' + x.job, 'dispatch', { ...x, line: 'dev', role: 'dev' });
+const cand = (x, id) => e(id, 'candidate', { ...x, cand: id, ref: 'dispatch-' + x.job, text: '合成候选 ' + id });
 const receipt = (x, c) => e('done-' + c, 'receipt', { ...x, cand: c, work: 'DONE', text: '已完成实现' });
 const judge = (x, c, id = 'decision', verdict = 'PASS', ref = 'done-' + c) =>
   e(id, 'judge', { ...x, cand: c, receipt: 'done-' + c, ref, verdict, text: '本人裁定' });
@@ -31,7 +30,7 @@ function fixture(t) {
   init(dir, P, owner);
   const put = (c, who = owner) => append(dir, P, who, c);
   put(say); put(rule); put(dispatch(a));
-  return { dir, root, put, state: () => show(dir, P, task) };
+  return { dir, root, put, state: () => show(dir, P, task, owner) };
 }
 function child(dir, actor) {
   const p = spawn(process.execPath, [cli, 'append', dir, P, actor], { stdio: 'pipe' });
@@ -61,7 +60,7 @@ test('原话、旁问、派工、完成、反例、本人改判分离', t => {
   assert.deepEqual([s.rule, s.verdict, s.work], ['v1', 'FAIL', 'DONE']);
   assert.equal(s.history[0].command.text, say.text);
   assert.ok(s.history.find(x => x.command.id === 'decision').obsolete);
-  assert.deepEqual(project(owner, s.history, task), s);
+  assert.deepEqual(project(owner, s.history, task, owner), s);
 });
 
 test('重派迟报只能留在原派单', t => {
@@ -125,32 +124,32 @@ test('两个独立 CLI 进程同时追加：两条都保留', async t => {
 test('J 专案绑定：甲专案帐本以乙专案识别字读或写都被拒绝', t => {
   const { dir, state } = fixture(t);
   const before = state();
-  assert.throws(() => show(dir, 'other-project', task), /project mismatch.*rex2-test.*other-project/);
+  assert.throws(() => show(dir, 'other-project', task, owner), /project mismatch.*rex2-test.*other-project/);
   assert.throws(() => append(dir, 'other-project', 'beta',
     e('x', 'say', { scope: 'aside', text: '串门' })), /project mismatch/);
-  assert.throws(() => show(dir, '', task), /project/);
+  assert.throws(() => show(dir, '', task, owner), /project/);
   assert.deepEqual(state(), before);
-  const r = spawnSync(process.execPath, [cli, 'show', dir, 'other-project', task], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [cli, 'show', dir, 'other-project', task, owner], { encoding: 'utf8' });
   assert.notEqual(r.status, 0); assert.match(r.stderr, /project mismatch/); assert.equal(r.stdout, '');
 });
 
-test('K 基准 0f36eeb init 产生的旧格式帐本与未知版本均被拒绝，错误说明格式版本', async t => {
+test('K 存档建表样本产生的旧格式帐本与未知版本均被拒绝，错误说明格式版本', t => {
   const root = mkdtempSync(join(tmpdir(), 'wb-ledger-old-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const src = spawnSync('git', ['show', '0f36eeb:ledger.mjs'],
-    { cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8' });
-  assert.equal(src.status, 0, src.stderr);
-  const baseFile = join(root, 'base-ledger.mjs');
-  writeFileSync(baseFile, src.stdout);
-  const base = await import(pathToFileURL(baseFile).href);
   const old = join(root, 'old');
-  base.init(old, owner);
-  base.append(old, owner, say); // a real old-format history row
-  assert.throws(() => show(old, P, task), /format version 0/);
+  mkdirSync(old, {mode:0o700});
+  const legacy = new DatabaseSync(join(old, 'ledger.sqlite'));
+  try {
+    legacy.exec('CREATE TABLE meta(owner TEXT NOT NULL); ' +
+      'CREATE TABLE events(seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, actor TEXT NOT NULL, body TEXT NOT NULL)');
+    legacy.prepare('INSERT INTO meta VALUES (?)').run(owner);
+    legacy.prepare('INSERT INTO events(id,actor,body) VALUES (?,?,?)').run(say.id,owner,JSON.stringify(say));
+  } finally { legacy.close(); }
+  assert.throws(() => show(old, P, task, owner), /format version 0/);
   assert.throws(() => append(old, P, owner, rule), /format version 0/);
   const future = join(root, 'future');
   init(future, P, owner);
   const db = new DatabaseSync(join(future, 'ledger.sqlite'));
   db.exec('PRAGMA user_version=7'); db.close();
-  assert.throws(() => show(future, P, task), /format version 7/);
+  assert.throws(() => show(future, P, task, owner), /format version 7/);
 });

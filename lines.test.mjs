@@ -11,9 +11,9 @@ const P = 'rex2-lines', owner = 'owner', task = 'mask';
 const e = (id, kind, fields) => ({ id, kind, task, ...fields });
 const dev = (gen, seat, rev = 1) => ({ rev, gen, job: 'dev-' + gen, seat });
 const rv = (line, gen, seat, rev = 1) => ({ rev, gen, job: `${line}-${gen}`, seat });
-const devDispatch = (x, extra = {}) => e(x.job, 'dispatch', { ...x, line: 'build', role: 'dev', ...extra });
-const rvDispatch = (x, line, target) => e(x.job, 'dispatch', { ...x, line, role: 'review', target });
-const cand = (x, c) => e('cand-' + x.job, 'candidate', { ...x, cand: c, ref: x.job, text: '候选 ' + c });
+const devDispatch = (x, extra = {}) => e('dispatch-' + x.job, 'dispatch', { ...x, line: 'build', role: 'dev', ...extra });
+const rvDispatch = (x, line, target) => e('dispatch-' + x.job, 'dispatch', { ...x, line, role: 'review', target });
+const cand = (x, c) => e('cand-' + x.job, 'candidate', { ...x, cand: c, ref: 'dispatch-' + x.job, text: '候选 ' + c });
 const receipt = (x, c, work = 'DONE') =>
   e('rcpt-' + x.job, 'receipt', { ...x, cand: c, work, text: x.seat + ' 回报 ' + work });
 const counter = (x, c, id, ref) => e(id, 'counter', { ...x, cand: c, ref, text: x.seat + ' 的反例' });
@@ -27,7 +27,7 @@ function fixture(t) {
   const dir = join(root, 'ledger');
   init(dir, P, owner);
   const put = (c, who = owner) => append(dir, P, who, c);
-  const state = viewer => show(dir, P, task, viewer);
+  const state = (viewer = owner) => show(dir, P, task, viewer);
   const line = (s, name) => s.lines.find(l => l.line === name);
   const entry = (s, id) => s.history.find(h => h.command.id === id);
   put(e('q', 'say', { scope: 'main', text: '手机号脱敏导出' }));
@@ -51,8 +51,8 @@ test('A 开发交件并回报完成后加派独审：开发完成状态与候选
   assert.deepEqual(line(s, 'build'), line(before, 'build'));
   assert.deepEqual([line(s, 'check').role, line(s, 'check').candidate, line(s, 'check').work],
     ['review', 'c1', 'NO_RECEIPT']);
-  for (const id of ['dev-1', 'cand-dev-1', 'rcpt-dev-1']) assert.equal(entry(s, id).obsolete, false);
-  assert.equal(brief(s).proposal.id, 'cand-dev-1');
+  for (const id of ['dispatch-dev-1', 'cand-dev-1', 'rcpt-dev-1']) assert.equal(entry(s, id).obsolete, false);
+  assert.equal(brief(s, owner).proposal.id, 'cand-dev-1');
 });
 
 test('B 对已有否决结论的候选加派独审：否决仍是当前结论', t => {
@@ -62,8 +62,8 @@ test('B 对已有否决结论的候选加派独审：否决仍是当前结论', 
   put(rvDispatch(rv('check', 1, 'gamma'), 'check', 'c1'));
   const s = state();
   assert.deepEqual([s.verdict, s.decision, s.work], ['FAIL', 'no', 'DONE']);
-  assert.equal(brief(s).review.id, 'no');
-  assert.equal(brief(s).previousFailure, null);
+  assert.equal(brief(s, owner).review.id, 'no');
+  assert.equal(brief(s, owner).previousFailure, null);
 });
 
 test('C 连续更换两次独审席位后开发回执才到：回执有效，首位独审迟到的回执与反例记录为过期', t => {
@@ -84,7 +84,7 @@ test('C 连续更换两次独审席位后开发回执才到：回执有效，首
   assert.equal(entry(after, 'late-ex').obsolete, true);
   assert.equal(entry(after, 'rcpt-check-1').obsolete, true);
   assert.equal(entry(after, 'late-ex').actor, 'gamma');
-  assert.deepEqual(brief(after).counterexamples, []);
+  assert.deepEqual(brief(after, owner).counterexamples, []);
   put(judge(d1, 'c1', 'ok', 'PASS', 'rcpt-dev-1'));
   assert.equal(state().verdict, 'PASS');
 });
@@ -99,7 +99,7 @@ test('D 同一候选两位独审：一位重派，另一位的有效回执不受
   assert.deepEqual([line(s, 'one').work, line(s, 'one').receipt], ['DONE', 'rcpt-one-1']);
   assert.equal(entry(s, 'rcpt-one-1').obsolete, false);
   assert.deepEqual([line(s, 'two').seat, line(s, 'two').work], ['eps', 'NO_RECEIPT']);
-  assert.equal(entry(s, 'two-1').obsolete, true);
+  assert.equal(entry(s, 'dispatch-two-1').obsolete, true);
   // The replaced seat's late receipt cannot touch either line.
   put(receipt(d, 'c1'), 'delta');
   assert.deepEqual(facts(state()), facts(s));
@@ -116,11 +116,11 @@ test('E 独审互不可见：乙交卷前看不到甲的反例与回执，交卷
   const blind = state('delta');
   for (const id of ['g-ex', 'g-ask', 'rcpt-one-1']) assert.equal(ids(blind).includes(id), false, id);
   assert.deepEqual([line(blind, 'one').work, line(blind, 'one').receipt], ['HIDDEN', null]);
-  const bb = brief(blind);
+  const bb = brief(blind, 'delta');
   assert.deepEqual([bb.counterexamples, bb.questions], [[], []]);
   assert.throws(() => event(dir, P, task, 'g-ex', 'delta'), /not visible/);
-  for (const v of [undefined, owner]) {
-    const full = brief(state(v));
+  for (const v of [owner]) {
+    const full = brief(state(v), v);
     assert.deepEqual(full.reviewerCounterexamples.map(x => x.id), ['g-ex']);
     assert.equal(line(full, 'one').work, 'BLOCKED');
   }
@@ -142,13 +142,14 @@ test('F1 改判只点名作废开发线：独审线的回执与反例留在当�
   put(rule('v2', 2, ['dev-1']));
   assert.equal(put(rule('v2', 2, ['dev-1'])).inserted, false); // idempotent retry
   assert.throws(() => put(rule('v2', 2, '*')), /conflict/);
-  const s = state(), b = brief(s);
+  const s = state(), b = brief(s, owner);
   assert.deepEqual([s.revision, s.assignment, s.receipt, s.verdict], [2, null, null, 'UNDECIDED']);
   assert.equal(line(s, 'build').voided, true);
   assert.deepEqual([line(s, 'check').voided, line(s, 'check').work], [false, 'DONE']);
   assert.equal(entry(s, 'rcpt-dev-1').obsolete, true);
   assert.equal(entry(s, 'rcpt-check-1').obsolete, false);
-  assert.deepEqual(b.reviewerCounterexamples.map(x => x.id), ['g-ex']);
+  assert.deepEqual(b.reviewerCounterexamples, []);
+  assert.deepEqual(b.byOtherCandidate[0].reviewerCounterexamples.map(x => x.id), ['g-ex']);
   assert.deepEqual(b.questions.map(x => x.id), ['g-ask']);
   assert.equal(b.currentRule.id, 'v2');
 });
@@ -162,7 +163,7 @@ test('F2 改判不点名任何线：全部保留，既有结论标为早于现�
   put(judge(d1, 'c1', 'no', 'FAIL', 'g-ex'));
   assert.equal(state().decisionPredatesRule, false);
   put(rule('v2', 2, []));
-  const s = state(), b = brief(s);
+  const s = state(), b = brief(s, owner);
   assert.deepEqual([s.revision, s.assignment, s.verdict, s.decision], [2, 'dev-1', 'FAIL', 'no']);
   assert.equal(s.decisionPredatesRule, true);
   assert.equal(line(s, 'build').decisionPredatesRule, true);
@@ -185,7 +186,7 @@ test('F3 改判作废全部：等同原做法，当前派单、候选、结论�
   put(counter(g, 'c1', 'g-ex', 'rcpt-dev-1'), 'gamma');
   put(judge(d1, 'c1', 'no', 'FAIL', 'g-ex'));
   put(rule('v2', 2, '*'));
-  const s = state(), b = brief(s);
+  const s = state(), b = brief(s, owner);
   assert.deepEqual([s.assignment, s.candidate, s.receipt, s.verdict, s.decision],
     [null, null, null, 'UNDECIDED', null]);
   assert.ok(s.lines.every(l => l.voided));
@@ -225,7 +226,7 @@ test('H 任意身分提反例：被接受、作者保留、验收结论不变、
   // A dispatch tuple cannot be borrowed by someone who is not its seat.
   assert.throws(() => put(counter(d1, 'c1', 'fake', 'ok'), 'stranger'), /seat/);
   assert.throws(() => put(e('ghost', 'counter', { cand: 'c9', ref: 'ok', text: 'x' }), 'stranger'), /unknown candidate/);
-  const s = state(), b = brief(s);
+  const s = state(), b = brief(s, owner);
   assert.deepEqual(facts(s), before);
   assert.equal(entry(s, 'drive-by').actor, 'stranger');
   assert.deepEqual(b.otherCounterexamples.map(x => [x.id, x.actor]), [['drive-by', 'stranger']]);

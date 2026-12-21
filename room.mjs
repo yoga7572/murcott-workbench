@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { init, append, show, event } from './ledger.mjs'
+import { init, append, show, event, PROTOCOL } from './ledger.mjs'
 
 export const DEMO_PROJECT = 'demo'
 
@@ -8,57 +8,68 @@ const labels = {
   say: '消息', reply: '回复', rule: '裁决', dispatch: '派单', candidate: '候选',
   receipt: '回执', counter: '反例', ask: '请本人判断', judge: '验收'
 }
-const row = ({ actor, command: c, obsolete }) => ({
-  id: c.id, actor, kind: c.kind, label: c.scope === 'aside' ? '旁问' : labels[c.kind],
-  ref: c.ref, text: c.text ?? (c.seat + ' · ' + c.job), obsolete
+const row = ({actor, command:c, obsolete, cand, job, line, revision, dispatchRevision,
+  commissioned, predatesRule, dispatchPredatesRule, redacted}) => ({
+  id:c.id, actor, kind:c.kind, label:c.scope==='aside' ? '旁问' : labels[c.kind],
+  cand, job, line, revision, dispatchRevision, commissioned, predatesRule, dispatchPredatesRule,
+  obsolete, redacted, verdict:c.verdict ?? null, work:c.work ?? null,
+  ref:c.ref ?? null, text:redacted ? null : c.text ?? (c.seat + ' · ' + c.job)
 })
-
-// Critical records are never selected by recency or free-text similarity.
-// A quote is attributable to its speaker. A decision has a separate author.
-export function brief(state) {
+function checkView(state, viewer) {
+  if (typeof viewer !== 'string' || !viewer.trim() || state?.viewer !== viewer ||
+      state.protocol !== PROTOCOL) throw Error('matching projected viewer required')
+}
+export function brief(state, viewer) {
+  if (arguments.length!==2) throw Error('brief requires state and viewer')
+  checkView(state,viewer)
   const {history, ...facts} = state
-  const records = new Map(history.map(e => [e.command.id, e]))
+  const records = new Map(history.map(e=>[e.command.id,e]))
   const get = id => records.has(id) ? row(records.get(id)) : null
-  const decision = get(state.rule)
-  const root = history.find(e => e.command.kind === 'rule')
+  const root = history.find(e=>e.command.kind==='rule')
   let source = root && get(root.command.ref)
   while (source?.ref) source = get(source.ref)
-  const active = history.filter(e => !e.obsolete)
-  const proposal = active.find(e => e.command.kind === 'candidate' && e.command.job === state.assignment)
-  const dispatches = new Map(history.filter(e => e.command.kind === 'dispatch')
-    .map(e => [e.command.job, e.command]))
-  // Commissioned: filed by the review seat of a dispatch on that candidate.
-  const commissioned = ({ actor, command: c }) =>
-    dispatches.get(c.job)?.role === 'review' && dispatches.get(c.job).seat === actor
-  const counters = active.filter(e => e.command.kind === 'counter')
-  const questions = active.filter(e => e.command.kind === 'ask' &&
-    !records.get(e.command.ref)?.obsolete).map(row)
-  const lastFailure = history.findLast(e => e.command.kind === 'judge' && e.command.verdict === 'FAIL')
-  const review = get(state.decision)
-  return {
-    ...facts, original: source ?? null, currentRule: decision,
-    proposal: proposal ? row(proposal) : null, report: get(state.receipt),
-    review: review && { ...review, predatesRule: state.decisionPredatesRule },
-    counterexamples: counters.map(row),
-    reviewerCounterexamples: counters.filter(commissioned).map(row),
-    otherCounterexamples: counters.filter(e => !commissioned(e)).map(row),
-    questions,
-    previousFailure: lastFailure?.obsolete ? row(lastFailure) : null
+  const active = history.filter(e=>!e.obsolete)
+  const proposal = active.find(e=>e.command.kind==='candidate' && e.job===state.assignment)
+  const counters = history.filter(e=>e.command.kind==='counter').map(row)
+  const current = counters.filter(r=>r.cand===state.candidate && !r.obsolete)
+  // Arrays (not object properties) allow candidates such as "__proto__".
+  const others = new Map()
+  for (const r of counters) if (r.cand!==state.candidate) {
+    if (!others.has(r.cand)) others.set(r.cand, [])
+    others.get(r.cand).push(r)
   }
+  const reviewJobs = new Set(history.filter(e=>e.command.kind==='dispatch' &&
+    e.command.role==='review').map(e=>e.job))
+  const lastFailure = history.findLast(e=>e.command.kind==='judge' && e.command.verdict==='FAIL')
+  return { ...facts, original:source ?? null, currentRule:get(state.rule),
+    proposal:proposal ? row(proposal) : null, report:get(state.receipt), review:get(state.decision),
+    counterexamples:current, reviewerCounterexamples:current.filter(r=>r.commissioned),
+    otherCounterexamples:current.filter(r=>!r.commissioned),
+    obsoleteCurrentCounterexamples:counters.filter(r=>r.cand===state.candidate && r.obsolete),
+    byOtherCandidate:[...others].map(([candidate,items])=>({candidate,
+      reviewerCounterexamples:items.filter(r=>r.commissioned),
+      otherCounterexamples:items.filter(r=>!r.commissioned)})),
+    reviewReceipts:history.filter(e=>e.command.kind==='receipt' &&
+      reviewJobs.has(e.job)).map(row),
+    questions:active.filter(e=>e.command.kind==='ask' && !records.get(e.command.ref)?.obsolete).map(row),
+    previousFailure:lastFailure?.obsolete ? row(lastFailure) : null }
 }
-
-// Keyword search. Ranked by recency and truncated; use `get` for a record
-// whose id is known.
-export function search(state, query='', limit=25) {
-  const needle = query.trim().toLowerCase()
-  const matches = state.history.filter(({actor,command:c}) =>
-    [actor,labels[c.kind],...Object.values(c)].some(v => String(v).toLowerCase().includes(needle)))
-  const messages = matches.slice(-limit).reverse().map(row)
-  return { total: matches.length, shown: messages.length, limit,
-    truncated: matches.length > messages.length, messages }
+export function search(state, viewer, query='', limit=25) {
+  if (arguments.length<2 || arguments.length>4) throw Error('search requires state and viewer [,query [,limit]]')
+  checkView(state,viewer)
+  if ((arguments.length===4 && arguments[3]===undefined) ||
+      !Number.isSafeInteger(limit) || limit<=0) throw Error('limit must be a positive integer')
+  if (typeof query!=='string') throw Error('query must be text')
+  const needle=query.trim().toLowerCase()
+  const matches=state.history.filter(({actor,command:c})=>
+    [actor,labels[c.kind],...Object.values(c)].some(v=>String(v).toLowerCase().includes(needle)))
+  const messages=matches.slice(-limit).reverse().map(row)
+  return {protocol:PROTOCOL, total:matches.length,shown:messages.length,limit,
+    truncated:matches.length>messages.length,messages}
 }
 
 export function demo(dir) {
+  if (arguments.length!==1) throw Error('demo requires dir')
   init(dir, DEMO_PROJECT, 'product')
   const put = (id, kind, fields, who='product') =>
     append(dir, DEMO_PROJECT, who, { task:'export', id, kind, ...fields })
@@ -78,26 +89,24 @@ export function demo(dir) {
 
 // The local panel can post discussion only. This is not an authentication
 // boundary. Do not grant untrusted processes access to the database.
-// brief/get take an optional VIEWER seat (default: the owner's full view).
-export function room(op,dir,project,task,term='') {
-  if (op==='demo') { demo(dir); return { initialized:true, project:DEMO_PROJECT } }
-  if (!['view','note','brief','get'].includes(op)) throw Error('unknown operation')
-  if (op==='get') return event(dir,project,task,term)
+// Fixed arities keep a search term or note from being mistaken for an identity.
+const usage = 'usage: demo DIR | brief DIR PROJECT TASK VIEWER | view DIR PROJECT TASK TERM VIEWER | note DIR PROJECT TASK TEXT VIEWER | get DIR PROJECT TASK EVENT_ID VIEWER'
+export function room(op,dir,project,task,...tail) {
+  const argc = {demo:2, brief:5, get:6, note:6, view:6}
+  if (!Object.hasOwn(argc,op) || arguments.length!==argc[op]) throw Error(usage)
+  if (op==='demo') { demo(dir); return {protocol:PROTOCOL,initialized:true,project:DEMO_PROJECT} }
+  const viewer=tail.at(-1), term=tail[0]
+  if (typeof viewer!=='string' || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(viewer)) throw Error('viewer required')
+  if (op==='get') return event(dir,project,task,term,viewer)
   if (op==='note') {
-    if (!term.trim() || term.length>2000) throw Error('message length must be 1–2000')
-    append(dir,project,'panel',{ task, kind:'say', scope:'aside', text:term, id:randomUUID() })
+    if (typeof term!=='string' || !term.trim() || term.length>2000) throw Error('message length must be 1–2000')
+    append(dir,project,viewer,{ task,kind:'say',scope:'aside',text:term,id:randomUUID() })
   }
-  if (op==='brief') return brief(show(dir,project,task,term || undefined))
-  const state = show(dir,project,task)
-  return { brief:brief(state), ...search(state, op==='view' ? term : '') }
+  const state = show(dir,project,task,viewer)
+  if (op==='brief') return brief(state,viewer)
+  return {brief:brief(state,viewer),...search(state,viewer,op==='view' ? term : '')}
 }
-
 if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
-  try {
-    const args = process.argv.slice(2)
-    if (args[0]!=='demo' && args.length<4)
-      throw Error('usage: demo DIR | brief DIR PROJECT TASK [VIEWER] | view DIR PROJECT TASK [TERM] | note DIR PROJECT TASK TEXT | get DIR PROJECT TASK EVENT_ID')
-    console.log(JSON.stringify(room(...args)))
-  }
+  try { console.log(JSON.stringify(room(...process.argv.slice(2)))) }
   catch (e) { console.error(e.message); process.exitCode=1 }
 }

@@ -9,7 +9,10 @@ const verdict = {FAIL:"未通过", PASS:"通过", UNDECIDED:"待判断"}
 
 export default class Workbench extends View {
   init(_, cx) {
-    this.task = props()?.task ?? "export"
+    const bound = props() ?? {}
+    this.task = bound.task ?? "export"
+    this.project = bound.project
+    this.viewer = bound.viewer
     this.search = InputState.new({placeholder:"搜索本任务的原话、证据或编号"})
     this.input = InputState.new({placeholder:"发一条讨论消息，不改变任务范围"})
     this.search.on("submit", (_, cx) => this.refresh(cx))
@@ -32,6 +35,11 @@ export default class Workbench extends View {
 
   refresh(cx, note) {
     if (this.pending) return
+    if (!this.project || !this.viewer) {
+      this.notice = "启动方须提供项目与观看席位。"
+      cx.notify()
+      return
+    }
     const term = note ?? this.search.value()
     this.pending = true
     this.notice = ""
@@ -40,7 +48,7 @@ export default class Workbench extends View {
       try {
         const base = appHome()
         const res = await exec("node", [base + "/mods/workbench/room.mjs",
-          note ? "note" : "view", base + "/workbench-data", this.task, term])
+          note ? "note" : "view", base + "/workbench-data", this.project, this.task, term, this.viewer])
         if (res.code !== 0) throw Error("ledger unavailable")
         this.data = JSON.parse(res.stdout)
         this.query = note ? "" : term
@@ -67,15 +75,25 @@ export default class Workbench extends View {
       .rounded(7).bg(t.background).border_1().border_color(t.input).text_color(t.foreground)
     const line = (title, record, color=t.muted) => h_flex().items_start().gap(10)
       .child(div().w(96).text_color(color).child(title))
-      .child(div().flex_1().child(record.text))
+      .child(div().flex_1().child((record.redacted ? "正文与引用暂不可见" : record.text) +
+        (record.cand ? " · " + record.cand : "") + (record.job ? " · " + record.job : "") +
+        (record.predatesRule ? " · 早于现行裁决" : "") +
+        (record.dispatchPredatesRule ? " · 派单早于现行裁决" : "")))
       .child(div().text_size(11).text_color(t.dim).child("#" + record.id))
     const summary = v_flex().gap(9).p(16).bg(t.surface).rounded(10)
     if (b) {
       if (b.original) summary.child(line("原话", b.original))
       if (b.currentRule) summary.child(line("裁决  v" + b.revision, b.currentRule, t.accent))
-      if (b.review) summary.child(line("验收意见", b.review, t.blocked))
+      if (b.review) summary.child(line("验收 " + verdict[b.review.verdict], b.review, t.blocked))
       if (b.previousFailure) summary.child(line("上次未通过", b.previousFailure))
-      for (const e of b.counterexamples) summary.child(line("反例", e, t.blocked))
+      if (b.hiddenCount) summary.child(div().child("此视图有 " + b.hiddenCount + " 笔记录全部或部分隐藏"))
+      for (const e of b.reviewerCounterexamples) summary.child(line("独审反例", e, t.blocked))
+      for (const e of b.otherCounterexamples) summary.child(line("其他人反例", e, t.blocked))
+      for (const g of b.byOtherCandidate)
+        for (const e of [...g.reviewerCounterexamples, ...g.otherCounterexamples])
+          summary.child(line("其他候选 " + g.candidate, e))
+      for (const l of b.lines)
+        summary.child(div().child(l.line + " · " + l.job + " · 裁决 v" + l.revision + (l.voided ? " · 已作废" : "")))
       for (const e of b.questions) summary.child(line("请本人判断", e, t.accent))
     }
     const messages = (this.data?.messages ?? []).map(m=>v_flex().gap(5).py(11)
@@ -85,7 +103,7 @@ export default class Workbench extends View {
           .child(m.label + (m.obsolete ? " · 已过期" : "")))
         .child(div().flex_1())
         .child(div().text_size(11).text_color(t.dim).child("#" + m.id + (m.ref ? "  ←  #" + m.ref : ""))))
-      .child(div().text_color(m.obsolete ? t.muted : t.foreground).child(m.text)))
+      .child(div().text_color(m.obsolete ? t.muted : t.foreground).child(m.redacted ? "正文与引用暂不可见" : m.text)))
     return v_flex().size_full().min_h(0).p(22).gap(14).text_size(14).bg(t.canvas).text_color(t.foreground)
       .child(h_flex().items_center().gap(14)
         .child(div().text_size(19).font_semibold().child("协作记录  /  " + this.task))

@@ -1,20 +1,21 @@
 import { indexed } from './ledger-index.mjs'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { init, append, show, event, PROTOCOL } from './ledger.mjs'
 
 export const DEMO_PROJECT = 'demo'
 
-const labels = {
-  say: '消息', reply: '回复', rule: '裁决', dispatch: '派单', candidate: '候选',
-  receipt: '回执', counter: '反例', ask: '请本人判断', judge: '验收', comment:'逐行意见',
-  mandate:'自动执行授权', revoke:'撤销自动执行授权', device:'确认装置', flag:'留给我复盘',
-  grant:'原件授权', ungrant:'撤销原件授权'
-}
+// The desktop launcher flattens core files beside the panel catalog; the
+// repository CLI uses that same catalog from mods. Keep the CLI's default labels.
+const stagedCatalog = new URL('./locale.mjs', import.meta.url)
+const { panelStrings } = await import((existsSync(stagedCatalog)
+  ? stagedCatalog : new URL('../mods/workbench/locale.mjs', import.meta.url)).href)
+const ui = panelStrings()
 const row = ({actor, command:c, obsolete, cand, job, line, revision, dispatchRevision,
   commissioned, predatesRule, dispatchPredatesRule, redacted, unsigned}) => ({
-  id:c.id, actor, kind:c.kind, scope:c.scope ?? null, label:(c.scope==='aside' ? '旁问' : labels[c.kind]) +
-    (unsigned === true ? '（未经确认装置签署）' : ''), unsigned,
+  id:c.id, actor, kind:c.kind, scope:c.scope ?? null, label:ui.kind[c.scope==='aside' ? 'aside' : c.kind] +
+    (unsigned === true ? '（' + ui.unsigned + '）' : ''), unsigned,
   cand, job, line, revision, dispatchRevision, commissioned, predatesRule, dispatchPredatesRule,
   obsolete, redacted, verdict:c.verdict ?? null, work:c.work ?? null,
   ref:c.ref ?? null, text:redacted ? null : c.text ?? (c.seat && c.job ? c.seat + ' · ' + c.job : null)
@@ -44,8 +45,10 @@ export function brief(state, viewer) {
   }
   const reviewJobs = new Set(history.filter(e=>e.command.kind==='dispatch' &&
     e.command.role==='review').map(e=>e.job))
+  const dispatches = new Map(history.filter(e=>e.command.kind==='dispatch').map(e=>[e.job,e]))
+  const lines = facts.lines.map(l=>({...l,unsigned:dispatches.get(l.job)?.unsigned ?? null}))
   const lastFailure = history.findLast(e=>e.command.kind==='judge' && e.command.verdict==='FAIL')
-  return { ...facts, original:source ?? null, currentRule:get(state.rule),
+  return { ...facts, lines, original:source ?? null, currentRule:get(state.rule),
     proposal:proposal ? row(proposal) : null, report:get(state.receipt), review:get(state.decision),
     counterexamples:current, reviewerCounterexamples:current.filter(r=>r.commissioned),
     otherCounterexamples:current.filter(r=>!r.commissioned),
@@ -65,7 +68,7 @@ export function search(state, viewer, query='', limit=25) {
       !Number.isSafeInteger(limit) || limit<=0) throw Error('limit must be a positive integer')
   if (typeof query!=='string') throw Error('query must be text')
   const needle=query.trim().toLowerCase()
-  const matches=state.history.map(e=>indexed(e,row,labels[e.command.kind]))
+  const matches=state.history.map(e=>indexed(e,row,ui.kind[e.command.kind]))
     .filter(i=>i.terms.some(v=>v.includes(needle)))
   const messages=matches.slice(-limit).reverse().map(i=>i.message)
   return {protocol:PROTOCOL, total:matches.length,shown:messages.length,limit,

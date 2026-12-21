@@ -85,12 +85,12 @@ export default class Workbench extends View {
       .hover(s=>s.opacity(0.8)).on_click((_,cx)=>action(cx)).child(text)
     const field = state => Input.new(state).flex_1().min_w(0).h(34).px(10)
       .rounded(7).bg(t.background).border_1().border_color(t.input).text_color(t.foreground)
+    const withProof = (label, e) => e.unsigned === true ? label + " · " + ui.unsigned : label
     const line = (title, record, color=t.muted) => h_flex().items_start().gap(10)
-      .child(div().w(96).text_color(color).child(title))
-      .child(div().flex_1().child((record.redacted ? ui.redacted : record.text) +
-        (record.cand ? " · " + record.cand : "") + (record.job ? " · " + record.job : "") +
-        (record.predatesRule ? " · " + ui.oldRecord : "") +
-        (record.dispatchPredatesRule ? " · " + ui.oldJob : "")))
+      .child(div().w(96).text_color(color).child(withProof(title, record)))
+      .child(div().flex_1().child([record.redacted ? ui.redacted : record.text, record.cand, record.job,
+        record.predatesRule && ui.oldRecord, record.dispatchPredatesRule && ui.oldJob]
+        .filter(Boolean).join(" · ")))
       .child(div().text_size(11).text_color(t.dim).child("#" + record.id))
     const summary = v_flex().gap(9).p(16).bg(t.surface).rounded(10)
     if (b) {
@@ -105,17 +105,20 @@ export default class Workbench extends View {
         for (const e of [...g.reviewerCounterexamples, ...g.otherCounterexamples])
           summary.child(line(ui.otherCandidate(g.candidate), e))
       for (const l of b.lines)
-        summary.child(div().child(l.line + " · " + l.job + " · " + ui.ruleVersion(l.revision) + (l.voided ? " · " + ui.voided : "")))
+        summary.child(div().child(withProof(l.line + " · " + l.job + " · " + ui.ruleVersion(l.revision) +
+          (l.voided ? " · " + ui.voided : ""), l)))
       for (const e of b.questions) summary.child(line(ui.kind.ask, e, t.accent))
     }
     const messages = (this.data?.messages ?? []).map(m=>v_flex().gap(5).py(11)
       .border_b_1().border_color(t.border).child(h_flex().items_center().gap(10)
         .child(div().font_semibold().child(person(m.actor)))
         .child(div().text_size(12).text_color(m.obsolete ? t.dim : t.muted)
-          .child((ui.kind[m.scope === "aside" ? "aside" : m.kind] ?? m.kind) + (m.obsolete ? " · " + ui.obsolete : "")))
+          .child(withProof((ui.kind[m.scope === "aside" ? "aside" : m.kind] ?? m.kind) +
+            (m.obsolete ? " · " + ui.obsolete : ""), m)))
         .child(div().flex_1())
         .child(div().text_size(11).text_color(t.dim).child("#" + m.id + (m.ref ? "  ←  #" + m.ref : ""))))
-      .child(div().text_color(m.obsolete ? t.muted : t.foreground).child(m.redacted ? ui.redacted : m.text)))
+      .when(m.redacted || m.text != null, v=>v
+        .child(div().text_color(m.obsolete ? t.muted : t.foreground).child(m.redacted ? ui.redacted : m.text))))
     return v_flex().size_full().min_h(0).p(22).gap(14).text_size(14).bg(t.canvas).text_color(t.foreground)
       .child(h_flex().items_center().gap(14)
         .child(div().text_size(19).font_semibold().child(ui.title + "  /  " + this.task))

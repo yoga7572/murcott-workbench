@@ -52,7 +52,7 @@ def run(root, options):
         (tools / name).chmod(0o700)
     (tools / "hc").symlink_to("herdr-core")
     shutil.copytree(SOURCE / "mods" / "workbench", mod)
-    for name in ("ledger.mjs", "room.mjs"):
+    for name in ("ledger.mjs", "ledger-auth.mjs", "ledger-index.mjs", "ledger-n2.mjs", "room.mjs"):
         shutil.copyfile(SOURCE / "core" / name, mod / name)
     sock = root / "run/core.sock"
     env = dict(HOME=root, ZDOTDIR=root, CFFIXED_USER_HOME=root, TMPDIR=root / "tmp",

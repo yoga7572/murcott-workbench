@@ -214,7 +214,7 @@ test('candidate uniqueness is task-local; project projection returns protocol on
   const copy=h.events.map(e=>({actor:e.actor,command:{...e.command,task:'t2',id:'z'+e.command.id,
     ...(e.command.ref?{ref:'z'+e.command.ref}:{})}}))
   assert.equal(project(O,[...h.events,...copy],'t2',O).candidate,'x')
-  assert.equal(project(O,h.events,'missing',O).protocol,3)
+  assert.equal(project(O,h.events,'missing',O).protocol,4)
 })
 function mountPanel(bound,exec){
   const source=readFileSync(new URL('../mods/workbench/main.js',import.meta.url),'utf8')

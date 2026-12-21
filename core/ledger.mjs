@@ -3,6 +3,9 @@ import { mkdirSync, lstatSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TextDecoder } from 'node:util';
+import { pointerSafe } from './ledger-index.mjs';
+import { ident, ordered, tier3, verifyDevice } from './ledger-auth.mjs';
+import { fields, checkField, registry, newPolicy, applyPolicy, administrative, summary } from './ledger-n2.mjs';
 
 // CLI: node core/ledger.mjs init DIR PROJECT OWNER     (DIR must not already exist)
 //      node core/ledger.mjs append DIR PROJECT ACTOR   (one JSON command on stdin)
@@ -16,14 +19,13 @@ import { TextDecoder } from 'node:util';
 
 // Bumped on any incompatible change to the stored schema or command format.
 // Stored in PRAGMA user_version and in meta.format; anything else is refused.
-export const FORMAT = 2;
-export const PROTOCOL = 3;
+export const FORMAT = 3;
+export const PROTOCOL = 4;
 const exact = (args, n) => need(args.length === n, `expected exactly ${n} arguments`);
 
 function need(ok, why) {
   if (!ok) throw new Error(why);
 }
-const ident = x => typeof x === 'string' && /^[a-zA-Z0-9_.:-]{1,128}$/.test(x);
 const obj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const str = x => typeof x === 'string' && x.trim().length > 0;
 const words = s => (s ? s.split(' ') : []);
@@ -35,22 +37,25 @@ const schema = new Map(Object.entries({
   candidate: ['rev gen job seat cand ref text'],
   receipt: ['rev gen job seat cand work text'],
   counter: ['cand ref text', 'rev gen job seat'], ask: ['ref text'],
-  judge: ['rev gen job seat cand receipt ref verdict text']
+  judge: ['rev gen job seat cand receipt ref verdict text'], ...fields
 }));
 const TUPLE = ['rev', 'gen', 'job', 'seat'];
 function validate(actor, c) {
   need(ident(actor) && obj(c) && schema.has(c.kind), 'invalid actor or command');
+  need(pointerSafe(c.id),'event id must be a non-secret pointer');
   const [req, opt] = schema.get(c.kind);
   const fields = ['id', 'task', 'kind', ...words(req)], extra = words(opt);
+  if (tier3(c)) extra.push('sig');
   need(fields.every(k => Object.hasOwn(c, k)) &&
        Object.keys(c).every(k => fields.includes(k) || extra.includes(k)),
     'wrong command fields');
   for (const k of Object.keys(c)) {
+    if (checkField(c,k)) continue;
     if (k === 'text') need(str(c[k]), 'empty text');
     else if (k === 'gen' || k === 'rev' || k === 'prev')
       need(Number.isSafeInteger(c[k]) && c[k] >= (k === 'prev' ? 0 : 1), k);
     else if (k === 'void')
-      need(c[k] === '*' || (Array.isArray(c[k]) && c[k].every((x, i) =>
+      need(c[k] === '*' || (Array.isArray(c[k]) && Array.from(c[k]).every((x, i) =>
         ident(x) && (i === 0 || c[k][i - 1] < x))),
         'void must be "*" or a strictly ascending list of job identifiers');
     else need(ident(c[k]), `invalid ${k}`);
@@ -65,19 +70,43 @@ function validate(actor, c) {
         'a review dispatch names its target candidate and reuses nothing');
     else need(!Object.hasOwn(c, 'target'), 'a dev dispatch has no review target');
   }
-  if (c.kind === 'counter')
+  if (['counter','comment'].includes(c.kind))
     need(TUPLE.every(k => Object.hasOwn(c, k)) || TUPLE.every(k => !Object.hasOwn(c, k)),
-      'counter dispatch tuple must be complete or absent');
+      'dispatch tuple must be complete or absent');
 }
-// Canonical for this flat schema: scalars plus validated, sorted id lists.
-function key(actor, c) {
-  return JSON.stringify([actor, Object.keys(c).sort().map(k => [k, c[k]])]);
+// Normalize only omission of the optional signature on a tier-3 command.
+// Reject a present undefined/non-JSON field via validation, not serialization.
+function snapshot(input) {
+  const c = structuredClone(input);
+  if (obj(c) && tier3(c) && !Object.hasOwn(c,'sig')) c.sig = null;
+  return c;
 }
-function machine(owner) {
+function key(actor,c) { return JSON.stringify([actor,ordered(c)]); }
+function machine(projectId,owner,verify) {
   need(ident(owner), 'owner');
   const seen = new Map(), tasks = new Map();
-  function put(actor, c, stored = false) {
+  const devices = registry(projectId,owner,verify);
+  // N3 supplies an already authenticated binding; tokens never enter the DB.
+  function checkAssignment(actor,c,b) {
+    const bad = () => { const e=Error('assignment scope mismatch or expired'); e.code='ASSIGNMENT_SCOPE'; throw e; };
+    if (!obj(b) || Object.keys(b).sort().join(',') !== 'job,line,project,seat,task' ||
+        !Object.values(b).every(ident) || !ident(actor) || actor === owner || b.seat !== actor ||
+        b.project !== projectId || b.task !== c.task || c.seat !== actor || c.job !== b.job ||
+        !['candidate','receipt','comment','counter'].includes(c.kind)) bad();
+    const t = tasks.get(b.task), j = t?.jobs.get(b.job);
+    if (!j || j.line !== b.line || j.seat !== actor || j.gen !== c.gen || j.rev !== c.rev) bad();
+    // A matching repeat of an already committed scoped event has no effect.
+    // N3 must still authenticate the credential before asking the ledger.
+    const old = seen.get(c.id);
+    if (old && old.sig === key(actor,c) && old.event.assignment &&
+        key(actor,old.event.assignment) === key(actor,b)) return;
+    if (!live(t,b.job) || j.receipt) bad();
+  }
+  function put(actor, c, assignment = null) {
+    if (assignment !== null) checkAssignment(actor,c,assignment);
     validate(actor, c);
+    if (projectId === null)
+      need(!Object.hasOwn(fields,c.kind) && (!tier3(c) || c.sig === null),'bound project required');
     const sig = key(actor, c), old = seen.get(c.id);
     if (old) {
       need(old.sig === sig, 'event id conflict');
@@ -88,7 +117,7 @@ function machine(owner) {
       // lines: line -> { role, target, gen, job } (job = current dispatch)
       // jobs: job -> dispatch + { proposal, receipt, decision, decisionSeq }
       t = { rev: 0, rule: null, ruleSeq: 0, lines: new Map(), jobs: new Map(),
-        candidates: new Set(), voided: new Set(), events: [] };
+        candidates: new Set(), voided: new Set(), events: [], ...newPolicy() };
       tasks.set(c.task, t);
     }
     const seq = seen.size + 1;
@@ -116,6 +145,8 @@ function machine(owner) {
     // The candidate a seat of this dispatch may speak about.
     const subject = j => (j.role === 'dev' ? j.proposal : j.target);
     if (Object.hasOwn(c, 'ref')) ref(c.ref);
+    const unsigned = devices.authorization(actor,c);
+    applyPolicy(t,c,actor,owner,ref);
     switch (c.kind) {
       case 'rule':
         owned();
@@ -136,7 +167,7 @@ function machine(owner) {
         owned();
         const line = t.lines.get(c.line);
         const other = seen.get(c.job)?.event.command;
-        if (!stored) need(!(other?.task === c.task && other.kind === 'dispatch') && !t.jobs.has(c.id),
+        need(!(other?.task === c.task && other.kind === 'dispatch') && !t.jobs.has(c.id),
           'dispatch event id collides with another dispatch job');
         need(c.rev === t.rev && c.gen === (line?.gen ?? 0) + 1 && !t.jobs.has(c.job),
           'stale or reused dispatch');
@@ -168,6 +199,13 @@ function machine(owner) {
         j.receipt = c.id;
         break;
       }
+      case 'comment':
+        if (Object.hasOwn(c,'job')) {
+          const j = job();
+          need(actor === c.seat,'wrong seat');
+          need(live(t,j.job) && !j.receipt,'inactive comment assignment');
+        }
+        break;
       case 'counter':
         // Anyone may raise a counterexample. With a dispatch tuple it is
         // filed as that seat's own finding on the candidate it covers.
@@ -191,7 +229,8 @@ function machine(owner) {
       }
       // say/reply/ask carry evidence only, never an implicit rule or judgment.
     }
-    const event = { actor, command: structuredClone(c), seq };
+    devices.apply(c);
+    const event = { actor, command: structuredClone(c), seq, unsigned, assignment };
     seen.set(c.id, { sig, event }); t.events.push(event);
     return true;
   }
@@ -208,7 +247,8 @@ function machine(owner) {
     const base = { protocol: PROTOCOL, task, viewer, revision: t?.rev ?? 0, rule: t?.rule ?? null,
       assignment: null, generation: null, assignee: null, candidate: null, work: 'NO_RECEIPT',
       receipt: null, verdict: 'UNDECIDED', decision: null, decisionPredatesRule: false,
-      hiddenCount: 0, redactedCount: 0, lines: [], history: [] };
+      hiddenCount: 0, redactedCount: 0, lines: [], history: [],
+      n2:summary([],devices.inventory,viewer === owner) };
     if (!t) return base;
     const jobs = [...t.jobs.values()];
     const active = j => live(t, j.job);
@@ -225,22 +265,23 @@ function machine(owner) {
       if (viewer !== owner && (!mine.length || mine.some(j => !j.receipt))) locked.add(x);
     }
     // Build attribution in event order (never borrow a FUTURE commission).
-    const commissions = new Map(), delivered = new Map(), metadata = new Map();
+    const commissions = new Map(), delivered = new Map(), proposals = new Map(), metadata = new Map();
     const taint = new Set(), hidden = new Set(), redacted = new Set();
     let revision = 0;
     const reviewAt = (seat, cand) => commissions.get(seat)?.get(cand);
-    for (const { actor, command: c, seq } of t.events) {
+    for (const { actor, command: c, seq, unsigned, assignment } of t.events) {
       if (c.kind === 'rule') revision = c.rev;
       const direct = t.jobs.get(c.job);
       if (c.kind === 'dispatch' && direct.role === 'review') {
         if (!commissions.has(c.seat)) commissions.set(c.seat, new Map());
         commissions.get(c.seat).set(c.target, direct);
       }
-      if (c.kind === 'candidate') delivered.set(c.cand, direct);
+      if (c.kind === 'candidate') { delivered.set(c.cand,direct); proposals.set(c.job,c.cand); }
       const parent = metadata.get(c.ref);
       const assignments = commissions.get(actor);
-      const discussion = ['say','reply','ask'].includes(c.kind);
+      const discussion = ['say','reply','ask','comment'].includes(c.kind);
       const cand = c.cand ?? c.target ?? (c.kind === 'dispatch' ? c.reuse : null)
+        ?? (c.kind === 'comment' && direct ? (direct.role === 'review' ? direct.target : proposals.get(direct.job)) : null)
         ?? parent?.cand ?? (discussion && assignments?.size === 1 ? assignments.keys().next().value : null);
       const commission = reviewAt(actor, cand);
       const inherited = t.jobs.get(parent?.job);
@@ -269,21 +310,24 @@ function machine(owner) {
       const peer = viewer !== owner && actor !== viewer && !official && ownCommission &&
         (scoped ? locked.has(cand) && ownCommission.has(cand)
           : [...ownCommission.keys()].some(x => locked.has(x)));
+      const denied = viewer !== owner && (administrative(c.kind) || t.access.get(viewer)?.get(c.id) === false);
       const quoted = taint.has(c.ref) || taint.has(c.receipt);
       const keepFact = actor === owner && (c.kind === 'rule' || c.kind === 'judge');
       let command = structuredClone(c);
-      if (peer || quoted) {
+      if (denied || peer || quoted) {
         taint.add(c.id);
-        if (keepFact) {
+        if (!denied && keepFact) {
           redacted.add(c.id);
-          delete command.text; delete command.ref; delete command.receipt;
+          delete command.text; delete command.ref; delete command.receipt; delete command.sig;
           if (!scoped) Object.assign(meta, {cand:null, job:null, line:null, dispatchRevision:null,
             dispatchPredatesRule:false});
         } else hidden.add(c.id);
       }
-      base.history.push({ seq, actor, command, ...meta, redacted: redacted.has(c.id) });
+      base.history.push({ seq, actor, command, ...meta, unsigned,
+        ...(assignment && !redacted.has(c.id) ? {assignment:structuredClone(assignment)} : {}), redacted: redacted.has(c.id) });
     }
     base.history = base.history.filter(e => !hidden.has(e.command.id));
+    base.n2 = summary(base.history,devices.inventory,viewer === owner);
     base.redactedCount = redacted.size;
     base.hiddenCount = hidden.size + redacted.size;
     const visible = new Map(base.history.map(e => [e.command.id,e]));
@@ -320,15 +364,15 @@ function machine(owner) {
     return { protocol:PROTOCOL, task, id, ...entry, kind:entry.command.kind,
       text:entry.command.text ?? null };
   }
-  return { put, view, get };
+  return { put, view, get, owner };
 }
 
 // Pure projection of ordered, externally bound envelopes. No input mutation.
 export function project(owner, events, task, viewer) {
   exact(arguments,4); need(ident(viewer), 'viewer required');
   need(Array.isArray(events), 'events');
-  const m = machine(owner);
-  for (const e of events) m.put(e.actor, e.command);
+  const m = machine(null,owner,verifyDevice);
+  for (const e of events) m.put(e.actor,snapshot(e.command));
   return m.view(task, viewer);
 }
 
@@ -344,12 +388,14 @@ export function init(dir, project, owner) {
       PRAGMA user_version=${FORMAT};
       CREATE TABLE meta(format INTEGER NOT NULL, project TEXT NOT NULL, owner TEXT NOT NULL);
       CREATE TABLE events(seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL,
-                          actor TEXT NOT NULL, body TEXT NOT NULL);`);
+                          actor TEXT NOT NULL, body TEXT NOT NULL, assignment TEXT);
+      CREATE TABLE assignment_anomalies(seq INTEGER PRIMARY KEY, task TEXT NOT NULL,
+                          actor TEXT NOT NULL, code TEXT NOT NULL);`);
     db.prepare('INSERT INTO meta VALUES (?,?,?)').run(FORMAT, project, owner);
     db.exec('COMMIT');
   } finally { db.close(); }
 }
-function withLedger(dir, project, writable, fn) {
+function withLedger(dir, project, verify, writable, fn) {
   need(ident(project), 'expected project id required');
   const file = join(dir, 'ledger.sqlite');
   need(lstatSync(dir).isDirectory(), 'not a ledger directory');
@@ -375,11 +421,11 @@ function withLedger(dir, project, writable, fn) {
     need(meta.length === 1 && meta[0].format === FORMAT, 'bad metadata or format version');
     need(meta[0].project === project,
       `project mismatch: ledger belongs to "${meta[0].project}", caller expected "${project}"`);
-    const m = machine(meta[0].owner);
+    const m = machine(project,meta[0].owner,verify);
     let next = 1;
     for (const row of db.prepare('SELECT * FROM events ORDER BY seq').iterate()) {
       const c = JSON.parse(row.body);
-      need(row.seq === next++ && c.id === row.id && m.put(row.actor, c, true),
+      need(row.seq === next++ && c.id === row.id && m.put(row.actor,snapshot(c),row.assignment === null ? null : JSON.parse(row.assignment)),
         'damaged history');
     }
     const result = fn(m, db);
@@ -387,22 +433,74 @@ function withLedger(dir, project, writable, fn) {
     return result;
   } finally { db.close(); } // closing an uncommitted transaction rolls it back
 }
-export function append(dir, project, actor, command) {
-  exact(arguments,4);
-  return withLedger(dir, project, true, (m, db) => {
-    const fresh = m.put(actor, command);
-    if (fresh) db.prepare('INSERT INTO events(id,actor,body) VALUES (?,?,?)')
-      .run(command.id, actor, JSON.stringify(command));
-    return { protocol:PROTOCOL, id: command.id, inserted: fresh };
+// The verifier is trusted host configuration, never command-controlled. Each
+// operation builds/replays with the SAME verifier used for the pending append.
+export function ledgerFor(projectId,verify) {
+  exact(arguments,2); need(ident(projectId) && typeof verify === 'function','bound project and verifier required');
+  return Object.freeze({
+    project(owner,events,task,viewer) {
+      exact(arguments,4); need(ident(viewer),'viewer required'); need(Array.isArray(events),'events');
+      const m = machine(projectId,owner,verify);
+      for (const e of events) m.put(e.actor,snapshot(e.command),e.assignment ?? null);
+      return m.view(task,viewer);
+    },
+    append(dir,actor,command) {
+      exact(arguments,3);
+      const c = snapshot(command);
+      return withLedger(dir,projectId,verify,true,(m,db) => {
+        const fresh = m.put(actor,c);
+        if (fresh) db.prepare('INSERT INTO events(id,actor,body) VALUES (?,?,?)')
+          .run(c.id,actor,JSON.stringify(c));
+        return { protocol:PROTOCOL, id:c.id, inserted:fresh };
+      });
+    },
+    appendAssigned(dir,actor,binding,command) {
+      exact(arguments,4); need(ident(actor),'bound seat required');
+      need(obj(binding),'authenticated assignment required');
+      const b = structuredClone(binding), c = snapshot(command);
+      need(obj(c),'command required');
+      const result=withLedger(dir,projectId,verify,true,(m,db) => {
+        try {
+          const fresh = m.put(actor,c,b);
+          if (fresh) db.prepare('INSERT INTO events(id,actor,body,assignment) VALUES (?,?,?,?)')
+            .run(c.id,actor,JSON.stringify(c),JSON.stringify(b));
+          return {protocol:PROTOCOL,id:c.id,inserted:fresh};
+        } catch (e) {
+          if (e.code !== 'ASSIGNMENT_SCOPE') throw e;
+          // No command text, token, signature, or cross-project payload in logs.
+          db.prepare('INSERT INTO assignment_anomalies(task,actor,code) VALUES (?,?,?)')
+            .run(ident(b.task) ? b.task : 'unknown',actor,'ASSIGNMENT_SCOPE');
+          return null; // commit anomaly alone, then fail the caller
+        }
+      });
+      need(result,'assignment scope mismatch or expired');
+      return result;
+    },
+    anomalies(dir,task,viewer) {
+      exact(arguments,3); need(ident(task) && ident(viewer),'task and viewer required');
+      return withLedger(dir,projectId,verify,false,(m,db) => {
+        need(viewer === m.owner,'owner required');
+        return db.prepare('SELECT seq,task,actor,code FROM assignment_anomalies WHERE task=? ORDER BY seq').all(task);
+      });
+    },
+    show(dir,task,viewer) {
+      exact(arguments,3); need(ident(viewer),'viewer required');
+      return withLedger(dir,projectId,verify,false,m=>m.view(task,viewer));
+    },
+    event(dir,task,id,viewer) {
+      exact(arguments,4); need(ident(viewer),'viewer required');
+      return withLedger(dir,projectId,verify,false,m=>m.get(task,id,viewer));
+    }
   });
 }
-export function show(dir, project, task, viewer) {
-  exact(arguments,4); need(ident(viewer), 'viewer required');
-  return withLedger(dir, project, false, m => m.view(task, viewer));
+export function append(dir,project,actor,command) {
+  exact(arguments,4); return ledgerFor(project,verifyDevice).append(dir,actor,command);
 }
-export function event(dir, project, task, id, viewer) {
-  exact(arguments,5); need(ident(viewer), 'viewer required');
-  return withLedger(dir, project, false, m => m.get(task, id, viewer));
+export function show(dir,project,task,viewer) {
+  exact(arguments,4); return ledgerFor(project,verifyDevice).show(dir,task,viewer);
+}
+export function event(dir,project,task,id,viewer) {
+  exact(arguments,5); return ledgerFor(project,verifyDevice).event(dir,task,id,viewer);
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

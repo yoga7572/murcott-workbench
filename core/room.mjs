@@ -1,3 +1,4 @@
+import { indexed } from './ledger-index.mjs'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { init, append, show, event, PROTOCOL } from './ledger.mjs'
@@ -6,14 +7,17 @@ export const DEMO_PROJECT = 'demo'
 
 const labels = {
   say: '消息', reply: '回复', rule: '裁决', dispatch: '派单', candidate: '候选',
-  receipt: '回执', counter: '反例', ask: '请本人判断', judge: '验收'
+  receipt: '回执', counter: '反例', ask: '请本人判断', judge: '验收', comment:'逐行意见',
+  mandate:'自动执行授权', revoke:'撤销自动执行授权', device:'确认装置', flag:'留给我复盘',
+  grant:'原件授权', ungrant:'撤销原件授权'
 }
 const row = ({actor, command:c, obsolete, cand, job, line, revision, dispatchRevision,
-  commissioned, predatesRule, dispatchPredatesRule, redacted}) => ({
-  id:c.id, actor, kind:c.kind, scope:c.scope ?? null, label:c.scope==='aside' ? '旁问' : labels[c.kind],
+  commissioned, predatesRule, dispatchPredatesRule, redacted, unsigned}) => ({
+  id:c.id, actor, kind:c.kind, scope:c.scope ?? null, label:(c.scope==='aside' ? '旁问' : labels[c.kind]) +
+    (unsigned === true ? '（未经确认装置签署）' : ''), unsigned,
   cand, job, line, revision, dispatchRevision, commissioned, predatesRule, dispatchPredatesRule,
   obsolete, redacted, verdict:c.verdict ?? null, work:c.work ?? null,
-  ref:c.ref ?? null, text:redacted ? null : c.text ?? (c.seat + ' · ' + c.job)
+  ref:c.ref ?? null, text:redacted ? null : c.text ?? (c.seat && c.job ? c.seat + ' · ' + c.job : null)
 })
 function checkView(state, viewer) {
   if (typeof viewer !== 'string' || !viewer.trim() || state?.viewer !== viewer ||
@@ -61,9 +65,9 @@ export function search(state, viewer, query='', limit=25) {
       !Number.isSafeInteger(limit) || limit<=0) throw Error('limit must be a positive integer')
   if (typeof query!=='string') throw Error('query must be text')
   const needle=query.trim().toLowerCase()
-  const matches=state.history.filter(({actor,command:c})=>
-    [actor,labels[c.kind],...Object.values(c)].some(v=>String(v).toLowerCase().includes(needle)))
-  const messages=matches.slice(-limit).reverse().map(row)
+  const matches=state.history.map(e=>indexed(e,row,labels[e.command.kind]))
+    .filter(i=>i.terms.some(v=>v.includes(needle)))
+  const messages=matches.slice(-limit).reverse().map(i=>i.message)
   return {protocol:PROTOCOL, total:matches.length,shown:messages.length,limit,
     truncated:matches.length>messages.length,messages}
 }

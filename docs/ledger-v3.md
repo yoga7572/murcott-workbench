@@ -1,5 +1,7 @@
 # N1: event and room protocol v3
 
+Historical format 2. For the current format 3 / protocol 4 see [N2](ledger-v4.md).
+
 Base for this change: 76f172ec4762662297764628e053910833b30be0 (supplied source snapshot).
 Successful JSON responses have `protocol:3`. SQLite format remains 2 (same tables and
 wire commands). No database migration or automatic identity upgrade. CLI errors go

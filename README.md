@@ -1,31 +1,36 @@
-# Rex2
+# Murcott
 
-Rex2 is a lightweight workbench for people and coding agents to discuss a change, inspect the same candidate and keep delivery separate from acceptance.
+Murcott is a lightweight workbench for people and coding agents to discuss a change, inspect the same candidate and keep delivery separate from acceptance.
 
 ## Run locally
 
 Use Node.js 24 with its built-in SQLite module. The command line needs no dependency install. This example creates an isolated local ledger with synthetic CSV export data.
 
 ```sh
-node --test
-workspace="$(mktemp -d)"
-node room.mjs demo "$workspace/data"
-node room.mjs brief "$workspace/data" demo export product
-node room.mjs brief "$workspace/data" demo export reviewer
-node room.mjs view "$workspace/data" demo export 123 product
-node room.mjs note "$workspace/data" demo export 'Which cases still fail?' panel
-node room.mjs get "$workspace/data" demo export ex1 product
+(
+  set -eu
+  node --test
+  workspace="$(mktemp -d "${TMPDIR:-/tmp}/murcott-demo.XXXXXX")"
+  trap 'rm -rf -- "$workspace"' 0
+  trap 'exit 1' HUP INT TERM
+  node room.mjs demo "$workspace/data"
+  node room.mjs brief "$workspace/data" demo export product
+  node room.mjs brief "$workspace/data" demo export reviewer
+  node room.mjs view "$workspace/data" demo export 123 product
+  node room.mjs note "$workspace/data" demo export 'Which cases still fail?' panel
+  node room.mjs get "$workspace/data" demo export ex1 product
+)
 ```
 
 Every command after `demo` names the project the caller expects (`demo` here). A ledger records its project and format version when it is created and refuses a different project or an unknown or older format. All reads require an explicit viewing seat as the final argument. Use `product` only when the host has bound the caller to that owner. Pass an empty TERM for an unfiltered view.
 
-The example records completed work on a development line, an independent review line on the same candidate, and a failed review. A short phone number still appears in the export. Adding a discussion note leaves that finding intact. The temporary directory belongs to this example and can be removed afterwards.
+The example records completed work on a development line, an independent review line on the same candidate, and a failed review. A short phone number still appears in the export. Adding a discussion note leaves that finding intact. The example removes its temporary directory on exit, including when a command fails.
 
 ## What is here
 
 - `ledger.mjs` stores an ordered local history of decisions, assignments, candidates and receipts. A stale receipt remains searchable.
   - A task can have several live dispatch lines at once. Each dispatch names its `line` and `role` (`dev` or `review`); a review dispatch names its `target` candidate. A new dispatch replaces only the previous dispatch on the same line; late work from a replaced seat is kept and marked obsolete.
-  - An owner `rule` states what it voids: `"*"` for every dispatch, or an strictly ascending list of job identifiers (not dispatch event ids) (empty: none). Lines it does not void stay current; a judgment made before the current rule is flagged `decisionPredatesRule`.
+  - An owner `rule` states what it voids: `"*"` for every dispatch, or a strictly ascending list of job identifiers (not dispatch event ids) (empty: none). Lines it does not void stay current; a judgment made before the current rule is flagged `decisionPredatesRule`.
   - A dev dispatch may `reuse` an existing candidate id; otherwise a candidate id cannot be delivered twice within a task. Reuse takes effect only on delivery of that same candidate.
   - Anyone may file a counterexample on a candidate. One filed by a seat commissioned for that candidate counts as a review finding, even without its optional tuple.
   - A review seat cannot see peers’ findings or discussion on its candidate until its live assignments there have receipts. See the [v3 protocol](docs/ledger-v3.md) for attribution and redaction.
@@ -37,4 +42,4 @@ The example records completed work on a development line, an independent review 
 
 For a review, share the repository, exact commit, file and symbol, decision reference and test result. Readers can inspect the same revision with `git show <commit>:<path>`. Keep personal chat, credentials and runtime databases outside version control.
 
-The ledger trusts the caller to bind identity and protect access to the files. A terminal status or a chat message cannot establish authorization. The local panel posts discussion only. Authenticated cross-device routing is still under development. The trusted panel host must supply `project` and `viewer` props; missing bindings disable reads and notes.
+The ledger trusts the caller to bind identity and protect access to the files. A terminal status or a chat message cannot establish authorization. The local panel posts discussion only. Authenticated cross-device routing is still under development. The trusted panel host must supply `project` and `viewer` props; missing bindings disable reads and notes. The isolated demo explicitly opens project `demo` as `reviewer`, not as the owner. Panel labels support `locale` values `zh-CN` (default), `zh-TW`, and `en`.

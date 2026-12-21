@@ -50,7 +50,10 @@ fields below; optional fields in parentheses:
 All reads reject an omitted/blank viewer or extra arguments. Cross-project reads
 and writes fail naming the actual ledger. No similar record is substituted for a
 missing/hidden id. The GPUI panel must receive validated project and viewer props
-from its host. No default project or owner seat is chosen.
+from its host. No default project or owner seat is chosen. The demo launcher passes project
+`demo` and viewer `reviewer` explicitly. Optional panel `locale` is `zh-CN`
+(default), `zh-TW`, or `en`. Localized UI uses the room row's `kind` and optional
+`scope` (null for non-`say` rows) rather than the legacy `label`.
 
 ## Visibility and attribution
 
@@ -96,6 +99,9 @@ From the isolated extracted flat project on Node 24 run `node --test` with a
 POSIX shell available. No package install, git history, network or live database
 is required. The README check runs the exact fenced commands in a fresh temp
 area; its nested full test run skips only the already-running README check.
+The shell block uses an explicit template rooted in TMPDIR (or /tmp) and an
+exit trap; M asserts cleanup on success and on a forced failure after SQLite
+creation. It does not discover the ledger by scanning any system directory.
 For the GUI only the actual panel call path is exercised with a host adapter;
 native Herdr rendering and system identity plumbing require the real host.
 

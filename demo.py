@@ -83,6 +83,11 @@ def run(root, options):
 
     version = call("herdr-app", "--version").split()[-1]
     (home / "update-notes.json").write_text(json.dumps(dict(last_run=version)))
+    # Keep relative panel imports available even when the staging list only copied main.js.
+    for asset in ("locale.mjs", "product.mjs"):
+        destination = mod / asset
+        if not destination.is_file():
+            destination.write_bytes((Path(__file__).resolve().parent / "workbench" / asset).read_bytes())
     call("node", mod / "room.mjs", "demo", home / "workbench-data")
     server, window = None, None
     try:
@@ -96,7 +101,7 @@ def run(root, options):
         call("herdr-app", "status")
         time.sleep(.4)
         command("space.new", folder=str(project), name="Workbench")
-        tab = command("tab.new", mod="workbench", name="协作记录", props={"task": "export"})
+        tab = command("tab.new", mod="workbench", name="协作记录", props={"task": "export", "project": "demo", "viewer": "reviewer"})
         print("本地演示已打开。仅用虚构数据，按 ⌘Q 退出后清除本次消息。", flush=True)
         if options.smoke:
             time.sleep(1.8)

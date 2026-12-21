@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readdirSync,readFileSync, mkdtempSync, rmSync, truncateSync, statSync, existsSync} from 'node:fs'
+import {readdirSync,readFileSync, mkdirSync, mkdtempSync, rmSync, truncateSync, statSync, existsSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {append as put, show as see, event} from './ledger.mjs'
 import {brief, demo, room, search, DEMO_PROJECT as P} from './room.mjs'
+import {PRODUCT_NAME, README_CHILD_ENV} from './workbench/product.mjs'
 
 const append = (dir, who, c) => put(dir, P, who, c)
 const show = (dir, task) => see(dir, P, task,'product')
@@ -108,37 +109,66 @@ test('I 按编号直达原件不受 50 条后续提及影响，搜索回报总�
   assert.throws(()=>event(dir,P,'other-task','orig-run','product'),/no event/)
 })
 
-test('M README 示例：逐行执行，包括 node --test 和明确的 reviewer 视图',
-  {skip: process.env.REX_README_CHILD==='1' ? 'outer M is running the exact shell block' : false}, t=>{
+// Execute the fenced shell block verbatim. The shell function is a harness:
+// it pins the current Node binary and, on the failure path, proves that the
+// SQLite file exists immediately before failing. No stdout scraping for paths.
+const readmeHarness=String.raw`
+readme_node=$1
+mode=$2
+node() {
+  if [ "$#" -ge 3 ] && [ "$1" = room.mjs ] && [ "$2" = demo ]; then
+    case "$3" in "$TMPDIR"/*/data) ;; *) return 96 ;; esac
+  fi
+  if [ "$mode" = fail ] && [ "$#" -ge 3 ] && [ "$1" = room.mjs ] && [ "$2" = get ]; then
+    test -s "$3/ledger.sqlite" || return 97
+    printf '%s\n' 'injected failure after ledger creation' >&2
+    return 98
+  fi
+  command "$readme_node" "$@" || return "$?"
+  if [ "$#" -eq 1 ] && [ "$1" = --test ]; then
+    printf '%s\n' 'README child suite completed'
+  fi
+}
+`
+
+test('M README 示例：原样执行子套件和示例，成功与失败均清理',
+  {skip: process.env[README_CHILD_ENV]==='1' ? 'outer M is running the exact shell block' : false}, t=>{
   const root=mkdtempSync(join(tmpdir(),'workbench-readme-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
+  const temp=join(root,'examples with spaces')
+  mkdirSync(temp)
   const cwd=fileURLToPath(new URL('.',import.meta.url))
   const readme=readFileSync(join(cwd,'README.md'),'utf8')
+  assert.equal(readme.split('\n')[0],'# '+PRODUCT_NAME)
   const blocks=[...readme.matchAll(/^\x60\x60\x60sh\n([\s\S]*?)^\x60\x60\x60$/gm)]
   assert.equal(blocks.length,1)
   const script=blocks[0][1]
-  assert.deepEqual(script.trim().split('\n'), [
-    'node --test','workspace="$(mktemp -d)"','node room.mjs demo "$workspace/data"',
-    'node room.mjs brief "$workspace/data" demo export product',
-    'node room.mjs brief "$workspace/data" demo export reviewer',
-    'node room.mjs view "$workspace/data" demo export 123 product',
-    "node room.mjs note \"$workspace/data\" demo export 'Which cases still fail?' panel",
-    'node room.mjs get "$workspace/data" demo export ex1 product'
-  ])
-  const env={...process.env,TMPDIR:root,REX_README_CHILD:'1'}
+  const env={...process.env,TMPDIR:temp,[README_CHILD_ENV]:'1'}
   delete env.NODE_TEST_CONTEXT
-  const r=spawnSync('sh',['-eu','-c',script],{cwd,env,encoding:'utf8',maxBuffer:8*1024*1024})
+  const run=mode=>spawnSync('sh',['-eu','-c',readmeHarness+script,'readme-test',process.execPath,mode],
+    {cwd,env,encoding:'utf8',maxBuffer:8*1024*1024})
+
+  const r=run('pass')
   assert.equal(r.status,0,r.stderr+'\n'+r.stdout)
-  const [demo,b,v,h,n,g]=r.stdout.trimEnd().split('\n').slice(-6).map(s=>JSON.parse(s))
-  assert.equal(demo.project,'demo'); assert.equal(demo.initialized,true)
+  assert.match(r.stdout,/README child suite completed/)
+  assert.deepEqual(readdirSync(temp),[])
+  const [created,b,v,h,n,g]=r.stdout.trimEnd().split('\n').slice(-6).map(s=>JSON.parse(s))
+  assert.equal(created.project,'demo');assert.equal(created.initialized,true)
   assert.deepEqual([b.viewer,b.verdict,b.work,b.candidate,b.counterexamples[0].id],
     ['product','FAIL','DONE','csv-v1','ex1'])
   assert.equal(v.viewer,'reviewer')
   assert.ok(h.messages.some(x=>x.id==='ex1'))
   assert.equal(n.messages[0].text,'Which cases still fail?')
   assert.equal(g.actor,'reviewer')
-  const example=readdirSync(root).map(p=>join(root,p,'data')).find(p=>existsSync(join(p,'ledger.sqlite')))
-  assert.ok(example)
+
+  const failed=run('fail')
+  assert.equal(failed.status,98,failed.stderr+'\n'+failed.stdout)
+  assert.match(failed.stdout,/README child suite completed/)
+  assert.match(failed.stderr,/injected failure after ledger creation/)
+  assert.deepEqual(readdirSync(temp),[])
+
+  const example=join(root,'wrong-project')
+  demo(example)
   const bad=spawnSync(process.execPath,[cli,'brief',example,'elsewhere','export','product'],{encoding:'utf8'})
   assert.notEqual(bad.status,0);assert.match(bad.stderr,/project mismatch/)
 })

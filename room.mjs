@@ -10,7 +10,7 @@ const labels = {
 }
 const row = ({actor, command:c, obsolete, cand, job, line, revision, dispatchRevision,
   commissioned, predatesRule, dispatchPredatesRule, redacted}) => ({
-  id:c.id, actor, kind:c.kind, label:c.scope==='aside' ? '旁问' : labels[c.kind],
+  id:c.id, actor, kind:c.kind, scope:c.scope ?? null, label:c.scope==='aside' ? '旁问' : labels[c.kind],
   cand, job, line, revision, dispatchRevision, commissioned, predatesRule, dispatchPredatesRule,
   obsolete, redacted, verdict:c.verdict ?? null, work:c.work ?? null,
   ref:c.ref ?? null, text:redacted ? null : c.text ?? (c.seat + ' · ' + c.job)

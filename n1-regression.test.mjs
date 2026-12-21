@@ -7,6 +7,8 @@ import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 import {project,append,show,event} from './ledger.mjs'
 import {brief,search,room,demo} from './room.mjs'
+import {panelLocales,panelStrings} from './workbench/locale.mjs'
+import {WORKBENCH_MODULE,WORKBENCH_DATA_DIR} from './workbench/product.mjs'
 
 const O='product', T='t'
 function sample(){
@@ -214,24 +216,97 @@ test('candidate uniqueness is task-local; project projection returns protocol on
   assert.equal(project(O,[...h.events,...copy],'t2',O).candidate,'x')
   assert.equal(project(O,h.events,'missing',O).protocol,3)
 })
-test('workbench passes bound project and viewer through the actual refresh argv',async ()=>{
+function mountPanel(bound,exec){
   const source=readFileSync(new URL('./workbench/main.js',import.meta.url),'utf8')
-  // GPUI and herdr are host-only; only replace imports. Exercise the real
-  // refresh/post branches with an in-memory adapter, not a copy of the argv.
+  // Replace imports with a host adapter, then execute real init, refresh,
+  // rendering and post. The demo case takes props from demo.py, not a fixture.
   const code=source.replace(/^import .+$/gm,'').replace('export default class','return class')
-  const calls=[]
-  const Panel=Function('View','appHome','exec',code)(class{},()=>'/demo',
-    async(cmd,args)=>{calls.push([cmd,args]);return {code:0,stdout:'{}'}})
+  const rendered=[]
+  const view=()=>new Proxy({}, {get:(_, key)=>(...args)=>{
+    if(key==='child' && typeof args[0]==='string')rendered.push(args[0])
+    if(key==='when' && args[0])args[1](view())
+    return view()
+  }})
+  const InputState={new:()=>{
+    let value=''
+    return {on(){},value:()=>value,set_value:v=>{value=v}}
+  }}
+  const Panel=Function('View','appHome','exec','props','checking','InputState','panelStrings',
+    'WORKBENCH_MODULE','WORKBENCH_DATA_DIR','theme','div','h_flex','v_flex','Input',code)(
+    class{},()=>'/demo',exec,()=>bound,()=>false,InputState,panelStrings,
+    WORKBENCH_MODULE,WORKBENCH_DATA_DIR,()=>({}),view,view,view,{new:view})
   const panel=new Panel()
   const cx={notify(){},spawn(f){this.done=f(this)}}
-  panel.task='export';panel.project='example';panel.viewer='B'
-  panel.search={value:()=>'',set_value(){}}
-  panel.input={value:()=>'message',set_value(){}}
-  panel.refresh(cx);await cx.done
-  panel.post(cx);await cx.done
+  panel.init(null,cx)
+  return {panel,cx,render:()=>{rendered.length=0;panel.render();return [...rendered]}}
+}
+test('workbench passes bound project and viewer through the actual refresh argv',async ()=>{
+  const calls=[]
+  const {panel,cx}=mountPanel({task:'export',project:'example',viewer:'B'},
+    async(cmd,args)=>{calls.push([cmd,args]);return {code:0,stdout:'{}'}})
+  await cx.done
+  panel.input.set_value('message');panel.post(cx);await cx.done
   const prefix=['/demo/mods/workbench/room.mjs']
-  assert.deepEqual(calls.map(c=>c[1]),[
-    [...prefix,'view','/demo/workbench-data','example','export','','B'],
-    [...prefix,'note','/demo/workbench-data','example','export','message','B']])
+  assert.deepEqual(calls,[
+    ['node',[...prefix,'view','/demo/workbench-data','example','export','','B']],
+    ['node',[...prefix,'note','/demo/workbench-data','example','export','message','B']]])
   panel.viewer='';panel.refresh(cx);assert.equal(calls.length,2)
+})
+test('demo.py tab.new supplies a non-owner viewer through the panel to the real room',async t=>{
+  const {put,args:db}=local(t)
+  const py=readFileSync(new URL('./demo.py',import.meta.url),'utf8')
+  const launch=py.match(/^\s*tab = command\("tab\.new", mod="workbench",[^\r\n]*\bprops=(\{[^\r\n]*\})\)\s*$/m)
+  assert.ok(launch,'demo.py must open the workbench with explicit props')
+  const bound=JSON.parse(launch[1])
+  assert.deepEqual([bound.project,bound.viewer,bound.task],['demo','reviewer','export'])
+  assert.notEqual(bound.viewer,O)
+  put(O,'peer-job','dispatch',{rev:1,gen:1,job:'peer-1',seat:'peer',line:'peer',role:'review',target:'csv-v1'})
+  put('peer','peer-ex','counter',{cand:'csv-v1',ref:'c1',text:'peer-only finding'})
+  const requests=[]
+  const {panel,cx,render}=mountPanel(bound,async(_,argv)=>{
+    const [path,op,dir,project,task,term,viewer]=argv
+    assert.equal(path,'/demo/mods/workbench/room.mjs')
+    assert.equal(dir,'/demo/workbench-data')
+    requests.push([op,project,task,term,viewer])
+    // Only translate the adapter's fictional path to the private test fixture;
+    // use the actual room operation and identity unchanged.
+    return {code:0,stdout:JSON.stringify(room(op,db[0],project,task,term,viewer))}
+  })
+  await cx.done
+  assert.equal(panel.status,'ready')
+  assert.equal(panel.data.brief.viewer,'reviewer')
+  assert.equal(panel.data.brief.hiddenCount,1)
+  assert.ok(!panel.data.messages.some(m=>m.id==='peer-ex'))
+  assert.ok(panel.data.messages.some(m=>m.id==='ex1'))
+  assert.ok(render().includes(panel.ui.acceptance(panel.ui.verdict.FAIL)))
+  panel.input.set_value('demo note');panel.post(cx);await cx.done
+  assert.equal(panel.data.messages[0].actor,'reviewer')
+  assert.deepEqual(requests,[
+    ['view','demo','export','','reviewer'],
+    ['note','demo','export','demo note','reviewer']])
+})
+test('unbound or invalid launcher props never read; rendered status is not loading', async()=>{
+  for(const props of [{task:'export'}, {project:'demo',viewer:' '}, {viewer:'reviewer'}]){
+    let calls=0
+    const {panel,cx,render}=mountPanel({...props,locale:'en'},async()=>{calls++;return {code:0,stdout:'{}'}})
+    await cx.done
+    assert.equal(calls,0)
+    assert.equal(panel.status,'unbound')
+    assert.ok(render().includes('Cannot read: missing identity'))
+    assert.ok(!render().includes('Reading'))
+  }
+  const {panel,cx,render}=mountPanel({project:'demo',viewer:'reviewer',locale:'zh-TW'},async()=>({code:1}))
+  await cx.done
+  assert.equal(panel.status,'error')
+  assert.ok(render().includes('讀取失敗'))
+  assert.ok(!render().includes('讀取中'))
+})
+test('all three panel locales cover the same UI keys and format values',()=>{
+  assert.deepEqual(panelLocales,['zh-CN','zh-TW','en'])
+  const shape=d=>Object.entries(d).map(([key,value])=>[key,typeof value==='object'?shape(value):typeof value])
+  for(const locale of panelLocales)assert.deepEqual(shape(panelStrings(locale)),shape(panelStrings('en')))
+  assert.equal(panelStrings('unknown'),panelStrings('zh-CN'))
+  assert.equal(panelStrings('en').hiddenCount(1),'1 record is fully or partly hidden')
+  assert.equal(panelStrings('en').kind.aside,'Aside')
+  assert.equal(panelStrings('zh-TW').ruleVersion(2),'裁決 v2')
 })

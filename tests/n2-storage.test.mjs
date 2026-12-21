@@ -59,7 +59,7 @@ test('bootstrap proof-of-possession + owner binding; rotation checks pre-event r
 });
 
 test('signed content binds domain/project/task/actor/device/id and canonical field order',()=>{
-  const wire='["herder.ledger.action",4,"repo","product","product","d1",[["id","r"],["kind","rule"],["prev",0],["ref","q"],["rev",1],["task","one"],["text","verify"],["void",[]]]]';
+  const wire='["herder.ledger.action",5,"repo","product","product","d1",[["id","r"],["kind","rule"],["prev",0],["ref","q"],["rev",1],["task","one"],["text","verify"],["void",[]]]]';
   assert.deepEqual(signingDigest(P,O,O,rule,'d1'),createHash('sha256').update(wire).digest());
   const s=signed(rule,'d1',k1);
   const verify=cmd=>api.project(O,[E(first),E(root),E(cmd)],T,O);
@@ -84,7 +84,7 @@ test('all tier-3 paths require owner and current-key proof; ordinary dispatch/fl
     E(make('done','receipt',{...tuple,cand:'v',work:'DONE',text:'done'}),'dev')];
   const grant=make('g','grant',{ref:'q',grantee:'reader'});
   const mandate=make('m','mandate',{ref:'q',actions:['run-check'],lines:['build'],seats:['dev'],
-    maxSeconds:30,maxRounds:2,maxUnits:100,stop:'on failure'});
+    maxSeconds:30,maxRounds:2,maxUnits:100,stop:'on failure',trigger:'receipt',expiresAt:1893456000000});
   const fixed=[...stem,E(signed(grant,'d1',k1)),E(signed(mandate,'d1',k1))];
   for(const c of [make('r2','rule',{...rule,id:'r2',prev:1,rev:2}),
     make('j','judge',{...tuple,cand:'v',receipt:'done',ref:'done',verdict:'PASS',text:'passed'}),
@@ -167,7 +167,68 @@ test('scoped seat entry rejects another job, actor, project, line or terminal st
 
 test('format 2 refused without implicit migration',t=>{
   const {dir,read}=disk(t);
-  assert.equal(FORMAT,3);
+  assert.equal(FORMAT,4);
   const db=new DatabaseSync(join(dir,'ledger.sqlite')); db.exec('PRAGMA user_version=2'); db.close();
   assert.throws(read,/format version 2/);
+});
+
+test('each mandate field is signature-bound on append and SQLite replay',t=>{
+  const {dir,put,read}=disk(t);
+  const mandate=make('m','mandate',{ref:'q',actions:['dispatch-review'],lines:['review'],seats:['reviewer'],
+    maxSeconds:3600,maxRounds:3,maxUnits:1000,stop:'on refusal',trigger:'candidate',expiresAt:1893456000000});
+  const sm=signed(mandate,'d1',k1);
+  const edits=[{trigger:'receipt'},{expiresAt:1893456000001}];
+  put(root); put(first);
+  for(const edit of edits) {
+    const changed={...sm,...edit};
+    assert.notDeepEqual(signingDigest(P,O,O,sm,'d1'),signingDigest(P,O,O,changed,'d1'));
+    assert.throws(()=>put(changed),/invalid device signature/);
+    assert.throws(()=>api.project(O,[E(root),E(first),E(changed)],T,O),/invalid device signature/);
+  }
+  assert.deepEqual(read().n2.mandates,[]);
+  assert.equal(put(sm).inserted,true);
+  assert.equal(put(sm).inserted,false);
+  const expected=api.project(O,[E(root),E(first),E(sm)],T,O);
+  assert.deepEqual(read(),expected);
+  assert.deepEqual(event(dir,P,T,'m',O).command,sm);
+  const {trigger,expiresAt,unsigned}=expected.n2.mandates[0];
+  assert.deepEqual([trigger,expiresAt,unsigned],['candidate',1893456000000,false]);
+  const db=new DatabaseSync(join(dir,'ledger.sqlite'));
+  try {
+    const query=db.prepare('SELECT body FROM events WHERE id=?');
+    const update=db.prepare('UPDATE events SET body=? WHERE id=?');
+    const original=query.get('m').body;
+    assert.deepEqual(JSON.parse(original),sm);
+    for(const edit of edits) {
+      update.run(JSON.stringify({...sm,...edit}),'m');
+      assert.throws(read,/invalid device signature/);
+      assert.throws(()=>event(dir,P,T,'m',O),/invalid device signature/);
+      assert.throws(()=>put(make('try','say',{scope:'main',text:'not appended'})),/invalid device signature/);
+      update.run(original,'m');
+    }
+  } finally { db.close(); }
+  assert.deepEqual(read(),expected);
+});
+
+test('unreleased format-3 mandates are rejected without synthesizing fields or rewriting the store',t=>{
+  const {dir,put,read}=disk(t);
+  put(root);
+  const legacy=JSON.stringify(make('m','mandate',{ref:'q',actions:['dispatch-review'],lines:['review'],
+    seats:['reviewer'],maxSeconds:30,maxRounds:1,maxUnits:100,stop:'on failure',sig:null}));
+  const path=join(dir,'ledger.sqlite');
+  const db=new DatabaseSync(path);
+  try {
+    db.exec('BEGIN; PRAGMA user_version=3; UPDATE meta SET format=3;');
+    db.prepare('INSERT INTO events(id,actor,body) VALUES(?,?,?)').run('m',O,legacy);
+    db.exec('COMMIT;');
+  } finally { db.close(); }
+  assert.throws(read,/unsupported ledger format version 3.*no migration/);
+  assert.throws(()=>put(make('try','say',{scope:'main',text:'not appended'})),/unsupported ledger format version 3/);
+  const untouched=new DatabaseSync(path,{readOnly:true});
+  try {
+    assert.equal(untouched.prepare('PRAGMA user_version').get().user_version,3);
+    assert.equal(untouched.prepare('SELECT format FROM meta').get().format,3);
+    assert.equal(untouched.prepare('SELECT body FROM events WHERE id=?').get('m').body,legacy);
+    assert.equal(untouched.prepare('SELECT COUNT(*) AS n FROM events').get().n,2);
+  } finally { untouched.close(); }
 });

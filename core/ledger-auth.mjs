@@ -1,7 +1,8 @@
-// Wire format 4. Key generation, enrollment UI and one-minute challenges belong
+// Wire format 5. Key generation, enrollment UI and one-minute challenges belong
 // to the authenticated host. This module never opens key files or signs events.
 import { createHash, createPublicKey, verify } from 'node:crypto';
 
+export const WIRE_VERSION = 5;
 export const ident = x => typeof x === 'string' && /^[a-zA-Z0-9_.:-]{1,128}$/.test(x);
 export const publicKeyOK = s => typeof s === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(s);
 const signatureOK = s => typeof s === 'string' && /^[A-Za-z0-9_-]{85}[AQgw]$/.test(s);
@@ -20,7 +21,9 @@ export function signingDigest(project, owner, actor, command, device) {
   if (arguments.length !== 5 || ![project,owner,actor,device].every(ident))
     throw Error('explicit project, owner, actor and signing device required');
   const { sig: excluded, ...action } = command;
-  const payload = ['herder.ledger.action',4,project,owner,actor,device,ordered(action)];
+  // For a mandate the validated action includes trigger and expiresAt as
+  // supplied. Neither field is inferred by the signer or by replay.
+  const payload = ['herder.ledger.action',WIRE_VERSION,project,owner,actor,device,ordered(action)];
   return createHash('sha256').update(JSON.stringify(payload),'utf8').digest();
 }
 export function verifyDevice(publicKey, digest, signature) {

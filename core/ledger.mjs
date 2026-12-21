@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TextDecoder } from 'node:util';
 import { pointerSafe } from './ledger-index.mjs';
-import { ident, ordered, tier3, verifyDevice } from './ledger-auth.mjs';
+import { ident, ordered, tier3, verifyDevice, WIRE_VERSION } from './ledger-auth.mjs';
 import { fields, checkField, registry, newPolicy, applyPolicy, administrative, summary } from './ledger-n2.mjs';
 
 // CLI: node core/ledger.mjs init DIR PROJECT OWNER     (DIR must not already exist)
@@ -19,8 +19,8 @@ import { fields, checkField, registry, newPolicy, applyPolicy, administrative, s
 
 // Bumped on any incompatible change to the stored schema or command format.
 // Stored in PRAGMA user_version and in meta.format; anything else is refused.
-export const FORMAT = 3;
-export const PROTOCOL = 4;
+export const FORMAT = 4;
+export const PROTOCOL = WIRE_VERSION;
 const exact = (args, n) => need(args.length === n, `expected exactly ${n} arguments`);
 
 function need(ok, why) {

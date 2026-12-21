@@ -1,5 +1,7 @@
 # N2 ledger and room protocol v4 (SQLite format 3)
 
+Historical candidate. See [protocol v5 / format 4](ledger-v5.md) for the current contract.
+
 Base: 5037509eb47036ab128f9557d02bff774a8113ae. Supersedes
 [the v3 event and room contract](ledger-v3.md). Public JSON uses protocol:4;
 both SQLite version markers must be 3. Older, newer or corrupt stores fail

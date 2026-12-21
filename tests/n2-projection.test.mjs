@@ -14,7 +14,8 @@ const decision={id:'pass',task:T,kind:'judge',...tuple,cand:'cand',receipt:'ret'
 const comment={id:'cmt',task:T,kind:'comment',ref:'c',repo:'core',commit:'a'.repeat(40),
   path:'src/路径.mjs',lineNo:7,text:'mark here'};
 const mandate={id:'auto',task:T,kind:'mandate',ref:'c',actions:['advance-task','run-check'],
-  lines:['build'],seats:['dev'],maxSeconds:60,maxRounds:3,maxUnits:500,stop:'first failed verification'};
+  lines:['build'],seats:['dev'],maxSeconds:60,maxRounds:3,maxUnits:500,stop:'first failed verification',
+  trigger:'candidate',expiresAt:1893456000000};
 const E=(command,actor=O)=>({actor,command});
 const prefix=[E(q),E(rule),E(d),E(delivered,'dev')];
 const stub=()=>true; // Pure reducer tests only; real signatures in n2-storage.
@@ -54,8 +55,9 @@ test('unsigned tier-3 decisions are marked on history and room rows; seat and fi
 test('mandate and revoke project scoped authority, budgets and stops without scheduling work',()=>{
   const log=[...prefix,E(mandate)];
   const a=view(log).n2.mandates[0];
-  assert.deepEqual([a.ref,a.actions,a.lines,a.seats,a.maxSeconds,a.maxRounds,a.maxUnits,a.stop,a.active,a.unsigned],
-    ['c',['advance-task','run-check'],['build'],['dev'],60,3,500,mandate.stop,true,true]);
+  assert.deepEqual(a,{id:'auto',ref:'c',actions:['advance-task','run-check'],lines:['build'],seats:['dev'],
+    maxSeconds:60,maxRounds:3,maxUnits:500,stop:mandate.stop,trigger:'candidate',expiresAt:1893456000000,
+    active:true,unsigned:true});
   const revoked=[...log,E(mk('stop','revoke','auto'))];
   assert.equal(view(revoked).n2.mandates[0].active,false);
   assert.deepEqual(view(revoked,'dev').n2.mandates,[]);
@@ -64,6 +66,23 @@ test('mandate and revoke project scoped authority, budgets and stops without sch
   for(const more of [{actions:['judge']},{actions:['external']},{maxSeconds:0},{seats:[]},
     {maxRounds:-1},{maxUnits:1.5},{stop:' '},{lines:['x','x']}])
     assert.throws(()=>view([...prefix,E({...mandate,...more})]));
+});
+
+test('mandate requires both wire fields and projects them without consulting wall-clock time',()=>{
+  const {trigger,expiresAt,...legacy}=mandate;
+  for(const c of [legacy,{...legacy,trigger},{...legacy,expiresAt}])
+    assert.throws(()=>view([...prefix,E(c)]),/fields/);
+  for(const bad of ['','manual','judge','dispatch','Candidate',null,['candidate']])
+    assert.throws(()=>view([...prefix,E({...mandate,trigger:bad})]),/trigger/);
+  for(const bad of [0,-1,1.5,Infinity,NaN,'1893456000000',null,8_640_000_000_000_001])
+    assert.throws(()=>view([...prefix,E({...mandate,expiresAt:bad})]),/expiresAt/);
+  const projectMandate=c=>view([...prefix,E(c)]).n2.mandates[0];
+  const baseline=projectMandate(mandate);
+  assert.deepEqual(projectMandate({...mandate,trigger:'receipt'}),{...baseline,trigger:'receipt'});
+  assert.deepEqual(projectMandate({...mandate,expiresAt:1}),{...baseline,expiresAt:1});
+  const past=[...prefix,E({...mandate,expiresAt:1})];
+  assert.equal(view(past).n2.mandates[0].active,true);
+  assert.equal(view([...past,E(mk('revoke-expired','revoke','auto'))]).n2.mandates[0].active,false);
 });
 
 test('flags are owner-only open/done transitions and can be reopened',()=>{

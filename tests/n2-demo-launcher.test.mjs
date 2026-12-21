@@ -31,7 +31,7 @@ function stage(t) {
     assert.equal(r.status,0,r.stderr)
     return JSON.parse(r.stdout)
   }
-  assert.deepEqual(cli('room.mjs','demo',data),{protocol:4,initialized:true,project:bound.project})
+  assert.deepEqual(cli('room.mjs','demo',data),{protocol:5,initialized:true,project:bound.project})
   return {home,mod,data,bound,run,cli}
 }
 
@@ -86,7 +86,7 @@ async function renderStage(staged,bound,edit) {
 test('actual panel shows unsigned only when true in messages and summaries in all three locales',async t=>{
   const staged=stage(t), {bound,data,mod,run}=staged
   const pending=[
-    {id:'automation',kind:'mandate',ref:'q1',actions:['run-check'],lines:['build'],seats:['developer'],
+    {id:'automation',kind:'mandate',ref:'q1',trigger:'candidate',expiresAt:1893456000000,actions:['run-check'],lines:['build'],seats:['developer'],
       maxSeconds:30,maxRounds:1,maxUnits:50,stop:'stop on first failure'},
     {id:'reuse',kind:'dispatch',line:'build',role:'dev',job:'dev-2',seat:'developer',rev:1,gen:2,reuse:'csv-v1'}
   ]
@@ -116,6 +116,9 @@ test('actual panel shows unsigned only when true in messages and summaries in al
     assert.equal(r.status,0,r.stderr)
   }
   const {strings,ui,data:reply}=await renderStage(staged,{...bound,viewer:'product',locale:'en'})
+  const mandate=reply.brief.n2.mandates.find(m=>m.id==='automation')
+  assert.equal(mandate.trigger,'candidate')
+  assert.equal(mandate.expiresAt,1893456000000)
   assert.equal(reply.messages.find(m=>m.id==='automation').text,null)
   assert.ok(strings.includes(ui.kind.mandate+' · '+ui.unsigned))
   assert.ok(strings.includes('build · dev-2 · '+ui.ruleVersion(1)+' · '+ui.unsigned))

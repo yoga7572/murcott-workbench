@@ -2,12 +2,14 @@ import { ident, proofOK, publicKeyOK, tier3, signingDigest } from './ledger-auth
 
 export const fields = {
   comment:['ref repo commit path lineNo text', 'rev gen job seat'],
-  mandate:['ref actions lines seats maxSeconds maxRounds maxUnits stop'],
+  mandate:['ref trigger actions lines seats maxSeconds maxRounds maxUnits stop expiresAt'],
   revoke:['ref'], device:['op deviceId','publicKey'], flag:['ref status'],
   grant:['ref grantee'], ungrant:['ref grantee']
 };
 const need = (ok, msg) => { if (!ok) throw Error(msg); };
 const positive = x => Number.isSafeInteger(x) && x > 0;
+const triggers = new Set(['candidate','receipt']);
+const MAX_UTC_MILLIS = 8_640_000_000_000_000;
 const actionKinds = new Set(['dispatch-review','run-check','advance-task']);
 const nonempty = x => typeof x === 'string' && x.trim().length > 0;
 const list = (xs, valid) => Array.isArray(xs) && xs.length > 0 &&
@@ -25,6 +27,9 @@ export function checkField(c,k) {
         v.split('/').every(p => p && p !== '.' && p !== '..'),'expected relative path'); break;
     case 'commit': need(typeof v === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(v),'commit'); break;
     case 'seats': case 'lines': need(list(v,ident),'expected sorted distinct identifiers: '+k); break;
+    case 'trigger': need(triggers.has(v),'unsupported mandate trigger'); break;
+    case 'expiresAt':
+      need(positive(v) && v <= MAX_UTC_MILLIS,'expiresAt must be positive UTC epoch milliseconds'); break;
     case 'actions': need(list(v,x=>actionKinds.has(x)),'unsupported or unordered mandate actions'); break;
     case 'stop': need(nonempty(v) && v.length <= 2048,'stop condition required'); break;
     case 'publicKey': need(publicKeyOK(v),'expected raw Ed25519 public key in base64url'); break;
@@ -108,8 +113,10 @@ export function summary(history,inventory,isOwner) {
     if(!isOwner) continue;
     switch(c.kind) {
       case 'mandate': {
-        const item={id:c.id,active:true,unsigned,ref:c.ref,actions:c.actions,lines:c.lines,
-          seats:c.seats,maxSeconds:c.maxSeconds,maxRounds:c.maxRounds,maxUnits:c.maxUnits,stop:c.stop};
+        // active is a historical revocation flag, not wall-clock eligibility.
+        const item={id:c.id,active:true,unsigned,ref:c.ref,trigger:c.trigger,expiresAt:c.expiresAt,
+          actions:c.actions,lines:c.lines,seats:c.seats,maxSeconds:c.maxSeconds,maxRounds:c.maxRounds,
+          maxUnits:c.maxUnits,stop:c.stop};
         ma.set(c.id,item); break;
       }
       case 'revoke': if(ma.has(c.ref)) ma.get(c.ref).active=false; break;

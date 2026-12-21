@@ -1,0 +1,57 @@
+# N2 ledger and room protocol v5 (SQLite format 4)
+
+Baseline: 75c8bdc5299ac4a90d6a608692d3151d6da94cc1. This amends the
+[event and room contract v4](ledger-v4.md). Other command fields, trust checks,
+viewer rules and entry-point operand counts are unchanged.
+
+## Mandate record
+
+An owner mandate now requires all of: id, task, kind, ref, trigger, actions,
+lines, seats, maxSeconds, maxRounds, maxUnits, stop, expiresAt, plus the existing
+tier-3 sig rules. ref remains an earlier event in this task; it anchors the
+authorization and is not itself a trigger or a request to execute anything.
+
+- **trigger:** One exact string. candidate means a candidate delivery event in
+  scope. receipt means a delivery receipt with work = DONE in scope; BLOCKED
+  does not count as completed delivery. No arbitrary strings, scripts, external
+  event names, clocks or timetable expressions. This describes what a later
+  executor can match, not code executed by the ledger.
+- **expiresAt:** Positive integer UTC Unix epoch **milliseconds**, at most
+  8,640,000,000,000,000 (the representable UTC Date limit). The instant is
+  exclusive: execution eligibility ends at that instant, not after it. No
+  date strings, floats, local timezone conversions, missing-value defaults or
+  unit guessing. For example, 1893456000000 means 2030-01-01T00:00:00.000Z.
+  It is independent of maxSeconds, which remains a budget in seconds.
+
+Both fields are persisted exactly in the event body and reproduced in the
+owner's n2.mandates projection. A mandate's active flag is solely its recorded
+lifecycle (not revoked), not permission to execute now. N2 neither consults
+the clock nor alters history as time passes; even a mandate with a historical
+expiresAt can be audited and explicitly revoked. Other seats do not gain
+visibility. R48/R49, event matching, deadline comparison against a trusted
+clock, any budget enforcement, scheduling, plugin selection, and actual
+execution remain in N8 and cannot be invoked through this package.
+
+## Signing and stored versions
+
+The signed domain array's version is now **5**, and every proof follows the
+existing canonical rules (sort fields, preserve array order, remove only the
+top-level sig, SHA-256 then Ed25519). For a mandate, both trigger and expiresAt
+are in the canonical action as written; changing either independently invalidates
+the signature. The verifier does not fetch values from the environment and
+does not fill them in. An unsigned no-device mandate remains a marked audit
+record, not a device-confirmed authorization.
+
+Public JSON declares protocol:5. SQLite requires both format markers to be
+4. A format-3 candidate store is refused for reads and writes, even if no
+mandate was written. Old mandates without these fields cannot safely be
+replayed as current authorizations; there is no implicit migration, backfill,
+resigning, or format-marker edit. Use a fresh directory for this unreleased
+candidate. If old data must be retained, keep that store intact for explicit,
+separately reviewed export/migration; any new authorization must specify both
+fields and be approved again. Do not transplant old proof bytes into v5.
+
+Run node --test on Node 24 in the complete tree. Regression fixtures check
+the wire shape and both field mutations individually, append and reopen a
+signed temporary ledger, verify a tampered body is rejected at replay, and
+exercise the staged desktop CLI and panel with the new record.

@@ -121,9 +121,10 @@ open the new `url`. The bottom line should read *Connected* and *Herdr · connec
 
 ## 7. Say what you want
 
-1. **[run]**, the request sent by a script and without a Core. With no task the page asks *What should get done?*. Pick Claude Code,
-   write a sentence, such as "Add a line about the weather to README.md and commit
-   it.", and press ⌘↵. The host records the task, makes a checkout under
+1. **[run]**, the request sent by a script and without a Core. With no task the page asks *What should get done?*. Write a
+   sentence, such as "Add a line about the weather to README.md and commit it.", type `@`,
+   choose Claude Code from the list, and press ⌘↵. Without that choice the page only
+   records the task and starts nothing. The host records the task, makes a checkout under
    `$M/worktrees` on a branch `murcott/…`, and asks the Core for a terminal.
 2. **[source]** Claude Code starts in that new directory and may ask whether you trust
    it. The row then says *Waiting for your answer*. The page cannot answer; a second

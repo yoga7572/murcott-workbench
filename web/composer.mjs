@@ -54,7 +54,7 @@ export function renderComposer() {
   $("chatIssue").textContent = w?.issue ? tr(w.issue) : "";
   const run = target && !fresh ? runs(target) : null, state = run && S.acts.get(run.id)?.state;
   $("chatWill").textContent = !navigator.onLine ? tr("willOffline") : fresh ? target ? tr("willStart", {seat: seatName(target)}) : tr("noAgents") :
-    !target ? tr("willNote") : !run ? tr("willRecord", {seat: seatName(target)}) : tr(state === "working" ? "willQueue" : "willType", {seat: seatName(target)});
+    mode(d) === "aside" ? tr("willAside") : !target ? tr("willNote") : !run ? tr("willRecord", {seat: seatName(target)}) : tr(state === "working" ? "willQueue" : "willType", {seat: seatName(target)});
 }
 function sync() {
   if (!shown) return;
@@ -67,7 +67,7 @@ function submit() {
   if (composing || guard || $("chatSend").disabled || $("dock").hidden) return;
   sync();
   const k = place(), d = draft(), w = S.inline.get(k), fresh = S.view === "new";
-  if (!w?.retry && (fresh || to(d)) && control.test(d.text + (d.acceptance ?? ""))) { S.inline.set(k, {issue: "badChars"}); return renderComposer(); }
+  if (!w?.retry && (fresh || to(d) && mode(d) !== "aside") && control.test(d.text + (d.acceptance ?? ""))) { S.inline.set(k, {issue: "badChars"}); return renderComposer(); }
   const clear = () => { S.drafts.set(k, {...d, text: "", acceptance: ""}); if (shown === k) shown = null; };
   if (!fresh) {
     $("main").dataset.stick = "1";

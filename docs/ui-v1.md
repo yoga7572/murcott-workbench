@@ -118,8 +118,12 @@ itself, once, when the CLI is first idle. If the CLI asks something first, the
 dispatch waits with `fault: awaiting_answer` and continues after the answer.
 A missing `title` is the first line of `text`; missing `acceptance` is `text`.
 
-`say` with `to` types exactly the owner's words into that seat's running terminal
-for this task. While the seat works, the message is `queued` and is typed when it
+`say` with `mode` `aside` is a side question. It is stored in the ledger, shown and
+searchable, and never queued or typed, whoever `to` names: `delivery` stays `none`.
+It does not answer a seat's open question. No seat answers it by itself yet.
+
+`say` with `mode` `main` and `to` types exactly the owner's words into that seat's
+running terminal for this task. While the seat works, the message is `queued` and is typed when it
 is idle, in order. It is never typed twice: an uncertain attempt is `unknown`.
 With no running terminal the message is only recorded (`none`). The same holds for
 words still queued when the terminal ends or the dispatch is replaced.

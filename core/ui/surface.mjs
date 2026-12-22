@@ -152,8 +152,9 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     const to=b.to??null, mode=b.mode??'main'
     refuse(words(b.text),400,'bad_request','text is required')
     refuse(['main','aside'].includes(mode) && (to===null || seats.has(to)),400,'bad_request','unknown addressee or mode')
-    refuse(to===null || typeable(b.text),400,'bad_request','text for a seat must not contain control characters')
-    const ref=to && listener(t,to)
+    refuse(to===null || mode==='aside' || typeable(b.text),400,'bad_request','text for a seat must not contain control characters')
+    // A side question is kept in the record. It never reaches a terminal, whoever it names.
+    const ref=mode==='main' && to && listener(t,to)
     if(to) records.putSaid(b.id,to)
     append(b.id,id,'say',{scope:mode,text:b.text})
     if(ref) {records.putOut(b.id,id,ref);relay(ref).catch(()=>{})}
@@ -272,11 +273,14 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
   async function relay(ref) {
     while(!closed && !wait(ref)) {
       const next=records.nextOut(ref), s=fleet.status(ref);if(!next) return
+      const said=ledger.view(next.task).history.find(e=>e.command.id===next.id).command
+      // Queued by a version that still typed side questions.
+      if(said.scope==='aside') {records.setOut(next.id,'none');changed();continue}
       const current=()=>{const {t,c}=dispatched(ref);return t.live.has(c.job)}
       if(s.alive===false || !current()) {if(records.dropOut(ref)) changed();return}
       if(!s.alive || !s.idle || records.handover(ref) && s.phase==='opened') return
       // Line breaks as the CLI's own input has them; not one other character is changed.
-      const text=ledger.view(next.task).history.find(e=>e.command.id===next.id).command.text.replace(/\r\n?/g,'\n')
+      const text=said.text.replace(/\r\n?/g,'\n')
       let state='unknown', tried=false
       busy.add(ref)
       try {

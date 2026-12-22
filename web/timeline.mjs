@@ -27,7 +27,7 @@ function placed(rows, order) {
   return rows.map((row, i) => { last = Math.max(last, time(row.at) ?? last); return {row, t: last, order, i}; });
 }
 export function timeline(cards, acts = []) {
-  const said = list(cards).filter(c => c.type === "message" && c.by === "owner" && c.to && typeof c.text === "string").map(c => c.text.trim());
+  const said = list(cards).filter(c => c.type === "message" && c.by === "owner" && c.to && c.mode !== "aside" && typeof c.text === "string").map(c => c.text.trim());
   const flows = [placed(list(cards).map(c => ({at: c.at, card: c})), 0)];
   acts.forEach((act, n) => flows.push(placed(list(act.items).filter(x => {
     if (x.kind !== "text" || x.by !== "owner") return true;

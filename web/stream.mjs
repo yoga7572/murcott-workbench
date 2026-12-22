@@ -38,7 +38,8 @@ function head(row) {
   n.dataset.key = row.id; return n;
 }
 function owner(c) {
-  const state = c.to && c.delivery ? c.delivery === "none" ? tr("recorded") : tr("delivery_" + c.delivery) : "";
+  const kept = c.mode === "aside" && (c.delivery ?? "none") === "none";
+  const state = kept ? tr("asideKept") : c.to && c.delivery ? c.delivery === "none" ? tr("recorded") : tr("delivery_" + c.delivery) : "";
   const n = box("article", "mine", box("div", "bubble", prose(c.text)),
     box("p", "meta", c.mode === "aside" ? el("span", tr("aside")) : null, el("time", clock(c.at)),
       present(state) ? el("span", strings(seatName(c.to), state), c.delivery === "unknown" ? "warn" : "") : null));

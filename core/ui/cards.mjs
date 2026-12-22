@@ -49,7 +49,8 @@ export function projectTask(view,x) {
     if(c.kind==='candidate') {j.candidate=c;proposals.set(c.cand,c)}
     if(c.kind==='receipt') j.receipt=c
     if(c.kind==='judge') j.judge={...c,unsigned:e.unsigned}
-    if(c.kind==='say' && e.actor===view.viewer) {const to=x.to(c.id);if(to) last[to]=e.seq}
+    // Words that never reach the seat do not answer its question.
+    if(c.kind==='say' && c.scope!=='aside' && e.actor===view.viewer) {const to=x.to(c.id);if(to) last[to]=e.seq}
   })
   const accepted=[...jobs.values()].some(j=>j.judge?.verdict==='PASS' && live.has(j.dispatch.job))
   const counterOpen=c=>!closed.has(c.id) && !accepted

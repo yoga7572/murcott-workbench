@@ -100,7 +100,7 @@ test('the owner\'s words are typed as written, in order, only when idle, and aft
   await say(x,'m0','before the packet');assert.equal(await delivery(x,'m0'),'queued')
   await handed(x);const frames=listen(t,x);await until(()=>frames.length===1)
   const many='第一行 `code`\n\n  - "引號" $HOME \\ 🍇\n\t最後一行'
-  await say(x,'m1',many);await say(x,'m2','second',{mode:'aside'})
+  await say(x,'m1',many);await say(x,'m2','second')
   assert.deepEqual([await delivery(x,'m1'),term.typed.length],['queued',1])
   idle(x);await until(()=>term.typed.length===2);assert.equal(term.typed[1],'before the packet')
   await new Promise(r=>setTimeout(r,1200));assert.equal(term.typed.length,2,'one at a time')
@@ -112,6 +112,34 @@ test('the owner\'s words are typed as written, in order, only when idle, and aft
   assert.equal((await cardOf(x,x.r.dispatch)).stage,'received')
   await say(x,'m3','one more thing');idle(x);await until(()=>term.typed.length===5)
   await until(async()=>await delivery(x,'m3')==='sent');assert.equal((await x.activity()).state,'working')
+})
+// AC-10: the seat is working; the owner asks about progress, then adds something.
+test('a side question never reaches a terminal; it stays in the record of the task',async t=>{
+  const x=await started(t), {term}=x;await handed(x)
+  await say(x,'q1','目前進度如何？',{mode:'aside'});await say(x,'m1','也要處理 Windows');await say(x,'q2','還要多久？',{mode:'aside'})
+  await say(x,'q3','誰有空看一下？',{to:null,mode:'aside'})
+  assert.equal(term.typed.length,1,'nothing is typed while the seat works')
+  idle(x);await until(()=>term.typed.length===2);assert.equal(term.typed[1],'也要處理 Windows')
+  await until(async()=>await delivery(x,'m1')==='sent')
+  // Neither the next idle moment nor a restart brings one out.
+  idle(x);await new Promise(r=>setTimeout(r,1300));await say(x,'q4','閒下來也不打字',{mode:'aside'})
+  await x.restart();await new Promise(r=>setTimeout(r,1300));assert.equal(term.typed.length,2)
+  const cards=(await x.ui.get('/ui/tasks/T1')).cards.filter(c=>c.mode==='aside')
+  assert.deepEqual(cards.map(c=>[c.id,c.to,c.text,c.delivery]),[['q1','claude','目前進度如何？','none'],['q2','claude','還要多久？','none'],
+    ['q3',null,'誰有空看一下？','none'],['q4','claude','閒下來也不打字','none']])
+  assert.deepEqual((await x.ui.get('/ui/search?q='+encodeURIComponent('進度如何'))).hits.map(h=>[h.source,h.task,h.ref]),[['message','T1','q1']])
+})
+test('a side question an older version had queued is not typed either',async t=>{
+  const x=await started(t);await handed(x);await say(x,'q1','old',{mode:'aside'})
+  const r=openRecords(join(x.p.data,'projects','demo'));r.putOut('q1','T1',x.r.dispatch);assert.equal(r.out('q1'),'queued');r.close()
+  await say(x,'m1','new');idle(x);await until(()=>x.term.typed.length===2)
+  assert.equal(x.term.typed[1],'new');assert.equal(await delivery(x,'q1'),'none')
+})
+test('a side question leaves the question of a seat open; an answer closes it',async t=>{
+  const x=await started(t);await handed(x);assert.equal((await seat(x.term,['ask','Which folder?'])).code,0)
+  const open=async()=>(await x.ui.get('/ui/tasks/T1')).cards.find(c=>c.type==='question').open
+  await say(x,'q1','how far along?',{mode:'aside'});assert.equal(await open(),true)
+  await say(x,'m1','the second one');assert.equal(await open(),false)
 })
 test('queued words survive a restart; an attempt that was cut off is unknown and not repeated',async t=>{
   const x=await started(t);await handed(x)
@@ -131,6 +159,7 @@ test('a host that stopped while typing does not know whether the words arrived',
 test('a refused attempt stays queued; words that started no work are unknown; no terminal means only recorded',async t=>{
   const x=await started(t);await handed(x);idle(x)
   await assert.rejects(say(x,'e','a\x1b[201~\rb'),{code:'bad_request'})
+  await say(x,'q','a\x1b[31mb',{mode:'aside'}) // nothing acts on it: it is never typed
   x.backend.mode.send='refused';await say(x,'m1','hold on');await new Promise(r=>setTimeout(r,300))
   assert.equal(await delivery(x,'m1'),'queued');assert.equal(x.term.typed.length,1)
   x.backend.mode.send=null;x.backend.mode.started=false

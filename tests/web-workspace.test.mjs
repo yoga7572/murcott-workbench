@@ -148,6 +148,8 @@ test("the conversation is one stream: cards, words and calls in time order",()=>
   assert.equal(rows.filter(r=>r.type==="owner").length,2,"the same words are shown once");
   assert.deepEqual(toolCounts(rows.find(r=>r.type==="tools").items),[{kind:"read",n:1},{kind:"run",n:1}]);
   assert.deepEqual(timeline(cards,[]).map(r=>r.id),["m1","d1","m2","k1"]);
+  const asked = {id:"q",type:"message",by:"owner",at:at(1),text:"yes?",to:"a",mode:"aside",delivery:"none"};
+  assert.deepEqual(timeline([asked],[{dispatch:"d1",seat:"a",items:[{id:"o",kind:"text",by:"owner",at:at(2),text:"yes?"}]}]).map(r=>r.id),["q","o"],"a side question was not what the terminal got");
 });
 test("a repeated activity item replaces the earlier one in place",()=>{
   const now = mergeItems([{id:"1",status:"running"},{id:"2"}],[{id:"1",status:"ok"},{id:"3"}]);

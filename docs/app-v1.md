@@ -2,7 +2,7 @@
 
 `node core/app.mjs ROOT [PORT]` serves [ui-v1](ui-v1.md). Node 24, no install.
 The first start, step by step, is in [quickstart](quickstart.md). ROOT is a private
-directory (0700). It holds `app.json`, the ledger and the dispatch journal. The socket is
+directory (0700). It holds `app.json`, the ledger, the dispatch journal and the recycle area. The socket is
 elsewhere, under a short name in `~/.murcott/run` ([host-v1](host-v1.md)), so ROOT may
 have a long path. Directories Murcott makes are 0700. One that existed before and is open
 to others is refused, with the `chmod` that closes it, and never changed. Start the app before or after the terminal backend; `state`
@@ -20,7 +20,8 @@ CLI already has.
   packet asks for and the host runs itself, 1 to 64), `owner` (ledger name, default `owner`).
 - `worktrees`: `parent` (private, default `ROOT/worktrees`) and `max` (default
   5). Only checkouts a seat can write in count. When it is full, a dispatch that needs a
-  new one answers `worktree_limit`. See *Working copies* below.
+  new one answers `worktree_limit`. Keep `parent` on the same disk as ROOT: a copy is
+  released by moving it into ROOT. See *Working copies* below.
 - `terminal`: `backend` names a file in `core/terminal/`; `socket` is its endpoint.
 - `seats`: `id`, `name`, `vendor`, `command` (argv, absolute executable) and an
   optional `path`. The default PATH is the one the app was started with.
@@ -64,21 +65,27 @@ tests use a stand-in for `codex`.
 
 ## Working copies
 
-- **Redo.** A later round of the same line works in the checkout of the earlier one, on
-  the same branch, with whatever was left there. The earlier program must be idle or gone;
-  else the answer is `tree_in_use`. The earlier program stays open in its terminal.
-- **Review.** A reviewer gets a read-only export. It takes no place. The app deletes it
-  when the receipt is in, or another reviewer took over, and the program is idle, at the
+- **Redo.** Work you returned goes on in the same working copy and in another terminal.
+  The later round of the line takes over the checkout of the earlier one, on the same
+  branch, with whatever was left there, and starts its own program with its own credential.
+  A credential enters a terminal only when that starts, so the earlier terminal cannot be
+  used again. Its program must be idle or gone; else the answer is `tree_in_use`. It stays
+  open, and the page marks it *Earlier round*. What you type into it yourself still acts on
+  the same files.
+- **Review.** A reviewer gets a read-only export. It takes no place. The app moves it to
+  the recycle area when the receipt is in, or another reviewer took over, and the program is idle, at the
   latest two minutes after. Which folder is a review copy is in the journal of the
   dispatch. What the reviewer makes in it, a `.git` for example, changes nothing: it goes
-  too, and still takes no place.
-- **Release.** You can remove the checkout of a dispatch when nothing about it is left to
+  too, and still takes no place. So does a folder that appears later in the same place.
+- **Release.** You can give up the checkout of a dispatch when nothing about it is left to
   decide and nobody works in it. That is after a verdict, or when the seat reported it
-  blocked before it submitted a candidate. The branch stays, with every commit on it. A
-  program still open there loses its folder. The next round of that line starts in a new
+  blocked before it submitted a candidate. The folder moves to the recycle area and Git
+  forgets it as a worktree. The branch stays, with every commit on it. A program still open
+  there goes on in the moved folder, so end it in its terminal. The next round of that line starts in a new
   checkout from the last candidate, or from `project.base` when there is none.
 
-Before a release the host looks at three things itself:
+Before a release the host looks at three things itself. They stop what is plainly
+unfinished. They are not what keeps files from being lost; the recycle area is.
 
 | In the working copy | Answer |
 | --- | --- |
@@ -87,8 +94,47 @@ Before a release the host looks at three things itself:
 | Files Git ignores, such as `.env` or installed dependencies | `ignored_files`, with their number `n` |
 
 The first two you have to clear up in the folder. For the third the page asks: it says how
-many files will be deleted, and goes on when you agree. The answer carries that number, so
-a file that came later is asked about again.
+many files go to the recycle area, and goes on when you agree. The answer carries that
+number, so a file that came later is asked about again.
+
+### The recycle area
+
+The host never deletes a working copy or a review copy that a seat was given. It renames
+the whole folder into `ROOT/recycle`, so everything in it is still there: files in the
+folder of a submodule, changes hidden from Git by a setting, a file written a moment after
+the look.
+
+- **What is there.** `recycle/ID/NAME` is the folder and `recycle/ID/item.json` says which
+  dispatch it was made for, when it moved and where it was. Settings lists each with its
+  source, time, size and present path. The size is what `du` counts when the item is first
+  listed; it is not measured again.
+- **Taking something back.** Copy what you need, or move the folder out; the host then
+  forgets the item. It is plain files: Git no longer knows the folder, so for the history
+  use the branch in the repository. The repositories of initialized submodules lie beside
+  it. `git --git-dir=ROOT/recycle/ID/modules/NAME --work-tree=. log` reads one.
+- **When it is deleted.** Seven days after it moved, by the clock of this computer, or when
+  you press *Empty now* and confirm. That deletes the items that were on your screen and no
+  later one. Only a signed-in page can do it, not a seat through the host. A seat runs under
+  your account, though, and its own shell commands can reach the folder like any other.
+- **Same disk only.** Moving is one rename. When `worktrees.parent` is on another disk than
+  ROOT, a release answers `recycle_elsewhere` and nothing happens to the copy. The page says
+  so at the top beforehand; work can still be handed over. Finished review copies then stay
+  where they are.
+- **Disk space.** Released copies still use the disk until they are deleted.
+- **When a step fails** the folder goes back to its place and the reason is shown. A move that a stopped
+  host cut short is finished after the next start. A folder in `recycle` without `item.json`
+  is not the host's: it is neither listed nor deleted.
+
+### Known, and left as it is in 0.1
+
+- **Sparse checkout.** Git marks the files a sparse checkout leaves out with
+  `skip-worktree`, the same mark that can hide a change. Such a copy is refused with
+  `tree_marked`, although nothing is changed. There is no exception. Run
+  `git sparse-checkout disable` in the copy before you release it.
+- **A new terminal for each round.** Going on in the earlier terminal needs a way to give a
+  running program a new credential. There is none yet.
+- **Half-made copies.** An export for a reviewer that was cut short while it was being made,
+  and that no seat was given, is deleted and made again. It does not go to the recycle area.
 
 ## The host's checks
 

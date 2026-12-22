@@ -46,12 +46,16 @@ the language of those words.
 - Search `source`: `message`, `code`, `terminal`, `doc`, `wiki`.
 - `code` in an error is stable and translated; `core/refusals.mjs` lists them all.
   `detail` fills the gaps in the translation: `path`, `fix` (a shell command that repairs
-  it), `seat`, `used`, `max`, `why`, `n` (a number of files), `file`. `error` is English, for logs, and shown only for a
+  it), `to`, `seat`, `used`, `max`, `why`, `n` (a number of files), `file`. `error` is English, for logs, and shown only for a
   code the client does not know.
 - `state.setup` lists what keeps work from starting, all at once: `{code, …detail}` with
-  the same codes. `seat_env_unknown` is there too and blocks nothing.
+  the same codes. `seat_env_unknown` and `recycle_elsewhere` are there too and block nothing.
 - `state.worktrees` is `{used, max, held}`. `held` names the task, dispatch and seat of
   each working copy, and whether it can be released now.
+- `state.recycle` is `{days, items}`: what was released or tidied up and is not deleted yet,
+  newest first. An item has `id`, its source `task`, `ref`, `seat`, `role` and `gen`, `at`,
+  `until` (deleted after this), `bytes` on the disk (`null` until measured), `from` (where it
+  was) and `path` (where it is now).
 - `state.project.checks` is `{commands, auto}`: what the host will run after a report.
 
 ## Reads
@@ -76,7 +80,8 @@ their order. A fact the host cannot establish is `null`. The client shows its ow
 - `message`: `text`, `to`, `mode` (`main` or `aside`), `delivery`
   (`none`, `queued`, `sent`, `unknown`). A bubble. Only people and seats produce it.
 - `rule`: `rev`, `text`.
-- `dispatch`: `seat`, `role`, `gen`, `stage`, `fault`, `actions`, `waiting` (`answer`,
+- `dispatch`: `seat`, `role`, `gen`, `earlier` (a newer round of the same line exists, so
+  its terminal is marked *Earlier round*), `stage`, `fault`, `actions`, `waiting` (`answer`,
   `stopped` or null) and `checks` (the commands the host runs after its report, empty for
   a review). `stage` is one
   of `pending`, `opened`, `sent`, `ended`, `received`, `fault`, `replaced`,
@@ -138,7 +143,8 @@ first result. Errors are `{error, code, detail?}` with a non-2xx status.
 | `POST /ui/tasks/T/dispatch` | `{id, seat, role, target?, start?}` |
 | `POST /ui/dispatch/ID/open` | `{id}`: prepare the checkout and start the native CLI |
 | `POST /ui/dispatch/ID/send` | `{id}`: hand over the packet. Allowed only when idle |
-| `POST /ui/dispatch/ID/release` | `{id, ignored?}`: remove the working copy, keep the branch. Only clean, with nothing left to decide, and nobody working in it. See below |
+| `POST /ui/dispatch/ID/release` | `{id, ignored?}`: move the working copy to the recycle area, keep the branch. Only clean, with nothing left to decide, and nobody working in it. See below |
+| `POST /ui/recycle/empty` | `{id, items}`: delete these items of `state.recycle` for good. `items` lists the IDs that were on screen. Ask first |
 | `POST /ui/tasks/T/counter` | `{id, cand, text, path?, line?}` |
 | `POST /ui/tasks/T/judge` | `{id, cand, verdict, text, seen, judged}` |
 | `POST /ui/tasks/T/check` | `{id, cand}`: run the dispatched commands now. Answers at once; the result is a card |
@@ -158,10 +164,12 @@ is idle, in order. It is never typed twice: an uncertain attempt is `unknown`.
 With no running terminal the message is only recorded (`none`). The same holds for
 words still queued when the terminal ends or the dispatch is replaced.
 
-`release` answers 409 `ignored_files` with `detail.n` when files that Git ignores would be
-deleted. Nothing was deleted then. Ask the owner, and send a new `id` with `ignored` set to
+`release` answers 409 `ignored_files` with `detail.n` when files that Git ignores would go
+with the folder. Nothing was moved then. Ask the owner, and send a new `id` with `ignored` set to
 that number. More files than that are refused again. `tree_dirty` and `tree_marked` cannot
-be agreed to ([app-v1](app-v1.md)).
+be agreed to. `recycle_elsewhere` means the folder cannot be renamed into the recycle area;
+it is never deleted instead ([app-v1](app-v1.md)). `recycle/empty` answers `recycle_failed`
+with `detail.n` when some items could not be deleted; they are still listed.
 
 `open` and `send` are separate because a new checkout can make the CLI ask
 whether to trust the folder. The owner answers that in the real terminal.

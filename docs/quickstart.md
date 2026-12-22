@@ -153,7 +153,7 @@ decision. A synthetic program has done this whole round on a real Core in
 "$HC" server stop    # ends the Core and its programs, with the three variables [source]
 ```
 
-The ledger and the checkouts stay in ROOT. To go on, repeat steps 1, 4, 5 and 6.
+The ledger, the checkouts and the recycle area stay in ROOT. To go on, repeat steps 1, 4, 5 and 6.
 
 ## When it does not go on
 
@@ -168,7 +168,9 @@ The ledger and the checkouts stay in ROOT. To go on, repeat steps 1, 4, 5 and 6.
 | *Starting* for more than a minute | `"$HC" attach t1`. Claude Code may show a sign-in or a notice. The Core shows only what the program itself reports; without a report the host does not type |
 | *Waiting for your answer* | The same command. Answer there |
 | *The working copy was not created* | Git's own words follow |
-| *All … working copies are in use* | Settings, *Working copies*: release one with nothing left to decide and nothing uncommitted. The page asks before it deletes files Git ignores |
+| *All … working copies are in use* | Settings, *Working copies*: release one with nothing left to decide and nothing uncommitted. The page asks first when Git ignores files in it. The folder moves to the recycle area and is deleted after 7 days |
+| A released folder is needed again | Settings, *Recycle area*: copy its path and move the folder out within 7 days. It is in `$M/recycle` |
+| *Working copies … cannot be released: the recycle area … is on another disk* | Set `worktrees.parent` in `app.json` to a folder on the disk of `$M` and start the app again |
 | The page asks for a code | The app was started again, or the code was used. Start it again and open the new `url` |
 | No words of the agent, only the terminal | `vendor` is not `anthropic`, or `CLAUDE_CONFIG_DIR` differs between the Core and the app |
 | *Host checks: Not run* | The card says why, most often uncommitted changes |

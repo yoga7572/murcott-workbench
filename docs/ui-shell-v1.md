@@ -59,7 +59,9 @@ icon keeps its MIT notice in `THIRD_PARTY.md`.
    In a narrow window the panel lies on top, so it closes when the changes open.
    Before work is handed over the page lists the commands the host will run after the
    report. A line at the top says what is missing, with the command that repairs it.
-   Settings lists who holds a working copy, with *Release* where it is possible.
+   Settings lists who holds a working copy, with *Release* where it is possible, and what
+   is in the recycle area, with source, time, size, path and *Empty now*, which asks first.
+   A terminal of a round that a newer one took over is marked *Earlier round*.
 6. **Bottom line, 26px.** Connection, terminal backend, running agents. Later:
    account usage. Nothing is shown that is not measured.
 

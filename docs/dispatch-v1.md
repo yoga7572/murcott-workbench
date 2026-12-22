@@ -59,12 +59,21 @@ counts the checkouts of developers in the parent, without `own`, the place the s
 already holds. `roles` maps a path to the role in the route the host recorded for it. That
 record decides, not what is in the folder. Only a folder without a record counts by its `.git`.
 
-`removeWriter(tree, agreed)` removes a checkout with `git worktree remove`, never forced, and
-keeps the branch. It refuses while `unsaved(tree)` finds a change in no commit or a file
-marked `assume-unchanged` or `skip-worktree`, and while more than `agreed` files that Git
-ignores would go. `removeReview(tree)` deletes the folder of a review route. The host calls the first only
-when the owner presses *Release*, and the second by itself once the review is over.
-Nothing here deletes a branch.
+`removeWriter(tree, agreed, recycle, source)` gives a checkout to the recycle area and keeps
+the branch. It refuses while `unsaved(tree)` finds a change in no commit or a file marked
+`assume-unchanged` or `skip-worktree`, and while more than `agreed` files that Git ignores
+would go. `removeReview(tree, recycle, source)` does the same with the folder of a review
+route, without questions. The host calls the first only when the owner presses *Release*,
+and the second by itself once the review is over. Nothing here deletes a branch or a folder
+a seat was given.
+
+`recycle.mjs` is that area. `openRecycle(dir, {clock, changed})` has `take(tree, source)`,
+`list()`, `empty(ids)` and `sweep()`. `take` writes a record, renames the folder into `dir`
+and then lets Git end the registration with `git worktree remove`, which finds no folder any
+more and deletes only its own notes. What those hold of submodules moves along first. If a
+step fails, the folder goes back. If the rename crosses file systems it throws
+`recycle_elsewhere`; there is no copy and no deletion instead. `sweep` deletes what has been
+there for seven days by `clock`, and finishes a registration that was cut short.
 
 `exportCommit` writes the exact files of a commit into a new directory for the host's
 checks ([app-v1](app-v1.md)). It ignores the commit's own `.gitattributes`, which could

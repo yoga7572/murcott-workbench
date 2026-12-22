@@ -16,9 +16,22 @@
 <div id="shell">
   <aside id="rail"></aside>
   <div id="work">
-    <header><strong id="brand">Murcott</strong><span id="connection" role="status"></span><select id="language"></select></header>
+    <header><strong id="brand">Murcott</strong><span id="connection" role="status"></span></header>
     <nav id="tabs"></nav>
     <main id="main" tabindex="-1"><div id="notice" role="status"></div><div id="page"></div></main>
+    <div id="composerDock" hidden>
+      <form id="composer" novalidate>
+        <label><span id="chatLabel" class="sr-only"></span><textarea id="chatText" rows="2"></textarea></label>
+        <div class="bar">
+          <label><span id="chatToLabel" class="sr-only"></span><select id="chatTo"></select></label>
+          <label><span id="chatModeLabel" class="sr-only"></span><select id="chatMode"></select></label>
+          <button id="chatSend" class="go" type="submit"></button>
+        </div>
+        <p id="chatIssue" class="inline-error" role="alert"></p>
+      </form>
+    </div>
+    <div id="judgeDock" hidden></div>
+    <div id="settings" hidden><label><span id="localeLabel"></span><select id="language"></select></label><button type="button" id="localeRetry" hidden></button><p id="localeIssue" role="alert" class="inline-error"></p></div>
     <nav id="mobile"></nav>
   </div>
 </div>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {language, cardView, can, counterReview, newCounters, diffPage, links, gate, coalescer} from "../web/model.mjs";
+import {language, cardView, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, links, gate, coalescer} from "../web/model.mjs";
 import en from "../web/en.mjs";
 import hans from "../web/zh-Hans.mjs";
 import hant from "../web/zh-Hant.mjs";
@@ -26,9 +26,9 @@ test("receipt and acceptance remain different; server prose remains literal",()=
   const tr=k=>en[k]??en.unknown;
   const c=cardView({type:"candidate",receipt:{work:"DONE",text:"<em>ok</em>"},verdict:null,adds:0,dirty:false},tr,"en");
   assert.deepEqual(c.info.find(([k])=>k===en.receipt),[en.receipt,en.DONE]);
-  assert.deepEqual(c.info.find(([k])=>k===en.verdict),[en.verdict,en.unknown]);
+  assert.equal(c.state,en.notJudged);
   assert.deepEqual(c.info.find(([k])=>k===en.report),[en.report,"<em>ok</em>"]);
-  assert.deepEqual(c.info.find(([k])=>k===en.adds),[en.adds,"0"]);
+  assert.equal(c.info.some(([k])=>k===en.seat),false);
   assert.deepEqual(c.info.find(([k])=>k===en.dirty),[en.dirty,en.no]);
   assert.equal(cardView({type:"later",text:"<script>x</script>"},tr,"en").body,"<script>x</script>");
 });
@@ -87,4 +87,36 @@ test("definite stale judgment must not silently resend; reviewed snapshot gets n
   assert.equal(seen.length,1);
   await g.write("judge","/judge",{seen:["x","y"]},(_,b)=>{seen.push(b);});
   assert.deepEqual(seen,[{id:"1",seen:["x"]},{id:"2",seen:["x","y"]}]);
+});
+
+test("discussion bubbles do not expose internal IDs or message metadata",()=>{
+  const tr=k=>en[k]??en.unknown, names=id=>id==="s-123"?"North":"";
+  const c={type:"message",by:"owner",to:null,mode:"aside",delivery:"none",text:"<button>literal</button>"};
+  const m=cardView(c,tr,"en",names);
+  assert.deepEqual(m,{title:"",by:"You",at:"",body:c.text,info:[],state:""});
+  assert.equal(cardView({...c,to:"s-123",delivery:"sent",by:"s-123"},tr,"en",names).by,"North");
+  assert.equal(cardView({...c,to:"s-123",delivery:"sent"},tr,"en",names).state,en.sent);
+  assert.equal(cardView({...c,by:"internal-random"},tr,"en",names).by,"");
+});
+test("only deliberate shortcuts submit chat, never an IME confirmation",()=>{
+  const cmd={key:"Enter",metaKey:true},ctrl={key:"Enter",ctrlKey:true};
+  assert.equal(chatShortcut(cmd,false),true);
+  assert.equal(chatShortcut(ctrl,false),true);
+  for (const ev of [{key:"Enter"},{...cmd,isComposing:true},{...cmd,keyCode:229},{...ctrl,repeat:true},{...cmd,altKey:true}])
+    assert.equal(chatShortcut(ev,false),false);
+  assert.equal(chatShortcut(cmd,true),false);
+});
+test("diff line comments bind the true new-side source line",()=>{
+  assert.deepEqual(diffAnchor("my file", {k:"+",o:null,n:92}),{path:"my file",line:92});
+  assert.deepEqual(diffAnchor("f", {k:" ",o:2,n:4}),{path:"f",line:4});
+  assert.equal(diffAnchor("f", {k:"-",o:91,n:null}),null);
+  assert.equal(diffAnchor("f", {k:"+",n:"92"}),null);
+  assert.equal(diffAnchor("f", {header:"@@"}),null);
+});
+test("commit previews are short and open counters make Return primary",()=>{
+  assert.equal(shortSHA("0123456789abcdef"),"0123456");
+  assert.equal(shortSHA(null),"");
+  assert.deepEqual(verdictAction(true,"PASS"),{label:"keepCounters",primary:false});
+  assert.deepEqual(verdictAction(true,"FAIL"),{label:"FAIL",primary:true});
+  assert.deepEqual(verdictAction(false,"PASS"),{label:"PASS",primary:true});
 });

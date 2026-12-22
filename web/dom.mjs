@@ -20,11 +20,12 @@ const identity = n => n.nodeType === 1 ? n.dataset.key : undefined;
 function similar(a,b) { return a && a.nodeType === b.nodeType && a.nodeName === b.nodeName && identity(a) === identity(b); }
 function patch(a,b) {
   if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
-  for (const attr of a.getAttributeNames()) if (!b.hasAttribute(attr)) a.removeAttribute(attr);
+  for (const attr of a.getAttributeNames()) if (attr !== "open" && !b.hasAttribute(attr)) a.removeAttribute(attr);
   for (const attr of b.getAttributeNames()) {
     if (a.getAttribute(attr) !== b.getAttribute(attr)) a.setAttribute(attr,b.getAttribute(attr));
   }
   a.onclick = b.onclick;
+  if (b.hasAttribute("data-island")) return;
   children(a, Array.from(b.childNodes));
 }
 export function children(a, wanted) {

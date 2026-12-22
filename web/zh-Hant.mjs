@@ -140,5 +140,22 @@ export default {
   "outcomeFail": "已退回",
   "seatChanged": "此席位不能獨審這個候選。",
   "unsigned": "未簽名",
-  "seq": "版本"
+  "seq": "版本",
+  "you": "你",
+  "chatPlaceholder": "說需求、問進度",
+  "packetPreview": "任務包內容",
+  "packetParts": "需求原文、目前裁決與驗收條件",
+  "packet": "任務包",
+  "chooseSeat": "選擇席位",
+  "nextOpen": "下一步：開啟終端。",
+  "nextSend": "下一步：送出任務包。",
+  "copy": "複製",
+  "copied": "已複製",
+  "copyManual": "選取完整值後複製。",
+  "commentLine": "在此行留言",
+  "filesCount": "個檔案",
+  "counterCount": "條反例",
+  "notJudged": "待決定",
+  "pendingOutput": "目前還沒有終端輸出。",
+  "chooseAgain": "請選擇目前可用的選項。"
 };

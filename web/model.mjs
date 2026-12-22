@@ -18,28 +18,39 @@ export const can = (obj, action) => list(obj?.actions).includes(action);
 export function fact(value, tr) {
   return value == null ? tr("unknown") : String(value);
 }
-export function cardView(c, tr, locale) {
-  const code = value => value == null ? tr("unknown") : tr(value);
-  const number = n => typeof n === "number" ? new Intl.NumberFormat(locale).format(n) : tr("unknown");
-  const date = Date.parse(c.at);
+export const shortSHA = value => typeof value === "string" && value ? value.slice(0,7) : "";
+export const verdictAction = (hasOpen, op) => ({
+  label: op === "PASS" && hasOpen ? "keepCounters" : op,
+  primary: op === (hasOpen ? "FAIL" : "PASS")
+});
+export const diffAnchor = (path, row) =>
+  typeof path === "string" && path && (row.k === "+" || row.k === " ") &&
+  Number.isSafeInteger(row.n) && row.n > 0 ? {path, line:row.n} : null;
+export const chatShortcut = (e, composing) =>
+  e.key === "Enter" && !e.repeat && !e.shiftKey && !e.altKey &&
+  Boolean(e.metaKey || e.ctrlKey) && !composing && !e.isComposing && e.keyCode !== 229;
+export function cardView(c, tr, locale, seatName = () => "") {
+  const code = value => value == null ? "" : tr(value);
+  const number = n => typeof n === "number" ? new Intl.NumberFormat(locale).format(n) : "";
+  const date = c.at == null ? NaN : Date.parse(c.at);
   const info = [];
-  const put = (k, v) => info.push([tr(k), v]);
-  let body = c.text ?? null;
+  const put = (k, v) => { if (v !== "" && v != null) info.push([tr(k), v]); };
+  let body = c.text ?? "", state = "";
   switch (c.type) {
-    case "message": put("mode", code(c.mode)); put("to", c.to === null ? tr("nobody") : fact(c.to, tr)); put("delivery", code(c.delivery)); break;
+    case "message": state = c.to && c.delivery != null ? code(c.delivery) : ""; break;
     case "rule": put("revision", number(c.rev)); break;
-    case "dispatch": put("seat", fact(c.seat, tr)); put("role", code(c.role)); put("generation", number(c.gen)); put("stage", code(c.stage)); put("fault", code(c.fault)); break;
+    case "dispatch": state = code(c.stage) || tr("unknown"); body = c.fault == null ? "" : code(c.fault); break;
     case "candidate":
-      put("sha", fact(c.cand, tr)); put("base", fact(c.base, tr)); put("seat", fact(c.seat, tr));
-      put("files", number(c.files)); put("adds", number(c.adds)); put("dels", number(c.dels));
-      put("dirty", c.dirty == null ? tr("unknown") : tr(c.dirty ? "yes" : "no"));
-      put("receipt", code(c.receipt?.work)); put("report", fact(c.receipt?.text, tr)); put("verdict", c.verdict === "PASS" ? tr("outcomePass") : c.verdict === "FAIL" ? tr("outcomeFail") : code(c.verdict)); body = c.note; break;
-    case "counter": put("location", [fact(c.path, tr), number(c.line)].join(":")); // fall through
-    case "question": put("status", c.open == null ? tr("unknown") : tr(c.open ? "unresolved" : "resolved")); break;
+      put("seat", seatName(c.seat)); put("dirty", c.dirty == null ? "" : tr(c.dirty ? "yes" : "no"));
+      put("receipt", code(c.receipt?.work)); put("report", c.receipt?.text);
+      state = c.verdict === "PASS" ? tr("outcomePass") : c.verdict === "FAIL" ? tr("outcomeFail") : code(c.verdict) || tr("notJudged");
+      body = c.note ?? ""; break;
+    case "counter": put("location", [c.path, number(c.line)].filter(Boolean).join(":")); // fall through
+    case "question": put("status", c.open == null ? "" : tr(c.open ? "unresolved" : "resolved")); break;
   }
-  return { title: tr(c.type), by: fact(c.by, tr),
-    at: Number.isFinite(date) ? new Intl.DateTimeFormat(locale, {dateStyle:"short", timeStyle:"short"}).format(date) : tr("unknown"),
-    body: body == null && (c.type === "dispatch") ? "" : fact(body, tr), info };
+  return {title: c.type === "message" ? "" : tr(c.type), by: c.by === "owner" ? tr("you") : seatName(c.by),
+    at: Number.isFinite(date) ? new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"short"}).format(date) : "",
+    body, info, state};
 }
 export function counterReview(cards, candidate) {
   const rows = list(cards).filter(x => x.type === "counter" && x.cand === candidate.cand);

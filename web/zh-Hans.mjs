@@ -140,5 +140,22 @@ export default {
   "outcomeFail": "已退回",
   "seatChanged": "该席位不能独审此候选。",
   "unsigned": "未签名",
-  "seq": "版本"
+  "seq": "版本",
+  "you": "你",
+  "chatPlaceholder": "说需求、问进度",
+  "packetPreview": "任务包内容",
+  "packetParts": "需求原文、当前裁决和验收条件",
+  "packet": "任务包",
+  "chooseSeat": "选择席位",
+  "nextOpen": "下一步：打开终端。",
+  "nextSend": "下一步：发送任务包。",
+  "copy": "复制",
+  "copied": "已复制",
+  "copyManual": "选中完整值后复制。",
+  "commentLine": "在此行留言",
+  "filesCount": "个文件",
+  "counterCount": "条反例",
+  "notJudged": "待决定",
+  "pendingOutput": "目前还没有终端输出。",
+  "chooseAgain": "请选择当前可用的选项。"
 };

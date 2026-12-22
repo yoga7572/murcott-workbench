@@ -37,8 +37,15 @@ icon keeps its MIT notice in `THIRD_PARTY.md`.
    task with that agent. Stop is absent until the host can do it.
 4. **Chat / Terminal** switch at the top right of the centre, for the same dispatch.
 5. **Right, 330px, can be closed.** Tabs: Review (diff, counterexamples,
-   verdict), Task (acceptance, dispatches, details), Docs. A diff can take the
-   centre when more width is needed.
+   verdict), Task (acceptance, dispatches, details), Docs.
+   Changes open beside the chat, in the centre, when more width is needed. A bar
+   between them sets the share by pointer or arrow keys, and this device
+   remembers it. Review then lists the files only. The chat keeps at least 330px
+   and the changes 340px. Where both do not fit, the changes take the centre
+   until they are closed.
+   Code is coloured by language. A counterexample with a file and line is shown
+   under that line; choosing it in Review goes there. Pressing a line number adds
+   one. If its file or line is not in the changes shown, Review says so.
 6. **Bottom line, 26px.** Connection, terminal backend, running agents. Later:
    account usage. Nothing is shown that is not measured.
 

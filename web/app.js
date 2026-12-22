@@ -1,4 +1,4 @@
-import {S, seatBusy, $, tr, backend, lang, useLocale, num, ago, date, took, list, taskRow, strings, phone, narrow, keep, recall, unread} from "./state.mjs";
+import {S, alone, seatBusy, $, tr, backend, lang, useLocale, num, ago, date, took, list, taskRow, strings, phone, narrow, keep, recall, unread} from "./state.mjs";
 import {children} from "./dom.mjs";
 import {links} from "./model.mjs";
 import {el, box, btn, rowBtn, hint, icon, stageMark, avatar, spin, named, said} from "./bits.mjs";
@@ -6,7 +6,8 @@ import {api, onNet, invalidate, refresh, show, closeTab, stopRetry, dropStream, 
 import {openForm, dismiss, saveDraft, showIssue, refreshReview} from "./forms.mjs";
 import {rail, needsPage, agentsPage, tasksPage, mobileNav, newTask, isMac} from "./rail.mjs";
 import {chatPage, terminalPage} from "./stream.mjs";
-import {sideBar, sideBody, judgeDock, mountLineEdit, widePage} from "./review.mjs";
+import {sideBar, sideBody, judgeDock, mountLineEdit, showPlace, widePage} from "./review.mjs";
+import {layout} from "./split.mjs";
 import {renderComposer} from "./composer.mjs";
 import {settingsPage, applyTheme} from "./settings.mjs";
 
@@ -45,7 +46,7 @@ function tab(id) {
 }
 function bar() {
   const inTask = S.view === "task", t = taskRow(S.task);
-  const modes = !inTask ? null : box("div", "segment modes", ...["chat", "terminal"].map(m => btn("mode-" + m, tr(m), () => { S.mode = m; S.wide = false; $("main").dataset.stick = "1"; invalidate(); }, {i: m, on: !S.wide && S.mode === m})));
+  const modes = !inTask ? null : box("div", "segment modes", ...["chat", "terminal"].map(m => btn("mode-" + m, tr(m), () => { S.mode = m; if (alone()) S.wide = false; $("main").dataset.stick = "1"; invalidate(); }, {i: m, on: !alone() && S.mode === m})));
   if (modes) { modes.setAttribute("role", "group"); modes.setAttribute("aria-label", tr("viewAs")); }
   if (phone.matches) return !inTask && !["new", "search"].includes(S.view) ? [] : [btn("back", tr("back"), back, {i: "back", quiet: true, cls: "icon-btn"}),
     box("div", "two", el("strong", inTask ? t?.title || tr("task") : tr(S.view === "new" ? "newTask" : "search"), "top"), inTask && t ? el("span", tr("stage_" + t.stage), "sub") : null),
@@ -73,7 +74,7 @@ function searchPage() {
 }
 function page() {
   switch (S.view) {
-    case "task": return S.wide ? widePage() : !S.detail ? box("div", "blank", S.loading ? spin() : null, hint(tr(S.loading ? "loading" : "readError"))) : S.mode === "terminal" ? terminalPage() : chatPage();
+    case "task": return !S.detail ? box("div", "blank", S.loading ? spin() : null, hint(tr(S.loading ? "loading" : "readError"))) : S.mode === "terminal" ? terminalPage() : chatPage();
     case "new": return newPage();
     case "needs": return needsPage();
     case "agents": return agentsPage();
@@ -108,6 +109,7 @@ function paint() {
   const inTask = S.view === "task", t = taskRow(S.task);
   document.title = inTask && t ? t.title + " · Murcott" : "Murcott";
   Object.assign(document.body.dataset, {view: S.auth ? S.view || "loading" : "login", side: inTask && S.sideOpen && S.auth ? "open" : "closed", rail: railOpen ? "open" : "closed", wide: String(S.wide), mode: S.mode});
+  layout();
   const stick = main.dataset.stick === "1" || main.scrollHeight - main.scrollTop - main.clientHeight < 48, before = main.scrollTop;
   const active = document.activeElement, activeKey = active?.dataset?.key;
   children($("railTop"), [box("div", "brand", Object.assign(el("img"), {src: "./icon.svg", alt: ""}), el("strong", "Murcott")),
@@ -117,25 +119,26 @@ function paint() {
   children($("bar"), S.auth ? bar() : []);
   children($("notice"), notice());
   children($("page"), S.auth ? [page()] : []);
+  children($("changes"), S.auth && inTask && S.wide ? [widePage()] : []);
   const side = S.auth && inTask && S.sideOpen;
   children($("sideBar"), side ? sideBar() : []); children($("sideBody"), side ? sideBody().flat().filter(Boolean) : []);
   const verdict = side ? judgeDock() : []; $("judgeDock").hidden = !verdict.length; children($("judgeDock"), verdict);
   children($("status"), S.auth ? status() : []); children($("mobile"), S.auth ? mobileNav() : []);
-  renderComposer(); mountLineEdit(); refreshReview();
+  renderComposer(); mountLineEdit(); refreshReview(); showPlace();
   if (activeKey && !active.isConnected && document.activeElement === document.body)
     [...document.querySelectorAll("[data-key]")].find(n => n.dataset.key === activeKey)?.focus({preventScroll: true});
-  main.scrollTop = inTask && S.detail && !S.wide && stick && !S.ref ? main.scrollHeight : before;
+  if (!alone()) main.scrollTop = inTask && S.detail && stick && !S.ref ? main.scrollHeight : before;
   if (inTask && S.detail) delete main.dataset.stick;
   latest(); track();
 }
 function latest() {
-  const m = $("main"), away = S.view === "task" && !S.wide && m.scrollHeight - m.scrollTop - m.clientHeight > 240;
+  const m = $("main"), away = S.view === "task" && !alone() && m.scrollHeight - m.scrollTop - m.clientHeight > 240;
   $("latest").hidden = !away;
   if (away) children($("latest"), [icon("down"), el("span", tr("latest"))]);
 }
 // The composer grows and shrinks; a reader at the end stays at the end.
 let atEnd = true;
-new ResizeObserver(() => { const m = $("main"); if (atEnd && S.view === "task" && !S.wide) m.scrollTop = m.scrollHeight; }).observe($("main"));
+new ResizeObserver(() => { const m = $("main"); if (atEnd && S.view === "task" && !alone()) m.scrollTop = m.scrollHeight; }).observe($("main"));
 $("main").addEventListener("scroll", () => { const m = $("main"); atEnd = m.scrollHeight - m.scrollTop - m.clientHeight < 48; }, {passive: true});
 $("main").addEventListener("scroll", latest, {passive: true});
 $("latest").onclick = () => { $("main").scrollTop = $("main").scrollHeight; };
@@ -158,9 +161,10 @@ document.addEventListener("keydown", ev => {
   if (main && !ev.altKey && !ev.shiftKey && ev.code === "KeyK") { ev.preventDefault(); show("search"); $("searchText")?.focus(); }
   else if (ev.altKey && !ev.metaKey && !ev.ctrlKey && ev.code === "KeyN") { ev.preventDefault(); newTask(); }
   else if (ev.key === "Escape") {
-    if (S.wide) { S.wide = false; paint(); }
+    if (alone()) { S.wide = false; paint(); }
     else if (narrow.matches && S.sideOpen) { S.sideOpen = false; paint(); }
     else if (typing(ev.target)) ev.target.blur();
+    else if (S.wide) { S.wide = false; paint(); }
   }
 });
 setInterval(() => {

@@ -34,12 +34,12 @@ export const judgeButtons = (c, rv) => (rv.seen.length ? ["FAIL", "PASS"] : ["PA
   const v = verdictAction(rv.seen.length > 0, op);
   return btn(key(op, c.id), tr(v.label), () => openForm(op, c), {cls: v.primary ? "go" : "", off: !canWrite()});
 });
-export function counterRow(r, fresh, go) {
+export function counterRow(r, fresh, go, gone) {
   const at = r.path ? r.path + (r.line != null ? ":" + r.line : "") : "";
   return join(el("article", null, "counter" + (fresh ? " new" : "") + (r.open === false ? " closed" : ""), r.id),
     icon(r.open === false ? "done" : "counter", r.open === false ? "good" : "needs"),
     box("div", "", el("p", r.text), box("p", "small", el("span", tr(fresh ? "new" : r.open === false ? "resolved" : "unresolved")),
-      at ? go ? btn("at-" + r.id, at, go, {cls: "link mono"}) : el("code", at) : null)));
+      at ? go ? btn("at-" + r.id, at, go, {cls: "link mono"}) : el("code", at) : null), gone ? el("p", tr(gone), "small") : null));
 }
 
 const title = e => tr(e.op === "counter" ? "addCounter" : isJudge(e) ? e.op : "form_" + e.op);

@@ -18,7 +18,7 @@ export const narrow = matchMedia("(max-width:1023px)");
 
 export const S = {
   // where the reader is
-  view: "", task: "", cand: "", dispatch: "", mode: "chat", side: "review", sideOpen: !narrow.matches, wide: false,
+  view: "", task: "", cand: "", dispatch: "", mode: "chat", side: "review", sideOpen: !narrow.matches, wide: false, split: false,
   tabs: list(recall("tabs", [])).filter(x => typeof x === "string").slice(0, 12), path: "", query: "", all: false,
   // what the host said
   state: null, detail: null, diff: null, diffError: "", terminal: null, results: null, docs: null, docsError: "",
@@ -28,11 +28,14 @@ export const S = {
   // diff window
   fileOffset: 0, fileIndex: 0, cursors: [[0, -1]], fileOpen: true,
   // words not sent yet, kept by place
-  drafts: new Map(), inline: new Map(), pendingUI: new Map(), fresh: new Map(),
+  drafts: new Map(), inline: new Map(), pendingUI: new Map(), fresh: new Map(), jump: null,
   edit: null, lineEdit: null, ref: null, candidateRef: null,
   seen: recall("seen", {}), theme: recall("theme", "system"), pair: null
 };
 if (!S.seen || typeof S.seen !== "object") S.seen = {};
+
+// The changes stand alone only where both do not fit.
+export const alone = () => S.wide && !S.split;
 
 let saved;
 try { saved = localStorage.getItem("murcott.language"); } catch {}

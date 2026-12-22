@@ -1,4 +1,5 @@
 // The centre: one task as a conversation.
+import {roomBeside} from "./split.mjs";
 import {S, tr, backend, num, phrase, count, clock, ago, date, took, strings, present, cards, dispatches, dispatchCard, seatName, who, mayDo, can, list, shortSHA, key} from "./state.mjs";
 import {el, join, box, btn, hint, icon, avatar, name, prose, spin, stats, said} from "./bits.mjs";
 import {counterReview} from "./model.mjs";
@@ -71,7 +72,7 @@ function dispatchEvent(c) {
 export const waitsForOwner = c => !c.verdict && (can(c, "PASS") || can(c, "FAIL"));
 function candidateRow(c) {
   const rv = counterReview(cards(), c), open = rv.seen.length;
-  const see = () => show("task", {task: S.task, cand: c.cand, side: "review"});
+  const see = () => show("task", {task: S.task, cand: c.cand, side: "review", ...(roomBeside() ? {wide: true} : {})});
   if (!waitsForOwner(c)) return event(c, "commit", phrase("evCandidate", {seat: name(c.seat), cand: el("code", shortSHA(c.cand))}),
     {text: c.note, side: box("span", "side", stats(c), btn("see-" + c.id, tr("viewChanges"), see, {cls: "link"}))});
   const n = box("article", "decide",

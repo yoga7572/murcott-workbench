@@ -50,6 +50,25 @@ export function diffPage(file, cursor = [0, -1], limit = 100) {
   }
   return {rows, next:h < hunks.length ? [h, i] : null};
 }
+// The least each side needs to stay usable; between those, the reader's choice.
+export const ROOM = {chat: 330, changes: 340};
+export const share = (wanted, width) => Math.max(ROOM.chat / width, Math.min(1 - ROOM.changes / width, wanted));
+// Where a note on a new-side line is shown: its file, and the pages to step through to reach it.
+export function placeNote(files, note, limit = 100) {
+  const index = files.findIndex(f => f.path === note.path);
+  if (index < 0) return {index: null, cursors: null};
+  const hunks = list(files[index].hunks), stack = [[0, -1]];
+  let row = 0;
+  for (let h = 0; h < hunks.length; h++) {
+    const lines = list(hunks[h].lines);
+    for (let i = -1; i < lines.length; i++) {
+      if (row && row % limit === 0) stack.push([h, i]);
+      row++;
+      if (i >= 0 && lines[i].k !== "-" && lines[i].n === note.line) return {index, cursors: stack};
+    }
+  }
+  return {index, cursors: null};
+}
 export function links(online, streamOpen, last) {
   return {status: !online ? "offline" : streamOpen ? "online" : "reconnecting", last};
 }

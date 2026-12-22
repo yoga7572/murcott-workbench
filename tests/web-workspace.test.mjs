@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
-import {language, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, links, gate, coalescer} from "../web/model.mjs";
+import {language, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, placeNote, share, ROOM, links, gate, coalescer} from "../web/model.mjs";
 import {timeline, toolCounts, mergeItems, elapsed, age} from "../web/timeline.mjs";
 import {blocks, inline, safeLink, gist} from "../web/markdown.mjs";
+import {languageOf, markLine, marker} from "../web/highlight.mjs";
 import en from "../web/en.mjs";
 import hans from "../web/zh-Hans.mjs";
 import hant from "../web/zh-Hant.mjs";
@@ -167,4 +168,61 @@ test("Markdown becomes plain data; markup and unsafe links stay text",()=>{
   const start = Date.now();
   for (const s of ["*","_","`","[","![","> ","- ","~~","| ","#"]) blocks(s.repeat(8000));
   assert.ok(Date.now()-start<3000,"hostile text is read in bounded time: "+(Date.now()-start));
+});
+
+const paint = (lang,text) => { const open=[lang]; return text.split("\n").map(t=>markLine(open,t).map(([a,b,k])=>k+":"+t.slice(a,b))); };
+test("colours are ranges over the line and never change a character",()=>{
+  for (const f of [...scripts,"index.html","style.css","manifest.webmanifest"]) {
+    const lines = source(f).split("\n").map((t,i)=>({k:"+",o:null,n:i+1,t})), mark = marker({path:f,hunks:[{lines}]});
+    assert.ok(languageOf(f),f);
+    let some = 0;
+    lines.forEach(({t},i)=>{ let at = 0, back = ""; for (const [a,b,k] of mark(0,i)) { assert.ok(a>=at&&b>a&&b<=t.length&&/^[csknftp]$/.test(k),f+":"+(i+1)); back += t.slice(at,a)+t.slice(a,b); at = b; some++; } assert.equal(back+t.slice(at),t); });
+    assert.ok(some,f);
+  }
+});
+test("each language is told apart by name; anything else stays plain",()=>{
+  assert.deepEqual(["a.ts","b.JSX","c.json","d.css","e.html","f.py","g.sh","h.md","i.rs","Makefile",null].map(languageOf),["js","js","json","css","html","python","shell","markdown",null,null,null]);
+  assert.deepEqual(marker({path:"a.rs",hunks:[{lines:[{k:"+",t:"let x = 1"}]}]})(0,0),[]);
+  assert.deepEqual(paint("js","const a = f(1) / 2 // x"),[["k:const","f:f","n:1","n:2","c:// x"]]);
+  assert.deepEqual(paint("js","s.match(/[/'\"]/g)"),[["f:match","s:/[/'\"]/g"]]);
+  assert.deepEqual(paint("js","`a${b({c: 1})}z\nend` + d"),[["s:`a","k:${","f:b","p:c","n:1","k:}","s:z"],["s:end`"]]);
+  assert.deepEqual(paint("json",'{"a": "b", "c": [1, true]}'),[["p:\"a\"","s:\"b\"","p:\"c\"","n:1","k:true"]]);
+  assert.deepEqual(paint("css","a:hover { color: #fff; }"),[["p:color","n:#fff"]]);
+  assert.deepEqual(paint("html",'<a href="x">t</a>'),[["t:<a","p:href","s:\"x\"","t:>","t:</a>"]]);
+  assert.deepEqual(paint("python",'"""a\nb""" + 1 # c'),[["s:\"\"\"a"],["s:b\"\"\"","n:1","c:# c"]]);
+  assert.deepEqual(paint("shell",'if echo "$a"; then # b'),[["k:if","s:\"","p:$a","s:\"","k:then","c:# b"]]);
+  assert.deepEqual(paint("markdown","# T\n```\n# x\n```\n`c`"),[["k:# T"],["s:```"],["s:# x"],["s:```"],["s:`c`"]]);
+});
+test("removed and added lines are read as two files, also when a hunk starts inside a comment",()=>{
+  const line = (k,t)=>({k,t}), m = marker({path:"a.js",hunks:[{lines:[line("-","/* old"),line("+","let a"),line(" ","b()")]},{lines:[line(" "," * more"),line(" "," */"),line("+","let c")]}]});
+  assert.deepEqual(m(0,1),[[0,3,"k"]]); assert.deepEqual(m(0,2),[[0,1,"f"]]);
+  assert.deepEqual(m(1,0),[[0,7,"c"]]); assert.deepEqual(m(1,2),[[0,3,"k"]]);
+});
+test("a very long or hostile line costs little",()=>{
+  assert.deepEqual(markLine(["js"],"1 ".repeat(5000)),[]);
+  const start = performance.now();
+  for (const lang of ["js","css","html","python","shell","markdown","json"]) for (const s of ["/","[","`","<a ","'","${","/*",'"\\']) markLine([lang],s.repeat(Math.floor(2000/s.length)));
+  assert.ok(performance.now()-start<2000);
+});
+test("a counterexample is placed on its page of lines, or known to have no place",()=>{
+  const lines = Array.from({length:250},(_,i)=>({k:"+",o:null,n:i+1,t:"x"})), files = [{path:"a",hunks:[]},{path:"b",hunks:[{header:"@@",lines},{header:"@@",lines:[{k:"-",o:900,n:null,t:"y"},{k:" ",o:901,n:900,t:"z"}]}]}];
+  for (const line of [1,99,100,101,199,200,250,900]) {
+    const p = placeNote(files,{path:"b",line}); assert.equal(p.index,1);
+    let cursor = [0,-1];
+    for (const at of p.cursors) { assert.deepEqual(at,cursor); cursor = diffPage(files[1],at).next; }
+    assert.ok(diffPage(files[1],p.cursors.at(-1)).rows.some(r=>r.n===line),"line "+line);
+  }
+  assert.deepEqual(placeNote(files,{path:"b",line:600}),{index:1,cursors:null});
+  assert.deepEqual(placeNote(files,{path:"gone",line:1}),{index:null,cursors:null});
+});
+test("chat and changes both keep a usable width",()=>{
+  for (const w of [ROOM.chat+ROOM.changes,860,1400]) for (const r of [0,.48,1]) { const s = share(r,w)*w; assert.ok(s>=ROOM.chat-.01&&w-s>=ROOM.changes-.01); }
+  assert.equal(share(.48,1400),.48);
+});
+test("code colours read well on plain, added and removed lines, in light and dark",()=>{
+  const css = source("style.css"), pair = v => new RegExp("--"+v+": light-dark\\((#\\w+), (#\\w+)\\)").exec(css).slice(1);
+  const lum = h => { const x = h.length===4 ? [...h.slice(1)].map(c=>c+c) : h.slice(1).match(/../g); const [r,g,b] = x.map(v=>{v=parseInt(v,16)/255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4;}); return .2126*r+.7152*g+.0722*b; };
+  for (const c of ["hc","hs","hk","hn","hf","ht","hp"]) for (const b of ["canvas","add","del"]) for (const i of [0,1]) {
+    const x = lum(pair(c)[i]), y = lum(pair(b)[i]), k = (Math.max(x,y)+.05)/(Math.min(x,y)+.05); assert.ok(k>=4.5,`${c} on ${b}: ${k.toFixed(2)}`);
+  }
 });

@@ -1,5 +1,5 @@
 // Where the owner writes. The form is part of the page, so repainting never touches the words.
-import {S, $, tr, dispatches, dispatchCard, seatName, mayDo, list, key} from "./state.mjs";
+import {S, alone, $, tr, dispatches, dispatchCard, seatName, mayDo, list, key} from "./state.mjs";
 import {el, avatar, icon} from "./bits.mjs";
 import {children} from "./dom.mjs";
 import {chatShortcut} from "./model.mjs";
@@ -31,7 +31,7 @@ function grow() {
   const t = $("chatText"); t.style.height = "auto"; t.style.height = Math.min(220, t.scrollHeight) + "px";
 }
 export function renderComposer() {
-  const fresh = S.view === "new", open = S.auth && (fresh ? mayDo("create") : S.view === "task" && S.detail && mayDo("say")) && !S.wide;
+  const fresh = S.view === "new", open = S.auth && (fresh ? mayDo("create") : S.view === "task" && S.detail && mayDo("say")) && !alone();
   $("dock").hidden = !open;
   if (!open) return;
   const k = place(), d = draft(), w = S.inline.get(k), text = $("chatText"), target = to(d), stop = !!w?.busy || !!w?.retry;

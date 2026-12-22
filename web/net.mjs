@@ -32,7 +32,7 @@ export const writes = gate(() => Array.from(crypto.getRandomValues(new Uint8Arra
 // --- the diff stays in a worker; only the visible window reaches the page
 let worker = null, job = 0, sliceSeq = 0;
 const jobs = new Map();
-function diffRead(url, load, reset = false) {
+function diffRead(url, load, cand, cs, reset = false) {
   if (!worker) {
     worker = new Worker(new URL("./diff-worker.mjs", import.meta.url), {type: "module"});
     worker.onmessage = ({data: r}) => {
@@ -46,13 +46,14 @@ function diffRead(url, load, reset = false) {
   }
   return new Promise((resolve, reject) => {
     const id = ++job; jobs.set(id, {resolve, reject});
-    worker.postMessage({id, url, load, index: reset ? 0 : S.fileIndex, offset: reset ? 0 : S.fileOffset, cursor: reset ? [0, -1] : S.cursors.at(-1)});
+    worker.postMessage({id, url, load, index: reset ? 0 : S.fileIndex, offset: reset ? 0 : S.fileOffset, cursor: reset ? [0, -1] : S.cursors.at(-1),
+      notes: list(cs).filter(c => c.type === "counter" && c.cand === cand && c.path).map(({id, path, line}) => ({id, path, line}))});
   });
 }
 export function sliceDiff() {
   if (!showsDiff() || !S.cand) return;
   const token = ++sliceSeq, e = S.epoch, cand = S.cand;
-  diffRead(taskURL(S.task) + "/diff?cand=" + a(cand), false).then(d => {
+  diffRead(taskURL(S.task) + "/diff?cand=" + a(cand), false, cand, S.detail?.cards).then(d => {
     if (e === S.epoch && token === sliceSeq && d.cand === S.cand) { S.diff = d; paint(); }
   }, () => { if (e === S.epoch && token === sliceSeq) invalidate(); });
 }
@@ -172,7 +173,7 @@ export function remember(task) {
 export function show(view, o = {}) {
   const changed = o.task !== undefined && o.task !== S.task;
   if (changed) Object.assign(S, {task: o.task, detail: null, cand: "", dispatch: "", terminal: null, diff: null, mode: "chat", all: false, wide: false});
-  if (view !== S.view || changed || o.cand !== undefined) S.lineEdit = null;
+  if (view !== S.view || changed || o.cand !== undefined) S.lineEdit = S.jump = null;
   if (o.cand !== undefined && o.cand !== S.cand) Object.assign(S, {cand: o.cand, diff: null, cursors: [[0, -1]], fileIndex: 0, fileOffset: 0});
   if (o.dispatch !== undefined && o.dispatch !== S.dispatch) Object.assign(S, {dispatch: o.dispatch, terminal: null});
   if (o.side) { S.side = o.side; S.sideOpen = true; }
@@ -231,7 +232,7 @@ export const refresh = coalescer(async () => {
     const silent = dp && dp.stage !== "pending" && (!spoken(S.acts.get(dp.id)) || S.acts.get(dp.id).state === "waiting");
     const wantDocs = S.view === "task" && S.sideOpen && S.side === "docs";
     const [df, tm, rs, dc] = await Promise.all([
-      showsDiff() && c ? diffRead(taskURL(t) + "/diff?cand=" + a(c.cand), true, c.cand !== S.cand).catch(soft) : null,
+      showsDiff() && c ? diffRead(taskURL(t) + "/diff?cand=" + a(c.cand), true, c.cand, d.cards, c.cand !== S.cand).catch(soft) : null,
       dp && (S.mode === "terminal" || silent) ? api(taskURL(t) + "/terminal?dispatch=" + a(dp.id)).catch(soft) : null,
       S.view === "search" && S.query ? api("/ui/search?q=" + a(S.query) + "&scope=project").catch(soft) : null,
       wantDocs ? api("/ui/docs" + (S.path ? "?path=" + a(S.path) : "")).catch(soft) : null]);

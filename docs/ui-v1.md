@@ -15,6 +15,20 @@ to the page's own origin, and `Content-Type: application/json`.
 The owner credential never goes into a file or into a seat's environment.
 The mod uses the Unix socket through a small Node bridge.
 
+## Language
+
+The host sends codes, never interface text. Clients translate them. Text typed
+by a person or a seat is sent as written and never translated. Interface files:
+`en`, `zh-Hans`, `zh-Hant`, with the same keys. A saved choice wins, then the
+system language, then `en`. Dates and numbers use the chosen language.
+
+- Seat `state`: `idle`, `working`, `received`, `fault`, `unknown`.
+- Task `stage`: `todo`, `working`, `deciding`, `returned`, `accepted`.
+- Queue item `kind`: `candidate`, `question`, `delivery`, `denied`, `flag`.
+  `text` is quoted user text or `null`.
+- Search `source`: `message`, `code`, `terminal`, `doc`, `wiki`.
+- `code` in an error is stable and translated. `error` is English, for logs.
+
 ## Reads
 
 | Route | Returns |
@@ -30,14 +44,15 @@ The mod uses the Unix socket through a small Node bridge.
 ## Cards
 
 Every card has `id`, `type`, `at` and `by`. Unknown types render as plain text
-from `text`. A fact the host cannot establish is `null` and is shown as 未知.
+from `text`. A fact the host cannot establish is `null`. The client shows its own word for unknown.
 
 - `message`: `text`, `to`, `mode` (`main` or `aside`), `delivery`
   (`none`, `sent`, `failed`). A bubble. Only people and seats produce it.
 - `rule`: `rev`, `text`.
 - `dispatch`: `seat`, `role`, `gen`, `stage`, `fault`, `actions`. `stage` is one
-  of `待派發`, `終端已建立`, `已送達`, `回合結束未回執`, `已回執`, `執行異常`,
-  `已被取代`, `未知`. After a restart terminal facts are `未知`; ledger facts stay.
+  of `pending`, `opened`, `sent`, `ended`, `received`, `fault`, `replaced`,
+  `unknown`. `ended` means the turn is over without a receipt. After a restart
+  terminal facts are `unknown`; ledger facts stay.
 - `candidate`: `cand`, `base`, `seat`, `files`, `adds`, `dels`, `dirty`, `note`,
   `receipt` (`{work, text}` or null), `counters`, `verdict`, `actions`.
 - `counter`: `cand`, `text`, `path`, `line`, `open`.
@@ -64,7 +79,7 @@ first result. Errors are `{error, code}` with a non-2xx status.
 whether to trust the folder. The owner answers that in the real terminal.
 `judge` takes `verdict` `PASS` or `FAIL`. `seen` lists the open counter IDs that
 were on screen. The host refuses the call if another one arrived meanwhile.
-Without an enrolled device a judgment is stored and shown as 未簽署.
+Without an enrolled device a judgment is stored with `unsigned: true`.
 `dispatch` refuses the candidate's own seat, or its vendor, as reviewer.
 
 ## Terminal backends

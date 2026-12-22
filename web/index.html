@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ecede8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>Murcott</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#main" id="skip"></a>
+<div id="shell">
+  <aside id="rail"></aside>
+  <div id="work">
+    <header><strong id="brand">Murcott</strong><span id="connection" role="status"></span><select id="language"></select></header>
+    <nav id="tabs"></nav>
+    <main id="main" tabindex="-1"><div id="notice" role="status"></div><div id="page"></div></main>
+    <nav id="mobile"></nav>
+  </div>
+</div>
+<dialog id="editor"><form id="form" novalidate>
+  <h2 id="formTitle"></h2><section id="review"></section>
+  <fieldset id="fields"></fieldset><p id="formIssue" role="alert"></p>
+  <footer><button id="cancel" type="button"></button><button id="submit" class="go" type="submit"></button></footer>
+</form></dialog>
+</body>
+</html>

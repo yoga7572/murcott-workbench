@@ -26,6 +26,8 @@ Every command after `demo` names the project the caller expects (`demo` here). A
 
 The example records completed work on a development line, an independent review line on the same candidate, and a failed review. A short phone number still appears in the export. Adding a discussion note leaves that finding intact. The example removes its temporary directory on exit, including when a command fails.
 
+To use the browser workbench with a real agent, follow the [quickstart](docs/quickstart.md).
+
 ## What is here
 
 - `core/ledger.mjs` stores an ordered local history of decisions, assignments, candidates and receipts. A stale receipt remains searchable.

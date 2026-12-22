@@ -1,7 +1,7 @@
 # Running the app v1
 
 `node core/app.mjs ROOT [PORT]` serves [ui-v1](ui-v1.md). Node 24, no install.
-ROOT is a private directory (0700). It holds `app.json`, the ledger and the
+The first start, step by step, is in [quickstart](quickstart.md). ROOT is a private directory (0700). It holds `app.json`, the ledger and the
 dispatch journal. Start the app before or after the terminal backend; `state`
 reports `terminal.reachable`.
 
@@ -65,7 +65,7 @@ M="$HOME/Library/Application Support/Murcott"; HC=/absolute/path/to/herdr-core
 mkdir -p -m 700 "$M" "$M/core"
 export HC_SESSION=murcott HC_SOCKET="$M/core.sock" XDG_STATE_HOME="$M/core"
 "$HC" serve                       # returns at once; the Core stays
-node core/app.mjs "$M" 4310       # terminal.socket in app.json is "$M/core.sock"
+node core/app.mjs "$M" 4327       # terminal.socket in app.json is "$M/core.sock"
 "$HC" ls                          # another shell, same three variables
 "$HC" attach t1                   # answer the trust question; ctrl+\ detaches
 "$HC" server stop                 # ends the Core and its programs

@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {openLinks} from '../core/project-links/index.mjs';
+import {parse} from '../core/project-links/markdown.mjs';
 
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const seed=fileURLToPath(new URL('./n5-fixture/demo/',import.meta.url));
@@ -57,7 +58,7 @@ test('only explicit owner confirms exact preview; four edits, CRLF and final byt
   assert.throws(()=>api.confirm(own,{...yes(p),approve:false}));
   assert.throws(()=>api.confirm(own,{...yes(p),diffSha256:'0'.repeat(64)}));assert.equal(get(path),old);
   const r=api.confirm(own,yes(p));
-  const expected=old.replace('| pending |','| ledger:demo/T1/r1 |').replace('STATE: open','STATE: accepted').replace('NEXT: inspect','NEXT: ship').replace('FAILED: none','FAILED: cleared');
+  const expected=old.replace('| pending |','| pending · ledger:demo/T1/r1 |').replace('STATE: open','STATE: accepted').replace('NEXT: inspect','NEXT: ship').replace('FAILED: none','FAILED: cleared');
   assert.equal(get(path),expected); assert.equal(r.sha256,sha(expected));
   assert.equal(api.pending(own).length,0);assert.throws(()=>api.confirm(own,yes(p)));
 });
@@ -168,4 +169,103 @@ test('wiki symlink, hard link, redirected inbox, replaced root and missing ignor
   assert.throws(()=>api.collect(own,c));assert.deepEqual(fs.readdirSync(join(wikiRoot,'inbox')),[]);
   put(join(worktreeRoot,'.gitignore'),'/.meta\n!/.meta\n');assert.throws(()=>api.attachWorktree(own));
   assert(!fs.existsSync(join(worktreeRoot,'.meta')));
+});
+
+// Verbatim synthetic Markdown from the R1 return. Do not simplify the fixture.
+const packageReadme=[
+  "| 倉 | 位置 | 技術棧 | 負責什麼 |",
+  "| --- | --- | --- | --- |",
+  "| [Demo](./demo) | `./demo` | Node | 測試 |"
+].join('\n');
+const packageText=[
+  "| 包 | 依據 | 完成條件 | 證據（候選、命令與結果、你的反例、未驗項） |",
+  "| --- | --- | --- | --- |",
+  "| **N1b 搬結構** | R8、AC-25 | 一個提交 | 未做 |",
+  "| **N3 主機服務與命令列**（依賴 N2） | 2.3；R12、R13 | `murcott` 可用；AC-9、AC-11 | 待獨審 · `abcabc1` |",
+  "",
+  "STATE PARTIAL",
+  "",
+  "NEXT 再驗",
+  "",
+  "FAILED 等回件",
+  ""
+].join('\n');
+
+test('R1 reported Markdown shape parses both packages, references and spaced trailer',t=>{
+  const {api,projectRoot,path}=setup(t);
+  const [a,b]=[parse('README.md',packageReadme),parse(change,packageText)];
+  assert.deepEqual(a.repos,[{file:'README.md',line:3,repo:'Demo',location:'./demo'}]);
+  assert.deepEqual(b.tasks.map(x=>[x.task,x.line,x.r,x.ac,x.evidence]),[
+    ['N1b',3,['R8'],['AC-25'],'未做'],
+    ['N3',4,['R12','R13'],['AC-9','AC-11'],"待獨審 · `abcabc1`"]
+  ]);
+  assert.deepEqual(Object.values(b.footer).map(x=>[x.line,x.prefix,x.text]),
+    [[6,'STATE ','PARTIAL'],[8,'NEXT ','再驗'],[10,'FAILED ','等回件']]);
+  const both=packageText.replace('STATE PARTIAL','STATE: PARTIAL').replace('FAILED 等回件','FAILED :  等回件');
+  const mixed=parse(change,both);
+  assert.deepEqual(Object.values(mixed.footer).map(x=>x.prefix),['STATE: ','NEXT ','FAILED :  ']);
+  put(join(projectRoot,'README.md'),packageReadme);put(path,both);
+  assert.deepEqual(api.scan(seat).documents[0].repos,a.repos);
+  const draft=api.taskDraft(seat,{origin:'change',file:change,task:'N3'});
+  assert.deepEqual([draft.r,draft.ac,draft.sha256],[['R12','R13'],['AC-9','AC-11'],sha(both)]);
+});
+
+test('R1 package preview appends without erasing evidence; exact confirmation and no duplicate pointer',t=>{
+  const {api,projectRoot,path,d}=setup(t);d.task='N3';
+  const before=packageText.replace('STATE PARTIAL','STATE: PARTIAL').replaceAll('\n','\r\n');
+  put(path,before);const start=fs.readdirSync(join(projectRoot,'changes'));
+  const x={...cmd,task:'N3'};
+  const p=api.propose(own,x);
+  assert.equal(p.baseSha256,sha(before));assert.equal(get(path),before);
+  assert.deepEqual(fs.readdirSync(join(projectRoot,'changes')),start);
+  assert.match(p.diff,/^\+.*abcabc1.* · ledger:demo\/N3\/r1 /m);
+  assert.throws(()=>api.confirm(seat,yes(p)));
+  assert.throws(()=>api.confirm(own,{...yes(p),diffSha256:'0'.repeat(64)}));
+  assert.equal(get(path),before);
+  const receipt=api.confirm(own,yes(p));
+  const expected=before.replace(/(\x60abcabc1\x60) \|/,'$1 · ledger:demo/N3/r1 |')
+    .replace('STATE: PARTIAL','STATE: accepted').replace('NEXT 再驗','NEXT ship').replace('FAILED 等回件','FAILED cleared');
+  assert.equal(get(path),expected);assert.equal(receipt.sha256,sha(expected));
+  const q=api.propose(own,{...x,NEXT:'ship later'});
+  assert(!q.diff.split('\n').some(line=>line.startsWith('+|')));
+  api.confirm(own,yes(q));
+  assert.equal(get(path),expected.replace('NEXT ship','NEXT ship later'));
+});
+
+test('R1 both dialects refuse duplicate task IDs, ambiguous headers/trailers and stale base bytes',t=>{
+  const {api,path,d}=setup(t), legacy=get(path);
+  for(const [base,task,dup,head,footer] of [
+    [legacy,'T1','| T2 |','| Evidence | Note |','STATE: open'],
+    [packageText,'N3','**N1b 搬結構**','| 完成條件 | 證據（候選、命令與結果、你的反例、未驗項） |','STATE PARTIAL']
+  ]) {
+    d.task=task;const x={...cmd,task};
+    const otherHeader=task==='T1'?'| Evidence | 證據 |':'| 證據 | 證據（舊） |';
+    const duplicate=task==='T1'?'| T1 |':'**N3 另一段**';
+    for(const bad of [base.replace(dup,duplicate),base.replace(head,otherHeader),base.replace(footer,footer+'\n\n'+footer)]) {
+      put(path,bad);assert.throws(()=>api.propose(own,x));assert.equal(get(path),bad);
+    }
+    put(path,base);const p=api.propose(own,x);assert.equal(get(path),base);
+    const drift=base.replace(/未做|pending/,'manual drift');
+    put(path,drift);assert.throws(()=>api.confirm(own,yes(p)));assert.equal(get(path),drift);
+    api.discard(own,p.id);
+  }
+});
+
+test('R1 root environment facts require an exact path, pinned paragraph and unchanged digest',t=>{
+  const {api,options,projectRoot}=setup(t);
+  const file='環境事實.md', path=join(projectRoot,file);
+  const approved='瀏覽器設定檔：琥珀用於文件。\n紫色用於離線驗證。';
+  const fake='password: synthetic-only';
+  put(path,'# 環境事實\n\n'+approved+'\n\n未釘選的旁註。\n\n'+fake+'\n');
+  assert.deepEqual(api.facts(seat,'琥珀'),[]);
+  options.factPins.push({file,line:3,sha256:sha(approved)},{file,line:8,sha256:sha(fake)});
+  const bound=openLinks(options);
+  assert.deepEqual(bound.facts(seat,'琥珀'),[{file,line:3,sha256:sha(approved),endLine:4,text:approved}]);
+  assert.deepEqual(bound.facts(seat,'amber').map(hit=>hit.file),[fact]); // legacy root still works
+  assert.deepEqual(bound.facts(seat,'旁註'),[]);
+  assert.deepEqual(bound.facts(seat,'synthetic-only'),[]);
+  assert(!bound.scan(seat).documents.some(doc=>doc.file===file));
+  for(const bad of ['環境事实.md','./環境事實.md','任意.md','../環境事實.md'])
+    assert.throws(()=>openLinks({...options,factPins:[{file:bad,line:3,sha256:sha(approved)}]}));
+  put(path,get(path).replace('離線','線上'));assert.deepEqual(bound.facts(seat,'琥珀'),[]);
 });

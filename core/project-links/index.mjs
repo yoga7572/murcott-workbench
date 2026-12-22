@@ -35,7 +35,9 @@ export function openLinks({projectRoot,wikiRoot,worktreeRoot,owner,seats=[],fact
   need(ledger && typeof ledger.current==='function' && typeof ledger.original==='function');
   // Copy service-owned inputs; a caller cannot mutate scope by retaining an array.
   const pins=factPins.map(p=>{
-    obj(p,'file line sha256');md(p.file,'environment');need(Number.isSafeInteger(p.line)&&p.line>0);
+    obj(p,'file line sha256');
+    if(p.file!=='環境事實.md') md(p.file,'environment');
+    need(Number.isSafeInteger(p.line)&&p.line>0);
     return {file:p.file,line:p.line,sha256:digest(p.sha256)};
   });
   let wikiScope=[], pending=new Map();

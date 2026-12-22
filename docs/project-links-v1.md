@@ -1,7 +1,8 @@
 # Project links v1 (N5)
 
-Base: d998cc5a9c75aee5def30d15b1644f84c065394c. Node 24, POSIX local
-filesystem, no dependencies. This is the reusable host interface, not a new
+N5 base: d998cc5a9c75aee5def30d15b1644f84c065394c. N5 R1 amends the
+implementation at 33f9525 without changing wire version 1. Node 24, POSIX
+local filesystem, no dependencies. This is the reusable host interface, not a new
 ledger, UI, CLI, publisher, or wiki compiler. No product/CLI name, data-dir
 setting or environment prefix is duplicated here. Source acquisition does not
 start Git, follow repository URLs, inspect browser profiles, or contact peers.
@@ -53,18 +54,29 @@ v1 Markdown is deliberately narrow. Read README.md, then recursively enumerate
 without BOM or NUL, <=2 MiB per file. No execution, inline HTML or remote links.
 - Pipe tables need opening/closing pipes, a delimiter row with at least three
   hyphens per cell (optional colon alignment), and matching column counts.
-  Recognized headings are case-insensitive: Repo/Repository/仓库/倉庫/代碼倉/代码仓,
-  Location/Path/位置/路径/路徑, Task/Task ID/任务/任務/任务编号/任務編號,
-  Evidence/证据/證據, R/需求, AC/验收/驗收. Other columns are preserved.
-  Duplicate semantic headings, escaped pipes, complex backtick markup and
-  fenced/indented code aren't interpreted. Simple single-backtick cells are
-  allowed. Repo/Location give a literal location, not a resolved URL.
+  Recognized repository headings: Repo/Repository/仓库/倉庫/代碼倉/代码仓/倉/仓
+  and Location/Path/位置/路径/路徑. The simple Markdown link `[Demo](./demo)`
+  yields the label Demo; only the location cell supplies the actual location
+  text, e.g. `./demo` with the surrounding backticks removed. No path is opened.
+  Balanced inline code spans within cells (including inline evidence mixed
+  with ordinary text) are accepted. Escaped pipes, spans crossing a cell
+  boundary, and fenced/indented tables aren't interpreted.
 - prd mentions R followed by digits and AC- followed by digits outside code
-  blocks, with source line. Change tasks require a valid Task and Evidence
-  column; R/AC come only from their own columns, never from a free-text note.
-- The three consecutive trailer lines after the body are STATE:, NEXT:, FAILED:,
-  in that order, beginning in column one; trailing blank lines are fine.
-  Missing/ambiguous task or incomplete trailer: keep original lines, no write.
+  blocks, with source line. Classic task headings are Task/Task ID/任务/任務/
+  任务编号/任務編號 and Evidence/证据/證據, with R/需求 and AC/验收/驗收
+  read only from their own columns. English headings are case-insensitive.
+  Project package tables use 包 and 證據/证据 (an optional flat parenthetical
+  descriptor is allowed), and may use 依據/依据 and 完成條件/完成条件. A
+  package ID is N followed by digits and an optional ASCII letter suffix,
+  e.g. **N1b 搬結構** yields N1b, and **N3 主機服務與命令列**（依賴 N2）
+  yields N3, not N2. R/AC refs in a package row come from its basis, completion
+  and optional explicit R/AC cells, in that order; not from evidence/title.
+- The trailer is a single trailing STATE, NEXT, FAILED group in that order,
+  keys beginning in column one and separated from values by whitespace or a
+  colon (with optional spaces). Blank lines may appear between or after them;
+  the whitespace and colon style are retained. Missing/duplicate trailer
+  keys, duplicate task IDs, or an ambiguous recognized task table (including
+  duplicate semantic headings): keep original lines, no write.
 - taskDraft(viewer,{origin:'change',task,file}) returns project, source file/hash,
   line, evidence, task, r, ac and mapping. Or use {origin:'room',task,requirements}
   for a room-origin draft. With neither identifier, mapping is 未对应需求.
@@ -84,9 +96,12 @@ without BOM or NUL, <=2 MiB per file. No execution, inline HTML or remote links.
 For a trusted current owner rule/judge, call
 `propose(owner,{change,task,event,STATE,NEXT,FAILED})`. No file, not even a
 lock/temp file, is created by a proposal. Only an existing changes/**/*.md
-(or direct changes/*.md) can be targeted. The service changes one task evidence
-cell to ledger:<encoded-project>/<task>/<event> and the three literal trailer
-values. All inputs are single-line values; no injected Markdown table cells.
+(or direct changes/*.md) can be targeted. The service adds
+ledger:<encoded-project>/<task>/<event> to one task evidence cell, appending
+with " · " when it has content, without removing any existing text or
+inline code. If it is already the whole cell or last appended pointer it is
+kept, not duplicated. The proposal also updates the three trailer values.
+All inputs are single-line values; no injected Markdown table cells.
 Unchanged content, LF/CRLF and final-newline state are preserved. Mixed EOLs
 aren't writable. The returned {version,id,project,task,event,file,baseSha256,
 diff,diffSha256,afterSha256} is an isolated copy. Show the *entire* unified diff
@@ -117,8 +132,10 @@ evidence/footers does not rewrite a decision line.
 ## Environment evidence, wiki and worktrees (R54/R55, AC-26)
 
 facts(viewer,query) returns matching **whole approved paragraphs** from
-environment/**/*.md (including direct children), with file, line, endLine, text
-and sha256. UTF-8 hash is over the paragraph lines joined with LF and no final
+environment/**/*.md (including direct children) or the exact project-root
+`環境事實.md`, with file, line, endLine, text and sha256. This root name is
+a pin-only allowlist addition, not a blanket scan of root Markdown or a
+scan/watch snapshot source. UTF-8 hash is over the paragraph lines joined with LF and no final
 LF. Blank lines delimit paragraphs. Pins are tied to exact location AND content;
 moved, changed or recognizable credential-like paragraphs produce no hits.
 Unpinned text is never searched or used for counts. Host must personally review
@@ -161,5 +178,8 @@ current hash. No claim of durability after power failure (no directory fsync).
 
 From the complete supplied baseline on Node 24 run `node --test` (targeted:
 `node --test tests/n5-links.test.mjs`). The checked-in demo is copied to
-new temporary roots for each test. No account, actual project, prior commit,
-Herdr installation, network, shell command or wiki compiler is a test input.
+new temporary roots for each test. R1 additionally exercises the original
+synthetic package-shaped Markdown through both parse and the service, rejects
+stale and ambiguous updates in both formats, and checks the root facts pin.
+No account, actual project, prior commit, Herdr installation, network, shell
+command or wiki compiler is a test input.

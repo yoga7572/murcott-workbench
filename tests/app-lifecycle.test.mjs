@@ -94,10 +94,11 @@ test('a CLI that does not say whether it could report is given up after 15 secon
   const p=project(t), file=join(p.root,'codex'), up=join(p.root,'up'), time=handTimer()
   writeFileSync(file,"#!/bin/sh\necho $$ > '"+up+"'\nexec sleep 1000\n",{mode:0o700})
   const asked=askEnv({id:'codex',name:'Codex',path:'/usr/bin:/bin',command:[file]},{after:time.after})
-  await until(()=>existsSync(up));assert.deepEqual(time.lengths(),[15000]);time.ring(15000)
+  const pid=()=>existsSync(up) && Number(readFileSync(up,'utf8')) // the file is there before the number is
+  await until(pid);assert.deepEqual(time.lengths(),[15000]);time.ring(15000)
   assert.deepEqual(await asked,{code:'seat_env_unknown',detail:{seat:'Codex'}})
-  assert.deepEqual(time.lengths(),[]);const pid=Number(readFileSync(up,'utf8'))
-  await until(()=>{try {process.kill(pid,0);return false} catch {return true}},'the program is ended')
+  assert.deepEqual(time.lengths(),[])
+  await until(()=>{try {process.kill(pid(),0);return false} catch {return true}},'the program is ended')
 })
 test('the program behind env is the one looked for',()=>{
   const of=(...command)=>({name:'S',path:'/usr/bin:/bin',command})

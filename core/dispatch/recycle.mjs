@@ -6,9 +6,10 @@ import { createHash,randomBytes } from 'node:crypto'
 import { promisify } from 'node:util'
 import { refusal } from '../refusals.mjs'
 import { privateDir } from '../host-store.mjs'
-import { branchTip,directory,folderId,forgetWriter,movedWriter,pinHistory } from './workspace.mjs'
+import { branchTip,directory,folderId,sameId,stableId,forgetWriter,movedWriter,pinHistory } from './workspace.mjs'
 
 export const KEEP_DAYS=7, KEEP=KEEP_DAYS*86400000
+export const LEGACY=Object.freeze({code:'legacy_unmanaged',reason:'Left by an older version; not automatically deleted.'})
 const RECORD='item.json', MODULES='modules', AGAIN=3600000
 const run=promisify(execFile)
 const there=p=>!!lstatSync(p,{throwIfNoEntry:false})
@@ -24,23 +25,61 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
   if(lstatSync(dir,{throwIfNoEntry:false})?.isSymbolicLink())
     throw Error(dir+' is a symbolic link; move the link aside and create a private directory here (mode 700)')
   privateDir(dir)
-  const rootId=folderId(dir), registry=dir+'.records'
+  const registry=dir+'.records'
   privateDir(registry)
-  const safeRoot=()=>{try {return folderId(dir)===rootId} catch {return false}}
-  const receipt=id=>join(registry,createHash('sha256').update(id).digest('hex'))
-  const read=id=>{try {return JSON.parse(readFileSync(receipt(id),'utf8'))} catch(e) {if(e.code==='ENOENT') return null;throw e}}
-  const write=(id,row)=>{
-    const p=receipt(id);writeFileSync(p+'.new',JSON.stringify(row),{mode:0o600,flush:true});renameSync(p+'.new',p)
+  // Bind both directories for this host lifetime. Only an exclusive mkdir can
+  // establish a new binding; never adopt an already present replacement.
+  const parent=dirname(dir), parentId=folderId(parent)
+  const bound=new Map([dir,registry].map(p=>[p,folderId(p)]))
+  let older=null
+  function ensure(p) {
+    if(folderId(parent)!==parentId) throw Error('recycle parent changed: '+parent)
+    if(!there(p)) {
+      mkdirSync(p,{mode:0o700});bound.set(p,folderId(p))
+      if(p===registry) older=null
+    }
+    if(folderId(p)!==bound.get(p)) throw Error('recycle directory changed: '+p)
   }
-  const copyKey=tree=>'copy:'+JSON.stringify([tree.repo,tree.cwd,tree.branch,tree.identity??null])
-  const releasedCopy=tree=>!!read(copyKey(tree))
+  const safeRoot=()=>{try {ensure(dir);ensure(registry);return true} catch {return false}}
+  const receipt=id=>join(registry,createHash('sha256').update(id).digest('hex'))
+  const read=id=>{
+    ensure(registry)
+    const file=receipt(id), s=lstatSync(file,{throwIfNoEntry:false})
+    if(!s) return null
+    if(!s.isFile()) throw Error('invalid recycle receipt: '+file)
+    return JSON.parse(readFileSync(file,'utf8'))
+  }
+  const write=(id,row)=>{
+    ensure(registry)
+    const p=receipt(id), tmp=p+'.'+randomBytes(12).toString('hex')
+    writeFileSync(tmp,JSON.stringify(row),{flag:'wx',mode:0o600,flush:true});renameSync(tmp,p)
+  }
+  const copyKey=(tree,id=stableId(tree.identity)??tree.identity??null)=>'copy:'+JSON.stringify([tree.repo,tree.cwd,tree.branch,id])
+  function releasedCopy(tree) {
+    const key=copyKey(tree), raw=copyKey(tree,tree.identity??null)
+    if(read(key) || (key!==raw && read(raw))) return true
+    if(tree.role!=='dev' || !stableId(tree.identity)) return false
+    // Old filenames are one-way hashes. The durable box receipt retains the
+    // original copy key even after empty; require its separate completion receipt.
+    if(!older) {
+      older=new Map()
+      for(const e of readdirSync(registry,{withFileTypes:true})) if(e.isFile() && /^[a-f0-9]{64}$/.test(e.name)) {
+        const row=JSON.parse(readFileSync(join(registry,e.name),'utf8')), k=row?.item?.copyKey
+        if(typeof k!=='string' || !k.startsWith('copy:')) continue
+        const [repo,cwd,branch,id]=JSON.parse(k.slice(5)), done=read(k)
+        if(!stableId(id) || !done?.id || receipt('box:'+done.id)!==join(registry,e.name)) continue
+        older.set(copyKey({repo,cwd,branch,identity:id}),k)
+      }
+    }
+    return older.has(key) && !!read(older.get(key))
+  }
   const released=(tree,ref,commit=null)=>!!ref && !!read('ref:'+ref)?.some(r=>(commit===null || commit===r.commit) &&
-    r.cwd===tree.cwd && r.role===tree.role && r.branch===tree.branch && r.identity===(tree.identity??null))
+    r.cwd===tree.cwd && r.role===tree.role && r.branch===tree.branch && (r.identity==null && tree.identity==null || sameId(r.identity,tree.identity)))
   function finish(id,item) {
     if(!item.ref) return
     const key='ref:'+item.ref, old=read(key)??[]
     if(!old.some(r=>r.id===id)) write(key,[...old,{id,cwd:item.from,role:item.role,branch:item.branch??null,identity:item.identity??null,commit:item.commit??null}])
-    if(item.role==='dev') write(item.copyKey,{id})
+    if(item.role==='dev') {write(item.copyKey,{id});older=null}
   }
   const sizes=new Map(), going=new Map(), rest=new Map() // id -> bytes, deletion under way, time of the next try
   let measuring=Promise.resolve(), closed=false
@@ -51,10 +90,10 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
   }
   // A folder without a readable record was not made here. It is neither listed nor deleted.
   function items() {
-    const all=[];if(!there(dir) || !safeRoot()) return all
+    const all=[];if(!safeRoot()) return all
     for(const e of readdirSync(dir,{withFileTypes:true})) if(e.isDirectory()) try {
       const row=read('box:'+e.name)
-      if(row && row.box===folderId(boxOf(e.name))) all.push({...row.item,id:e.name})
+      if(row && sameId(row.box,folderId(boxOf(e.name)))) all.push({...row.item,id:e.name})
     } catch {}
     return all.sort((a,b)=>b.at-a.at || (a.id<b.id ? 1 : -1))
   }
@@ -99,7 +138,7 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
   }
   // Its record goes last, so a deletion that was cut short is still listed and goes on.
   function remove(id) {
-    const row=read('box:'+id), matches=()=>row && safeRoot() && there(boxOf(id)) && folderId(boxOf(id))===row.box
+    const row=read('box:'+id), matches=()=>row && safeRoot() && there(boxOf(id)) && sameId(folderId(boxOf(id)),row.box) && read('box:'+id)?.box===row.box
     if(!going.has(id)) going.set(id,(async()=>{
       if(!matches()) return
       const all=async()=>{for(const n of held(id)) {
@@ -127,14 +166,27 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
     }
     return sizes.get(id)
   }
-  return {dir,take,released,releasedCopy,
+  function legacy() {
+    const out=[];if(!safeRoot()) return out
+    for(const e of readdirSync(dir,{withFileTypes:true})) if(e.isDirectory()) try {
+      if(read('box:'+e.name)) continue
+      const box=boxOf(e.name), file=join(box,RECORD)
+      if(!lstatSync(file).isFile()) continue
+      const {name,role}=JSON.parse(readFileSync(file,'utf8'))
+      if(!['dev','review'].includes(role) || !name || basename(name)!==name || ['.','..'].includes(name)) continue
+      const path=join(box,name)
+      if(lstatSync(path).isDirectory()) out.push({id:e.name,role,path,...LEGACY})
+    } catch {}
+    return out.sort((a,b)=>a.id.localeCompare(b.id))
+  }
+  return {dir,take,released,releasedCopy,legacy,
     // `path` is where the folder is now.
     list:()=>items().map(({repo,name,...item})=>{
       const path=join(boxOf(item.id),name)
       const modules=item.modules??join(boxOf(item.id),MODULES)
       return {...item,modules:there(modules) ? modules : null,until:item.at+KEEP,bytes:size(item.id),path:there(path) ? path : boxOf(item.id)}
     }),
-    other:path=>statSync(path).dev!==statSync(dir).dev,
+    other:path=>{ensure(dir);return statSync(path).dev!==statSync(dir).dev},
     // Deletes the named items and says which could not go. One that is gone already is no error.
     async empty(ids) {
       const known=new Set(items().map(i=>i.id)), left=[]
@@ -143,7 +195,7 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
         if(!safeRoot()) throw Error('recycle directory changed')
         if(!there(box)) continue
         const row=read(key)
-        if(!row?.item || folderId(box)!==row.box) throw Error('recycle item identity changed')
+        if(!row?.item || !sameId(folderId(box),row.box)) throw Error('recycle item identity changed')
         if(row.item.repo) {
           const item=row.item
           if(!movedWriter(item.repo,item.from,join(box,item.name)))
@@ -151,7 +203,7 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
           forget(id,item)
           // Git may be done even though writing the completed record failed.
           const done=read(key)
-          if(!safeRoot() || !done?.item || done.box!==row.box || folderId(box)!==row.box || done.item.repo)
+          if(!safeRoot() || !done?.item || done.box!==row.box || !sameId(folderId(box),row.box) || done.item.repo)
             throw Error('the completed release was not confirmed')
         }
         await remove(id)

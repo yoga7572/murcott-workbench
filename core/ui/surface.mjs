@@ -5,7 +5,7 @@ import { cliProblem,envProblem,parentProblem } from '../preflight.mjs'
 import { refusal,refuse,REFUSALS } from '../refusals.mjs'
 import { ordered } from '../ledger-auth.mjs'
 import { assertCapacity,continueWriter,git,prepareReview,prepareWriter,removeReview,removeWriter,unsaved,writers } from '../dispatch/workspace.mjs'
-import { KEEP_DAYS } from '../dispatch/recycle.mjs'
+import { KEEP_DAYS,LEGACY } from '../dispatch/recycle.mjs'
 import { createChecks } from '../checks.mjs'
 import { counterText,projectTask,settled } from './cards.mjs'
 import { sessionKind } from './activity.mjs'
@@ -116,15 +116,17 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
         .sort((a,b)=>b.seq-a.seq)[0]
       return !last || last.judged ? 'idle' : STATE[last.stage] ?? 'working'
     }
+    const legacy=recycle.legacy()
     // Who holds which working copy. A later round of a line holds the one of the earlier.
     for(const t of tasks) for(const c of t.cards) {
-      const tree=c.type==='dispatch' && c.role==='dev' && fleet.route(c.id)?.tree
-      if(tree && !recycle.releasedCopy(tree) && existsSync(tree.cwd)) held.set(tree.cwd,{task:t.id,ref:c.id,seat:c.seat,release:c.actions.includes('release')})
+      const tree=c.type==='dispatch' && fleet.route(c.id)?.tree
+      if(tree?.role==='review' && !tree.identity && existsSync(tree.cwd)) legacy.push({task:t.id,ref:c.id,role:'review',path:tree.cwd,...LEGACY})
+      if(tree?.role==='dev' && !recycle.releasedCopy(tree) && existsSync(tree.cwd)) held.set(tree.cwd,{task:t.id,ref:c.id,seat:c.seat,release:c.actions.includes('release')})
     }
     return {locale:records.setting('locale')??'en',project:{id:config.project.id,name:config.project.name,
       checks:{commands:config.project.checks,auto:config.checks.auto}},
       setup:setup(),worktrees:{used:places(),max:config.worktrees.max,held:[...held.values()]},
-      recycle:{days:KEEP_DAYS,items:recycle.list().map(({id,task,ref,seat,role,gen,at,until,bytes,from,path,modules})=>
+      recycle:{days:KEEP_DAYS,...(legacy.length ? {legacy} : {}),items:recycle.list().map(({id,task,ref,seat,role,gen,at,until,bytes,from,path,modules})=>
         ({id,task,ref,seat,role,gen,at:localTime(at),until:localTime(until),bytes,from,path,modules}))},
       terminal:{backend:config.terminal.backend,reachable},
       seats:config.seats.map(s=>({id:s.id,name:s.name,vendor:s.vendor,state:seat(s)})),
@@ -361,7 +363,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
       const view=ledger.view(id), events=view.history.map(e=>e.command), live=new Set(view.lines.filter(l=>!l.voided).map(l=>l.job))
       for(const c of events) {
         const tree=c.kind==='dispatch' && c.role==='review' && fleet.route(c.id)?.tree
-        if(!tree || busy.has(c.id) || stays.get(c.id)>clock() || !existsSync(tree.cwd)) continue
+        if(!tree?.identity || busy.has(c.id) || stays.get(c.id)>clock() || !existsSync(tree.cwd)) continue
         const end=events.find(e=>e.kind==='receipt' && e.job===c.job) ?? (live.has(c.job) ? null : events.findLast(e=>e.kind==='dispatch' && e.line===c.line))
         if(!end || !idleNow(c.id) && clock()-(records.time(end.id)??0)<LINGER) continue
         try {removeReview(tree,recycle,sourceOf({...c,task:id}));gone=true} catch {stays.set(c.id,clock()+LINGER)} // it takes no place

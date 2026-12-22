@@ -90,7 +90,7 @@ unfinished. They are not what keeps files from being lost; the recycle area is.
 | In the working copy | Answer |
 | --- | --- |
 | A change that is in no commit, or an untracked file | `tree_dirty` |
-| A file marked `assume-unchanged` or `skip-worktree`, changed or not. Git does not report changes of such a file, and any seat can set the mark. A sparse checkout has these marks too | `tree_marked`, with the number and the first name |
+| A file marked `assume-unchanged` or `skip-worktree`, changed or not. Git does not report changes of such a file, and any seat can set the mark. Except an absent skip-worktree path that Git’s active sparse rules exclude | `tree_marked`, with the number and the first name |
 | Files Git ignores, such as `.env` or installed dependencies | `ignored_files`, with their number `n` |
 
 The first two you have to clear up in the folder. For the third the page asks: it says how
@@ -141,10 +141,13 @@ the look.
 
 ### Known, and left as it is in 0.1
 
-- **Sparse checkout.** Git marks the files a sparse checkout leaves out with
-  `skip-worktree`, the same mark that can hide a change. Such a copy is refused with
-  `tree_marked`, although nothing is changed. There is no exception. Run
-  `git sparse-checkout disable` in the copy before you release it.
+- **Sparse checkout.** Checks and release allow an absent skip-worktree entry only when
+  Git's active sparse rules exclude it (cone or non-cone). Other marks still block both.
+  Git must support `sparse-checkout check-rules`; unverifiable marks are refused.
+- **Older recovery data.** When no legacy entries exist, `/ui/state` returns only `days`
+  and `items` under `recycle`; the `legacy` key is absent. When entries exist,
+  `recycle.legacy` lists them separately from timed items. Neither Empty now nor expiry
+  deletes them; inspect the listed paths manually.
 - **A new terminal for each round.** Going on in the earlier terminal needs a way to give a
   running program a new credential. There is none yet.
 - **Half-made copies.** An export for a reviewer that was cut short while it was being made,

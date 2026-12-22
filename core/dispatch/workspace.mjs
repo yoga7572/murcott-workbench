@@ -118,7 +118,30 @@ export function unsaved(tree) {
   return markedProblem(cwd)
 }
 export function markedProblem(cwd) {
-  const marked=names(cwd,'-v').filter(r=>/^[a-zS] /.test(r)).map(r=>r.slice(2))
+  // Read the stored flags, not Git's in-memory repair of a vivified sparse path.
+  const rows=git(cwd,['-c','core.sparseCheckout=false','ls-files','-z','-v'],{maxBuffer:256*1024*1024})
+    .toString('utf8').split('\0').filter(r=>/^[a-zS] /.test(r))
+  const omitted=p=>{
+    if(p.includes('\uFFFD')) return false // Cannot name this byte path unambiguously.
+    let at=cwd
+    for(const part of p.split('/')) {
+      at=join(at,part);const s=st(at)
+      if(!s) return true
+      if(!s.isDirectory()) return false
+    }
+    return false
+  }
+  const absent=rows.filter(r=>r.startsWith('S ') && omitted(r.slice(2))).map(r=>r.slice(2))
+  let allowed=new Set()
+  if(absent.length) try {
+    if(word(cwd,'config','--bool','core.sparseCheckout')==='true' &&
+      st(word(cwd,'rev-parse','--path-format=absolute','--git-path','info/sparse-checkout'))?.isFile()) {
+      const included=new Set(git(cwd,['sparse-checkout','check-rules','-z'],{input:absent.join('\0')+'\0',maxBuffer:256*1024*1024})
+        .toString('utf8').split('\0'))
+      allowed=new Set(absent.filter(p=>!included.has(p)))
+    }
+  } catch {} // Missing rule support or unverifiable configuration: keep the marks.
+  const marked=rows.filter(r=>!r.startsWith('S ') || !allowed.has(r.slice(2))).map(r=>r.slice(2))
   return marked.length ? refusal(409,'tree_marked','Git was told not to report changes of '+marked.length+' file(s) in this working copy',
     {path:cwd,n:marked.length,file:marked[0]}) : null
 }
@@ -236,11 +259,15 @@ export function prepareReview({repo,parent,leaf,base,resume=false}) {
 // is. What the reviewer put into it does not, and goes to the recycle area with it.
 export function folderId(path) {
   const s=lstatSync(directory(path),{bigint:true})
-  return [s.dev,s.ino,s.birthtimeNs].join(':')
+  return [s.ino,s.birthtimeNs].join(':')
 }
+export function stableId(id) {
+  return typeof id==='string' && /^(?:\d+:)?\d+:-?\d+$/.test(id) ? id.split(':').slice(-2).join(':') : null
+}
+export function sameId(a,b) {const id=stableId(a);return id!==null && id===stableId(b)}
 export function removeReview(tree,recycle,source={}) {
   ok(tree.role==='review','not a review export')
-  ok(tree.identity && (folderId(tree.cwd)===tree.identity ||
+  ok(tree.identity && (sameId(folderId(tree.cwd),tree.identity) ||
     (recycle.released(tree,source.ref) && st(join(tree.cwd,'.git'))?.isDirectory() &&
       word(tree.cwd,'rev-parse','--show-toplevel')===tree.cwd)),
     'review folder identity is unknown or changed')

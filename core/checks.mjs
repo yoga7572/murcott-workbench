@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { privateDir } from './host-store.mjs'
 import { after as wait } from './after.mjs'
-import { branchTip,exportCommit,inspectCandidate,markedProblem,folderId } from './dispatch/workspace.mjs'
+import { branchTip,exportCommit,inspectCandidate,markedProblem,folderId,sameId } from './dispatch/workspace.mjs'
 import { note } from './ui/cards.mjs'
 import { isCommit } from './ui/diff.mjs'
 import { redact } from './ui/files.mjs'
@@ -85,7 +85,7 @@ export function createChecks({repo,ledger,fleet,released=()=>false,path,auto,sec
       // A released checkout was clean, and its branch still says where it stood.
       const gone=released(tree,dispatch.id,c.cand), here=!gone && existsSync(tree.cwd)
       if(!here && (!gone || said!==false)) return 'unreadable'
-      if(here && tree.identity && folderId(tree.cwd)!==tree.identity) return 'unreadable'
+      if(here && tree.identity && !sameId(folderId(tree.cwd),tree.identity)) return 'unreadable'
       const now=here ? inspectCandidate(tree) : {commit:branchTip(tree),dirty:false}
       // A seat can name any commit. Only the one its work stands at is the work.
       return now.commit!==c.cand ? 'not_head' : said===true || now.dirty || (here && markedProblem(tree.cwd)) ? 'dirty' : null

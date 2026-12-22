@@ -42,7 +42,7 @@
       "seat": "claude",
       "role": "dev",
       "gen": 1,
-      "stage": "已回執",
+      "stage": "received",
       "fault": null,
       "actions": []
     },

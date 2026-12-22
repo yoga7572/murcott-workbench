@@ -1,7 +1,7 @@
 import {S, $, tr, num, taskRow, key, backend, words, refusal, lang, useLocale, keep, clock, took, list, strings} from "./state.mjs";
 import {el, box, btn, avatar, copyText} from "./bits.mjs";
 import {locales} from "./model.mjs";
-import {inlineWrite, inlineIssue, busy, canWrite} from "./forms.mjs";
+import {inlineWrite, inlineIssue, releaseAsk, busy, canWrite} from "./forms.mjs";
 import {show, segment, api, writes, invalidate, paint, requireLogin} from "./net.mjs";
 
 const NAMES = {en: "English", "zh-Hans": "简体中文", "zh-Hant": "繁體中文"};
@@ -52,8 +52,8 @@ function copies() {
     ...list(w.held).map(x => {
       const k = key("release", x.ref), b = busy(k);
       return box("div", "setting", avatar(x.seat), box("div", "two", el("h2", taskRow(x.task)?.title ?? tr("task")), el("p", tr(x.release ? "copyFree" : "copyHeld"), "sub")),
-        x.release || b ? btn(k, tr(b?.busy ? "busy" : b?.retry ? "retry" : "do_release"), () => inlineWrite(k, "/ui/dispatch/" + segment(x.ref) + "/release", {}), {cls: "small", off: !canWrite() || !!b?.busy}) :
-          btn("held-" + x.ref, tr("openTask"), () => show("task", {task: x.task, ref: x.ref}), {cls: "link"}), inlineIssue(k));
+        b?.ask ? null : x.release || b ? btn(k, tr(b?.busy ? "busy" : b?.retry ? "retry" : "do_release"), () => inlineWrite(k, "/ui/dispatch/" + segment(x.ref) + "/release", {}), {cls: "small", off: !canWrite() || !!b?.busy}) :
+          btn("held-" + x.ref, tr("openTask"), () => show("task", {task: x.task, ref: x.ref}), {cls: "link"}), inlineIssue(k), releaseAsk(x.ref));
     }));
 }
 export function settingsPage() {

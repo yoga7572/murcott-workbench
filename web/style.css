@@ -107,6 +107,7 @@ kbd { font: 11px/16px system-ui, sans-serif; color: var(--rail-muted); }
 .muted { color: var(--muted); }
 .issue { color: var(--bad); font-size: 12px; line-height: 18px; }
 .issue:empty { display: none; }
+.confirm { flex: 1 1 100%; min-width: 0; display: grid; gap: 8px; } .confirm code { overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .two { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .top, .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

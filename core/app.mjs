@@ -2,6 +2,7 @@ import { existsSync,mkdirSync,readFileSync,realpathSync } from 'node:fs'
 import { delimiter,dirname,isAbsolute,join,resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { keys,initProject,object } from './host-store.mjs'
+import { after as wait } from './after.mjs'
 import { startHost } from './host.mjs'
 import { ident } from './ledger-auth.mjs'
 import { createDispatch } from './dispatch/dispatch.mjs'
@@ -50,7 +51,7 @@ export function loadConfig(root) {
     checks:{auto:k.auto??true,seconds:k.seconds??600,path:own}}
 }
 
-export async function startApp({root,port=0,web=WEB,clock=Date.now,backend,homes=sessionHomes()}) {
+export async function startApp({root,port=0,web=WEB,clock=Date.now,after=wait,backend,homes=sessionHomes()}) {
   mkdirSync(root,{recursive:true,mode:0o700})
   root=realpathSync(root)
   const config=loadConfig(root), id=config.project.id
@@ -64,7 +65,7 @@ export async function startApp({root,port=0,web=WEB,clock=Date.now,backend,homes
       const ledger=engine.local(id), spool=join(ledger.dir,'dispatch')
       mkdirSync(spool,{recursive:true,mode:0o700})
       records=openRecords(ledger.dir)
-      surface=createSurface({config,ledger,socket,backend,records,sessions,web,clock,
+      surface=createSurface({config,ledger,socket,backend,records,sessions,web,clock,after,
         activity:createActivity({homes,clock}),fleet:createDispatch({terminal:backend,spool})})
       return surface.handle
     }})

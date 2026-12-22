@@ -7,11 +7,14 @@ import { join } from 'node:path'
 import { ledgerFor } from '../core/ledger.mjs'
 import { verifyDevice } from '../core/ledger-auth.mjs'
 import { runChecks,TAIL } from '../core/checks.mjs'
-import { boot,call,gitIn,project,seat,until,ASK,DONE } from './app-fixture.mjs'
+import { handTimer } from './patience.mjs'
+import { boot,call,gitIn,looked,project,seat,until,ASK,DONE } from './app-fixture.mjs'
 
 // Its own temporary directory: other test files run at the same time.
 const own=realpathSync(mkdtempSync(join(tmpdir(),'mc-')));process.env.TMPDIR=own
 test.after(()=>rmSync(own,{recursive:true,force:true}))
+// A command that goes on when the test says so.
+const HELD='while [ -e "$TMPDIR/held" ]; do sleep 0.05; done; ', hold=()=>writeFileSync(join(own,'held'),''), letGo=()=>rmSync(join(own,'held'),{force:true})
 const left=()=>readdirSync(tmpdir()).filter(n=>n.startsWith('murcott-check-'))
 const cards=async x=>(await x.ui.get('/ui/tasks/T1')).cards
 const candidateOf=async(x,cand)=>(await cards(x)).find(c=>c.type==='candidate' && c.cand===cand)
@@ -55,31 +58,32 @@ test('AC-33: a claimed pass does not hide the failing check; the next commit is 
   k=(await checksOf(x,one.cand))[0];assert.deepEqual([k.state,k.stale],['failed','replaced'],'the old result stays with the old commit')
   assert.equal((await candidateOf(x,one.cand)).actions.includes('check'),false)
 
-  const before=await cards(x);await x.restart();await new Promise(r=>setTimeout(r,1500))
+  const before=await cards(x);await x.restart();await looked(x)
   assert.deepEqual(await cards(x),before,'results come from the ledger and nothing runs again')
   assert.deepEqual(left(),[])
 })
 
 test('nothing is called passed before the host ran it; the owner can start it, once at a time',async t=>{
-  const x=await started(t,{commands:['test ! -e gate || sleep 0.5; cat entry.mjs']})
-  const {cand}=await deliver(x,'d1',cwd=>{entry('v1\n')(cwd);writeFileSync(join(cwd,'gate'),'')})
-  await new Promise(r=>setTimeout(r,1300))
+  const x=await started(t,{commands:[HELD+'cat entry.mjs']});hold()
+  const {cand}=await deliver(x,'d1',entry('v1\n'))
+  await looked(x)
   let c=await candidateOf(x,cand);assert.deepEqual([c.checks.state,c.checks.ref],['none',null]);assert.ok(c.actions.includes('check'))
   assert.deepEqual(await checksOf(x,cand),[],'checks.auto false waits for the owner')
   await x.ui.post('/ui/tasks/T1/check',{id:'c1',cand})
   c=await candidateOf(x,cand);assert.ok(['queued','running'].includes(c.checks.state));assert.equal(c.actions.includes('check'),false)
   await assert.rejects(x.ui.post('/ui/tasks/T1/check',{id:'c2',cand}),{status:409,code:'busy'})
-  await settled(x,cand);await x.ui.post('/ui/tasks/T1/check',{id:'c3',cand})
+  letGo();await settled(x,cand);await x.ui.post('/ui/tasks/T1/check',{id:'c3',cand})
   await until(async()=>(await checksOf(x,cand)).length===2);await settled(x,cand)
   assert.deepEqual((await checksOf(x,cand)).map(k=>[k.start,k.stale]),[['owner','rerun'],['owner',null]])
   await assert.rejects(x.ui.post('/ui/tasks/T1/check',{id:'c4',cand:'x'}),{status:404})
 })
 
 test('a command that does not end is stopped with everything it started, and the next one runs',async t=>{
-  const x=await started(t,{commands:['echo before; sleep 300 & sleep 300','echo after'],checks:{seconds:1}})
-  const {cand}=await deliver(x,'d1',entry('x\n'));await settled(x,cand)
+  const time=handTimer(), up=join(own,'up')
+  const x=await started(t,{commands:['echo before; touch "$TMPDIR/up"; sleep 300 & sleep 300','echo after'],checks:{seconds:7},after:time.after})
+  const {cand}=await deliver(x,'d1',entry('x\n'));await until(()=>existsSync(up));assert.equal(time.ring(7000),1);await settled(x,cand)
   const [slow,next]=(await checksOf(x,cand))[0].results
-  assert.deepEqual([slow.timeout,slow.exit,slow.tail],[true,null,'before\n']);assert.ok(slow.ms>=900 && slow.ms<5000,String(slow.ms))
+  assert.deepEqual([slow.timeout,slow.exit,slow.tail],[true,null,'before\n']);assert.ok(slow.ms>=0)
   assert.deepEqual([next.exit,next.tail],[0,'after\n']);assert.equal((await candidateOf(x,cand)).checks.state,'failed')
 })
 
@@ -137,7 +141,7 @@ test('the copy is the commit itself, without credentials, and is removed',async 
   writeFileSync(join(p.repo,'hidden.txt'),'here\n');writeFileSync(join(p.repo,'id.txt'),'$Format:%H$\n');p.git('add','.');p.git('commit','-qm','attributes')
   writeFileSync(join(p.repo,'loose.txt'),'not committed')
   process.env.MURCOTT_TOKEN='seat-token';process.env.SOME_API_KEY='host-key';t.after(()=>{delete process.env.MURCOTT_TOKEN;delete process.env.SOME_API_KEY})
-  const run=(commands,o={})=>runChecks({repo:p.repo,commit:p.git('rev-parse','HEAD'),commands,path:'/usr/bin:/bin',seconds:20,signal:new AbortController().signal,...o})
+  const run=(commands,o={})=>runChecks({repo:p.repo,commit:p.git('rev-parse','HEAD'),commands,path:'/usr/bin:/bin',seconds:20,after:handTimer().after,signal:new AbortController().signal,...o})
   const [files,env,where]=await run(['ls -A; cat hidden.txt id.txt','env | cut -d= -f1; ls -A "$HOME"','pwd'])
   assert.equal(files.tail,'.gitattributes\nentry.mjs\nhidden.txt\nid.txt\nold.txt\nhere\n$Format:%H$\n','no attribute hides or rewrites a file')
   const names=env.tail.split('\n').filter(Boolean).sort()
@@ -145,15 +149,15 @@ test('the copy is the commit itself, without credentials, and is removed',async 
   assert.equal(existsSync(where.tail.trim()),false);assert.equal(p.git('worktree','list').split('\n').length,1)
   // Read-only leftovers do not keep it, and a closing host stops the program.
   await run(['mkdir -p a/b && touch a/b/c && chmod 500 a/b a']);assert.deepEqual(left(),[])
-  const stop=new AbortController();setTimeout(()=>stop.abort(Error('closing')),300)
-  await assert.rejects(run(['sleep 300','echo never'],{signal:stop.signal}),/closing/);assert.deepEqual(left(),[])
+  const stop=new AbortController(), on=join(own,'on'), cut=run(['touch "$TMPDIR/on"; sleep 300','echo never'],{signal:stop.signal});cut.catch(()=>{})
+  await until(()=>existsSync(on));stop.abort(Error('closing'));await assert.rejects(cut,/closing/);assert.deepEqual(left(),[])
 })
 
 test('a run cut short by a stopped host starts over; a candidate that is gone says why',async t=>{
-  const x=await started(t,{commands:['test -e entry.mjs && sleep 1.2; echo done'],checks:null})
+  const x=await started(t,{commands:[HELD+'echo done'],checks:null});hold()
   const {cand}=await deliver(x,'d1',entry('x\n'));await until(async()=>(await candidateOf(x,cand)).checks.state==='running')
   const old=left();assert.equal(old.length,1)
-  await x.restart();assert.deepEqual(await checksOf(x,cand),[]);assert.equal(left().includes(old[0]),false)
+  await x.restart();assert.deepEqual(await checksOf(x,cand),[]);assert.equal(left().includes(old[0]),false);letGo()
   await settled(x,cand);assert.equal((await checksOf(x,cand)).length,1);assert.deepEqual(left(),[])
   // A name that is no commit of this repository, put in by hand with the seat's credential.
   await x.ui.post('/ui/tasks/T1/dispatch',{id:'d2',seat:'claude',role:'dev'});await x.ui.post('/ui/dispatch/d2/open',{id:'o2'})

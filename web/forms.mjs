@@ -4,7 +4,7 @@ import {el, join, box, btn, icon} from "./bits.mjs";
 import {children} from "./dom.mjs";
 import {checkWord, checkTone, checkPlan} from "./checks.mjs";
 import {counterReview, newCounters, verdictAction} from "./model.mjs";
-import {api, writes, taskURL, invalidate, paint, refresh, requireLogin} from "./net.mjs";
+import {api, writes, segment, taskURL, invalidate, paint, refresh, requireLogin} from "./net.mjs";
 
 const refused = err => err.status === 413 && err.code !== "packet_too_large" ? "long" : refusal(err.code, err.detail, err.why || "HTTP " + err.status);
 
@@ -17,16 +17,26 @@ export function inlineIssue(k) {
 export async function inlineWrite(k, url, body, {clear, done, send = api} = {}) {
   const w = S.inline.get(k) || {};
   if (w.busy) return;
-  S.inline.set(k, w); w.busy = true; w.issue = ""; paint();
+  S.inline.set(k, w); w.busy = true; w.issue = ""; w.ask = null; paint();
   try {
     const retry = w.retry, result = await writes.write(k, retry?.url ?? url, retry?.body ?? body, send);
     S.inline.delete(k); clear?.(); done?.(result); invalidate();
   } catch (err) {
     if (!err.definite) { w.retry ||= {url, body}; w.issue = err.code ? refused(err) : "retrySame"; }
     else if (err.status === 401) { w.retry = null; w.issue = "session"; requireLogin("session"); }
+    else if (err.code === "ignored_files" && err.detail?.n > 0) { w.retry = null; w.ask = err.detail; }
     else { w.retry = null; w.issue = refused(err); refresh(); }
   } finally { w.busy = false; paint(); }
 }
+// Files Git ignores go with the folder. The host counts them and refuses until that number comes back.
+export function releaseAsk(ref) {
+  const k = key("release", ref), w = S.inline.get(k), ask = w?.ask; if (!ask) return null;
+  const n = box("div", "confirm", el("p", count("releaseAsk", ask.n)), el("code", ask.path),
+    box("div", "actions", btn("yes-" + k, count("releaseYes", ask.n), () => inlineWrite(k, releaseURL(ref), {ignored: ask.n}), {cls: "small", off: !canWrite() || !!w.busy}),
+      btn("no-" + k, tr("cancel"), () => { S.inline.delete(k); paint(); }, {cls: "ghost small", off: !!w.busy})));
+  n.setAttribute("role", "alert"); return n;
+}
+const releaseURL = ref => "/ui/dispatch/" + segment(ref) + "/release";
 
 export const isJudge = e => ["PASS", "FAIL"].includes(e?.op);
 const failing = c => c?.checks?.state === "failed";

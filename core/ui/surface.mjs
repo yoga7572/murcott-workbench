@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs'
+import { after as timer } from '../after.mjs'
 import { hash,keyOK,keys } from '../host-store.mjs'
 import { cliProblem,envProblem,parentProblem } from '../preflight.mjs'
 import { refusal,refuse,REFUSALS } from '../refusals.mjs'
 import { ordered } from '../ledger-auth.mjs'
-import { assertCapacity,continueWriter,git,inspectCandidate,prepareReview,prepareWriter,removeReview,removeWriter,writers } from '../dispatch/workspace.mjs'
+import { assertCapacity,continueWriter,git,prepareReview,prepareWriter,removeReview,removeWriter,unsaved,writers } from '../dispatch/workspace.mjs'
 import { createChecks } from '../checks.mjs'
-import { counterText,projectTask } from './cards.mjs'
+import { counterText,projectTask,settled } from './cards.mjs'
 import { sessionKind } from './activity.mjs'
 import { diff,isCommit,mergeBase,stats } from './diff.mjs'
 import { docFiles,docText,PAGE_HEADERS,redact,searchCode,searchDocs,staticFile } from './files.mjs'
@@ -27,13 +28,13 @@ export function localTime(ms) {
 // Every refusal has a stable code for the client and an English line for logs.
 // The owner's own surface. `ledger` is engine.local(project): this process is the
 // owner's, so no owner credential exists to be stored, sent or stolen.
-export function createSurface({config,ledger,socket,fleet,backend,records,activity,sessions,web,clock=Date.now}) {
+export function createSurface({config,ledger,socket,fleet,backend,records,activity,sessions,web,clock=Date.now,after=timer}) {
   const {repo,meta}=config.project, seats=new Map(config.seats.map(s=>[s.id,s]))
   const cache=new Map(), pending=new Map(), busy=new Set(), streams=new Set(), later=new Map()
   let rev=clock(), origin=null, reachable=false, timer=null, beat=0, closed=false
 
   const changed=()=>{if(closed) return;rev++;for(const res of streams) res.write('data: '+JSON.stringify({rev})+'\n\n')}
-  const checks=createChecks({repo,ledger,fleet,...config.checks,changed})
+  const checks=createChecks({repo,ledger,fleet,...config.checks,changed,after})
   function once(key,make) {
     if(!cache.has(key)) {if(cache.size>=64) cache.delete(cache.keys().next().value);cache.set(key,make())}
     return cache.get(key)
@@ -44,9 +45,19 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     try {head();return null}
     catch {return refusal(409,'base_missing','project.base is no commit of the repository: '+config.project.base,{base:config.project.base,path:repo})}
   }
+  // What each folder was made for, by the journal of its dispatch.
+  function roles() {
+    const all=new Map()
+    for(const id of ledger.tasks()) for(const {command:c} of ledger.view(id).history) {
+      const tree=c.kind==='dispatch' && fleet.route(c.id)?.tree;if(tree) all.set(tree.cwd,tree.role)
+    }
+    return all
+  }
+  const places=()=>parentProblem(config.worktrees.parent) ? null : writers(config.worktrees.parent,roles()).length
+  const room=own=>assertCapacity(config.worktrees.parent,config.worktrees.max,roles(),own)
   let baseless=null
   async function probe(seat) {
-    const was=JSON.stringify(blocked.get(seat.id)?.code), p=await envProblem(seat).catch(()=>null)
+    const was=JSON.stringify(blocked.get(seat.id)?.code), p=await envProblem(seat,{after}).catch(()=>null)
     blocked.set(seat.id,p);if(JSON.stringify(p?.code)!==was) changed()
     return p
   }
@@ -54,7 +65,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
   function setup() {
     const {parent,max}=config.worktrees, out=[parentProblem(parent),baseless,...config.seats.map(s=>cliProblem(s) ?? blocked.get(s.id))]
     if(!reachable) out.push({code:'terminal_unreachable',detail:{path:config.terminal.socket}})
-    if(!parentProblem(parent) && writers(parent).length>=max) out.push({code:'worktree_limit',detail:{used:writers(parent).length,max}})
+    const used=places();if(used>=max) out.push({code:'worktree_limit',detail:{used,max}})
     return out.filter(Boolean).map(({code,detail})=>({code,...detail}))
   }
   // The same before each dispatch, first the cheap ones.
@@ -75,7 +86,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
       (isCommit(repo,c.cand) ? once('base '+c.cand,()=>mergeBase(repo,head(),c.cand)) : null)
     const p=projectTask(view,{to:records.said,at:id=>localTime(records.time(id)),
       checking:checks.state,
-      terminal:c=>({...fleet.status(c.id),auto:records.handover(c.id)}),releasable:(c,judged)=>releasable(c,judged),
+      terminal:c=>({...fleet.status(c.id),auto:records.handover(c.id)}),releasable,
       delivery:id=>DELIVERY[records.out(id)]??'none',
       stats(c) {
         const base=baseOf(c)
@@ -87,7 +98,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
       acceptance:known?.acceptance ?? null}
   }
   function state() {
-    const tasks=ledger.tasks().map(task), places=new Map(), queues=ledger.get(['queues'])
+    const tasks=ledger.tasks().map(task), held=new Map(), queues=ledger.get(['queues'])
     const item=(kind,task,ref,text=null)=>({task,ref,kind,text})
     const each=f=>tasks.flatMap(t=>t.cards.flatMap(c=>f(t,c) ?? []))
     const STATE={received:'received',fault:'fault',unknown:'unknown'}
@@ -101,12 +112,11 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     // Who holds which working copy. A later round of a line holds the one of the earlier.
     for(const t of tasks) for(const c of t.cards) {
       const tree=c.type==='dispatch' && c.role==='dev' && fleet.route(c.id)?.tree
-      if(tree && existsSync(tree.cwd)) places.set(tree.cwd,{task:t.id,ref:c.id,seat:c.seat,release:c.actions.includes('release')})
+      if(tree && existsSync(tree.cwd)) held.set(tree.cwd,{task:t.id,ref:c.id,seat:c.seat,release:c.actions.includes('release')})
     }
-    const {parent,max}=config.worktrees
     return {locale:records.setting('locale')??'en',project:{id:config.project.id,name:config.project.name,
       checks:{commands:config.project.checks,auto:config.checks.auto}},
-      setup:setup(),worktrees:{used:parentProblem(parent) ? null : writers(parent).length,max,held:[...places.values()]},
+      setup:setup(),worktrees:{used:places(),max:config.worktrees.max,held:[...held.values()]},
       terminal:{backend:config.terminal.backend,reachable},
       seats:config.seats.map(s=>({id:s.id,name:s.name,vendor:s.vendor,state:seat(s)})),
       tasks:tasks.map(t=>({id:t.id,title:t.title,stage:t.stage,needsMe:t.needsMe})),
@@ -222,7 +232,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
       // One line per reviewer: replacing one never retires another's findings.
       line='review-'+hash(b.seat+' '+b.target).slice(0,12);target={target:b.target}
     } else refuse(b.target===undefined || b.target===null,400,'bad_request','a dev dispatch has no target')
-    if(b.role==='dev' && !heldBy(t,line)) assertCapacity(config.worktrees.parent,config.worktrees.max)
+    if(b.role==='dev' && !heldBy(t,line)) room()
     const gen=(t.view.lines.find(l=>l.line===line)?.generation??0)+1
     append(b.id,id,'dispatch',{rev:t.view.revision,line,gen,role:b.role,job:line+'.'+gen,seat:b.seat,
       checks:config.project.checks,...target})
@@ -269,26 +279,27 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
   const tidy=new Map() // looked at every few seconds, and always again before a release
   function look(ref) {
     const tree=fleet.route(ref)?.tree;let clean=false
-    if(tree && existsSync(tree.cwd)) try {clean=!inspectCandidate(tree).dirty} catch {}
+    if(tree && existsSync(tree.cwd)) try {clean=!unsaved(tree)} catch {}
     tidy.set(ref,{clean});return clean
   }
-  function releasable(c,judged) {
-    const tree=c.role==='dev' && judged && fleet.route(c.id)?.tree
+  function releasable(c,over) {
+    const tree=c.role==='dev' && over && fleet.route(c.id)?.tree
     if(!tree || !existsSync(tree.cwd) || !idleNow(c.id)) return false
     const known=tidy.get(c.id);return known ? known.clean : look(c.id)
   }
-  const release=ref=>exclusive(ref,async()=>{
-    const judged=()=>{
+  // `ignored`: how many ignored files the owner was told of and agreed to lose.
+  const release=(ref,{ignored=0})=>exclusive(ref,async()=>{
+    refuse(Number.isSafeInteger(ignored) && ignored>=0,400,'bad_request','ignored must be a number of files')
+    const decided=()=>{
       const {t,c}=dispatched(ref), job=t.jobs.get(c.job), tree=fleet.route(ref)?.tree
       refuse(c.role==='dev' && tree,409,'not_releasable','only the working copy of a development dispatch can be released')
       refuse(existsSync(tree.cwd),409,'already_released','this working copy was released before')
       refuse(t.live.has(c.job),409,'replaced','a newer dispatch works in this copy')
-      refuse(job.judge,409,'no_verdict','the work in this copy has no verdict yet')
+      refuse(settled(job),409,'no_verdict','the work in this copy has no verdict yet')
       return {tree,task:t.id}
     }
-    const {tree,task}=judged();await quiet(tree,task);judged()
-    refuse(look(ref),409,'tree_dirty','the working copy holds changes that are in no commit, or is not on its own branch',{path:tree.cwd})
-    try {removeWriter(tree)} catch(e) {throw refusal(409,'release_failed','Git did not remove the working copy: '+gitSaid(e),{why:gitSaid(e),path:tree.cwd})}
+    const {tree,task}=decided();await quiet(tree,task);decided()
+    try {removeWriter(tree,ignored)} catch(e) {if(REFUSALS.has(e.code)) {look(ref);throw e};throw refusal(409,'release_failed','Git did not remove the working copy: '+gitSaid(e),{why:gitSaid(e),path:tree.cwd})}
     tidy.delete(ref);return {dispatch:ref}
   })
   // A review is over when its receipt is in, or another took its place. Its program may
@@ -302,7 +313,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
         if(!tree || busy.has(c.id) || !existsSync(tree.cwd)) continue
         const end=events.find(e=>e.kind==='receipt' && e.job===c.job) ?? (live.has(c.job) ? null : events.findLast(e=>e.kind==='dispatch' && e.line===c.line))
         if(!end || !idleNow(c.id) && clock()-(records.time(end.id)??0)<LINGER) continue
-        try {removeReview(config.worktrees.parent,tree);gone=true} catch {} // looked at again; it takes no place
+        try {removeReview(tree);gone=true} catch {} // looked at again; it takes no place
       }
     }
     return gone
@@ -312,10 +323,10 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
   // again. A later round of the line takes that checkout over.
   function checkout(t,c) {
     const known=fleet.route(c.id);if(known) return known
-    const {parent,max}=config.worktrees
+    const {parent}=config.worktrees
     const slug=(t.id.replace(/[^A-Za-z0-9_-]/g,'-').slice(0,24).replace(/^-+/,'')||'task')+'-'+hash(c.id).slice(0,8)
     const held=c.role==='dev' ? heldBy(t,c.line,c.gen) : null
-    if(c.role==='dev' && !held) assertCapacity(parent,max,slug)
+    if(c.role==='dev' && !held) room(slug)
     const earlier=[...t.proposals.values()].findLast(p=>p.job.startsWith('dev.'))
     const start=c.role==='review' ? c.target : earlier?.cand ?? head()
     const origin=c.role==='review' ? null : earlier ? t.baseOf(earlier) ?? start : start
@@ -376,7 +387,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
   }
   async function start(b) {
     refuse(seats.has(b.seat),400,'bad_request','unknown seat')
-    if(!ledger.tasks().includes(b.id)) {await ready(seats.get(b.seat));assertCapacity(config.worktrees.parent,config.worktrees.max)}
+    if(!ledger.tasks().includes(b.id)) {await ready(seats.get(b.seat));room()}
     const {seat,...rest}=b, {task:id}=createTask(rest)
     return {task:id,...await begin(id,{id:b.id+'.dispatch',seat,role:'dev',start:true})}
   }
@@ -537,7 +548,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
       }
       if(m=/^\/ui\/dispatch\/([^/]+)\/(open|send|release)$/.exec(path)) {
         const ref=decodeURIComponent(m[1])
-        return run([],()=>({open,send,release})[m[2]](ref))
+        return m[2]==='release' ? run(['ignored'],b=>release(ref,b)) : run([],()=>({open,send})[m[2]](ref))
       }
     }
     refuse(false,404,'not_found','no such route')

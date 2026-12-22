@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,realpathSync,rmdirSync,rmSync,statSync,writeFileSync } from 'node:fs'
+import { chmodSync,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,realpathSync,rmdirSync,rmSync,statSync,symlinkSync,writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cliProblem,envProblem,parentProblem,programOf } from '../core/preflight.mjs'
+import { cliProblem,envProblem as askEnv,parentProblem,programOf } from '../core/preflight.mjs'
 import { refusal,REFUSALS } from '../core/refusals.mjs'
 import { socketFor } from '../core/host.mjs'
 import { claimWriter,prepareWriter } from '../core/dispatch/workspace.mjs'
 import { timeline } from '../web/timeline.mjs'
-import { boot,cardOf,gitIn,project,seat,until,ASK,DONE } from './app-fixture.mjs'
+import { handTimer } from './patience.mjs'
+import { boot,cardOf,gitIn,looked,project,seat,until,ASK,DONE } from './app-fixture.mjs'
 
 const make=(x,id='T1')=>x.ui.post('/ui/tasks',{id,title:'t',text:ASK,acceptance:DONE})
 const cards=async(x,task='T1')=>(await x.ui.get('/ui/tasks/'+task)).cards
@@ -75,6 +76,7 @@ exec "$@"
 }
 const example=()=>JSON.parse(readFileSync(new URL('../docs/app.example.json',import.meta.url),'utf8')).seats.find(s=>s.id==='codex').command
 test('a Codex seat that could not report is refused; the documented one passes',async t=>{
+  const {after}=handTimer(), envProblem=seat=>askEnv(seat,{after}) // how long it takes is not the question here
   const {p,file}=fakeCodex(t), of=(...command)=>({id:'codex',name:'Codex',path:'/usr/bin:/bin',command})
   const good=[file,...example().slice(1)]
   assert.equal(await envProblem(of(...good)),null)
@@ -84,9 +86,18 @@ test('a Codex seat that could not report is refused; the documented one passes',
   assert.equal((await envProblem(of(file,'-c','mute=1'))).code,'seat_env_unknown')
   assert.equal(await envProblem(of(process.execPath)),null,'only Codex is asked')
   const conf=join(p.data,'app.json'), c=JSON.parse(readFileSync(conf,'utf8'));c.seats[2].command=[file];writeFileSync(conf,JSON.stringify(c))
-  const x=await boot(t,{project:p});await until(async()=>(await state(x)).setup.length===1);await make(x)
+  const x=await boot(t,{project:p,after});await until(async()=>(await state(x)).setup.length===1);await make(x)
   await assert.rejects(x.ui.post('/ui/tasks/T1/dispatch',{id:'d1',seat:'codex',role:'dev',start:true}),{code:'seat_env_blocked'})
   assert.equal((await cards(x)).some(c=>c.type==='dispatch'),false)
+})
+test('a CLI that does not say whether it could report is given up after 15 seconds',async t=>{
+  const p=project(t), file=join(p.root,'codex'), up=join(p.root,'up'), time=handTimer()
+  writeFileSync(file,"#!/bin/sh\necho $$ > '"+up+"'\nexec sleep 1000\n",{mode:0o700})
+  const asked=askEnv({id:'codex',name:'Codex',path:'/usr/bin:/bin',command:[file]},{after:time.after})
+  await until(()=>existsSync(up));assert.deepEqual(time.lengths(),[15000]);time.ring(15000)
+  assert.deepEqual(await asked,{code:'seat_env_unknown',detail:{seat:'Codex'}})
+  assert.deepEqual(time.lengths(),[]);const pid=Number(readFileSync(up,'utf8'))
+  await until(()=>{try {process.kill(pid,0);return false} catch {return true}},'the program is ended')
 })
 test('the program behind env is the one looked for',()=>{
   const of=(...command)=>({name:'S',path:'/usr/bin:/bin',command})
@@ -131,7 +142,7 @@ test('a review copy takes no place and goes when the review is in and its progra
   const x=await boot(t,{max:1});await make(x);const {cand,term:dev}=await deliver(x,'d1','one\n')
   const term=await opened(x,'r1',{seat:'codex',role:'review',target:cand});assert.equal((await state(x)).worktrees.used,1)
   term.status='working';const r=await seat(term,['receipt','--done'],'fine\n');assert.equal(r.code,0,r.err)
-  await new Promise(r=>setTimeout(r,1300));assert.ok(existsSync(term.cwd),'its last words come first')
+  await looked(x);assert.ok(existsSync(term.cwd),'its last words come first')
   term.status='idle';await until(()=>!existsSync(term.cwd));assert.ok(existsSync(dev.cwd))
   assert.equal(x.p.git('rev-parse',cand),cand);assert.equal((await cardOf(x,'r1')).stage,'received')
 })
@@ -153,6 +164,67 @@ test('release: only clean and decided work, the branch stays, and the work can s
   assert.deepEqual([(await state(x)).worktrees.used,(await state(x)).worktrees.held],[0,[]]);await assert.rejects(x.ui.post('/ui/dispatch/d1/release',{id:'r2'}),{code:'already_released'})
   await x.ui.post('/ui/tasks/T1/check',{id:'c1',cand});await until(async()=>(await checkOf(x,cand))?.state==='passed')
   const next=await opened(x,'d2');assert.notEqual(next.cwd,term.cwd);assert.equal(readFileSync(join(next.cwd,'entry.mjs'),'utf8'),'one\n','goes on from the work')
+})
+
+const releaseOf=(x,ref='d1',body={})=>x.ui.post('/ui/dispatch/'+ref+'/release',{id:'r'+Math.random().toString(36).slice(2),...body})
+const offers=async(x,ref='d1')=>(await cardOf(x,ref)).actions.includes('release')
+for(const [mark,undo] of [['--assume-unchanged','--no-assume-unchanged'],['--skip-worktree','--no-skip-worktree']])
+test('release: a file marked '+mark+' keeps the copy, changed or not, until the mark is gone',async t=>{
+  const x=await boot(t);await make(x);const {term,git,cand}=await deliver(x,'d1','one\n');await judge(x,'j1',cand,'PASS')
+  git('update-index',mark,'old.txt');writeFileSync(join(term.cwd,'old.txt'),'only here\n')
+  assert.equal(git('status','--porcelain').replace('?? .meta',''),'','Git itself says nothing')
+  await assert.rejects(releaseOf(x),{status:409,code:'tree_marked',detail:{path:term.cwd,n:1,file:'old.txt'}})
+  await assert.rejects(releaseOf(x,'d1',{ignored:9}),{code:'tree_marked'},'not something to agree to')
+  assert.equal(readFileSync(join(term.cwd,'old.txt'),'utf8'),'only here\n')
+  assert.equal(await offers(x),false);assert.equal((await state(x)).worktrees.held[0].release,false)
+  git('update-index',undo,'old.txt');await assert.rejects(releaseOf(x),{code:'tree_dirty'})
+  git('checkout','--','old.txt');git('update-index',mark,'old.txt');await assert.rejects(releaseOf(x),{code:'tree_marked'})
+  git('update-index',undo,'old.txt');await releaseOf(x);assert.equal(existsSync(term.cwd),false)
+})
+test('release: files Git ignores are counted, and go only when that many were agreed to',async t=>{
+  const x=await boot(t);await make(x);const {term,git,cand}=await deliver(x,'d1','one\n');await judge(x,'j1',cand,'PASS')
+  const at=(...p)=>join(term.cwd,...p)
+  writeFileSync(git('rev-parse','--path-format=absolute','--git-path','info/exclude'),'/.meta\n.env\nlib/\n')
+  writeFileSync(at('.env'),'a');mkdirSync(at('lib','deep'),{recursive:true});writeFileSync(at('lib','a'),'');writeFileSync(at('lib','deep','檔 b'),'')
+  await until(()=>offers(x),'the owner may ask')
+  await assert.rejects(releaseOf(x),{status:409,code:'ignored_files',detail:{path:term.cwd,n:3}});assert.ok(existsSync(at('.env')))
+  writeFileSync(at('lib','late'),'');await assert.rejects(releaseOf(x,'d1',{ignored:3}),{code:'ignored_files',detail:{path:term.cwd,n:4}},'one more since then')
+  for(const ignored of [-1,'4',1.5]) await assert.rejects(releaseOf(x,'d1',{ignored}),{code:'bad_request'})
+  writeFileSync(at('loose.txt'),'');await assert.rejects(releaseOf(x,'d1',{ignored:4}),{code:'tree_dirty'});rmSync(at('loose.txt'))
+  // A repository inside an ignored folder is counted by its files and not as one.
+  gitIn(at('lib','deep'),x.p.home)('init','-q');const n=await releaseOf(x,'d1',{ignored:4}).catch(e=>e.detail.n);assert.ok(n>5,String(n))
+  await releaseOf(x,'d1',{ignored:n});assert.equal(existsSync(term.cwd),false);assert.equal(x.p.git('cat-file','-t',cand),'commit')
+})
+test('release: work reported as blocked before any candidate gives its copy back too',async t=>{
+  const x=await boot(t,{max:1});await make(x);const term=await opened(x,'d1')
+  await assert.rejects(releaseOf(x),{code:'no_verdict'});assert.equal((await seat(term,['receipt','--blocked'],'cannot\n')).code,0)
+  term.status='working';await assert.rejects(releaseOf(x),{code:'tree_in_use'});term.status='idle';await until(()=>offers(x))
+  writeFileSync(join(term.cwd,'loose.txt'),'');await assert.rejects(releaseOf(x),{code:'tree_dirty'});rmSync(join(term.cwd,'loose.txt'))
+  await releaseOf(x);assert.equal(existsSync(term.cwd),false);assert.equal((await state(x)).worktrees.used,0);await opened(x,'d2')
+})
+test('release: blocked work that has a candidate still waits for its verdict',async t=>{
+  const x=await boot(t);await make(x);const term=await opened(x,'d1'), git=gitIn(term.cwd,x.p.home)
+  writeFileSync(join(term.cwd,'entry.mjs'),'half\n');git('add','-A');git('commit','-qm','half')
+  assert.equal((await seat(term,['candidate','half'])).code,0);assert.equal((await seat(term,['receipt','--blocked'],'stuck\n')).code,0);term.status='idle'
+  await looked(x);assert.equal(await offers(x),false);await assert.rejects(releaseOf(x),{code:'no_verdict'})
+  await judge(x,'j1',git('rev-parse','HEAD'),'FAIL');await releaseOf(x)
+})
+test('a review copy stays one by the record of the host, whatever the reviewer puts in it',async t=>{
+  const x=await boot(t,{max:2});await make(x);const {cand,term:dev}=await deliver(x,'d1','one\n')
+  const term=await opened(x,'r1',{seat:'codex',role:'review',target:cand}), used=async()=>(await state(x)).worktrees.used
+  chmodSync(term.cwd,0o700);gitIn(term.cwd,x.p.home)('init','-q');assert.ok(existsSync(join(term.cwd,'.git')))
+  assert.equal(await used(),1);await make(x,'T2');const other=await opened(x,'e1',{},'T2');assert.equal(await used(),2,'there was room')
+  await x.restart();assert.equal(await used(),2,'the record outlives the host')
+  term.status='working';assert.equal((await seat(term,['receipt','--done'],'fine\n')).code,0);term.status='idle'
+  await until(()=>!existsSync(term.cwd));assert.ok(existsSync(dev.cwd) && existsSync(other.cwd))
+  // And the other way round: a developer's copy without .git keeps its place.
+  rmSync(join(other.cwd,'.git'));assert.equal(await used(),2)
+})
+test('a review folder that was swapped for a link is not followed',async t=>{
+  const x=await boot(t);await make(x);const {cand,term:dev}=await deliver(x,'d1','one\n'), term=await opened(x,'r1',{seat:'codex',role:'review',target:cand})
+  chmodSync(term.cwd,0o700);chmodSync(x.p.trees,0o700);rmSync(term.cwd,{recursive:true});symlinkSync(dev.cwd,term.cwd)
+  assert.equal((await seat({...term,cwd:x.p.root},['receipt','--done'],'fine\n')).code,0);term.status='idle';await looked(x)
+  assert.equal(readFileSync(join(dev.cwd,'entry.mjs'),'utf8'),'one\n')
 })
 
 test('every seat that waits stands in "needs you", two at once and in one task too',async t=>{

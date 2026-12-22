@@ -24,9 +24,9 @@ const gitCall=(cwd,args)=>[['--no-replace-objects','-c','core.hooksPath=/dev/nul
   env:{PATH:'/usr/bin:/bin',LC_ALL:'C',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',
     GIT_OPTIONAL_LOCKS:'0',GIT_NO_LAZY_FETCH:'1',GIT_TERMINAL_PROMPT:'0'},
   timeout:30000,maxBuffer:16*1024*1024}]
-export function git(cwd,args) {
+export function git(cwd,args,more={}) {
   const [argv,options]=gitCall(cwd,args)
-  return execFileSync('git',argv,{...options,stdio:['ignore','pipe','pipe']})
+  return execFileSync('git',argv,{...options,...more,stdio:['ignore','pipe','pipe']})
 }
 const run=promisify(execFile)
 // The files of one commit, exactly, in the new directory `dir`. A .gitattributes in
@@ -107,9 +107,30 @@ export function continueWriter(tree,base) {
   if(!st(join(cwd,'.meta'))) symlinkSync(directory(meta),join(cwd,'.meta'))
   return Object.freeze({...tree,base})
 }
-// Never forced: Git itself refuses while something is changed or untracked. The branch stays.
-export function removeWriter({role,repo,cwd,branch,meta}) {
-  ok(role==='dev' && !inspectCandidate({cwd,branch,meta}).dirty,'not a clean working copy')
+const names=(cwd,...args)=>git(cwd,['ls-files','-z',...args],{maxBuffer:256*1024*1024}).toString('utf8').split('\0').filter(Boolean)
+// Why this working copy cannot go: what is in it and in no commit. Null when there is nothing.
+// Git says nothing about a changed file that is marked assume-unchanged (a small letter
+// in this list) or skip-worktree (S). Any seat can set such a mark, so a mark is enough.
+export function unsaved(tree) {
+  const {cwd}=tree;let dirty=true
+  try {dirty=inspectCandidate(tree).dirty} catch {}
+  if(dirty) return refusal(409,'tree_dirty','the working copy holds changes that are in no commit, or is not on its own branch',{path:cwd})
+  const marked=names(cwd,'-v').filter(r=>/^[a-zS] /.test(r)).map(r=>r.slice(2))
+  return marked.length ? refusal(409,'tree_marked','Git was told not to report changes of '+marked.length+' file(s) in this working copy',
+    {path:cwd,n:marked.length,file:marked[0]}) : null
+}
+const filesIn=dir=>readdirSync(dir,{withFileTypes:true}).reduce((n,e)=>n+(e.isDirectory() ? filesIn(join(dir,e.name)) : 1),0)
+// Files Git ignores, without our own link. A repository inside is one name that ends in a slash.
+export const ignoredFiles=cwd=>names(cwd,'--others','--ignored','--exclude-standard').filter(p=>p!=='.meta')
+  .reduce((n,p)=>n+(p.endsWith('/') ? filesIn(join(cwd,p)) : 1),0)
+// Never forced, and Git itself refuses again while something is changed or untracked. It
+// deletes ignored files without a word, so the owner must have agreed to that many.
+export function removeWriter(tree,agreed=0) {
+  const {role,repo,cwd}=tree
+  ok(role==='dev','not a working copy of a developer')
+  const why=unsaved(tree);if(why) throw why
+  const n=ignoredFiles(cwd)
+  if(n>agreed) throw refusal(409,'ignored_files',n+' file(s) that Git ignores would be deleted',{path:cwd,n})
   git(repo,['worktree','remove','--',cwd])
 }
 const partial=leaf=>'.'+leaf+'.partial'
@@ -167,9 +188,10 @@ export function prepareReview({repo,parent,leaf,base,resume=false}) {
   renameSync(draft,cwd)
   return plan
 }
-// A finished review needs its copy no more; the commit can be exported again.
-export function removeReview(parent,{role,cwd}) {
-  ok(role==='review' && dirname(cwd)===parent && !st(join(cwd,'.git')),'not a review export')
+// A finished review needs its copy no more; the commit can be exported again. The record
+// of the dispatch says what this folder is. What the reviewer put into it does not.
+export function removeReview({role,cwd}) {
+  ok(role==='review','not a review export')
   discard(cwd)
 }
 // `after`: the earlier dispatch of the same line that this one takes the checkout over from.
@@ -190,12 +212,15 @@ export function claimWriter(tree,key,after=null) {
   writeFileSync(next,key+'\n',{mode:0o600,flush:true});renameSync(next,file)
 }
 export const digest = b => createHash('sha256').update(b).digest('hex')
-// Only checkouts somebody can write in take a place. A review export has no .git.
-export const writers=parent=>readdirSync(privateDir(parent),{withFileTypes:true})
-  .filter(e=>e.isDirectory() && st(join(parent,e.name,'.git'))).map(e=>e.name)
+// Only the checkouts of developers take a place. `roles` is the host's record: path -> role
+// of the dispatch it was made for. A folder without a record counts when it is a checkout.
+export const writers=(parent,roles=new Map())=>readdirSync(privateDir(parent),{withFileTypes:true}).filter(e=>{
+  const path=join(parent,e.name)
+  return e.isDirectory() && (roles.has(path) ? roles.get(path)==='dev' : st(join(path,'.git')))
+}).map(e=>e.name)
 // `own`: the place this dispatch may already hold from an interrupted preparation.
-export function assertCapacity(parent,max,own=null) {
-  const used=writers(parent).filter(n=>n!==own).length
+export function assertCapacity(parent,max,roles,own=null) {
+  const used=writers(parent,roles).filter(n=>n!==own).length
   if(used>=max) throw refusal(409,'worktree_limit','worktree limit reached: '+used+' of '+max+' in '+parent+
     '. Release a checkout you no longer need, or raise worktrees.max',{used,max})
 }

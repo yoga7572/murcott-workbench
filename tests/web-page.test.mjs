@@ -137,6 +137,25 @@ test("the commands the host will run stand on the dispatch and on a new task", a
   c.stage = "received"; S.view = "new"; await reload();
   assert.match(all(".plan").map(n => n.textContent).join(), /the host runs:node --test/); S.view = "task"; await reload();
 });
+test("releasing asks first when Git ignores files in the copy, and says how many go", async () => {
+  const c = card("d1"), was = c.actions, sent = []; let left = 3;
+  page.post(async (url, body) => {
+    sent.push([url, body.ignored]);
+    return body.ignored === left ? {status: 200, body: {dispatch: "d1"}} : {status: 409, body: {error: "x", code: "ignored_files", detail: {path: "/trees/a", n: left}}};
+  });
+  const k = JSON.stringify(["release", "d1"]), button = pre => all(".btn").find(n => n.dataset.key === pre + k), rests = () => page.settle(() => !S.inline.get(k)?.busy);
+  c.actions = ["release"]; await reload(); assert.equal($(".confirm"), null);
+  await page.click(button("")); await rests(); assert.match($(".confirm").textContent, /^3 files that Git ignores.*will be deleted.*\/trees\/aDelete 3 files and releaseCancel$/);
+  assert.equal(button(""), undefined, "one question at a time"); assert.equal(all(".issue").filter(n => n.textContent).length, 0);
+  await page.click(button("no-")); assert.equal($(".confirm"), null); assert.equal(sent.length, 1, "Cancel sends nothing");
+  // The same question under Settings. The number is the host's, also when it grew meanwhile.
+  host.state.worktrees = {used: 1, max: 5, held: [{task: "T1", ref: "d1", seat: "claude", release: true}]}; S.view = "settings"; await reload();
+  await page.click(button("")); await rests(); left = 1; await page.click(button("yes-")); await rests();
+  assert.match($(".confirm").textContent, /^1 file that Git ignores.*Delete 1 file and release/);
+  await page.click(button("yes-")); await rests(); assert.equal($(".confirm"), null);
+  assert.deepEqual(sent.map(s => s[1]), [undefined, undefined, 3, 1]); assert.equal(sent[0][0], "/ui/dispatch/d1/release");
+  c.actions = was; S.view = "task"; page.post(null); await reload();
+});
 test("in a narrow column the two menus and the words over the terminal are never cut", () => {
   const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8"), narrow = /@container talk \(max-width: 460px\) \{(.*)\}/.exec(css)[1];
   assert.match(narrow, /\.tools \{ flex-wrap: wrap/); assert.match(narrow, /\.tools \.select \{ flex: none/);

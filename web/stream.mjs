@@ -6,7 +6,7 @@ import {counterReview} from "./model.mjs";
 import {checkCard, checkWord, checkTone, checkPlan} from "./checks.mjs";
 import {timeline, toolKind, toolCounts, firstLine} from "./timeline.mjs";
 import {show, activities, spoken, taskURL, paint, segment, invalidate} from "./net.mjs";
-import {inlineWrite, inlineIssue, judgeButtons, busy, canWrite} from "./forms.mjs";
+import {inlineWrite, inlineIssue, releaseAsk, judgeButtons, busy, canWrite} from "./forms.mjs";
 
 const KEEP = 160;
 const ICONS = {read: "file", look: "search", edit: "edit", run: "terminal", web: "web", other: "tool"};
@@ -51,7 +51,7 @@ function event(c, i, words, {text, side, cls = "", below, inside} = {}) {
   return below ? [n, ...below] : n;
 }
 export function dispatchButtons(d, main = mainPlace() === d.id) {
-  return ["open", "send", "release"].filter(op => can(d, op)).map(op => {
+  return ["open", "send", "release"].filter(op => can(d, op) && !busy(key(op, d.id))?.ask).map(op => {
     const k = key(op, d.id), w = busy(k);
     return btn(k, tr(w?.busy ? "busy" : w?.retry ? "retry" : "do_" + op), () => inlineWrite(k, "/ui/dispatch/" + segment(d.id) + "/" + op, {}),
       {cls: main && op !== "release" && (op === "send" || !can(d, "send")) ? "go small" : "small", off: !canWrite() || !!w?.busy});
@@ -63,7 +63,7 @@ export const dispatchState = d => {
   return el("span", d.fault ? tr(has("fault_" + d.fault) ? "fault_" + d.fault : "fault_open_failed") : tr("stage_" + (d.stage ?? "unknown")), "small " + (bad ? "bad" : d.fault === "awaiting_answer" ? "needs" : ""));
 };
 function dispatchEvent(c) {
-  const acts = dispatchButtons(c), issues = ["open", "send", "release"].map(op => inlineIssue(key(op, c.id))).filter(Boolean);
+  const acts = dispatchButtons(c), issues = [...["open", "send", "release"].map(op => inlineIssue(key(op, c.id))), releaseAsk(c.id)].filter(Boolean);
   const plan = checkPlan({commands: c.checks, auto: S.state?.project?.checks?.auto}), over = ["received", "replaced"].includes(c.stage);
   // Why it did not start, in full: the few words at the side have no room for what to do.
   if (c.fault && !has("fault_" + c.fault) && !issues.length) issues.push(el("p", words(refusal(c.fault)), "issue"));

@@ -37,6 +37,8 @@ export function dispatchState(ledger,t) {
   return is(t.ended ? 'ended' : 'sent',waiting)
 }
 
+// Nothing is left to decide: a verdict, or a report that it could not be done, without a candidate.
+export const settled=j=>!!j.judge || j.receipt?.work==='BLOCKED' && !j.candidate
 // What the host itself found on a candidate. Never derived from a receipt.
 const outcome=c=>c.reason ? 'skipped' : c.results.every(r=>r.exit===0 && !r.timeout) ? 'passed' : 'failed'
 function hostChecks(j,busy) {
@@ -76,7 +78,7 @@ export function projectTask(view,x) {
     else if(c.kind==='dispatch') {
       const t=x.terminal(c);if(t.auto) auto.add(c.id)
       const s=dispatchState({receipt:j.receipt,live:live.has(c.job)},t)
-      if(live.has(c.job) && x.releasable(c,!!j.judge)) s.actions=[...s.actions,'release']
+      if(live.has(c.job) && x.releasable(c,settled(j))) s.actions=[...s.actions,'release']
       // A seat waits for the owner when its program shows a question, also after its
       // receipt, or when it stopped without one.
       cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,...s,waiting:t.phase!=='none' && t.alive===true && t.status==='blocked' ? 'answer' :

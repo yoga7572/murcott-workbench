@@ -1,26 +1,28 @@
 import net from 'node:net'
 import { spawn } from 'node:child_process'
 import { accessSync, constants, lstatSync, realpathSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { basename,dirname,isAbsolute,join } from 'node:path'
 
-const methods=new Set(['hello','server.status','terminal.list','terminal.run','terminal.get','terminal.send','terminal.wait'])
+const methods=new Set(['hello','server.status','terminal.list','terminal.run','terminal.get','terminal.send','terminal.wait','terminal.read','terminal.kill'])
 const errorKinds=new Set(['blocked','cancelled','config','denied','finished','invalid_params',
   'invalid_template','machine_unknown','name_taken','needs_target','needs_update','not_found',
   'spawn_failed','status_mismatch','unavailable','unsupported_generation'])
 const check=(v,m)=>{if(!v) throw Error(m)}
+// notSent: the Core positively had no part in the request, so repeating it is safe.
+const unsent=e=>Object.assign(e,{notSent:true})
 function socketIdentity(p) {
   try {
     const s=lstatSync(p,{bigint:true})
     if(isAbsolute(p) && realpathSync(p)===p && s.isSocket() && s.uid===BigInt(process.getuid()))
       return s.dev+':'+s.ino
   } catch {}
-  throw Error('explicit owned Core socket required')
+  throw unsent(Error('explicit owned Core socket required'))
 }
 function result(row,id) {
   check(row?.jsonrpc==='2.0' && row.id===id,'invalid Core reply')
   if(row.error) {
     const k=row.error.data?.kind
-    throw Error(errorKinds.has(k)?k:'Core refused RPC')
+    throw errorKinds.has(k) ? unsent(Object.assign(Error(k),{kind:k})) : Error('Core refused RPC')
   }
   check(row.result && typeof row.result==='object' && !Array.isArray(row.result),'missing Core result')
   return row.result
@@ -36,6 +38,7 @@ function rpc(open,method,params,timeout,verifyHello=()=>{}) {
       if(settled)return
       settled=true;clearTimeout(timer)
       try{pipe?.close()}catch{err??=Error('Core connection cleanup failed')}
+      if(err && id===1) unsent(err) // only the hello was written
       err?no(err):yes(v)
     }
     const timer=setTimeout(()=>finish(Error('Core deadline')),timeout)
@@ -129,5 +132,67 @@ export function hcExecutable({hc,socket,home}) {
       check(seen.core?.id===expected.core.id && seen.generation===expected.generation &&
         socketIdentity(socket)===bound,'hc connect Core identity mismatch')
     })
+  }
+}
+
+function canonical(p) {
+  try {return join(realpathSync(dirname(p)),basename(p))} catch {throw unsent(Error('explicit owned Core socket required'))}
+}
+const LABEL='murcott_dispatch'
+// Reads only the visible screen: asking for history can scroll a full-screen
+// program under the hands of the person using it.
+// The socket is looked up on every call, so the host may start before the Core.
+export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)).call(m,p)}}) {
+  const ours=(t,h)=>t?.address===h.address && t.created_ms===h.created && t.labels?.[LABEL]===h.label
+  const handle=t=>({address:t.address,created:t.created_ms,label:t.labels[LABEL]})
+  // A dialog at startup is reported on a child record before the program itself reports.
+  const word=t=>t.reported!==true ? null : t.status?.state ??
+    (Object.values(t.records??{}).some(r=>r.state==='blocked') ? 'blocked' : null)
+  const facts=t=>({alive:t.state==='live',exit:t.exit_code??null,
+    foreground:t.foreground ? {name:t.foreground.name,argv:t.foreground.argv,cwd:t.foreground.cwd} : null,
+    idle:word(t)===null ? null : ['idle','done'].includes(word(t)),
+    turn:t.reported===true && Number.isSafeInteger(t.turn) ? t.turn : null,
+    status:word(t)})
+  const gone={alive:false,exit:null,foreground:null,idle:null,turn:null,status:null}
+  async function inspect(h) {
+    try {
+      const t=await core.call('terminal.get',{terminal:h.address})
+      return ours(t,h) ? facts(t) : gone
+    } catch(e) {return e.kind==='not_found' ? gone : {...gone,alive:null}}
+  }
+  return {inspect,
+    async create({argv,cwd,env,label,name}) {
+      const t=await core.call('terminal.run',{argv,cwd,name,labels:{[LABEL]:label},env,
+        no_parent:true,no_notify:true,wait:false,keep:false})
+      check(/^t[0-9]+$/.test(t.address) && Number.isSafeInteger(t.created_ms) && t.labels?.[LABEL]===label &&
+        !t.template && !t.first_message && t.cwd===cwd && JSON.stringify(t.argv)===JSON.stringify(argv),
+        'unexpected terminal launch')
+      return handle(t)
+    },
+    // Types one line and submits it. The Core waits for a person's unfinished
+    // draft and refuses a program that is showing a dialog.
+    async send(h,text) {
+      const now=await inspect(h)
+      if(now.alive!==true || now.idle!==true) throw unsent(Error('not_idle'))
+      const r=await core.call('terminal.send',{terminal:h.address,text,force:false,wait:false,
+        ...(now.status==='idle' ? {if:'idle'} : {})}) // the Core has no guard for "done"
+      check(Number.isSafeInteger(r.turn),'ambiguous send acknowledgment')
+      return {turn:r.turn,started:r.started??null}
+    },
+    async read(h) {
+      const t=await core.call('terminal.get',{terminal:h.address})
+      check(ours(t,h),'terminal replaced')
+      const r=await core.call('terminal.read',{terminal:h.address,lines:0})
+      return {text:r.text,complete:r.complete===true && r.how!=='screen'}
+    },
+    async close(h) {
+      const t=await core.call('terminal.get',{terminal:h.address})
+      check(ours(t,h),'terminal replaced')
+      return facts(await core.call('terminal.kill',{terminal:h.address}))
+    },
+    async list(label) {
+      const r=await core.call('terminal.list',{all:true,...(label ? {labels:{[LABEL]:label}} : {})})
+      return r.terminals.filter(t=>t.labels?.[LABEL] && /^t[0-9]+$/.test(t.address)).map(handle)
+    }
   }
 }

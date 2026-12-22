@@ -25,7 +25,7 @@ function privateDir(path) {
 }
 // Durable lock FILE; SQLite's exclusive OS lock goes away on process death.
 // Never unlink or replace this file, even on orderly shutdown.
-function privateDB(path) {
+export function privateDB(path) {
   try { closeSync(openSync(path,'wx',0o600)) }
   catch(e) { if(e.code!=='EEXIST') throw e }
   const f=lstatSync(path)
@@ -49,7 +49,9 @@ export function initProject(root,id,owner) {
   const l=lease(root)
   try { init(join(l.projects,id),id,owner) } finally { l.lock.close() }
 }
-export function openStore(root) {
+// ownerFiles:false keeps the owner out of the bearer table and off the disk. The
+// embedding process then acts as the owner through engine.local only.
+export function openStore(root,{ownerFiles=true}={}) {
   const l=lease(root), projects=new Map(), owners=new Map(), files=[]
   let db
   function close() {
@@ -93,6 +95,7 @@ export function openStore(root) {
       const api=ledgerFor(id,verifyDevice), p={id,dir,owner:meta.owner,api,tasks:new Set(tasks),cache:new Map()}
       api.show(dir,tasks[0]??'bootstrap',p.owner) // validate actual N2 file before publishing a session
       projects.set(id,p)
+      if(!ownerFiles) continue
       const token=secret(), path=join(l.host,'owner-'+id+'.token'), tmp=path+'.'+secret()
       writeFileSync(tmp,token+'\n',{mode:0o600,flag:'wx'})
       renameSync(tmp,path); files.push(path)

@@ -10,7 +10,7 @@ export const HOST_VERSION=1
 const LIMIT=100
 const page=(total,hits)=>({hits,total,shown:hits.length,truncated:total>hits.length})
 const sayDigest=(actor,c)=>hash(JSON.stringify([actor,c.task,c.id,c.scope,c.text]))
-export function engine(store,{adapters={},clock=Date.now}={}) {
+export function engine(store,{adapters={},clock=Date.now,onAppend=()=>{}}={}) {
   const {db,projects,owners}=store
   const sql=s=>db.prepare(s)
   function view(p,t,actor) {
@@ -121,7 +121,9 @@ export function engine(store,{adapters={},clock=Date.now}={}) {
     if(['actor','viewer','assignment','binding','token','project'].some(k=>Object.hasOwn(c,k))) deny(a)
     if(a.k==='owner') {
       check(c.kind!=='dispatch' || c.seat!==p.owner)
-      const r=p.api.append(p.dir,a.actor,c); p.tasks.add(c.task); p.cache.clear(); return r
+      const r=p.api.append(p.dir,a.actor,c); p.tasks.add(c.task); p.cache.clear()
+      if(r.inserted) onAppend(p.id,c.id)
+      return r
     }
     const v=scopedView(p,c.task,a)
     const ref=id=>v.history.find(e=>e.command.id===id && !e.redacted)
@@ -139,60 +141,88 @@ export function engine(store,{adapters={},clock=Date.now}={}) {
       const binding={project:p.id,task:a.task,line:d.line,job:a.job,seat:a.actor}
       r=p.api.appendAssigned(p.dir,a.actor,binding,c)
     }
-    p.cache.clear(); return r
+    p.cache.clear()
+    if(r.inserted) onAppend(p.id,c.id)
+    return r
+  }
+
+  // A wake is the seat's one credential for one dispatch or discussion message.
+  // 'issued' holds a credential whose packet has not been sent. Only a send that
+  // may have reached the seat moves it to 'unknown', which is never retried.
+  const WHERE=' WHERE p=? AND task=? AND k=? AND ref=? AND seat=?'
+  const wakeOf=(p,w)=>sql('SELECT * FROM wakes'+WHERE).get(p.id,w.task,w.k,w.ref,w.seat)
+  const mark=(p,w,status,bytes=null)=>sql('UPDATE wakes SET status=?,bytes=?'+WHERE)
+    .run(status,bytes,p.id,w.task,w.k,w.ref,w.seat)
+  function addressed(p,id,task,seat,packet) {
+    check(keyOK(task) && keyOK(seat) && seat!==p.owner)
+    const row=view(p,task,seat).history.find(e=>e.command.id===id && !e.redacted)
+    check(row,404,'not available to recipient')
+    const c=row.command, job=c.kind==='dispatch'
+    check(job ? seat===c.seat && row.actor===p.owner : ['say','reply','ask'].includes(c.kind),403)
+    const data=packetSpec(packet,!job)
+    if(!job) check(data.message===id)
+    return {k:job?'job':'discussion',ref:id,task,seat,job:job?c.job:null,spec:JSON.stringify(data)}
+  }
+  function liveJob(p,w) {
+    const line=view(p,w.task,p.owner).lines.find(l=>l.job===w.job)
+    check(line && !line.voided && !line.receipt,409,'inactive dispatch')
+  }
+  function render(p,w) {
+    const rendered=parts(p,w).text, packet=Buffer.from(rendered,'utf8')
+    check(packet.toString('utf8')===rendered,400,'packet contains invalid Unicode')
+    check(packet.length<=256*1024,413,'packet too large; narrow open evidence explicitly')
+    return packet
+  }
+  function issue(p,w,status,socket) {
+    const token=secret()
+    sql(`INSERT INTO wakes(p,task,k,seat,ref,job,spec,digest,expires,status,bytes) VALUES (?,?,?,?,?,?,?,?,?,?,NULL)
+      ON CONFLICT(p,task,k,ref,seat) DO UPDATE SET spec=excluded.spec,digest=excluded.digest,
+        expires=excluded.expires,status=excluded.status,bytes=NULL`)
+      .run(p.id,w.task,w.k,w.seat,w.ref,w.job,w.spec,hash(token),w.job?null:clock()+300000,status)
+    return Object.fromEntries(Object.entries({TOKEN:token,SOCKET:socket,PROJECT:p.id,TASK:w.task})
+      .map(([key,val])=>[ENV_PREFIX+'_'+key,val]))
   }
 
   // Invoke the addressed handoff while authorization is current (no await).
   // The destination's acknowledgment may arrive asynchronously.
   function deliver(p,a,id,b,socket) {
     needOwner(a)
-    check(keys(b,['project','task','seat','packet']) && keyOK(b.task) && keyOK(b.seat) && b.seat!==p.owner)
-    const recipient=view(p,b.task,b.seat), row=recipient.history.find(e=>e.command.id===id && !e.redacted)
-    check(row,404,'not available to recipient')
-    const c=row.command, job=c.kind==='dispatch', k=job?'job':'discussion'
-    check(job ? b.seat===c.seat && row.actor===p.owner : ['say','reply','ask'].includes(c.kind),403)
-    const data=packetSpec(b.packet,!job)
-    if(!job) check(data.message===id)
-    const spec=JSON.stringify(data), old=sql('SELECT * FROM wakes WHERE p=? AND task=? AND k=? AND ref=? AND seat=?')
-      .get(p.id,b.task,k,id,b.seat)
+    check(keys(b,['project','task','seat','packet']))
+    const w=addressed(p,id,b.task,b.seat,b.packet), old=wakeOf(p,w)
     if(old) {
-      check(old.spec===spec,409,'delivery id conflict')
+      check(old.spec===w.spec,409,'delivery id conflict')
       check(old.status==='accepted',409,'delivery unconfirmed; reconcile at destination')
       return {status:'accepted',bytes:old.bytes,repeated:true} // historical acknowledgment; no new token or send
     }
-    const live=view(p,b.task,p.owner).lines.find(l=>l.job===c.job)
-    if(job) check(live && !live.voided && !live.receipt,409,'inactive dispatch')
+    if(w.job) liveJob(p,w)
     check(typeof adapters.deliver==='function',501,'terminal delivery not connected')
-    const wake={k,ref:id,task:b.task,seat:b.seat,spec}
-    const rendered=parts(p,wake).text, packet=Buffer.from(rendered,'utf8')
-    check(packet.toString('utf8')===rendered,400,'packet contains invalid Unicode')
-    check(packet.length<=256*1024,413,'packet too large; narrow open evidence explicitly')
-    const token=secret(), digest=hash(token)
-    if(job) {
+    const packet=render(p,w)
+    if(w.job) {
       const dir=join(p.dir,'packets'); mkdirSync(dir,{recursive:true,mode:0o700})
       check(lstatSync(dir).isDirectory(),500)
       const path=join(dir,id+'.md'), tmp=path+'.'+secret()
       writeFileSync(tmp,packet,{flag:'wx',mode:0o600}); renameSync(tmp,path)
     }
-    sql('INSERT INTO wakes(p,task,k,seat,ref,job,spec,digest,expires,status,bytes) VALUES (?,?,?,?,?,?,?,?,?,?,NULL)')
-      .run(p.id,b.task,k,b.seat,id,job?c.job:null,spec,digest,job?null:clock()+300000,'sending')
+    const env=issue(p,w,'sending',socket)
     const accepted=n=>{
       check(Number.isSafeInteger(n) && n===packet.length,502)
-      sql("UPDATE wakes SET status='accepted',bytes=? WHERE digest=?").run(n,digest)
+      mark(p,w,'accepted',n)
       return {status:'accepted',bytes:n,repeated:false}
     }
-    const uncertain=()=>{
-      sql("UPDATE wakes SET status='unknown' WHERE digest=?").run(digest)
+    const failed=e=>{
+      if(e?.notSent===true) {
+        sql('DELETE FROM wakes'+WHERE).run(p.id,w.task,w.k,w.ref,w.seat)
+        check(false,503,'not sent; safe to retry')
+      }
+      mark(p,w,'unknown')
       check(false,502,'delivery unconfirmed; do not retry blindly')
     }
     try {
-      const env=Object.fromEntries(Object.entries({TOKEN:token,SOCKET:socket,PROJECT:p.id,TASK:b.task})
-        .map(([key,val])=>[ENV_PREFIX+'_'+key,val]))
-      const n=adapters.deliver({identity:{project:p.id,task:b.task,actor:a.actor},seat:b.seat,ref:id,
+      const n=adapters.deliver({identity:{project:p.id,task:w.task,actor:a.actor},seat:w.seat,ref:id,
         bytes:Buffer.from(packet),env})
-      if(n && typeof n.then==='function') return Promise.resolve(n).then(accepted).catch(uncertain)
+      if(n && typeof n.then==='function') return Promise.resolve(n).then(accepted).catch(failed)
       return accepted(n)
-    } catch { return uncertain() }
+    } catch(e) { return failed(e) }
   }
   function originals(p,a,id,q) {
     // A discussion ticket opens its selected conversation only, never N4.
@@ -306,5 +336,29 @@ export function engine(store,{adapters={},clock=Date.now}={}) {
     }
     check(false,404,'unknown route')
   }
-  return {auth,scope,route,rows:(a,p)=>{scope(a,p); return rows(projects.get(p),a)},ledgerProtocol:PROTOCOL}
+  // In-process owner surface for the program that embeds this host. Never HTTP.
+  function local(id) {
+    const p=projects.get(id); check(p,404,'unknown project')
+    const a={k:'owner',p:p.id,actor:p.owner}
+    const job=(ref,task,seat,packet)=>{const w=addressed(p,ref,task,seat,packet);check(w.job,400);return w}
+    return Object.freeze({owner:p.owner, dir:p.dir, tasks:()=>[...p.tasks],
+      view:(task,viewer=p.owner)=>view(p,task,viewer),
+      append:c=>append(p,a,c),
+      get:(path,q={})=>route(a,'GET',['v1','projects',p.id,...path],new URLSearchParams(q),null,null),
+      issue(ref,task,seat,packet,socket) {
+        const w=job(ref,task,seat,packet), old=wakeOf(p,w)
+        check(!old || old.status==='issued',409,'packet already sent')
+        liveJob(p,w); render(p,w)
+        return issue(p,w,'issued',socket)
+      },
+      packet(ref,task,seat) {
+        const w=wakeOf(p,{task,k:'job',ref,seat}); check(w,409,'no issued credential')
+        liveJob(p,w); return render(p,w)
+      },
+      mark(ref,task,seat,status,bytes) {
+        check(['accepted','unknown'].includes(status),500)
+        mark(p,{task,k:'job',ref,seat},status,bytes)
+      }})
+  }
+  return {auth,scope,route,local,rows:(a,p)=>{scope(a,p); return rows(projects.get(p),a)},ledgerProtocol:PROTOCOL}
 }

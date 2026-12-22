@@ -1,93 +1,85 @@
 import test from 'node:test'
-import { execFileSync } from 'node:child_process'
-import { inputGate } from '../core/dispatch/input.mjs'
 import assert from 'node:assert/strict'
-import { chmodSync,mkdirSync,readFileSync,readlinkSync,statSync,unlinkSync,writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync,mkdirSync,readFileSync,readdirSync,readlinkSync,statSync,unlinkSync,writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createDispatch } from '../core/dispatch/dispatch.mjs'
-import { claimWriter, inspectCandidate,prepareReview,prepareWriter } from '../core/dispatch/workspace.mjs'
-import { fake,identity,lease,payload,route,savedRepo,temp } from './n7-fixture.mjs'
+import { open as herdr } from '../core/terminal/herdr.mjs'
+import { assertCapacity,claimWriter,inspectCandidate,prepareReview,prepareWriter } from '../core/dispatch/workspace.mjs'
+import { core as fakeCore,route,savedRepo,seatEnv,temp } from './n7-fixture.mjs'
 
-function setup(t,mode={},options={}) {
-  const r=route(temp(t)),core=fake(mode)
-  const deps={core,routes:[r],live:async()=>{},bindWriter(){},lease,...options}
-  const d=createDispatch(deps),x=payload(r)
-  return {r,core,d,x,deps,s:()=>d.settled(identity,r.ref,r.seat)}
+const BYTES=Buffer.from('原话 🍇\n')
+function setup(t,mode={}) {
+  const root=temp(t), spool=join(root,'spool');mkdirSync(spool,{mode:0o700})
+  const core=fakeCore(mode), make=()=>createDispatch({terminal:herdr({core}),spool,bindWriter(){}})
+  const d=make(), seen=[]
+  d.register('d',route(root))
+  const launch={argv:['/synthetic','a'],path:'/usr/bin:/bin',name:'dev',issue(){seen.push(1);return seatEnv}}
+  const count=m=>core.calls.filter(([k])=>k===m).length
+  return {root,spool,core,mode,make,d,launch,seen,count,open:(x=d)=>x.open('d',launch)}
 }
-test('five independent facts, short message, exact packet ACK, immutable replay barrier',async t=>{
-  const {r,core,d,x,s,deps}=setup(t)
-  const ack=d.deliver(x),p=d.status(identity,r.ref,r.seat).packet
-  assert.deepEqual(readFileSync(p.path),x.bytes,'synchronous, exact, addressed bytes')
-  assert.equal(await ack,x.bytes.length)
-  const state=await s()
-  assert.deepEqual([state.terminalCreated,state.cliStarted,state.delivered,state.turnEnded,state.turnOK,
-    state.receipt,state.stage],[true,true,true,true,true,null,'回合结束未回执'])
-  const [,send]=core.calls.find(([m])=>m==='terminal.send')
-  assert.equal(send.if,'idle');assert.equal(send.force,false)
-  assert.ok(send.text.includes(p.path));assert.ok(!send.text.includes('原话'))
-  assert.doesNotMatch(JSON.stringify(state),/fixture-only/)
-  assert.throws(()=>d.deliver(x));assert.throws(()=>createDispatch(deps).deliver(x))
-  assert.equal(core.calls.filter(([m])=>m==='terminal.send').length,1)
+test('open starts the program; send types one line that points at the exact packet',async t=>{
+  const {d,core,open,count}=setup(t)
+  assert.equal(d.status('d').phase,'none');await open()
+  assert.deepEqual([d.status('d').phase,d.status('d').idle],['opened',true]);assert.equal(count('terminal.send'),0)
+  assert.equal(await d.send('d',BYTES),BYTES.length)
+  const [,sent]=core.calls.find(([m])=>m==='terminal.send')
+  const path=JSON.parse(/Task packet: ("(?:[^"\\]|\\.)*")/.exec(sent.text)[1])
+  assert.deepEqual(readFileSync(path),BYTES);assert.equal(sent.if,'idle');assert.equal(sent.force,false)
+  assert.ok(!sent.text.includes('原话'));assert.ok(!sent.text.includes('fixture-only'))
+  assert.equal(d.status('d').phase,'sent');assert.equal(d.status('d').ended,false)
+  core.t.turn++;core.t.status={state:'done'};await d.poll('d');assert.equal(d.status('d').ended,true)
+  await assert.rejects(d.send('d',BYTES),{code:'already_sent'});assert.equal(count('terminal.send'),1)
 })
-for(const [name,mode,ended] of [
-  ['ended error',{wait:{status:'error'}},true],['timeout',{wait:{reason:'timeout',ended:false}},false],
-  ['old turn',{wait:{turn:4}},false],['skipped turn',{wait:{turn:6}},false],
-  ['other terminal',{wait:{terminal:'t77'}},false],['output echo',{wait:{reason:'output'}},false],
-  ['not started',{sent:{started:false}},false],['unknown start',{sent:{started:null}},false],
-  ['approval',{wait:{status:'blocked'}},true]
-])test(name+' is not normal completion or a receipt',async t=>{
-  const {d,x,s}=setup(t,mode)
-  await d.deliver(x)
-  const v=await s();assert.ok(v.delivered);assert.equal(v.turnEnded,ended);assert.equal(v.turnOK,false)
-  assert.equal(v.receipt,null);assert.equal(v.stage,'执行异常')
+for(const [name,get] of [['working',{status:{state:'working'}}],['a dialog',{status:{state:'blocked',kind:'permission'}}],
+  ['no status report',{reported:false,status:null}],['another program at the address',{created_ms:124}]])
+test('send refuses '+name+', types nothing, and works once the terminal is idle',async t=>{
+  const {d,mode,open,count}=setup(t);await open()
+  mode.get=get;await assert.rejects(d.send('d',BYTES),{code:'not_idle',notSent:true});assert.equal(count('terminal.send'),0)
+  delete mode.get;await d.send('d',BYTES);assert.equal(d.status('d').phase,'sent')
 })
-for(const [name,mode,gate] of [
-  ['stale terminal name',{taken:true},lease],
-  ['busy process',{get:{status:{state:'working'}}},lease],
-  ['blocked on permission',{get:{status:{state:'blocked',kind:'permission'}}},lease],
-  ['human draft',{},async()=>({exclusive:true,assertClear:()=>false,release(){}})],
-  ['no binding',{},async()=>null],
-  ['foreground shell',{get:{foreground:{name:'sh',argv:['/bin/sh'],cwd:'/tmp'},status:{state:'error'}}},lease],
-  ['replaced terminal',{get:{created_ms:124}},lease]
-])test(name+': do not send, force, reuse or kill',async t=>{
-  const {d,x,core}=setup(t,mode,{lease:gate})
-  await assert.rejects(d.deliver(x));assert.ok(!core.calls.some(([m])=>['terminal.send','terminal.kill'].includes(m)))
+test('a refused send can be retried; a lost acknowledgment never is, also after a restart',async t=>{
+  const {d,mode,open,make,count}=setup(t);await open()
+  mode.refuse=true;await assert.rejects(d.send('d',BYTES),{code:'not_sent',notSent:true})
+  assert.equal(d.status('d').phase,'opened')
+  mode.refuse=false;mode.drop=true;await assert.rejects(d.send('d',BYTES),{code:'send_unknown',notSent:false})
+  mode.drop=false
+  for(const x of [d,make()]) {
+    assert.equal(x.status('d').phase,'unsure')
+    await assert.rejects(x.send('d',BYTES),{code:'already_sent'});await assert.rejects(open(x),{code:'already_sent'})
+  }
+  assert.equal(count('terminal.send'),2)
 })
-test('missing identity, wrong recipient, packet conflict, post-commit loss',async t=>{
-  const {d,x,core}=setup(t,{drop:true})
-  for(const y of [{...x,identity:null},{...x,seat:'other'},{...x,identity:{...identity,actor:'intruder'}}])
-    assert.throws(()=>d.deliver(y))
-  assert.equal(core.calls.length,0)
-  await assert.rejects(d.deliver(x));assert.throws(()=>d.deliver({...x,bytes:Buffer.from('different')}))
-  assert.equal(core.calls.filter(([m])=>m==='terminal.send').length,1)
+test('open finds a launch whose acknowledgment was lost instead of starting a second program',async t=>{
+  const {d,mode,open,count,seen}=setup(t)
+  mode.dropRun=true;await assert.rejects(open(),{code:'open_failed'});assert.equal(d.status('d').phase,'none')
+  mode.dropRun=false;await open()
+  assert.equal(d.status('d').phase,'opened');assert.equal(count('terminal.run'),1);assert.equal(seen.length,1)
 })
-test('revocation between install and send refuses; no post-revocation input',async t=>{
-  let n=0
-  const {d,x,core}=setup(t,{},{live:async()=>{if(++n===2)throw Error('inactive')}})
-  await assert.rejects(d.deliver(x))
-  assert.ok(core.calls.some(([m])=>m==='terminal.run'));assert.ok(!core.calls.some(([m])=>m==='terminal.send'))
+test('after a restart open reattaches a live program and replaces a finished one',async t=>{
+  const {mode,open,make,count,seen}=setup(t);await open()
+  const again=make();assert.deepEqual([again.status('d').phase,again.status('d').seen],['opened',false])
+  await open(again);assert.equal(again.status('d').seen,true);assert.equal(count('terminal.run'),1);assert.equal(seen.length,1)
+  mode.get={state:'finished',exit_code:3};await again.poll('d')
+  assert.deepEqual([again.status('d').alive,again.status('d').exit],[false,3])
+  mode.after=()=>{delete mode.get};await open(again)
+  assert.equal(count('terminal.run'),2);assert.equal(seen.length,2,'a new program gets a new credential')
 })
-test('AC-32 refresh distinguishes finished CLI and unreachable remote, never dispatchable',async t=>{
-  const mode={}, {d,x,r,s}=setup(t,mode)
-  await d.deliver(x);await s();mode.get={state:'finished',foreground:null}
-  assert.equal((await d.refresh(identity,'d','dev')).health,'exited')
-  const r2={...r,machine:'vm',bin:'/n7/bin',sharedMountVerified:true,
-    ref:'d2',job:'j2',visibleSpool:'/seat/inbox'}
-  const remote=fake(mode);delete mode.get
-  const manager=createDispatch({routes:[r2],core:remote,lease,live:async()=>{}})
-  await manager.deliver({...x,ref:'d2'});await manager.settled(identity,'d2','dev')
-  assert.equal(remote.t.address,'vm/t19')
-  assert.ok(remote.calls.some(([m,p])=>m==='terminal.send' && p.text.includes('/seat/inbox/')))
-  mode.offline=true
-  const v=await manager.refresh(identity,'d2','dev');assert.equal(v.health,'unreachable');assert.equal(v.canDispatch,false)
+test('the seat credential reaches the program environment and nothing on disk',async t=>{
+  const {spool,core,d,open}=setup(t);await open();await d.send('d',BYTES)
+  assert.ok(Object.values(core.env).includes('fixture-only'))
+  for(const f of readdirSync(spool,{recursive:true,withFileTypes:true}).filter(e=>e.isFile()))
+    assert.ok(!readFileSync(join(f.parentPath,f.name),'utf8').includes('fixture-only'),f.name)
 })
-test('receipt belongs to actual ledger tuple; prior generation cannot close current work',async t=>{
-  const {d,x,s}=setup(t);await d.deliver(x);await s()
-  const read=(o={})=>async()=>({event:{actor:'dev',command:{id:'z',kind:'receipt',task:'T',seat:'dev',
-    gen:1,job:'j',rev:1,work:'BLOCKED',cand:'1'.repeat(40),text:'check failed',...o}}})
-  for(const o of [{gen:0},{job:'old'},{work:'PASS'},{seat:'review'}])
-    await assert.rejects(d.receipt(identity,'d','dev','z',read(o)))
-  assert.equal((await d.receipt(identity,'d','dev','z',read())).receipt.work,'BLOCKED')
+test('an interrupted checkout is finished, not duplicated; a full parent is refused and nothing is removed',t=>{
+  const root=temp(t),{repo,parent,meta,base,tree}=savedRepo(root)
+  unlinkSync(join(tree.cwd,'.meta'))
+  const plan={repo,parent,leaf:'work',branch:tree.branch,base,meta}
+  assert.throws(()=>prepareWriter(plan))
+  assert.deepEqual(prepareWriter({...plan,resume:true}),tree)
+  assert.doesNotThrow(()=>assertCapacity(parent,2))
+  assert.throws(()=>assertCapacity(parent,1),{code:'worktree_limit',message:/1 of 1/})
+  assert.ok(statSync(tree.cwd).isDirectory())
 })
 test('AC-12 HEAD plus staged/tracked/untracked changes; exact managed .meta only',t=>{
   const root=temp(t),{tree,repo,parent,meta,base}=savedRepo(root)
@@ -115,13 +107,4 @@ test('isolated read-only review of pinned commit, not current writer changes',t=
     assert.equal(statSync(join(r.cwd,'source.txt')).mode&0o222,0)
     assert.throws(()=>statSync(join(r.cwd,'.git')))
   } finally {chmodSync(r.cwd,0o700)} // our own sandbox only
-})
-
-test('a held draft blocks the real coordination gate; observers cannot implicitly claim input',()=>{
-  assert.throws(()=>inputGate({}))
-  const gate=inputGate({exclusiveController:true}),scope={machine:'local',seat:'dev',project:'p'}
-  const draft=gate.holdHuman(scope)
-  assert.throws(()=>gate.lease(scope));draft.release()
-  const d=gate.lease(scope);assert.ok(d.assertClear())
-  assert.throws(()=>gate.holdHuman(scope));d.release();assert.equal(d.assertClear(),false)
 })

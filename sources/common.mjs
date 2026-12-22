@@ -2,22 +2,14 @@ import { createHash } from 'node:crypto';
 import { lstatSync, statSync, realpathSync, openSync, readFileSync, closeSync, fstatSync,
   constants } from 'node:fs';
 import { relative, isAbsolute, join, sep } from 'node:path';
+import { mask, secretField, MASK } from '../core/ledger-index.mjs';
+export { mask };
 
 export const need = (v, m) => { if (!v) throw Error(m); };
 export const digest = b => createHash('sha256').update(b).digest('hex');
 export const decode = bytes => new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
 export const keyOK = v => typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(v) && mask(v) === v;
-export const M = '[已遮蔽]';
-export function mask(s) {
-  return s.replace(/-----BEGIN (?:[A-Z0-9 ]* )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z0-9 ]* )?PRIVATE KEY-----|$)/gi,
-    x => x.split('\n').map(() => M).join('\n'))
-    .replace(/["']?(?:proxy-)?authorization["']?[ \t]*:[ \t]*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\r\n]*)/gi,M)
-    .replace(/\b(?:Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/gi,M)
-    .replace(/["']?\b[\w.-]*(?:key|token|secret|password)[\w.-]*["']?[ \t]*[:=][ \t]*(?:"(?:\\[\s\S]|[^"\\])*(?:"|$)|'[^']*(?:'|$)|[^\s,;}\]]+)/gi,
-      x => x.split('\n').map(() => M).join('\n'))
-    .replace(/\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35})\b/g,M)
-    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,M);
-}
+export const M = MASK;
 export const inside = (p,root) => {
   const rel = relative(root,p);
   return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..'+sep);
@@ -65,7 +57,7 @@ export function safeFields(v) {
   if (typeof v==='string') return mask(v);
   if (Array.isArray(v)) return v.map(safeFields);
   if (v && typeof v==='object') return Object.fromEntries(Object.entries(v).map(([k,x])=>
-    [mask(k),/key|token|secret|password|authorization|^sig$/i.test(k) && x!=null ? M : safeFields(x)]));
+    [mask(k),secretField(k) && x!=null ? M : safeFields(x)]));
   return v;
 }
 export function time(v) {

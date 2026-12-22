@@ -42,7 +42,6 @@ const schema = new Map(Object.entries({
 const TUPLE = ['rev', 'gen', 'job', 'seat'];
 function validate(actor, c) {
   need(ident(actor) && obj(c) && schema.has(c.kind), 'invalid actor or command');
-  need(pointerSafe(c.id),'event id must be a non-secret pointer');
   const [req, opt] = schema.get(c.kind);
   const fields = ['id', 'task', 'kind', ...words(req)], extra = words(opt);
   if (tier3(c)) extra.push('sig');
@@ -102,7 +101,7 @@ function machine(projectId,owner,verify) {
         key(actor,old.event.assignment) === key(actor,b)) return;
     if (!live(t,b.job) || j.receipt) bad();
   }
-  function put(actor, c, assignment = null) {
+  function put(actor, c, assignment = null, stored = false) {
     if (assignment !== null) checkAssignment(actor,c,assignment);
     validate(actor, c);
     if (projectId === null)
@@ -112,6 +111,8 @@ function machine(projectId,owner,verify) {
       need(old.sig === sig, 'event id conflict');
       return false;
     }
+    // Admission only: credential shapes grow, and a stored ID must keep replaying.
+    need(stored || pointerSafe(c.id),'event id must be a non-secret pointer');
     let t = tasks.get(c.task);
     if (!t) {
       // lines: line -> { role, target, gen, job } (job = current dispatch)
@@ -435,7 +436,7 @@ function withLedger(dir, project, verify, writable, fn) {
     let next = 1;
     for (const row of db.prepare('SELECT * FROM events ORDER BY seq').iterate()) {
       const c = JSON.parse(row.body);
-      need(row.seq === next++ && c.id === row.id && m.put(row.actor,snapshot(c),row.assignment === null ? null : JSON.parse(row.assignment)),
+      need(row.seq === next++ && c.id === row.id && m.put(row.actor,snapshot(c),row.assignment === null ? null : JSON.parse(row.assignment),true),
         'damaged history');
     }
     const result = fn(m, db);

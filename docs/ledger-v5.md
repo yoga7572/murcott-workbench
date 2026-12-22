@@ -89,3 +89,14 @@ matching sentences in the v3 and v4 documents.
   too, because a seat that is not blind can repeat a peer's finding. Speech from
   before that, the owner's words, and candidates and receipts stay visible. All
   of it returns when the viewer submits.
+
+## Credential shapes (2026-12-22)
+
+`mask` in `core/ledger-index.mjs` holds the only set of rules. Host search and the
+source index in `sources/` both use it. It covers labels in English and Chinese
+with half- or full-width colons, `DB_PWD=` style variables, `user:password@` in
+URLs, `--password VALUE` flags, cookie and authorization headers, JSON escaped
+inside JSON, and common provider prefixes. It is still a heuristic. Rebuild an
+existing source index after upgrading, because the old file keeps what it stored.
+The rules also refuse new event IDs that look like credentials. IDs already in a
+ledger are not checked again, so adding a rule cannot make a ledger unreadable.

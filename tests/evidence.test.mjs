@@ -116,3 +116,18 @@ test('a ruling that cites concealed work still reaches blind reviewers, without 
   await f.deliver('rc','C')
   assert.ok(!(await packet(f,'C')).text.includes('B-ONLY'))
 })
+
+test('replacing a reviewer keeps its counterexamples on the unchanged candidate',{timeout:20000},async t=>{
+  const f=await fixture(t);await f.seed();await f.dev();await deliverTo(f,'dev','d','c1','x')
+  await review(f,'ra','A','check',1,'x');await f.deliver('ra','A')
+  await ok(f.cmd('A',['counter','input 123 leaks']));await ok(f.cmd('A',['receipt','--done'],'reviewed\n'))
+  const open=async()=>(await task(f)).reviewerCounterexamples.map(r=>[r.text,r.obsolete])
+  assert.deepEqual(await open(),[['input 123 leaks',false]])
+  await review(f,'rb','B','check',2,'x')
+  assert.equal((await task(f)).candidate,'x')
+  assert.deepEqual(await open(),[['input 123 leaks',false]])
+  // A new candidate, not a new reviewer, is what retires a finding.
+  await f.dev('d2','j2','dev',2);await f.deliver('d2','dev')
+  await post(f,'dev',{id:'c2',kind:'candidate',rev:1,gen:2,job:'j2',seat:'dev',cand:'y',ref:'d2',text:'y'})
+  assert.deepEqual(await open(),[])
+})

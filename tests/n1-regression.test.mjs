@@ -153,12 +153,12 @@ test('P2-2 tupleless finding is tied to the original commission even after repla
   const h=sample(),a=h.audit('a','A')
   h.ex(a,'x',false,'early');h.audit('b','B','a',2);h.ex(a,'x',false,'late')
   const b=h.summary()
-  for(const r of b.obsoleteCurrentCounterexamples){
-    assert.deepEqual([r.actor,r.job,r.cand,r.line,r.commissioned,r.obsolete],['A','a','x','a',true,true])
+  for(const r of b.reviewerCounterexamples){
+    assert.deepEqual([r.actor,r.job,r.cand,r.line,r.commissioned,r.obsolete],['A','a','x','a',true,false])
   }
-  assert.deepEqual(b.obsoleteCurrentCounterexamples.map(r=>r.id),['early','late'])
+  assert.deepEqual(b.reviewerCounterexamples.map(r=>r.id),['early','late'])
   const a2=h.audit('a2','A','a',3);h.ex(a2,'x',false,'new')
-  assert.deepEqual(h.summary().reviewerCounterexamples.map(r=>[r.job,r.id]),[['a2','new']])
+  assert.deepEqual(h.summary().reviewerCounterexamples.map(r=>[r.job,r.id]),[['a','early'],['a','late'],['a2','new']])
 })
 test('P2-3 comparing whole briefs, record revision and job revision are distinct',()=>{
   function take(before){

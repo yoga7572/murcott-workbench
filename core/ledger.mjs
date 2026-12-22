@@ -286,13 +286,13 @@ function machine(projectId,owner,verify) {
       const commission = reviewAt(actor, cand);
       const inherited = t.jobs.get(parent?.job);
       // A drive-by counter has a candidate but no commission: a development
-      // provenance is displayed when known; its validity follows the candidate.
+      // provenance is displayed when known.
       const bound = direct ?? (c.kind === 'counter' ? commission : null);
       const source = bound ?? (discussion ? commission : null) ??
         (c.kind === 'counter' ? delivered.get(c.cand) : inherited);
       const obsolete = c.kind === 'rule' ? c.rev !== t.rev
         : c.kind === 'judge' ? !active(direct) || direct.decision !== c.id
-        : c.kind === 'counter' && !bound ? !liveCandidates.has(c.cand)
+        : c.kind === 'counter' ? !liveCandidates.has(c.cand) // about the candidate, whoever reviews it now
         : bound ? !active(bound) : false;
       const meta = { cand, job: source?.job ?? null, line: source?.line ?? null,
         dispatchRevision: source?.rev ?? null, revision,

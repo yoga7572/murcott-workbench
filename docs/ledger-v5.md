@@ -67,3 +67,7 @@ matching sentences in the v3 and v4 documents.
   A ruling without `ref` therefore means a withheld citation. The owner's words
   are sent as written, so do not paste a reviewer's finding into one while
   another review of that candidate is open. Judgments keep the v3 rule.
+- **Counterexamples.** A counterexample is obsolete only when its candidate is no
+  longer live (not delivered by a live development dispatch and not targeted by a
+  live review). Replacing or voiding the reviewer does not retire it. As a result
+  `obsoleteCurrentCounterexamples` stays in the brief but is normally empty.

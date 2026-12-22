@@ -3,8 +3,7 @@ import {S, $, tr, dispatches, dispatchCard, seatName, mayDo, list, key} from "./
 import {el, avatar, icon} from "./bits.mjs";
 import {children} from "./dom.mjs";
 import {chatShortcut} from "./model.mjs";
-import {firstLine} from "./timeline.mjs";
-import {api, taskURL, show} from "./net.mjs";
+import {taskURL, show} from "./net.mjs";
 import {inlineWrite, canWrite} from "./forms.mjs";
 import {isMac} from "./rail.mjs";
 
@@ -44,7 +43,7 @@ export function renderComposer() {
   $("modePick").hidden = fresh || list(S.detail?.composer?.modes).length < 2;
   $("chatMode").setAttribute("aria-label", tr("mode"));
   if (!fresh) choices($("chatMode"), list(S.detail?.composer?.modes).map(m => [m, tr(m)]), mode(d));
-  $("acceptToggle").hidden = !fresh; $("acceptToggle").textContent = tr("acceptance"); $("acceptToggle").setAttribute("aria-expanded", String(more));
+  $("acceptToggle").hidden = !fresh; children($("acceptToggle"), [icon(more ? "chevron" : "plus"), el("span", tr(more ? "acceptance" : "acceptanceAdd"))]); $("acceptToggle").setAttribute("aria-expanded", String(more));
   $("acceptRow").hidden = !fresh || !more; $("acceptLabel").textContent = tr("acceptance"); $("acceptText").placeholder = tr("acceptanceHint");
   text.readOnly = $("acceptText").readOnly = stop; $("chatTo").disabled = $("chatMode").disabled = stop;
   const label = tr(w?.busy ? "busy" : w?.retry ? "retry" : fresh ? "start" : "send");
@@ -60,28 +59,23 @@ export function renderComposer() {
 function sync() {
   if (!shown) return;
   S.drafts.set(shown, {text: $("chatText").value, to: $("chatTo").value, mode: $("chatMode").value, acceptance: $("acceptText").value});
+  if (S.inline.get(shown)?.issue && !S.inline.get(shown).retry) S.inline.delete(shown);
   renderComposer();
 }
-// An older host has no one-step start. The same id makes both ways one request.
-async function startTask(url, body) {
-  if (!S.noStart) try { return {...await api(url, body), started: true}; } catch (err) { if (err.status !== 404) throw err; S.noStart = true; }
-  const made = await api("/ui/tasks", {id: body.id, title: firstLine(body.text, 80), text: body.text, acceptance: body.acceptance ?? body.text});
-  return {task: made.task ?? body.id};
-}
+const control = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/; // a terminal would act on these
 function submit() {
   if (composing || guard || $("chatSend").disabled || $("dock").hidden) return;
   sync();
   const k = place(), d = draft(), w = S.inline.get(k), fresh = S.view === "new";
+  if (!w?.retry && (fresh || to(d)) && control.test(d.text + (d.acceptance ?? ""))) { S.inline.set(k, {issue: "badChars"}); return renderComposer(); }
   const clear = () => { S.drafts.set(k, {...d, text: "", acceptance: ""}); if (shown === k) shown = null; };
   if (!fresh) {
     $("main").dataset.stick = "1";
     return void inlineWrite(k, taskURL(S.task) + "/say", {text: d.text, to: to(d) || null, mode: mode(d)}, {clear});
   }
-  const to1 = w?.retry?.body.seat ?? to(d);
-  inlineWrite(k, "/ui/start", {text: d.text, seat: to1, ...(d.acceptance?.trim() ? {acceptance: d.acceptance} : {})}, {send: startTask, clear, done: r => {
+  inlineWrite(k, "/ui/start", {text: d.text, seat: to(d), ...(d.acceptance?.trim() ? {acceptance: d.acceptance} : {})}, {clear, done: r => {
     if (!r.task) { S.view = ""; return; } // the refresh opens the newest place that needs a look
     if (S.view === "new") show("task", {task: r.task});
-    if (!r.started) inlineWrite(key("hand", r.task), taskURL(r.task) + "/dispatch", {seat: to1, role: "dev", start: true});
   }});
 }
 $("chatText").addEventListener("input", () => { grow(); sync(); });

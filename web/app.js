@@ -1,4 +1,4 @@
-import {S, $, tr, backend, lang, useLocale, num, ago, date, took, list, taskRow, strings, phone, narrow, keep, recall, unread} from "./state.mjs";
+import {S, seatBusy, $, tr, backend, lang, useLocale, num, ago, date, took, list, taskRow, strings, phone, narrow, keep, recall, unread} from "./state.mjs";
 import {children} from "./dom.mjs";
 import {links} from "./model.mjs";
 import {el, box, btn, rowBtn, hint, icon, stageMark, avatar, spin, named, said} from "./bits.mjs";
@@ -14,12 +14,15 @@ let railOpen = recall("rail", true) !== false, searchTimer = null;
 const toggleRail = () => { railOpen = !railOpen; keep("rail", railOpen); paint(); };
 
 // --- places, so Back works in a browser, in an installed window and on a phone
-let here = null, depth = 0, deepest = 0, moving = false;
+let here = null, place = null, home = "tasks", depth = 0, deepest = 0, moving = false;
 function track() {
   if (!S.auth || !S.view || S.loading && !S.state) return;
   const at = {view: S.view, task: S.task, side: phone.matches && S.sideOpen}, now = JSON.stringify(at);
   if (now === here) return;
-  if (here === null) history.replaceState({...at, depth}, "");
+  if (["needs", "agents", "tasks"].includes(at.view)) home = at.view;
+  const closed = place?.side && !at.side && place.view === at.view && place.task === at.task; // closing the review is not a new place
+  place = at;
+  if (here === null || closed && !moving) history.replaceState({...at, depth}, "");
   else if (!moving) { deepest = ++depth; history.pushState({...at, depth}, ""); }
   here = now; moving = false;
 }
@@ -31,12 +34,12 @@ window.addEventListener("popstate", ev => {
   show(p.view, p.view === "task" ? {task: p.task, ...(p.side ? {side: S.side} : {})} : {});
   if (phone.matches && !p.side) { S.sideOpen = false; paint(); }
 });
-const back = () => depth > 0 ? history.back() : show(phone.matches ? "tasks" : "new");
+const back = () => phone.matches ? show(home) : depth > 0 ? history.back() : show("new");
 
 // --- centre
 function tab(id) {
   const t = taskRow(id), title = t?.title || tr("task"), on = S.view === "task" && S.task === id;
-  const n = box("div", "tab-pill" + (on ? " on" : ""), rowBtn("tab-" + id, "tab-name", () => show("task", {task: id}), on, t ? stageMark(t.stage, t.needsMe) : null, named(el("span", title), title), !on && unread(id) ? said(el("span", null, "dot new"), tr("unread")) : null),
+  const n = box("div", "tab-pill" + (on ? " on" : ""), rowBtn("tab-" + id, "tab-name", () => show("task", {task: id}), on, t ? stageMark(t) : null, named(el("span", title), title), !on && unread(id) ? said(el("span", null, "dot new"), tr("unread")) : null),
     btn("untab-" + id, tr("closeTab", {title}), () => closeTab(id), {i: "close", quiet: true, cls: "tab-x"}));
   n.dataset.key = "pill-" + id; return n;
 }
@@ -81,7 +84,7 @@ function page() {
   }
 }
 function status() {
-  const l = links(navigator.onLine, S.connected, S.last), t = S.state?.terminal, busy = list(S.state?.seats).filter(s => s.state === "working").length;
+  const l = links(navigator.onLine, S.connected, S.last), t = S.state?.terminal, busy = list(S.state?.seats).filter(seatBusy).length;
   const dot = {online: "good", offline: "bad", reconnecting: "work"}[l.status];
   return [box("span", "", el("span", null, "dot " + dot), el("span", tr(l.status))), l.status !== "online" && l.last ? el("span", tr("lastUpdate", {t: date(l.last)})) : null,
     t ? box("span", "", icon("terminal"), el("span", strings(backend(), tr(t.reachable ? "reachable" : "unreachable")), t.reachable ? "" : "bad")) : null,
@@ -130,6 +133,10 @@ function latest() {
   $("latest").hidden = !away;
   if (away) children($("latest"), [icon("down"), el("span", tr("latest"))]);
 }
+// The composer grows and shrinks; a reader at the end stays at the end.
+let atEnd = true;
+new ResizeObserver(() => { const m = $("main"); if (atEnd && S.view === "task" && !S.wide) m.scrollTop = m.scrollHeight; }).observe($("main"));
+$("main").addEventListener("scroll", () => { const m = $("main"); atEnd = m.scrollHeight - m.scrollTop - m.clientHeight < 48; }, {passive: true});
 $("main").addEventListener("scroll", latest, {passive: true});
 $("latest").onclick = () => { $("main").scrollTop = $("main").scrollHeight; };
 function locate() {

@@ -1,5 +1,5 @@
 // The left side, and the same lists as whole pages on a phone.
-import {S, tr, num, ago, list, seat, seatWork, lastAt, unread, taskRow, present, mayDo, strings} from "./state.mjs";
+import {S, seatBusy, tr, num, ago, list, seat, seatWork, lastAt, unread, taskRow, present, mayDo, strings} from "./state.mjs";
 import {el, join, box, btn, rowBtn, hint, icon, avatar, spin, stageMark, said, named} from "./bits.mjs";
 import {gist} from "./markdown.mjs";
 import {toolKind, firstLine} from "./timeline.mjs";
@@ -13,7 +13,13 @@ const seatStates = {idle: "idle", working: "working", received: "stage_received"
 
 export function needItems() {
   const q = S.state?.queues ?? {};
-  return [...list(q.decide), ...list(q.anomalies).map(x => ({...x, bad: true}))];
+  const rows = [...list(q.decide), ...list(q.anomalies).map(x => ({...x, bad: true}))];
+  // A task can need the owner without an entry in a queue: a CLI asks something, or returned work has no next round.
+  for (const t of list(S.state?.tasks)) if (t.needsMe && !rows.some(x => x.task === t.id)) {
+    const d = list(S.over.get(t.id)?.cards).findLast(c => c.type === "dispatch" && c.stage !== "replaced");
+    rows.push({task: t.id, ref: d?.id ?? null, text: null, kind: d?.fault === "awaiting_answer" ? "answer" : t.stage});
+  }
+  return rows;
 }
 export function needRow(x) {
   const t = taskRow(x.task), c = list(S.over.get(x.task)?.cards).find(c => c.id === x.ref), id = c?.seat ?? c?.by;
@@ -27,19 +33,19 @@ export function needRow(x) {
 export function seatLine(s) {
   const w = seatWork(s.id), act = w?.act, last = act?.items.at(-1);
   if (act?.state === "waiting" || w?.card.fault === "awaiting_answer") return {text: tr("waitsShort"), at: last?.at ?? w.card.at, needs: true};
-  if (last && spoken(act)) return {at: last.at, text: last.kind === "tool" ? strings(tr("verb_" + toolKind(last.name)), last.title) : gist(last.text), live: act.state === "working"};
-  if (w && s.state !== "idle") return {text: w.card.fault ? tr("fault_" + w.card.fault) : tr("stage_" + w.card.stage), at: w.card.at, live: s.state === "working"};
-  return {text: tr(seatStates[s.state] ?? "unknown"), at: w?.card.at ?? null, live: s.state === "working"};
+  if (last && spoken(act)) return {at: last.at, text: last.kind === "tool" ? strings(tr("verb_" + toolKind(last.name)), last.title) : gist(last.text), live: seatBusy(s)};
+  if (w && s.state !== "idle") return {text: w.card.fault ? tr("fault_" + w.card.fault) : tr("stage_" + w.card.stage), at: w.card.at, live: seatBusy(s)};
+  return {text: tr(seatStates[s.state] ?? "unknown"), at: w?.card.at ?? null, live: seatBusy(s)};
 }
 export function seatRow(s) {
   const w = seatWork(s.id), line = seatLine(s), on = S.view === "task" && w?.task === S.task && w.card.id === S.dispatch;
   const go = () => w ? show("task", {task: w.task, dispatch: w.card.id}) : newTask(s.id);
   return rowBtn("seat-" + s.id, "item seat", go, on, avatar(s.id),
     box("span", "two", el("span", s.name, "top"), el("span", line.text, "sub" + (line.needs ? " needs" : ""))),
-    box("span", "end", time(line.at), line.live && s.state !== "idle" ? said(box("span", "moving", spin()), tr("working")) : w && unread(w.task) ? said(el("span", null, "dot new"), tr("unread")) : null));
+    box("span", "end", time(line.at), line.live ? said(box("span", "moving", spin()), tr("working")) : w && unread(w.task) ? said(el("span", null, "dot new"), tr("unread")) : null));
 }
 export const taskItem = t => rowBtn("task-" + t.id, "item task", () => show("task", {task: t.id}), S.view === "task" && S.task === t.id,
-  said(box("span", "lead", stageMark(t.stage, t.needsMe)), tr("stage_" + t.stage)), named(el("span", t.title, "top" + (unread(t.id) ? " unread" : "")), t.title),
+  said(box("span", "lead", stageMark(t)), tr("stage_" + t.stage)), named(el("span", t.title, "top" + (unread(t.id) ? " unread" : "")), t.title),
   box("span", "end", time(lastAt(t.id))));
 export function newTask(seatId) {
   if (seatId) S.drafts.set("new", {...(S.drafts.get("new") ?? {text: "", mode: ""}), to: seatId});

@@ -16,11 +16,9 @@ export const taskURL = id => "/ui/tasks/" + segment(id);
 
 export async function api(url, body) {
   const res = await fetch(url, {method: body === undefined ? "GET" : "POST", credentials: "same-origin",
-    cache: "no-store", redirect: "error", ...(body === undefined ? {} : {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})});
+    cache: "no-store", redirect: "error", ...(body === undefined ? {signal: AbortSignal.timeout(20000)} : {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})});
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    // A host from before `start` refuses the field. Nothing was written, so the same id goes again without it.
-    if (body?.start && res.status === 400 && data.code === "bad_request") { const {start, ...rest} = body; return api(url, rest); }
     throw Object.assign(new Error("HTTP " + res.status), {status: res.status, code: data.code,
       definite: res.status >= 400 && res.status < 500 && res.status !== 408});
   }
@@ -230,7 +228,7 @@ export const refresh = coalescer(async () => {
     // The conversation comes first. A part that fails is named where it belongs, not over the whole page.
     await Promise.all(ds.slice(-8).map(x => readActivity(t, x)));
     if (e !== S.epoch) return;
-    const silent = dp && dp.stage !== "pending" && !spoken(S.acts.get(dp.id));
+    const silent = dp && dp.stage !== "pending" && (!spoken(S.acts.get(dp.id)) || S.acts.get(dp.id).state === "waiting");
     const wantDocs = S.view === "task" && S.sideOpen && S.side === "docs";
     const [df, tm, rs, dc] = await Promise.all([
       showsDiff() && c ? diffRead(taskURL(t) + "/diff?cand=" + a(c.cand), true, c.cand !== S.cand).catch(soft) : null,

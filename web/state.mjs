@@ -30,7 +30,7 @@ export const S = {
   // words not sent yet, kept by place
   drafts: new Map(), inline: new Map(), pendingUI: new Map(), fresh: new Map(),
   edit: null, lineEdit: null, ref: null, candidateRef: null,
-  seen: recall("seen", {}), theme: recall("theme", "system"), pair: null, noStart: false
+  seen: recall("seen", {}), theme: recall("theme", "system"), pair: null
 };
 if (!S.seen || typeof S.seen !== "object") S.seen = {};
 
@@ -90,6 +90,10 @@ export function seatWork(id) {
   }
   return best;
 }
+// Busy means working at this moment. A seat that reported, stopped or waits for an answer is not.
+const active = c => { const s = S.acts.get(c.id)?.state; return !["received", "replaced"].includes(c.stage) && (s && s !== "unknown" ? s === "working" : c.stage === "sent" && !c.fault); };
+export const seatBusy = s => { const w = seatWork(s.id); return s.state === "working" && (!w || active(w.card)); };
+export const taskBusy = t => { const o = S.over.get(t.id); return t.stage === "working" && (!o || list(o.cards).some(c => c.type === "dispatch" && active(c))); };
 export function lastAt(task) {
   let at = null;
   const take = v => { if (v && (at === null || Date.parse(v) > Date.parse(at))) at = v; };

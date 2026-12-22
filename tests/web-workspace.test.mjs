@@ -110,7 +110,7 @@ const scripts = readdirSync(web).filter(f=>/\.m?js$/.test(f));
 const stated = {
   stage:["todo","working","deciding","returned","accepted","pending","opened","sent","ended","received","fault","replaced","unknown"],
   fault:["open_failed","not_sent","not_ready","awaiting_answer","send_unknown","terminal_exited","terminal_error","terminal_unreachable"],
-  need:["candidate","question","delivery","denied","flag"], source:["message","code","terminal","doc","wiki"],
+  need:["answer","returned","deciding","working","candidate","question","delivery","denied","flag"], source:["message","code","terminal","doc","wiki"],
   term:["live","finished","unknown"], delivery:["queued","sent","unknown"], verdict:["PASS","FAIL"], status:["A","M","D","R"],
   verb:["read","look","edit","run","web","other"], did:["read","look","edit","run","web","other"]
 };

@@ -118,31 +118,42 @@ function handOver(why) {
       b.prepend(avatar(s.id)); return b;
     }), w?.busy ? spin() : null), inlineIssue(k));
 }
+const asking = d => S.acts.get(d.id)?.state === "waiting" || d.fault === "awaiting_answer";
+// The question lives in the real terminal; this page can only show it and say where it is.
+function waiting(d) {
+  const at = S.terminal?.dispatch === d.id && S.terminal.address, app = el("strong", backend());
+  return box("section", "decide ask", box("div", "decide-top", icon("alert", "needs"), join(el("strong"), phrase("waitsInTerminal", {seat: seatName(d.seat) || tr("someAgent")})), toTerminal()),
+    list(S.terminal?.lines).length ? box("div", "screen", terminalLines(S.terminal, 10)) : null,
+    join(el("p"), phrase(at ? "answerAt" : "answerThere", {app, name: el("code", at || d.seat + "-")})));
+}
 const toTerminal = () => btn("to-terminal", tr("terminal"), () => { S.mode = "terminal"; invalidate(); }, {cls: "link"});
 function tail(live, d) {
   if (!d) return mayDo("dispatch") ? handOver("handTo") : null;
+  if (asking(d)) return waiting(d);
   // Returned or blocked work goes nowhere by itself either.
-  const mine = cards().slice(cards().indexOf(d)), last = mine.findLast(c => c.type === "candidate" && c.seat === d.seat);
-  if (d.stage === "received" && (last ? last.verdict === "FAIL" || last.receipt?.work === "BLOCKED" : true) && mayDo("dispatch"))
-    return handOver(last?.verdict === "FAIL" ? "handAgain" : "handBlocked");
-  if (S.acts.get(d.id)?.state === "waiting" || d.fault === "awaiting_answer")
-    return box("div", "row event needs", icon("alert"), join(el("span", null, "words"), phrase("waitsInTerminal", {seat: name(d.seat)})), toTerminal());
+  const dev = dispatches().findLast(c => c.role === "dev" && c.stage !== "replaced");
+  if (dev?.stage === "received" && mayDo("dispatch")) {
+    const last = cards().slice(cards().indexOf(dev)).findLast(c => c.type === "candidate" && c.seat === dev.seat);
+    if (last?.verdict === "FAIL") return handOver("handAgain");
+    if (!last || !last.verdict && last.receipt?.work === "BLOCKED") return handOver("handBlocked");
+  }
   return live ? box("div", "row now", spin(), el("span", tr("working"))) : null;
 }
 function terminalLines(t, short) {
   const lines = list(t?.lines);
-  return lines.length ? el("pre", (short ? lines.slice(-16) : lines).join("\n"), "mono", "terminal-text") : hint(tr("noOutput"));
+  return lines.length ? el("pre", (short ? lines.slice(-short) : lines).join("\n"), "mono", "terminal-text") : hint(tr("noOutput"));
 }
 export function chatPage() {
   const acts = activities(), rows = timeline(cards(), acts), d = dispatchCard();
   const live = acts.some(a => a.state === "working");
   const hidden = S.all ? 0 : Math.max(0, rows.length - KEEP);
-  const silent = d && d.stage !== "pending" && S.acts.has(d.id) && !spoken(S.acts.get(d.id));
+  const asks = d && asking(d);
+  const silent = d && !asks && !["pending", "received"].includes(d.stage) && S.acts.has(d.id) && !spoken(S.acts.get(d.id));
   return box("div", "column stream",
     hidden ? btn("earlier", tr("earlier", {n: num(hidden)}), () => { S.all = true; paint(); }, {cls: "ghost small center"}) : null,
     ...rows.slice(hidden).map(rowNode).flat(),
     silent ? box("section", "stand-in", box("div", "row event", icon("terminal"), el("span", tr("terminalInstead"), "words"), toTerminal()),
-      S.terminal ? box("div", "screen", terminalLines(S.terminal, true)) : null) : null,
+      S.terminal ? box("div", "screen", terminalLines(S.terminal, 16)) : null) : null,
     tail(live, d));
 }
 export function terminalPage() {

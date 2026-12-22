@@ -1,5 +1,5 @@
 // Pieces that every part of the page uses.
-import {S, lang, tr, list, seat, seatName, key} from "./state.mjs";
+import {S, taskBusy, lang, tr, list, seat, seatName, key} from "./state.mjs";
 import {el, join} from "./dom.mjs";
 import {icon, svg} from "./icons.mjs";
 import {blocks} from "./markdown.mjs";
@@ -46,11 +46,11 @@ export function avatar(id, cls = "") {
     "avatar face" + n + " " + cls);
 }
 export const name = id => el("strong", seatName(id) || tr("someAgent"));
-export const stageMark = (stage, needs) => {
+export const stageMark = t => {
+  const stage = t.stage, needs = t.needsMe;
   const [i, cls] = {todo: ["todo", "faint"], working: ["", "work"], deciding: ["decide", "needs"], returned: ["returned", "needs"], accepted: ["done", "good"]}[stage] ?? ["pending", "faint"];
-  const n = i ? icon(i, cls) : spin();
-  if (needs && cls === "work") n.setAttribute("class", n.getAttribute("class") + " needs");
-  return n;
+  if (i) return icon(i, cls);
+  return taskBusy(t) ? spin() : icon(needs ? "alert" : "pending", needs ? "needs" : "work");
 };
 export const spin = (cls = "") => svg("0 0 24 24", [["circle", {cx: 12, cy: 12, r: 8.5, class: "track"}], ["path", {d: "M12 3.5a8.5 8.5 0 0 1 8.5 8.5"}]], "icon spin work " + cls);
 export const said = (n, text) => join(n, el("span", text, "sr-only"));

@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {language, cardView, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, links, gate, coalescer} from "../web/model.mjs";
+import {readFileSync, readdirSync} from "node:fs";
+import {language, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, links, gate, coalescer} from "../web/model.mjs";
+import {timeline, toolCounts, mergeItems, elapsed, age} from "../web/timeline.mjs";
+import {blocks, inline, safeLink, gist} from "../web/markdown.mjs";
 import en from "../web/en.mjs";
 import hans from "../web/zh-Hans.mjs";
 import hant from "../web/zh-Hant.mjs";
@@ -21,16 +24,6 @@ test("English until the owner chooses; only system follows the device",()=>{
   assert.equal(language("system",["de","zh-TW"]),"zh-Hant");
   assert.equal(language("system",["zh-Hans-TW"]),"zh-Hans");
   assert.equal(language("system",["de-DE"]),"en");
-});
-test("receipt and acceptance remain different; server prose remains literal",()=>{
-  const tr=k=>en[k]??en.unknown;
-  const c=cardView({type:"candidate",receipt:{work:"DONE",text:"<em>ok</em>"},verdict:null,adds:0,dirty:false},tr,"en");
-  assert.deepEqual(c.info.find(([k])=>k===en.receipt),[en.receipt,en.DONE]);
-  assert.equal(c.state,en.notJudged);
-  assert.deepEqual(c.info.find(([k])=>k===en.report),[en.report,"<em>ok</em>"]);
-  assert.equal(c.info.some(([k])=>k===en.seat),false);
-  assert.deepEqual(c.info.find(([k])=>k===en.dirty),[en.dirty,en.no]);
-  assert.equal(cardView({type:"later",text:"<script>x</script>"},tr,"en").body,"<script>x</script>");
 });
 test("an inferred action is not a permission",()=>{
   assert.equal(can({stage:"idle"},"send"),false);
@@ -89,15 +82,6 @@ test("definite stale judgment must not silently resend; reviewed snapshot gets n
   assert.deepEqual(seen,[{id:"1",seen:["x"]},{id:"2",seen:["x","y"]}]);
 });
 
-test("discussion bubbles do not expose internal IDs or message metadata",()=>{
-  const tr=k=>en[k]??en.unknown, names=id=>id==="s-123"?"North":"";
-  const c={type:"message",by:"owner",to:null,mode:"aside",delivery:"none",text:"<button>literal</button>"};
-  const m=cardView(c,tr,"en",names);
-  assert.deepEqual(m,{title:"",by:"You",at:"",body:c.text,info:[],state:""});
-  assert.equal(cardView({...c,to:"s-123",delivery:"sent",by:"s-123"},tr,"en",names).by,"North");
-  assert.equal(cardView({...c,to:"s-123",delivery:"sent"},tr,"en",names).state,en.sent);
-  assert.equal(cardView({...c,by:"internal-random"},tr,"en",names).by,"");
-});
 test("only deliberate shortcuts submit chat, never an IME confirmation",()=>{
   const cmd={key:"Enter",metaKey:true},ctrl={key:"Enter",ctrlKey:true};
   assert.equal(chatShortcut(cmd,false),true);
@@ -119,4 +103,68 @@ test("commit previews are short and open counters make Return primary",()=>{
   assert.deepEqual(verdictAction(true,"PASS"),{label:"keepCounters",primary:false});
   assert.deepEqual(verdictAction(true,"FAIL"),{label:"FAIL",primary:true});
   assert.deepEqual(verdictAction(false,"PASS"),{label:"PASS",primary:true});
+});
+
+const web = new URL("../web/",import.meta.url), source = f => readFileSync(new URL(f,web),"utf8");
+const scripts = readdirSync(web).filter(f=>/\.m?js$/.test(f));
+const stated = {
+  stage:["todo","working","deciding","returned","accepted","pending","opened","sent","ended","received","fault","replaced","unknown"],
+  fault:["open_failed","not_sent","not_ready","awaiting_answer","send_unknown","terminal_exited","terminal_error","terminal_unreachable"],
+  need:["candidate","question","delivery","denied","flag"], source:["message","code","terminal","doc","wiki"],
+  term:["live","finished","unknown"], delivery:["queued","sent","unknown"], verdict:["PASS","FAIL"], status:["A","M","D","R"],
+  verb:["read","look","edit","run","web","other"], did:["read","look","edit","run","web","other"]
+};
+test("every key the page asks for, and every code the contract states, has words",()=>{
+  for (const f of scripts) for (const [,k] of source(f).matchAll(/\b(?:tr|phrase|count)\("([A-Za-z_]+)"(?!\s*\+)/g)) assert.ok(k in en,f+": "+k);
+  for (const [group,codes] of Object.entries(stated)) for (const c of codes) assert.ok(group+"_"+c in en,group+"_"+c);
+  for (const [,list] of source("forms.mjs").matchAll(/const KNOWN = \[([^\]]+)\]/g)) for (const [,c] of list.matchAll(/"(\w+)"/g)) assert.ok("err_"+c in en,c);
+  for (const k of Object.keys(en)) for (const lang of [hans,hant])
+    assert.deepEqual([...lang[k].matchAll(/\{\w+\}/g)].map(m=>m[0]).filter(v=>!en[k].includes(v)&&!k.endsWith("_one")),[],k);
+});
+test("the page keeps the strict policy: no inline script or style, no HTML from text, nothing loaded from elsewhere",()=>{
+  const html = source("index.html");
+  assert.doesNotMatch(html,/\sstyle=|<style|\son\w+=|<script(?![^>]*\ssrc=)/i);
+  for (const f of scripts) assert.doesNotMatch(source(f),/innerHTML|outerHTML|insertAdjacentHTML|document\.write|setAttribute\("style"|\beval\(|new Function/,f);
+  for (const f of [...scripts,"index.html","style.css"]) assert.doesNotMatch(source(f).replaceAll("http://www.w3.org/2000/svg",""),/(?:src|href|import|url)\W{1,4}https?:/,f);
+});
+test("the conversation is one stream: cards, words and calls in time order",()=>{
+  const at = s => new Date(Date.UTC(2026,0,1,0,0,s)).toISOString();
+  const cards = [
+    {id:"m1",type:"message",by:"owner",at:at(0),text:"fix it",to:null},
+    {id:"d1",type:"dispatch",by:"owner",at:at(1),seat:"a"},
+    {id:"m2",type:"message",by:"owner",at:at(20),text:"also this",to:"a",delivery:"sent"},
+    {id:"k1",type:"candidate",by:"a",at:at(40),seat:"a"}];
+  const tool = (id,s,name,title,status="ok") => ({id,kind:"tool",at:at(s),name,title,status});
+  const act = {dispatch:"d1",seat:"a",state:"working",items:[
+    {id:"p",kind:"text",by:"owner",at:at(2),text:'Task packet: "/x/packet.md". Read all of it.'},
+    {id:"t1",kind:"text",by:"seat",at:at(3),text:"looking"},tool("c1",4,"Read","a.mjs"),tool("c2",5,"Read","a.mjs"),tool("c3",6,"Bash","node --test","error"),
+    {id:"o",kind:"text",by:"owner",at:at(21),text:"also this "},{id:"t2",kind:"text",by:"seat",at:at(22),text:"yes"},
+    tool("c4",30,"Edit","b.mjs"),tool("c5",31,"Bash","node --test","running")]};
+  const rows = timeline(cards,[act]);
+  assert.deepEqual(rows.map(r=>r.type),["owner","card","packet","head","text","tools","owner","head","text","tools","tools","card"]);
+  assert.deepEqual(rows.filter(r=>r.type==="tools").map(r=>r.items.length),[3,1,1]);
+  assert.deepEqual(rows.filter(r=>r.type==="head").map(r=>r.live),[false,true]);
+  assert.equal(rows.filter(r=>r.type==="owner").length,2,"the same words are shown once");
+  assert.deepEqual(toolCounts(rows.find(r=>r.type==="tools").items),[{kind:"read",n:1},{kind:"run",n:1}]);
+  assert.deepEqual(timeline(cards,[]).map(r=>r.id),["m1","d1","m2","k1"]);
+});
+test("a repeated activity item replaces the earlier one in place",()=>{
+  const now = mergeItems([{id:"1",status:"running"},{id:"2"}],[{id:"1",status:"ok"},{id:"3"}]);
+  assert.deepEqual(now,[{id:"1",status:"ok"},{id:"2"},{id:"3"}]);
+  assert.deepEqual([elapsed(27000),elapsed(200000),elapsed(4*3600e3+60e3)],["27s","3m 20s","4h 1m"]);
+  assert.deepEqual([age("2026-01-01T00:00:00Z",Date.UTC(2026,0,1,0,5)),age(null,0),age("2026-01-01T00:00:00Z",0)],["5m",null,""]);
+});
+test("Markdown becomes plain data; markup and unsafe links stay text",()=>{
+  assert.deepEqual(blocks("<img src=x onerror=1>"),[{t:"para",kids:[{t:"text",v:"<img src=x onerror=1>"}]}]);
+  for (const u of ["javascript:alert(1)","data:text/html,x","file:///etc/hosts","//x.test/a","http://u:p@x.test/"]) assert.equal(safeLink(u),null,u);
+  assert.deepEqual(inline("[a](javascript:x) ![pic](https://x.test/p.png)").map(n=>n.t),["text","text","link"]);
+  assert.deepEqual(inline("a `b*c` **d** snake_case_name 2*3*4").map(n=>[n.t,n.v]).slice(0,4),[["text","a "],["code","b*c"],["text"," "],["strong",undefined]]);
+  assert.equal(inline("snake_case_name").length,1);
+  const list = blocks("1. one\n   - inner\n2. two\n\n```js\n**x**\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |");
+  assert.deepEqual(list.map(b=>b.t),["list","pre","table"]);
+  assert.equal(list[0].items.length,2);assert.equal(list[0].items[0].kids[1].t,"list");assert.equal(list[1].v,"**x**");
+  assert.equal(gist("## Found **it**\n\nmore"),"Found it");
+  const start = Date.now();
+  for (const s of ["*","_","`","[","![","> ","- ","~~","| ","#"]) blocks(s.repeat(8000));
+  assert.ok(Date.now()-start<3000,"hostile text is read in bounded time: "+(Date.now()-start));
 });

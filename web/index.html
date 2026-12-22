@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#ecede8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#2a2a2a" id="themeColor">
+  <meta name="color-scheme" content="light dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
   <title>Murcott</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
@@ -11,34 +12,39 @@
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" type="module"></script>
 </head>
-<body>
+<body data-view="loading" data-side="closed" data-rail="open">
 <a class="skip" href="#main" id="skip"></a>
 <div id="shell">
-  <aside id="rail"></aside>
-  <div id="work">
-    <header><strong id="brand">Murcott</strong><span id="connection" role="status"></span></header>
-    <nav id="tabs"></nav>
-    <main id="main" tabindex="-1"><div id="notice" role="status"></div><div id="page"></div></main>
-    <div id="composerDock" hidden>
+  <nav id="rail"><div id="railTop"></div><div id="railBody"></div></nav>
+  <section id="centre">
+    <header id="bar"></header>
+    <div id="notice" role="status"></div>
+    <main id="main" tabindex="-1"><div id="page"></div></main>
+    <div id="dock" hidden>
+      <button type="button" id="latest" class="btn small" hidden></button>
       <form id="composer" novalidate>
-        <label><span id="chatLabel" class="sr-only"></span><textarea id="chatText" rows="2"></textarea></label>
-        <div class="bar">
-          <label><span id="chatToLabel" class="sr-only"></span><select id="chatTo"></select></label>
-          <label><span id="chatModeLabel" class="sr-only"></span><select id="chatMode"></select></label>
-          <button id="chatSend" class="go" type="submit"></button>
+        <textarea id="chatText" rows="2"></textarea>
+        <label id="acceptRow" hidden><span id="acceptLabel"></span><textarea id="acceptText" rows="2"></textarea></label>
+        <div class="tools">
+          <label class="select who-pick"><span id="chatFace"></span><select id="chatTo"></select></label>
+          <label class="select" id="modePick"><select id="chatMode"></select></label>
+          <button type="button" class="btn ghost small" id="acceptToggle" aria-expanded="false"></button>
+          <kbd id="chatKeys"></kbd>
+          <button type="submit" class="btn go send" id="chatSend"></button>
         </div>
-        <p id="chatIssue" class="inline-error" role="alert"></p>
       </form>
+      <p id="chatIssue" class="issue" role="alert"></p>
+      <p id="chatWill" class="small"></p>
     </div>
-    <div id="judgeDock" hidden></div>
-    <div id="settings" hidden><label><span id="localeLabel"></span><select id="language"></select></label><button type="button" id="localeRetry" hidden></button><p id="localeIssue" role="alert" class="inline-error"></p></div>
-    <nav id="mobile"></nav>
-  </div>
+  </section>
+  <aside id="side"><header id="sideBar"></header><div id="sideBody"></div><div id="judgeDock" class="actions" hidden></div></aside>
+  <footer id="status"></footer>
+  <nav id="mobile"></nav>
 </div>
-<dialog id="editor"><form id="form" novalidate>
+<dialog id="editor" aria-labelledby="formTitle"><form id="form" novalidate>
   <h2 id="formTitle"></h2><section id="review"></section>
-  <fieldset id="fields"></fieldset><p id="formIssue" role="alert"></p>
-  <footer><button id="cancel" type="button"></button><button id="submit" class="go" type="submit"></button></footer>
+  <fieldset id="fields"></fieldset><p id="formIssue" class="issue" role="alert"></p>
+  <footer class="actions"><button id="submit" class="btn go" type="submit"></button><button id="cancel" class="btn ghost" type="button"></button></footer>
 </form></dialog>
 </body>
 </html>

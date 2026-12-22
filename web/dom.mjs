@@ -10,12 +10,6 @@ export function join(n, ...children) {
   for (const c of children.flat(Infinity)) if (c != null) n.append(c);
   return n;
 }
-export function button(key, label, click, selected = false, cls = "") {
-  const b = el("button", label, cls, key);
-  b.type = "button"; b.onclick = click;
-  if (selected) b.setAttribute("aria-current", "page");
-  return b;
-}
 const identity = n => n.nodeType === 1 ? n.dataset.key : undefined;
 function similar(a,b) { return a && a.nodeType === b.nodeType && a.nodeName === b.nodeName && identity(a) === identity(b); }
 function patch(a,b) {
@@ -25,7 +19,8 @@ function patch(a,b) {
     if (a.getAttribute(attr) !== b.getAttribute(attr)) a.setAttribute(attr,b.getAttribute(attr));
   }
   a.onclick = b.onclick;
-  if (b.hasAttribute("data-island")) return;
+  if (b.hasAttribute("data-island") || b.source !== undefined && a.source === b.source) return;
+  a.source = b.source; // text already rendered from the same words is left alone
   children(a, Array.from(b.childNodes));
 }
 export function children(a, wanted) {

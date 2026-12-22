@@ -8,7 +8,7 @@ function slice(data, msg) {
   const offset = Math.max(0, Math.min(Math.floor((n-1)/24)*24,msg.offset));
   const f = files[index], page = diffPage(f,msg.cursor);
   return {protocol:data.protocol,base:data.base,cand:data.cand,truncated:data.truncated,
-    count:n,index,offset,names:files.slice(offset,offset+24).map(x=>x.path),
+    count:n,index,offset,names:files.slice(offset,offset+24).map(({path,status,adds,dels,binary})=>({path,status,adds,dels,binary})),
     file:{path:f.path,status:f.status,adds:f.adds,dels:f.dels,binary:f.binary,truncated:f.truncated},
     page};
 }

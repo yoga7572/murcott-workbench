@@ -15,9 +15,6 @@ export function language(setting, preferred = []) {
 }
 export const list = v => Array.isArray(v) ? v : [];
 export const can = (obj, action) => list(obj?.actions).includes(action);
-export function fact(value, tr) {
-  return value == null ? tr("unknown") : String(value);
-}
 export const shortSHA = value => typeof value === "string" && value ? value.slice(0,7) : "";
 export const verdictAction = (hasOpen, op) => ({
   label: op === "PASS" && hasOpen ? "keepCounters" : op,
@@ -29,29 +26,6 @@ export const diffAnchor = (path, row) =>
 export const chatShortcut = (e, composing) =>
   e.key === "Enter" && !e.repeat && !e.shiftKey && !e.altKey &&
   Boolean(e.metaKey || e.ctrlKey) && !composing && !e.isComposing && e.keyCode !== 229;
-export function cardView(c, tr, locale, seatName = () => "") {
-  const code = value => value == null ? "" : tr(value);
-  const number = n => typeof n === "number" ? new Intl.NumberFormat(locale).format(n) : "";
-  const date = c.at == null ? NaN : Date.parse(c.at);
-  const info = [];
-  const put = (k, v) => { if (v !== "" && v != null) info.push([tr(k), v]); };
-  let body = c.text ?? "", state = "";
-  switch (c.type) {
-    case "message": state = c.to && c.delivery != null ? code(c.delivery) : ""; break;
-    case "rule": put("revision", number(c.rev)); break;
-    case "dispatch": state = code(c.stage) || tr("unknown"); body = c.fault == null ? "" : code(c.fault); break;
-    case "candidate":
-      put("seat", seatName(c.seat)); put("dirty", c.dirty == null ? "" : tr(c.dirty ? "yes" : "no"));
-      put("receipt", code(c.receipt?.work)); put("report", c.receipt?.text);
-      state = c.verdict === "PASS" ? tr("outcomePass") : c.verdict === "FAIL" ? tr("outcomeFail") : code(c.verdict) || tr("notJudged");
-      body = c.note ?? ""; break;
-    case "counter": put("location", [c.path, number(c.line)].filter(Boolean).join(":")); // fall through
-    case "question": put("status", c.open == null ? "" : tr(c.open ? "unresolved" : "resolved")); break;
-  }
-  return {title: c.type === "message" ? "" : tr(c.type), by: c.by === "owner" ? tr("you") : seatName(c.by),
-    at: Number.isFinite(date) ? new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"short"}).format(date) : "",
-    body, info, state};
-}
 export function counterReview(cards, candidate) {
   const rows = list(cards).filter(x => x.type === "counter" && x.cand === candidate.cand);
   const map = new Map(rows.map(x => [x.id, x]));

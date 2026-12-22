@@ -1,0 +1,65 @@
+import {S, $, tr, backend, lang, useLocale, keep, clock, took, list, strings} from "./state.mjs";
+import {el, box, btn, avatar, copyText} from "./bits.mjs";
+import {locales} from "./model.mjs";
+import {api, writes, invalidate, paint, requireLogin} from "./net.mjs";
+
+const NAMES = {en: "English", "zh-Hans": "简体中文", "zh-Hant": "繁體中文"};
+let saving = false, issue = "", pairing = false, pairIssue = "", pairTimer = null;
+export function applyTheme() {
+  const t = ["light", "dark"].includes(S.theme) ? S.theme : "";
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme:dark)").matches;
+  $("themeColor").content = dark ? "#2a2a2a" : "#f5f5f5";
+}
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change", applyTheme);
+async function setLocale(next) {
+  if (!S.auth || saving || !navigator.onLine) return;
+  const pending = writes.pending("settings");
+  if (pending) next = pending.body.locale;
+  if (![...locales, "system"].includes(next)) return;
+  saving = true; issue = ""; paint();
+  try { await writes.write("settings", "/ui/settings", {locale: next}, api); useLocale(next); invalidate(); }
+  catch (err) {
+    if (err.status === 401) return requireLogin("session");
+    issue = err.definite ? "writeError" : "retrySame";
+  } finally { saving = false; paint(); }
+}
+async function pair() {
+  if (pairing || !S.auth || !navigator.onLine) return;
+  pairing = true; pairIssue = ""; paint();
+  try {
+    const r = await api("/ui/pair", {}), left = Date.parse(r.expires) - Date.now();
+    if (typeof r.url !== "string" || !(left > 0)) throw new Error("pair");
+    clearTimeout(pairTimer);
+    // Shown once, never stored, and gone when it stops working.
+    S.pair = {url: r.url, expires: r.expires}; pairTimer = setTimeout(() => { S.pair = null; paint(); }, left);
+  } catch (err) {
+    if (err.status === 401) return requireLogin("session");
+    pairIssue = err.status === 404 ? "pairMissing" : "pairError";
+  } finally { pairing = false; paint(); }
+}
+const local = url => { try { return ["127.0.0.1", "localhost", "[::1]"].includes(new URL(url).hostname); } catch { return false; } };
+const setting = (title, note, ...nodes) => box("div", "setting", box("div", "two", el("h2", title), note ? el("p", note, "sub") : null), ...nodes);
+const pick = (k, options, now, set, off) => {
+  const n = box("div", "segment", ...options.map(([v, label]) => btn(k + v, label, () => set(v), {on: v === now, off})));
+  n.setAttribute("role", "group"); return n;
+};
+export function settingsPage() {
+  const waiting = writes.pending("settings"), field = S.pair && el("code", S.pair.url, "url");
+  const left = S.pair && el("span", tr("expiresIn", {t: took(Date.parse(S.pair.expires) - Date.now())}));
+  if (left) left.dataset.until = S.pair.expires;
+  return box("div", "settings",
+    el("h1", tr("settings")),
+    box("section", "sheet",
+      setting(tr("language"), tr("languageNote"), pick("locale-", [...locales.map(l => [l, NAMES[l]]), ["system", tr("followSystem")]], lang.setting, setLocale, saving || !!waiting || !navigator.onLine),
+        waiting && !saving ? btn("locale-retry", tr("retry"), () => setLocale(lang.setting), {cls: "small"}) : null, issue ? el("p", tr(issue), "issue") : null),
+      setting(tr("theme"), tr("themeNote"), pick("theme-", ["light", "dark", "system"].map(t => [t, tr("theme_" + t)]), S.theme, t => { S.theme = t; keep("theme", t); applyTheme(); paint(); }))),
+    box("section", "sheet",
+      setting(tr("pair"), tr("pairNote"), S.pair ? null : btn("pair", tr(pairing ? "busy" : "pairMake"), pair, {off: pairing || !navigator.onLine}), pairIssue ? el("p", tr(pairIssue), "issue") : null),
+      S.pair ? box("div", "pair", field, box("div", "actions", btn("pair-copy", tr("copyLink"), ev => copyText(S.pair.url, ev.currentTarget, field), {i: "copy"}), btn("pair-drop", tr("hide"), () => { S.pair = null; paint(); }, {cls: "ghost"})),
+        box("p", "small", el("span", tr("worksOnce")), left, el("span", tr("until", {t: clock(S.pair.expires)}))), local(S.pair.url) ? el("p", tr("pairLocal"), "small needs") : null) : null),
+    box("section", "sheet",
+      ...list(S.state?.seats).map(s => box("div", "setting", avatar(s.id), box("div", "two", el("h2", s.name), el("p", s.vendor ?? "", "sub")), el("span", tr({received: "stage_received", working: "stage_working"}[s.state] ?? s.state ?? "unknown"), "small"))),
+      setting(tr("terminalBackend"), null, el("span", strings(backend(), tr(S.state?.terminal?.reachable ? "reachable" : "unreachable")), "small " + (S.state?.terminal?.reachable ? "" : "bad")))),
+    btn("reload", tr("reload"), () => location.reload(), {cls: "ghost small"}));
+}

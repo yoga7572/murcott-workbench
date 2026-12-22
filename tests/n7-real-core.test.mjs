@@ -10,7 +10,7 @@ import { inputGate } from '../core/dispatch/input.mjs'
 import { identity,payload,route,temp } from './n7-fixture.mjs'
 
 const opt=k=>process.env[E+'_N7_'+k]
-const enabled=['EXCLUSIVE','SOCKET','HC','BINDING','HC_RPC_ARGV'].some(k=>opt(k)!==undefined)
+const enabled=['EXCLUSIVE','SOCKET','HC','BINDING'].some(k=>opt(k)!==undefined)
 test('opt-in: native terminal on a specifically designated empty test Core', {skip:!enabled,timeout:100000}, async t=>{
   assert.equal(opt('EXCLUSIVE'),'fresh-test-core','explicit exclusive test Core attestation required')
   const socket=opt('SOCKET'),hc=opt('HC')
@@ -19,11 +19,7 @@ test('opt-in: native terminal on a specifically designated empty test Core', {sk
   const root=temp(t),home=join(root,'home');mkdirSync(home,{mode:0o700})
   const wire=coreSocket(socket),binding=opt('BINDING')??'hc'
   assert.ok(['hc','wire'].includes(binding))
-  let core=wire
-  if(binding==='hc') {
-    assert.ok(opt('HC_RPC_ARGV'),'supply the verified hc JSON/stdin argv for this build; or explicitly select wire')
-    core=hcExecutable({hc,socket,home,argv:JSON.parse(opt('HC_RPC_ARGV'))})
-  }
+  const core=binding==='hc'?hcExecutable({hc,socket,home}):wire
   // Compare native executable's selected identity to the independently designated socket.
   // Never start/stop Core. Do not inspect or kill any existing terminal.
   const status=await wire.call('server.status',{}),selected=await core.call('server.status',{})

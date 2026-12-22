@@ -10,7 +10,7 @@ Use `createDispatch` from `core/dispatch/dispatch.mjs`. At trusted bootstrap:
 
 ```js
 const tree = prepareWriter({repo, parent, leaf, branch, base, meta})
-const core = hcExecutable({hc, socket: hcSocket, home: hcHome, argv: verifiedArgv})
+const core = hcExecutable({hc, socket: hcSocket, home: hcHome})
 const gate = inputGate({exclusiveController: true})
 const r = {project, task, ref, seat, owner, line, job, rev, gen, machine: 'local',
   tree, spool, visibleSpool: spool, argv: nativeArgv,
@@ -145,7 +145,11 @@ node --test tests/n7-dispatch.test.mjs tests/n7-host.test.mjs tests/n7-transport
 ```
 
 Default suite is offline: disposable Git repositories, fake Core, real N3
-host/CLI on test Unix sockets, synthetic Git identity. Real Core test normally
+host/CLI on test Unix sockets, synthetic Git identity. The N7 transport fixture
+places only its socket in an exclusive short directory under realpath('/tmp');
+inputs, helper executable and isolated home still live under the test TMPDIR
+(including spaces and long paths). It requires no N3 or README changes.
+Real Core test normally
 skips. A partial opt-in fails. There is **no default socket**. The controller
 must supply a fresh disposable Core, with zero live/finished terminals, no
 remote machines, no other input clients or credentials, and an absolute hc path.
@@ -161,23 +165,32 @@ MURCOTT_N7_EXCLUSIVE=fresh-test-core MURCOTT_N7_BINDING=wire \
 MURCOTT_N7_SOCKET="$FIXTURE_SOCKET" MURCOTT_N7_HC="$FIXTURE_HC" \
 node --test tests/n7-real-core.test.mjs
 
-# Native executable mode; FIXTURE_RPC_ARGV is an operator-verified JSON argv
-# array with one literal {method}; hc reads one params JSON on stdin and
-# prints that method's JSON result. No values or bearer are interpolated in argv.
+# Native executable mode; the pinned binary runs exactly "hc connect".
+# Use a fresh disposable Core for each run (the fixture terminal finishes but remains listed).
 MURCOTT_N7_EXCLUSIVE=fresh-test-core MURCOTT_N7_BINDING=hc \
 MURCOTT_N7_SOCKET="$FIXTURE_SOCKET" MURCOTT_N7_HC="$FIXTURE_HC" \
-MURCOTT_N7_HC_RPC_ARGV="$FIXTURE_RPC_ARGV" node --test tests/n7-real-core.test.mjs
+node --test tests/n7-real-core.test.mjs
 ```
 
 coreSocket speaks the pinned newline JSON-RPC protocol: hello {} before method
 calls, explicit owned Unix socket, bounded replies and deadlines. In wire mode
 the executable path is checked but **not used to issue RPCs**. In native mode
-hcExecutable actually spawns that exact binary per call with HC_SOCKET set;
-the test compares its server.status identity/pid to the explicit socket before
-any mutation. The attachment specifies OpenRPC methods, not a verified generic
-hc command-line JSON/stdin spelling. No guessed argv, hidden fallback, bearer
-in process listings or assumption that all hc builds offer this surface. If the
-build lacks this entry, its concrete CLI binding still needs integration; the
-wire contract is independently runnable and must not be reported as a native
-binary pass. Neither synthetic test establishes real login, ticket delivery,
-remote mount health, CLI-specific foreground argv or provider OSC behavior.
+hcExecutable runs the explicit pinned binary as `hc connect`, with no other
+arguments, no shell, and only the nominated `HC_SOCKET` plus isolated home,
+runtime directories and PATH. There is no startup or fallback path. On every
+call it first probes the exact already-running socket via a read-only wire
+hello. It then sends a new JSON-RPC hello (id=1, params={}) over the private
+child pipes, checks the same Core identity/generation and socket identity,
+then (except for hello itself) sends the requested method as id=2. Nothing
+sensitive is put in argv, child environment or error messages. Both parts
+share one deadline. On reply, timeout or pipe failure N7 closes the pipes and
+terminates only its own hc connect child, not the service or its terminals. The
+contract test separately compares server.status Core ID and pid before any
+mutation. A socket that is absent, unreachable or mismatched is not an
+invitation to try the default Core. Do not use an untrusted executable.
+
+The maintainer verified wire mode on the pinned Core and the pinned binary's
+raw connect handshake separately. Only the opt-in hc-mode test exercises the
+N7 dispatch through that real binary; a wire pass or fake bridge pass is not
+that result. Neither synthetic test establishes real login, provider OSC
+behavior, remote mount health or CLI-specific foreground argv.

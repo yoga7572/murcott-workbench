@@ -12,6 +12,9 @@ export function packetSpec(o, discussion=false) {
     (discussion && o.base===null || typeof o.base==='string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(o.base)))
   return Object.fromEntries(fields.map(k=>[k,o[k]]))
 }
+// Seat text is quoted line by line, so it cannot open a packet section and pass
+// for the owner's ruling. Split on every break a reader might honor.
+const quote=s=>s.split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/).map(l=>'> '+l).join('\n')
 // Candidates one dispatch is about. A development dispatch follows its own line:
 // what it delivered or explicitly reuses, then what the line delivered before it.
 function subjects(h,d) {
@@ -44,7 +47,8 @@ export function packetParts(p,view,wake) {
   const now=evidence(current), before=evidence(previous)
   const asks=h.filter(e=>e.command.kind==='ask' && !e.obsolete && !e.redacted &&
     !closed.has(e.command.id) && !by(e.command.ref)?.obsolete)
-  const fmt=e=>e ? '['+e.command.id+'] '+e.command.text : '（无可见原件）'
+  const fmt=e=>!e ? '（无可见原件）' : '['+e.command.id+'] '+
+    (e.actor===p.owner ? e.command.text : e.actor+'：\n'+quote(e.command.text))
   const ids=new Set([message,original,rule,...now,...before,...asks].filter(Boolean).map(e=>e.command.id))
   ids.add(wake.ref)
   const metadata=d ? d.role+' / '+d.job+' / '+d.seat : 'discussion / '+wake.seat

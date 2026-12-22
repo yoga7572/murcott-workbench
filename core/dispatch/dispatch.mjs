@@ -130,6 +130,7 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter,syncDir=sy
       fail('send_unknown','the outcome of the send is unknown; it will not be repeated',false)
     }
     a.sent={turn:ack.turn,bytes:bytes.length,sha256:digest(bytes)};save(a,'sent.json',a.sent);a.fault=null
+    await look(a).catch(()=>{}) // it was idle a moment ago; show what it does now
     return bytes.length
   }
   // Types the owner's words. begin() records the attempt after the last wait; the
@@ -139,7 +140,9 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter,syncDir=sy
     const f=await look(a)
     if(f.alive!==true || f.idle!==true) fail('not_idle','the terminal is not idle; nothing was typed')
     begin()
-    return terminal.send(a.terminal.handle,text)
+    const ack=await terminal.send(a.terminal.handle,text)
+    await look(a).catch(()=>{})
+    return ack
   }
   return {register,open,send,say,status,
     route:ref=>at(ref).route,

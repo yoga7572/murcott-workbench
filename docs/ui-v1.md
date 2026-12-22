@@ -121,7 +121,8 @@ A missing `title` is the first line of `text`; missing `acceptance` is `text`.
 `say` with `to` types exactly the owner's words into that seat's running terminal
 for this task. While the seat works, the message is `queued` and is typed when it
 is idle, in order. It is never typed twice: an uncertain attempt is `unknown`.
-With no running terminal the message is only recorded (`none`).
+With no running terminal the message is only recorded (`none`). The same holds for
+words still queued when the terminal ends or the dispatch is replaced.
 
 `open` and `send` are separate because a new checkout can make the CLI ask
 whether to trust the folder. The owner answers that in the real terminal.

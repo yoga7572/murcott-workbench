@@ -1,14 +1,15 @@
-import { closeSync,constants,fstatSync,openSync,readdirSync,readSync,realpathSync,statSync } from 'node:fs'
+import { closeSync,constants,createReadStream,fstatSync,openSync,readdirSync,readSync,realpathSync,statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute,join,relative } from 'node:path'
 import { setImmediate as breathe } from 'node:timers/promises'
+import { createZstdDecompress } from 'node:zlib'
 import { hash } from '../host-store.mjs'
 import { redact } from './files.mjs'
 
 // The conversation of one dispatch, read from the files the native CLIs write for
 // themselves. Their format is not a public interface, so an unknown row is skipped,
 // never an error. Nothing here writes, and no provider ID leaves this module.
-const CHUNK=1024*1024, LONGEST=32*CHUNK, PAGE=200, TEXT=20000, DETAIL=2000, LINES=40, TITLE=200
+const CHUNK=1024*1024, LONGEST=32*CHUNK, WHOLE=256*CHUNK, PAGE=200, TEXT=20000, DETAIL=2000, LINES=40, TITLE=200
 const DAY=86400000
 export const sessionHomes=(env=process.env)=>({
   claude:join(env.CLAUDE_CONFIG_DIR || join(homedir(),'.claude'),'projects'),
@@ -95,7 +96,7 @@ const claude={
   }
 }
 
-// --- Codex: ROOT/YYYY/MM/DD/rollout-<local start time>-<id>.jsonl
+// --- Codex: ROOT/YYYY/MM/DD/rollout-<local start time>-<id>.jsonl, later the same as .jsonl.zst
 const pad=n=>String(n).padStart(2,'0')
 function shellWords(v) {
   const argv=list(v).filter(s=>typeof s==='string')
@@ -133,17 +134,17 @@ const codex={
     for(let t=Math.max(opened-DAY,now-60*DAY);t<=now+DAY;t+=DAY) {
       const d=new Date(t), dir=join(root,String(d.getFullYear()),pad(d.getMonth()+1),pad(d.getDate()))
       for(const n of names(dir)) {
-        const m=/^rollout-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-.+\.jsonl$/.exec(n)
-        if(m && !(Date.parse(m[1]+'T'+m[2]+':'+m[3]+':'+m[4])<opened-2000)) found.push(join(dir,n))
+        const m=/^rollout-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-.+\.jsonl(\.zst)?$/.exec(n)
+        if(m && !(Date.parse(m[1]+'T'+m[2]+':'+m[3]+':'+m[4])<opened-2000)) found.push(join(dir,m[5] ? n.slice(0,-4) : n))
       }
     }
-    return found
+    return [...new Set(found)]
   },
   head(r) {
     if(r.type!=='session_meta') return null
     const p=object(r.payload), from=p.source
     return {cwd:p.cwd,at:stamp(p.timestamp) ?? stamp(r.timestamp),
-      nested:from!==undefined && (typeof from!=='string' || from==='exec') || p.thread_source==='subagent'}
+      nested:from!==undefined && (typeof from!=='string' || from==='exec') || (p.thread_source??'user')!=='user'}
   },
   reader(x) {
     let here=false, session=null, paged=false, open=[]
@@ -194,6 +195,15 @@ function readAt(path,at,size) {
   } finally {closeSync(fd)}
 }
 
+// The first bytes of a compressed file, or all of it up to `most`.
+async function unpack(path,most) {
+  const parts=[];let n=0
+  const from=createReadStream(path,{flags:constants.O_RDONLY|constants.O_NOFOLLOW}), out=createZstdDecompress()
+  from.on('error',e=>out.destroy(e));from.pipe(out)
+  try {for await(const c of out) {parts.push(c);n+=c.length;if(n>=most) break}} finally {from.destroy();out.destroy()}
+  return Buffer.concat(parts)
+}
+
 // `task`: {ref,kind,cwd,opened,opening}. `opening` is the line Murcott itself typed.
 function follow(task,root,clock) {
   const api=KINDS[task.kind], epoch=hash(task.ref+clock()+Math.random()).slice(0,8)
@@ -213,6 +223,8 @@ function follow(task,root,clock) {
       put('t '+key,at,{kind:'text',by,text:prose(text)})
     },
     tool(key,at,{name,title,status,detail=null,quiet=false}) {
+      // A copied or reread call does not undo the result it already has.
+      if(status==='running' && byKey.has('u '+key)) return
       put('u '+key,at,{kind:'tool',name,title:title||name,status,quiet,detail:quiet && status!=='error' ? null : output(detail)})
     },
     result(key,status,detail) {
@@ -222,20 +234,21 @@ function follow(task,root,clock) {
     settle(key) {const t=byKey.get('u '+key);if(t?.status==='running') put('u '+key,t.at,{status:'ok'})}
   }
   // Decided once per file, from its first rows only; another checkout's file is never read further.
-  function admit(path,f,size) {
-    const head=readAt(path,0,CHUNK), end=head.lastIndexOf(10)
+  async function admit(f,size) {
+    const head=f.packed ? await unpack(f.path,CHUNK) : readAt(f.path,0,CHUNK), end=head.lastIndexOf(10)
     for(const line of end<0 ? [] : head.subarray(0,end).toString('utf8').split('\n')) {
       const row=parse(line), h=row && api.head(object(row));if(!h) continue
       let same=h.cwd===task.cwd;if(!same) try {same=realpathSync(h.cwd)===task.cwd} catch {}
       f.use=same && !h.nested && (h.at===null || h.at>=task.opened-2000);f.start=h.at??0
       return
     }
-    if(size>=CHUNK) f.use=false
+    if(size>=CHUNK || f.packed) f.use=false
   }
-  async function drain(path,f,size) {
+  async function drain(f) {
+    const whole=f.packed ? await unpack(f.path,WHOLE) : null, size=whole ? whole.length : f.size
     let want=CHUNK
     while(f.at<size) {
-      const buf=readAt(path,f.at,Math.min(want,size-f.at));if(!buf?.length) break
+      const some=Math.min(want,size-f.at), buf=whole ? whole.subarray(f.at,f.at+some) : readAt(f.path,f.at,some);if(!buf?.length) break
       const end=buf.lastIndexOf(10)
       if(end<0) {
         if(f.at+buf.length>=size) break // still being written
@@ -259,16 +272,20 @@ function follow(task,root,clock) {
     const fresh=[]
     for(const [path,f] of files) {
       if(f.use===false) continue
-      let st;try {st=statSync(path)} catch {continue}
+      let st;f.path=path;f.packed=false
+      try {st=statSync(path)} catch {
+        if(task.kind!=='codex') continue
+        try {f.path=path+'.zst';st=statSync(f.path);f.packed=true} catch {continue}
+      }
       if(st.size===f.size && st.ino===f.ino) continue
       if(f.ino!==undefined && (st.ino!==f.ino || st.size<f.at)) Object.assign(f,{at:0,line:0,skip:false,read:null,use:null})
       f.size=st.size;f.ino=st.ino
-      try {if(f.use===null) admit(path,f,st.size)} catch {f.size=-1;continue}
-      if(f.use) fresh.push([path,f])
+      try {if(f.use===null) await admit(f,st.size)} catch {f.size=-1;continue}
+      if(f.use) fresh.push(f)
     }
-    for(const [path,f] of fresh.sort((a,b)=>a[1].start-b[1].start)) {
+    for(const f of fresh.sort((a,b)=>a.start-b.start)) {
       f.read??=api.reader({...sink,line:()=>f.line})
-      try {await drain(path,f,f.size)} catch {f.size=-1}
+      try {await drain(f)} catch {f.size=-1}
     }
     return rev!==before || found()!==had
   }

@@ -56,7 +56,8 @@ belongs to a dispatch when its session began in that dispatch's checkout after t
 checkout was made. Finding it takes the first lines of other Codex sessions of
 those days, for their directory only. Subagents, sessions a seat starts without a
 terminal, reasoning and compaction summaries are left out. The formats are internal
-to the CLIs: rows this version does not know are skipped, and the terminal remains.
+to the CLIs: rows this version does not know are skipped, and the terminal remains. Codex
+files that were compressed later (`.jsonl.zst`) are read too.
 
 A program is reported idle ten seconds after its start at the earliest, because the
 Core cannot confirm an earlier send. A message whose program did not start working

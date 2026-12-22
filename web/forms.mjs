@@ -2,11 +2,12 @@
 import {S, $, tr, cards, seat, list, can, mayDo, shortSHA, key, count} from "./state.mjs";
 import {el, join, box, btn, icon} from "./bits.mjs";
 import {children} from "./dom.mjs";
+import {checkWord, checkTone} from "./checks.mjs";
 import {counterReview, newCounters, verdictAction} from "./model.mjs";
 import {api, writes, taskURL, invalidate, paint, refresh, requireLogin} from "./net.mjs";
 
 const KNOWN = ["worktree_limit", "same_seat", "same_vendor", "not_idle", "not_open", "terminal_unreachable", "busy", "replaced", "already_received",
-  "already_sent", "stale", "signature_required", "no_receipt", "blocked_work", "checkout_failed", "open_failed", "send_unknown", "commit_missing", "seat_missing"];
+  "already_sent", "stale", "signature_required", "no_receipt", "blocked_work", "checkout_failed", "open_failed", "send_unknown", "commit_missing", "seat_missing", "no_checks"];
 const refused = err => err.status === 413 ? "long" : KNOWN.includes(err.code) ? "err_" + err.code : "writeError";
 
 export const canWrite = () => S.auth && navigator.onLine && !S.error;
@@ -30,9 +31,11 @@ export async function inlineWrite(k, url, body, {clear, done, send = api} = {}) 
 }
 
 export const isJudge = e => ["PASS", "FAIL"].includes(e?.op);
-export const judgeButtons = (c, rv) => (rv.seen.length ? ["FAIL", "PASS"] : ["PASS", "FAIL"]).filter(op => can(c, op)).map(op => {
-  const v = verdictAction(rv.seen.length > 0, op);
-  return btn(key(op, c.id), tr(v.label), () => openForm(op, c), {cls: v.primary ? "go" : "", off: !canWrite()});
+const failing = c => c?.checks?.state === "failed";
+// `main` is false where the same verdict stands in the panel beside it.
+export const judgeButtons = (c, rv, main = true) => (rv.seen.length || failing(c) ? ["FAIL", "PASS"] : ["PASS", "FAIL"]).filter(op => can(c, op)).map(op => {
+  const v = verdictAction(rv.seen.length > 0, op, failing(c));
+  return btn(key(op, c.id), tr(v.label), () => openForm(op, c), {cls: main && v.primary ? "go" : "", off: !canWrite()});
 });
 export function counterRow(r, fresh, go, gone) {
   const at = r.path ? r.path + (r.line != null ? ":" + r.line : "") : "";
@@ -110,9 +113,10 @@ export function refreshReview() {
     ok = ok && rv.complete;
     const ids = S.fresh.get(id) || [], last = judged && cards().find(x => x.id === judged);
     children($("review"), [box("p", "small", el("code", shortSHA(e.cand)), el("span", rv.complete ? rv.seen.length ? count("openCount", rv.seen.length) : tr("noCounter") : tr("incomplete"))),
+      here ? box("p", "small", el("span", tr("hostChecks")), el("span", checkWord(c.checks), checkTone(c.checks?.state))) : null,
       here && c.verdict ? box("p", "small", el("span", tr("lastVerdict", {verdict: tr("verdict_" + c.verdict)})), last?.text && last.text !== last.verdict ? el("span", last.text) : null) : null,
       ...rv.rows.map(r => counterRow(r, ids.includes(r.id)))]);
-    const v = verdictAction(rv.seen.length > 0, e.op);
+    const v = verdictAction(rv.seen.length > 0, e.op, failing(c));
     $("submit").textContent = tr(v.label); $("submit").classList.toggle("go", v.primary);
   }
   // Only an already-issued, identical operation may be retried after a lost reply.

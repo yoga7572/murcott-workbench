@@ -76,14 +76,24 @@ export function mergeItems(items, more) {
   for (const x of list(more)) if (x && typeof x.id === "string") map.set(x.id, x);
   return [...map.values()];
 }
-export function elapsed(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
-  return d ? d + "d" : h ? h + "h" + (h < 10 && m % 60 ? " " + m % 60 + "m" : "") : m ? m + "m" + (m < 10 && s % 60 ? " " + s % 60 + "s" : "") : s + "s";
+// "2m" in English, "2 分鐘" in Chinese: the units belong to the language.
+const units = new Map();
+function unit(n, name, lang) {
+  const k = lang + name;
+  if (!units.has(k)) units.set(k, new Intl.NumberFormat(lang, {style: "unit", unit: name, unitDisplay: "narrow", maximumFractionDigits: 1}));
+  return units.get(k).format(n);
 }
+export function elapsed(ms, lang = "en") {
+  const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  const two = (a, an, b, bn) => unit(a, an, lang) + (a < 10 && b ? " " + unit(b, bn, lang) : "");
+  return d ? unit(d, "day", lang) : h ? two(h, "hour", m % 60, "minute") : m ? two(m, "minute", s % 60, "second") : unit(s, "second", lang);
+}
+// For something short that ended: tenths of a second count.
+export const lasted = (ms, lang = "en") => ms < 10000 ? unit(Math.max(.1, ms / 1000), "second", lang) : elapsed(ms, lang);
 // "" means now. A clock that runs ahead is also now.
-export function age(at, now) {
+export function age(at, now, lang = "en") {
   const t = time(at); if (t === null) return null;
   const m = Math.floor((now - t) / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
-  return m < 1 ? "" : m < 60 ? m + "m" : h < 24 ? h + "h" : d + "d";
+  return m < 1 ? "" : m < 60 ? unit(m, "minute", lang) : h < 24 ? unit(h, "hour", lang) : unit(d, "day", lang);
 }
 export const firstLine = (text, max = 60) => (String(text ?? "").split("\n").find(l => l.trim()) ?? "").trim().slice(0, max);

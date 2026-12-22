@@ -2,7 +2,7 @@ import en from "./en.mjs";
 import hans from "./zh-Hans.mjs";
 import hant from "./zh-Hant.mjs";
 import {locales, language, list, can, shortSHA} from "./model.mjs";
-import {age, elapsed} from "./timeline.mjs";
+import {age, elapsed, lasted} from "./timeline.mjs";
 
 export const $ = id => document.getElementById(id);
 const dict = {en, "zh-Hans": hans, "zh-Hant": hant};
@@ -61,8 +61,9 @@ const fmt = (at, o) => Number.isFinite(ms(at)) ? new Intl.DateTimeFormat(lang.no
 export const date = at => fmt(at, {dateStyle: "medium", timeStyle: "short"}) || tr("unknown");
 export const clock = at => new Date(ms(at)).toDateString() === new Date().toDateString() ? fmt(at, {timeStyle: "short"}) :
   fmt(at, {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
-export const ago = at => { const s = age(at, Date.now()); return s === null ? "" : s || tr("now"); };
-export const took = v => elapsed(v);
+export const ago = at => { const s = age(at, Date.now(), lang.now); return s === null ? "" : s || tr("now"); };
+export const took = v => elapsed(v, lang.now);
+export const tookExactly = v => lasted(v, lang.now);
 
 export const key = (...parts) => JSON.stringify(parts);
 export const present = s => s != null && s !== "";
@@ -71,6 +72,15 @@ export const cards = () => list(S.detail?.cards);
 export const candidates = () => cards().filter(c => c.type === "candidate");
 export const dispatches = () => cards().filter(c => c.type === "dispatch");
 export const candidate = () => candidates().find(c => c.cand === S.cand);
+export const docked = c => S.view === "task" && S.sideOpen && S.side === "review" && S.cand === c.cand;
+// A view has one inverted button. This is where it is: "panel", the id of a card, or null when it is left to the composer.
+export function mainPlace() {
+  if (S.view !== "task") return null;
+  const waits = candidates().filter(c => can(c, "PASS") || can(c, "FAIL")), hand = d => d && (can(d, "open") || can(d, "send"));
+  if (waits.some(docked)) return "panel";
+  if (S.mode === "terminal") return hand(dispatchCard()) ? S.dispatch : null;
+  return waits.at(-1)?.id ?? dispatches().findLast(hand)?.id ?? null;
+}
 export const dispatchCard = () => dispatches().find(c => c.id === S.dispatch);
 export const seat = id => list(S.state?.seats).find(s => s.id === id);
 export const seatName = id => seat(id)?.name || "";

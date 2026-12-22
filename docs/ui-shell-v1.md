@@ -15,6 +15,8 @@ icon keeps its MIT notice in `THIRD_PARTY.md`.
   secondary `#696969`, line `#e5e5e5`.
 - Colour marks state only: orange needs you, yellow works, green passed, red
   failed, blue unread. The one main button in a view is text-on-background inverted.
+  It is, in this order: the verdict in Review, the verdict on the card in the chat,
+  the next step of a dispatch, or Send. A button that waits for words is not inverted.
 - 13px reading text and rows, 12px secondary, 11px captions. Rows are 28-32px on
   a pointer device, 44px on touch. Radius 10, 8, 6. No card inside a card.
 - Icons are inline SVG at 16px with a text label or an accessible name.
@@ -30,11 +32,15 @@ icon keeps its MIT notice in `THIRD_PARTY.md`.
    under its avatar with "Working 27s"; each tool call is one line with an icon
    and result mark, opened by a click; consecutive calls fold into "Ran 5
    commands". Dispatch, receipt, candidate, counterexample and verdict are
-   one-line events in the same stream, in time order. Only a candidate that waits
-   for the owner is a card, with its two actions.
+   one-line events in the same stream, in time order. A candidate that waits
+   for the owner is a card, with its two actions. The host's own run of the checks
+   is a card too: the commit it ran on, and one line per command with its exit code
+   and time, opened for the end of the output and its hash.
 3. **Composer**, always at the bottom of the column. Agent picker inside it.
    With no task open it says what will happen: writing and sending starts a new
    task with that agent. Stop is absent until the host can do it.
+   Below the composer one sentence says where the words will go. It wraps and is
+   never cut: a side question stays a side question after sending.
 4. **Chat / Terminal** switch at the top right of the centre, for the same dispatch.
 5. **Right, 330px, can be closed.** Tabs: Review (diff, counterexamples,
    verdict), Task (acceptance, dispatches, details), Docs.
@@ -46,6 +52,10 @@ icon keeps its MIT notice in `THIRD_PARTY.md`.
    Code is coloured by language. A counterexample with a file and line is shown
    under that line; choosing it in Review goes there. Pressing a line number adds
    one. If its file or line is not in the changes shown, Review says so.
+   *Host checks* and *Agent's own report* are two parts with two names. A report
+   never makes the host's part say passed. When a check failed, Return is the main
+   button. A result of an earlier commit or an earlier run says so.
+   In a narrow window the panel lies on top, so it closes when the changes open.
 6. **Bottom line, 26px.** Connection, terminal backend, running agents. Later:
    account usage. Nothing is shown that is not measured.
 

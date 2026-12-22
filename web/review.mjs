@@ -1,10 +1,11 @@
 // The right side: what to check before deciding, the task itself, and the project's notes.
-import {S, $, tr, who, num, count, clock, date, strings, present, narrow, cards, candidates, dispatches, candidate, mayDo, can, list, shortSHA, key} from "./state.mjs";
+import {S, $, tr, who, num, count, clock, date, strings, present, narrow, cards, candidates, dispatches, candidate, mayDo, can, list, shortSHA, key, docked} from "./state.mjs";
 import {el, join, box, btn, rowBtn, hint, icon, avatar, name, prose, stats, pathName, copyText, said} from "./bits.mjs";
 import {counterReview, diffAnchor} from "./model.mjs";
 import {show, sliceDiff, taskURL, paint, invalidate} from "./net.mjs";
 import {inlineWrite, judgeButtons, counterRow, openForm, canWrite} from "./forms.mjs";
 import {dispatchState, dispatchButtons} from "./stream.mjs";
+import {checkPanel} from "./checks.mjs";
 
 const part = (title, extra, ...nodes) => box("section", "part", box("div", "part-top", el("h2", title), extra), ...nodes);
 const lineKey = (task, cand, anchor) => key("line", task, cand, anchor.path, anchor.line);
@@ -87,6 +88,7 @@ function reviewTab() {
     const p = r.path ? S.diff?.places?.[r.id] : null, gone = !p ? null : p.index === null ? "fileGone" : r.line != null && !p.cursors ? "lineGone" : null;
     return counterRow(r, fresh.includes(r.id), p && !gone ? () => goLine(r, p) : null, gone);
   };
+  const [run, ...checks] = checkPanel(c);
   const more = box("details", "more", el("summary", tr("details")), lapse(tr("commit"), c.cand), present(c.base) ? lapse(tr("base"), c.base) : null,
     c.dirty == null ? null : box("div", "copy-row", el("span", tr("dirty")), el("span", tr(c.dirty ? "yes" : "no"))));
   more.dataset.key = "more-" + c.id;
@@ -99,7 +101,8 @@ function reviewTab() {
     part(tr("counters"), can(c, "counter") ? btn("add-counter", tr("addCounter"), () => openForm("counter", c, {path: S.wide ? S.diff?.file?.path : ""}), {i: "plus", quiet: true, cls: "icon-btn", off: !canWrite()}) : null,
       rv.rows.length ? rv.rows.map(note) : hint(tr(rv.complete ? "noCounter" : "incomplete")),
       rv.rows.length && !rv.complete ? hint(tr("incomplete")) : null),
-    c.receipt ? part(tr("receipt"), el("span", tr("work_" + c.receipt.work), "small " + (c.receipt.work === "DONE" ? "good" : "needs")), el("pre", c.receipt.text, "mono output")) : null,
+    part(tr("hostChecks"), run, box("div", "checks", ...checks)),
+    c.receipt ? part(tr("receipt"), el("span", tr("work_" + c.receipt.work), "small" + (c.receipt.work === "DONE" ? "" : " needs")), el("pre", c.receipt.text, "mono output")) : null,
     part(tr("changes"), box("span", "side", c.files == null ? null : el("span", count("fileCount", c.files), "small"), stats(c),
       btn("wide", tr(S.wide ? "shrink" : "expand"), () => { S.wide = !S.wide; if (S.wide && narrow.matches) S.sideOpen = false; if (!S.diff) invalidate(); else paint(); }, {i: S.wide ? "shrink" : "expand", quiet: true, cls: "icon-btn wide-btn"})),
       files(c, S.wide)),
@@ -119,7 +122,7 @@ function taskTab() {
     rule && rule.text !== d.task.acceptance ? part(tr("ruleNow"), el("span", tr("version", {n: num(rule.rev)}), "small"), prose(rule.text)) : null,
     part(tr("dispatches"), mayDo("dispatch") ? btn("assign", tr("assign"), () => openForm("dispatch"), {i: "plus", quiet: true, cls: "icon-btn", off: !canWrite()}) : null,
       all.length ? all.map(c => { const n = box("div", "assignment", avatar(c.seat), box("div", "two", box("span", "top", name(c.seat), el("span", strings(tr(c.role), tr("round", {n: num(c.gen)})), "small")),
-        box("span", "sub", dispatchState(c), el("time", clock(c.at)))), ...dispatchButtons(c)); n.dataset.key = c.id; return n; }) : hint(tr("noDispatch")))];
+        box("span", "sub", dispatchState(c), el("time", clock(c.at)))), ...dispatchButtons(c, false)); n.dataset.key = c.id; return n; }) : hint(tr("noDispatch")))];
 }
 function docsTab() {
   const d = S.docs, open = S.path && d?.path === S.path;
@@ -138,8 +141,8 @@ export function sideBar() {
 }
 export const sideBody = () => S.side === "review" ? reviewTab() : S.side === "task" ? taskTab() : docsTab();
 export function judgeDock() {
-  const c = S.view === "task" && S.sideOpen && S.side === "review" && candidate(), rv = c && counterReview(cards(), c);
-  return S.auth && rv?.complete ? judgeButtons(c, rv) : [];
+  const c = candidate(), rv = c && counterReview(cards(), c);
+  return S.auth && c && docked(c) && rv.complete ? judgeButtons(c, rv) : [];
 }
 
 // After a choice in the list, once its page of lines is here.
@@ -164,7 +167,7 @@ export function mountLineEdit() {
     field.addEventListener("input", () => { S.drafts.set(e.key, field.value); });
     field.addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.stopPropagation(); S.lineEdit = null; paint(); } });
     const issue = el("p", null, "issue"); issue.id = "lineIssue"; issue.setAttribute("role", "alert");
-    const submit = el("button", null, "btn go small"); submit.id = "lineSubmit"; submit.type = "submit";
+    const submit = el("button", null, "btn small"); submit.id = "lineSubmit"; submit.type = "submit";
     const form = box("form", "line-form", join(el("label"), el("span", tr("commentLine", {n: num(e.line)})), field), issue,
       box("div", "actions", submit, btn("line-close", tr("cancel"), () => { S.lineEdit = null; paint(); }, {cls: "ghost small"})));
     form.onsubmit = ev => {

@@ -26,6 +26,12 @@ export function rowBtn(k, cls, click, current, ...nodes) {
   return b;
 }
 
+// One line that opens when there is more to read.
+export const fold = (k, cls, head, body) => {
+  const n = body ? box("details", "row " + cls, box("summary", "", ...head, icon("right", "turn")), body) : box("div", "row " + cls, ...head);
+  n.dataset.key = k; return n;
+};
+
 // Murcott's own faces: one fruit per seat, by its place in the list.
 const FACES = [
   [["path", {d: "M16 7.5c.6-3.4 3.6-4.6 6.6-4-.6 3-3.4 5-6.6 4Z", class: "leaf"}], ["ellipse", {cx: 16, cy: 18.5, rx: 11, ry: 10, class: "body"}]],

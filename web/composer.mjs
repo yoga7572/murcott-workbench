@@ -1,5 +1,5 @@
 // Where the owner writes. The form is part of the page, so repainting never touches the words.
-import {S, alone, $, tr, dispatches, dispatchCard, seatName, mayDo, list, key} from "./state.mjs";
+import {S, alone, $, tr, dispatches, dispatchCard, seatName, mayDo, list, key, mainPlace} from "./state.mjs";
 import {el, avatar, icon} from "./bits.mjs";
 import {children} from "./dom.mjs";
 import {chatShortcut} from "./model.mjs";
@@ -50,6 +50,7 @@ export function renderComposer() {
   $("chatSend").setAttribute("aria-label", label); $("chatSend").title = label;
   children($("chatSend"), [icon("up"), w?.retry && !w.busy ? el("span", label) : null]);
   $("chatSend").disabled = !canWrite() || !!w?.busy || !w?.retry && (!text.value.trim() || fresh && !target);
+  $("chatSend").classList.toggle("go", mainPlace() === null);
   $("chatKeys").textContent = isMac ? "⌘↵" : "Ctrl ↵";
   $("chatIssue").textContent = w?.issue ? tr(w.issue) : "";
   const run = target && !fresh ? runs(target) : null, state = run && S.acts.get(run.id)?.state;

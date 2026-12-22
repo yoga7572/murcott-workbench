@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {language, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, placeNote, share, ROOM, links, gate, coalescer} from "../web/model.mjs";
-import {timeline, toolCounts, mergeItems, elapsed, age} from "../web/timeline.mjs";
+import {timeline, toolCounts, mergeItems, elapsed, lasted, age} from "../web/timeline.mjs";
 import {blocks, inline, safeLink, gist} from "../web/markdown.mjs";
 import {languageOf, markLine, marker} from "../web/highlight.mjs";
 import en from "../web/en.mjs";
@@ -104,6 +104,8 @@ test("commit previews are short and open counters make Return primary",()=>{
   assert.deepEqual(verdictAction(true,"PASS"),{label:"keepCounters",primary:false});
   assert.deepEqual(verdictAction(true,"FAIL"),{label:"FAIL",primary:true});
   assert.deepEqual(verdictAction(false,"PASS"),{label:"PASS",primary:true});
+  assert.deepEqual(verdictAction(false,"PASS",true),{label:"PASS",primary:false},"a failed host check also does");
+  assert.equal(verdictAction(false,"FAIL",true).primary,true);
 });
 
 const web = new URL("../web/",import.meta.url), source = f => readFileSync(new URL(f,web),"utf8");
@@ -113,6 +115,7 @@ const stated = {
   fault:["open_failed","not_sent","not_ready","awaiting_answer","send_unknown","terminal_exited","terminal_error","terminal_unreachable"],
   need:["answer","returned","deciding","working","candidate","question","delivery","denied","flag"], source:["message","code","terminal","doc","wiki"],
   term:["live","finished","unknown"], delivery:["queued","sent","unknown"], verdict:["PASS","FAIL"], status:["A","M","D","R"],
+  check:["none","undeclared","queued","running","passed","failed","skipped"], evCheck:["passed","failed","skipped"], skip:["dirty","unreadable","commit_missing","host_error"], stale:["replaced","rerun"],
   verb:["read","look","edit","run","web","other"], did:["read","look","edit","run","web","other"]
 };
 test("every key the page asks for, and every code the contract states, has words",()=>{
@@ -156,6 +159,11 @@ test("a repeated activity item replaces the earlier one in place",()=>{
   assert.deepEqual(now,[{id:"1",status:"ok"},{id:"2"},{id:"3"}]);
   assert.deepEqual([elapsed(27000),elapsed(200000),elapsed(4*3600e3+60e3)],["27s","3m 20s","4h 1m"]);
   assert.deepEqual([age("2026-01-01T00:00:00Z",Date.UTC(2026,0,1,0,5)),age(null,0),age("2026-01-01T00:00:00Z",0)],["5m",null,""]);
+  assert.deepEqual([lasted(340),lasted(3),lasted(75000)],["0.3s","0.1s","1m 15s"]);
+  // The side bar said "2m" in Chinese too.
+  const min = lang => age("2026-01-01T00:00:00Z",Date.UTC(2026,0,1,0,2),lang).replace(/\s/g,"");
+  assert.deepEqual([min("zh-Hant"),min("zh-Hans")],["2分鐘","2分钟"]);
+  for (const lang of ["zh-Hant","zh-Hans"]) for (const ms of [27e3,200e3,4*3600e3+60e3,3*86400e3]) assert.doesNotMatch(elapsed(ms,lang),/[a-z]/i);
 });
 test("Markdown becomes plain data; markup and unsafe links stay text",()=>{
   assert.deepEqual(blocks("<img src=x onerror=1>"),[{t:"para",kids:[{t:"text",v:"<img src=x onerror=1>"}]}]);

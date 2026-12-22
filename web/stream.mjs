@@ -1,8 +1,9 @@
 // The centre: one task as a conversation.
 import {roomBeside} from "./split.mjs";
-import {S, tr, backend, num, phrase, count, clock, ago, date, took, strings, present, cards, dispatches, dispatchCard, seatName, who, mayDo, can, list, shortSHA, key} from "./state.mjs";
-import {el, join, box, btn, hint, icon, avatar, name, prose, spin, stats, said} from "./bits.mjs";
+import {S, tr, backend, num, phrase, count, clock, ago, date, took, strings, present, cards, dispatches, dispatchCard, seatName, who, mayDo, can, list, shortSHA, key, mainPlace} from "./state.mjs";
+import {el, join, box, btn, hint, icon, avatar, name, prose, spin, stats, said, fold} from "./bits.mjs";
 import {counterReview} from "./model.mjs";
+import {checkCard, checkWord, checkTone} from "./checks.mjs";
 import {timeline, toolKind, toolCounts, firstLine} from "./timeline.mjs";
 import {show, activities, spoken, taskURL, paint, segment, invalidate} from "./net.mjs";
 import {inlineWrite, inlineIssue, judgeButtons, busy, canWrite} from "./forms.mjs";
@@ -11,10 +12,6 @@ const KEEP = 160;
 const ICONS = {read: "file", look: "search", edit: "edit", run: "terminal", web: "web", other: "tool"};
 const mark = status => status === "running" ? spin() : status === "error" ? said(box("span", "mark bad", icon("close")), tr("failed")) :
   status === "ok" ? box("span", "mark", icon("check")) : null;
-const fold = (k, cls, head, body) => {
-  const n = body ? box("details", "row " + cls, box("summary", "", ...head, icon("right", "turn")), body) : box("div", "row " + cls, ...head);
-  n.dataset.key = k; return n;
-};
 function toolLine(x) {
   const kind = toolKind(x.name), verb = kind === "other" ? x.name || tr("tool") : tr("verb_" + kind), long = String(x.title ?? "").length > 70;
   const head = [icon(ICONS[kind]), el("span", verb, "verb"), el("span", x.title ?? "", "what mono"), mark(x.status)];
@@ -53,11 +50,11 @@ function event(c, i, words, {text, side, cls = "", below} = {}) {
   n.dataset.ref = c.id; n.tabIndex = -1;
   return below ? [n, below] : n;
 }
-export function dispatchButtons(d) {
+export function dispatchButtons(d, main = mainPlace() === d.id) {
   return ["open", "send"].filter(op => can(d, op)).map(op => {
     const k = key(op, d.id), w = busy(k);
     return btn(k, tr(w?.busy ? "busy" : w?.retry ? "retry" : "do_" + op), () => inlineWrite(k, "/ui/dispatch/" + segment(d.id) + "/" + op, {}),
-      {cls: op === "send" || !can(d, "send") ? "go small" : "small", off: !canWrite() || !!w?.busy});
+      {cls: main && (op === "send" || !can(d, "send")) ? "go small" : "small", off: !canWrite() || !!w?.busy});
   });
 }
 const WAITS = ["not_ready", "awaiting_answer"];
@@ -81,15 +78,17 @@ function candidateRow(c) {
     present(c.note) ? prose(c.note) : null,
     box("dl", "facts",
       el("dt", tr("changes")), box("dd", "", el("span", c.files == null ? tr("unknown") : count("fileCount", c.files)), stats(c)),
+      el("dt", tr("hostChecks")), el("dd", checkWord(c.checks), checkTone(c.checks?.state)),
       el("dt", tr("receipt")), el("dd", c.receipt ? strings(tr("work_" + c.receipt.work), firstLine(c.receipt.text, 160)) : tr("noReceipt")),
       el("dt", tr("counters")), el("dd", rv.complete ? open ? count("openCount", open) : tr("noCounter") : tr("incomplete"), open ? "needs" : "")),
-    box("div", "actions", ...(rv.complete ? judgeButtons(c, rv) : []), btn("see-" + c.id, tr("viewChanges"), see, {i: "review", cls: "ghost"})));
+    box("div", "actions", ...(rv.complete ? judgeButtons(c, rv, mainPlace() === c.id) : []), btn("see-" + c.id, tr("viewChanges"), see, {i: "review", cls: "ghost"})));
   n.dataset.key = n.dataset.ref = c.id; n.tabIndex = -1; return n;
 }
 function card(c) {
   switch (c.type) {
     case "dispatch": return dispatchEvent(c);
     case "candidate": return candidateRow(c);
+    case "check": return checkCard(c);
     case "rule": return event(c, "rule", phrase("evRule", {n: num(c.rev)}), {text: c.text});
     case "receipt": return event(c, "packet", phrase(c.work === "DONE" ? "evDone" : "evBlocked", {seat: name(c.seat ?? c.by)}), {text: c.text, cls: c.work === "DONE" ? "" : "warn"});
     case "counter": return event(c, "counter", phrase("evCounter", {who: el("strong", who(c.by))}), {text: c.text,

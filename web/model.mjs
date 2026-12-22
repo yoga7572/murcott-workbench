@@ -16,10 +16,12 @@ export function language(setting, preferred = []) {
 export const list = v => Array.isArray(v) ? v : [];
 export const can = (obj, action) => list(obj?.actions).includes(action);
 export const shortSHA = value => typeof value === "string" && value ? value.slice(0,7) : "";
-export const verdictAction = (hasOpen, op) => ({
+// Open counterexamples or a failed check of the host's make Return the main button.
+export const verdictAction = (hasOpen, op, failed = false) => ({
   label: op === "PASS" && hasOpen ? "keepCounters" : op,
-  primary: op === (hasOpen ? "FAIL" : "PASS")
+  primary: op === (hasOpen || failed ? "FAIL" : "PASS")
 });
+export const checkCounts = results => ({total: list(results).length, failed: list(results).filter(r => r.exit !== 0 || r.timeout).length});
 export const diffAnchor = (path, row) =>
   typeof path === "string" && path && (row.k === "+" || row.k === " ") &&
   Number.isSafeInteger(row.n) && row.n > 0 ? {path, line:row.n} : null;

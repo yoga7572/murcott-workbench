@@ -176,25 +176,28 @@ function read(c,p,scope,plugins,job) {
         if(a.id!==row.id||a.hash!==row.sha) return {status:'CHANGED'};
         return {status:'OK',a,r,kind:s.kind};
       }
-      return job(db,inspect);
+      return job(db,inspect,cat);
     } finally {db.close();}
   } finally {auth.close();}
 }
 const display=(c,x)=>({project:c.project,id:x.a.id,kind:x.kind,sha256:x.a.hash,
   ...x.a.meta,masked:x.a.masked,binary:x.a.binary});
+function lookup(db,inspect,id,direct) {
+  const row=db.prepare('SELECT * FROM originals WHERE origin=?').get(originOf(id));
+  if(!row) return {status:'NOT_FOUND'};
+  const x=inspect(row,typeof direct==='function'?direct(row):direct);
+  if(x.status!=='OK') return x;
+  return row.id===id?x:{status:'CHANGED'};
+}
 export function get(c,p,id,{scope='project',plugins=builtins}={}) {
-  const origin=originOf(id);
   return read(c,p,scope,plugins,(db,inspect)=>{
-    const row=db.prepare('SELECT * FROM originals WHERE origin=?').get(origin);
-    if(!row) return {status:'NOT_FOUND'};
-    const x=inspect(row,true);if(x.status!=='OK') return x;
-    if(row.id!==id) return {status:'CHANGED'};
+    const x=lookup(db,inspect,id,true);if(x.status!=='OK') return x;
     return {status:'OK',...display(c,x),...(x.a.binary && !x.a.masked?{bytes:Buffer.from(x.r.raw)}:{text:x.a.binary?'[已遮蔽]':x.a.text})};
   });
 }
-function cmp(a,b) {
+function cmp(a,b,key='id') {
   const time=(b.at??-Infinity)-(a.at??-Infinity);
-  return time || (a.project<b.project?-1:a.project>b.project?1:a.id<b.id?-1:a.id>b.id?1:0);
+  return time || (a.project<b.project?-1:a.project>b.project?1:a[key]<b[key]?-1:a[key]>b[key]?1:0);
 }
 function queryOne(c,p,q,long,limit,scope,plugins) {
   return read(c,p,scope,plugins,(db,inspect)=>{
@@ -208,9 +211,8 @@ function queryOne(c,p,q,long,limit,scope,plugins) {
     return {total,hits};
   });
 }
-export function search(c,p,query,{scope='project',limit=25,others=[],plugins=builtins}={}) {
-  principal(c,p); need(typeof query==='string' && query.length>0 && !query.includes('\0'),'literal nonempty query required');
-  need(count(limit)&&limit<=500 && Array.isArray(others),'invalid search options');
+function selection(c,p,scope,others) {
+  principal(c,p);need(Array.isArray(others),'other catalogs must be an array');
   need(scope==='all' || !others.length,'other catalogs require all scope');
   const catalogs=[c,...others],seen=new Set();
   // Cross-project selection is a host operation, never a viewer supplied in request JSON.
@@ -218,6 +220,12 @@ export function search(c,p,query,{scope='project',limit=25,others=[],plugins=bui
     need(!seen.has(x.project),'duplicate project');seen.add(x.project);
     access(x,{project:x.project,viewer:p.viewer},scope);
   }
+  return catalogs;
+}
+export function search(c,p,query,{scope='project',limit=25,others=[],plugins=builtins}={}) {
+  need(typeof query==='string' && query.length>0 && !query.includes('\0'),'literal nonempty query required');
+  need(count(limit)&&limit<=500,'invalid search options');
+  const catalogs=selection(c,p,scope,others);
   let total=0;const pool=[],q=query.toLowerCase(),long=[...query].length>=3;
   for(const x of catalogs) {
     const part=queryOne(x,{project:x.project,viewer:p.viewer},q,long,limit,scope,plugins);
@@ -225,4 +233,89 @@ export function search(c,p,query,{scope='project',limit=25,others=[],plugins=bui
   }
   const hits=pool.sort(cmp).slice(0,limit);
   return {total,shown:hits.length,truncated:total>hits.length,hits};
+}
+
+const cliKind=kind=>kind==='claude'||kind==='codex';
+function sessionKey(c,x) {
+  if(!cliKind(x.kind) || !Array.isArray(x.r.group)) return null;
+  return signature([c.project,x.kind,x.a.meta.location.source,x.r.group]);
+}
+function listOne(c,p,scope,plugins) {
+  return read(c,p,scope,plugins,(db,inspect,cat)=>{
+    const from=db.prepare('SELECT * FROM originals WHERE src=?'), sessions=new Map();
+    for(const {s} of cat.values()) {
+      if(!cliKind(s.kind)) continue;
+      for(const row of from.iterate(s.key)) {
+        const x=inspect(row);if(x.status!=='OK') continue;
+        const id=sessionKey(c,x),line=x.r.loc.line;if(!id || !count(line) || line===0) continue;
+        let g=sessions.get(id);
+        if(!g) {
+          g={session:id,project:c.project,kind:x.kind,machine:x.a.meta.machine,
+            at:null,count:0,latestId:null,line:0};
+          sessions.set(id,g);
+        }
+        g.count++;
+        const at=x.a.meta.at;
+        if(at!==null && (g.at===null || at>g.at)) g.at=at;
+        if(line>g.line) {g.line=line;g.latestId=x.a.id;}
+      }
+    }
+    return [...sessions.values()].map(({line,...g})=>g);
+  });
+}
+export function listSessions(c,p,{scope='project',limit=25,others=[],plugins=builtins}={}) {
+  need(count(limit)&&limit<=500,'invalid session list limit');
+  const catalogs=selection(c,p,scope,others), rows=[];
+  for(const x of catalogs) {
+    for(const row of listOne(x,{project:x.project,viewer:p.viewer},scope,plugins)) rows.push(row);
+  }
+  rows.sort((a,b)=>cmp(a,b,'session'));
+  const total=rows.length,sessions=rows.slice(0,limit);
+  return {total,shown:sessions.length,truncated:sessions.length<total,sessions};
+}
+function position(c,x) {
+  const loc=x.r.loc;
+  if(cliKind(x.kind)) {
+    const group=sessionKey(c,x);
+    return group&&count(loc.line)&&loc.line>0?{group,order:loc.line}:null;
+  }
+  if(x.kind==='ledger' && count(loc.seq) && loc.seq>0) return {group:loc.task,order:loc.seq};
+  if(x.kind==='git' && loc.path && count(loc.line) && loc.line>0)
+    return {group:JSON.stringify([loc.commit,loc.path]),order:loc.line};
+  return null;
+}
+function contextPreview(c,x) {
+  const snippet=x.a.text.slice(0,360).replace(/[\uD800-\uDBFF]$/u,'');
+  return {...display(c,x),snippet,textTruncated:snippet.length<x.a.text.length};
+}
+export function getContext(c,p,id,{scope='project',before=3,after=3,plugins=builtins}={}) {
+  need(count(before)&&before<=50 && count(after)&&after<=50,'invalid context radius (0–50)');
+  return read(c,p,scope,plugins,(db,inspect,cat)=>{
+    // Scan entry and neighbours through a single operation-local view, so the
+    // anchor and context use the same loaded source bytes and current rights.
+    const x=lookup(db,inspect,id,row=>row.slot==='commit' && cat.get(row.src)?.s.kind==='git');
+    if(x.status!=='OK') return x;
+    const anchor=contextPreview(c,x), pos=position(c,x), left=[], right=[];
+    let prevCount=0,nextCount=0;
+    if(pos) {
+      const stmt=db.prepare('SELECT * FROM originals WHERE src=? ORDER BY n');
+      for(const row of stmt.iterate(x.a.meta.location.source)) {
+        if(row.id===id) continue;
+        const y=inspect(row);if(y.status!=='OK') continue;
+        const near=position(c,y);
+        if(!near || near.group!==pos.group || near.order===pos.order) continue;
+        if(near.order<pos.order) {
+          prevCount++; if(before===0 || (left.length===before && near.order<=left.at(-1).n)) continue;
+          left.push({y,n:near.order});left.sort((a,b)=>b.n-a.n);
+          if(left.length>before) left.pop();
+        } else {
+          nextCount++; if(after===0 || (right.length===after && near.order>=right.at(-1).n)) continue;
+          right.push({y,n:near.order});right.sort((a,b)=>a.n-b.n);
+          if(right.length>after) right.pop();
+        }
+      }
+    }
+    return {status:'OK',anchor,before:left.reverse().map(({y})=>contextPreview(c,y)),
+      after:right.map(({y})=>contextPreview(c,y)),truncatedBefore:prevCount>before,truncatedAfter:nextCount>after};
+  });
 }

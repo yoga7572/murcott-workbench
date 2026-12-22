@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+// Works in a checkout with or without package.json "type":"module".
+import('../seat.mjs').then(({seatCommand})=>seatCommand(process.argv.slice(2))).then(value=>{
+  process.stdout.write(typeof value==='string'?value:JSON.stringify(value)+'\n')
+},err=>{console.error(err.message);process.exitCode=1})

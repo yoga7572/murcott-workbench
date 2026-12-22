@@ -1,0 +1,133 @@
+import net from 'node:net'
+import { spawn } from 'node:child_process'
+import { accessSync, constants, lstatSync, realpathSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
+
+const methods=new Set(['hello','server.status','terminal.list','terminal.run','terminal.get','terminal.send','terminal.wait'])
+const errorKinds=new Set(['blocked','cancelled','config','denied','finished','invalid_params',
+  'invalid_template','machine_unknown','name_taken','needs_target','needs_update','not_found',
+  'spawn_failed','status_mismatch','unavailable','unsupported_generation'])
+const check=(v,m)=>{if(!v) throw Error(m)}
+function socketIdentity(p) {
+  try {
+    const s=lstatSync(p,{bigint:true})
+    if(isAbsolute(p) && realpathSync(p)===p && s.isSocket() && s.uid===BigInt(process.getuid()))
+      return s.dev+':'+s.ino
+  } catch {}
+  throw Error('explicit owned Core socket required')
+}
+function result(row,id) {
+  check(row?.jsonrpc==='2.0' && row.id===id,'invalid Core reply')
+  if(row.error) {
+    const k=row.error.data?.kind
+    throw Error(errorKinds.has(k)?k:'Core refused RPC')
+  }
+  check(row.result && typeof row.result==='object' && !Array.isArray(row.result),'missing Core result')
+  return row.result
+}
+const budget=(m,p)=>m==='terminal.wait' && Number.isFinite(p.timeout)?Math.ceil(p.timeout*1000)+5000:
+  m==='terminal.send'?75000:15000
+
+// One hello and at most one method, on the same connection or child pipe.
+function rpc(open,method,params,timeout,verifyHello=()=>{}) {
+  return new Promise((yes,no)=>{
+    let buf=Buffer.alloc(0),id=1,settled=false,pipe
+    const finish=(err,v)=>{
+      if(settled)return
+      settled=true;clearTimeout(timer)
+      try{pipe?.close()}catch{err??=Error('Core connection cleanup failed')}
+      err?no(err):yes(v)
+    }
+    const timer=setTimeout(()=>finish(Error('Core deadline')),timeout)
+    const send=(i,m,p)=>{
+      if(settled)return
+      try{pipe.write(JSON.stringify({jsonrpc:'2.0',id:i,method:m,params:p})+'\n')}
+      catch{finish(Error('Core request could not be written'))}
+    }
+    const data=chunk=>{
+      if(settled)return
+      try {
+        buf=Buffer.concat([buf,chunk]);check(buf.length<=1024*1024,'oversized Core reply')
+        for(let n;(n=buf.indexOf(10))>=0;) {
+          const line=buf.subarray(0,n);buf=buf.subarray(n+1)
+          let row
+          try{row=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(line))}
+          catch{throw Error('invalid Core JSON')}
+          if(row?.jsonrpc==='2.0' && row.id===undefined && typeof row.method==='string')continue
+          const v=result(row,id)
+          if(id===1)verifyHello(v)
+          if(id===1 && method!=='hello'){id=2;send(id,method,params)}
+          else {finish(null,v);return}
+        }
+      } catch(e){finish(e)}
+    }
+    try{pipe=open(()=>send(1,'hello',{}),data,finish)}
+    catch(e){finish(e)}
+  })
+}
+
+function wire(socket,method,params,timeout) {
+  socketIdentity(socket)
+  return rpc((ready,data,fail)=>{
+    const s=net.createConnection({path:socket})
+    s.once('connect',ready);s.on('data',data)
+    s.on('error',()=>fail(Error('Core unreachable')))
+    s.on('close',()=>fail(Error('Core closed before ACK')))
+    return {write:v=>s.write(v),close:()=>s.destroy()}
+  },method,params,timeout)
+}
+
+export function coreSocket(socket) {
+  socketIdentity(socket)
+  return {call(method,params={}) {
+    check(methods.has(method),'unsupported Core method')
+    return wire(socket,method,params,budget(method,params))
+  }}
+}
+
+export function hcExecutable({hc,socket,home}) {
+  socketIdentity(socket)
+  let executable
+  try {
+    check(isAbsolute(hc) && isAbsolute(home) && realpathSync(home)===home)
+    executable=realpathSync(hc)
+    const root=lstatSync(home)
+    check(lstatSync(executable).isFile() && root.isDirectory() &&
+      root.uid===process.getuid() && !(root.mode&0o077))
+    accessSync(executable,constants.X_OK)
+  } catch{throw Error('absolute executable and private hc home required')}
+  return {call(method,params={}) {
+    check(methods.has(method),'unsupported Core method')
+    return connect(method,params)
+  }}
+  async function connect(method,params) {
+    const limit=budget(method,params),deadline=performance.now()+limit
+    const bound=socketIdentity(socket)
+    const expected=await wire(socket,'hello',{},limit) // never spawn if the designated endpoint is unavailable
+    check(typeof expected.core?.id==='string' && expected.core.id.length &&
+      Number.isSafeInteger(expected.generation),'missing Core identity')
+    check(socketIdentity(socket)===bound,'Core socket changed before connect')
+    const remaining=Math.floor(deadline-performance.now())
+    check(remaining>0,'Core deadline')
+    return rpc((ready,data,fail)=>{
+      const p=spawn(executable,['connect'],{cwd:home,shell:false,stdio:['pipe','pipe','ignore'],
+        env:{HC_SOCKET:socket,PATH:'/usr/bin:/bin',HOME:home,TMPDIR:home,
+          XDG_CONFIG_HOME:home,XDG_STATE_HOME:home,XDG_CACHE_HOME:home,
+          XDG_DATA_HOME:home,XDG_RUNTIME_DIR:home}})
+      p.once('spawn',ready)
+      p.on('error',()=>fail(Error('hc connect unavailable')))
+      p.on('close',()=>fail(Error('hc connect closed before ACK')))
+      p.stdin.on('error',()=>fail(Error('hc connect input closed')))
+      p.stdout.on('error',()=>fail(Error('hc connect output closed')))
+      p.stdout.on('data',data)
+      return {write:v=>p.stdin.write(v),close(){
+        p.stdin.destroy();p.stdout.destroy()
+        // Only this connect child, never the existing Core or its terminals.
+        if(p.pid && p.exitCode===null && p.signalCode===null)p.kill('SIGKILL')
+      }}
+    },method,params,remaining,seen=>{
+      check(seen.core?.id===expected.core.id && seen.generation===expected.generation &&
+        socketIdentity(socket)===bound,'hc connect Core identity mismatch')
+    })
+  }
+}

@@ -1,0 +1,95 @@
+import { execFileSync } from 'node:child_process'
+import { chmodSync, lstatSync, mkdirSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+
+const ok = (v,m) => { if (!v) throw Error(m) }
+const hash = s => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(s)
+const canonical = p => typeof p==='string' && isAbsolute(p) && resolve(p)===p && !/[\x00-\x1f\x7f]/.test(p)
+export function directory(p) {
+  ok(canonical(p) && realpathSync(p)===p && lstatSync(p).isDirectory(),'canonical directory required')
+  return p
+}
+export function privateDir(p) {
+  directory(p)
+  const st=lstatSync(p)
+  ok(st.uid===process.getuid() && !(st.mode & 0o077),'private directory required')
+  return p
+}
+function git(cwd,args) {
+  // A trusted local repository, no shell, inherited Git credentials, lazy fetch or hooks.
+  return execFileSync('git',['--no-replace-objects','-c','core.hooksPath=/dev/null',
+    '-c','core.fsmonitor=false','-c','protocol.allow=never','-C',cwd,...args],{
+    env:{PATH:'/usr/bin:/bin',LC_ALL:'C',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',
+      GIT_OPTIONAL_LOCKS:'0',GIT_NO_LAZY_FETCH:'1',GIT_TERMINAL_PROMPT:'0'},
+    stdio:['ignore','pipe','pipe'],timeout:30000,maxBuffer:16*1024*1024})
+}
+const word=(d,...args)=>git(d,args).toString('utf8').trim()
+const head=d=>word(d,'rev-parse','--verify','HEAD^{commit}')
+const st=p=>lstatSync(p,{throwIfNoEntry:false})
+const exactMeta=(cwd,meta)=>st(join(cwd,'.meta'))?.isSymbolicLink() &&
+  readlinkSync(join(cwd,'.meta'))===meta && realpathSync(join(cwd,'.meta'))===meta
+export function inspectCandidate({cwd,branch,meta},expected=null) {
+  directory(cwd);directory(meta)
+  ok(word(cwd,'rev-parse','--show-toplevel')===cwd &&
+    word(cwd,'symbolic-ref','--short','HEAD')===branch,'wrong worktree or branch')
+  const commit=head(cwd)
+  ok(hash(commit),'bad HEAD')
+  // Compare bytes (not quoted pathnames). Never drop a tracked or substituted .meta.
+  const status=git(cwd,['status','--porcelain=v1','-z','--untracked-files=all','--ignore-submodules=none'])
+  const linked=exactMeta(cwd,meta)
+  const onlyLink=status.equals(Buffer.from('?? .meta\0'))
+  const dirty=!linked || (status.length>0 && !onlyLink)
+  ok(head(cwd)===commit && word(cwd,'symbolic-ref','--short','HEAD')===branch,'checkout changed during probe')
+  return {commit,dirty,label:dirty?'含未提交内容':'干净提交',
+    sameCleanCommit:expected!==null && expected===commit && !dirty}
+}
+export function prepareWriter({repo,parent,leaf,branch,base,meta}) {
+  directory(repo);privateDir(parent);directory(meta)
+  ok(/^[a-zA-Z0-9_-]{1,80}$/.test(leaf) && typeof branch==='string' &&
+    /^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,120}$/.test(branch) && hash(base),'invalid checkout plan')
+  ok(word(repo,'rev-parse','--show-toplevel')===repo && word(repo,'rev-parse','--verify',base+'^{commit}')===base,'unavailable base')
+  git(repo,['check-ref-format','--branch',branch])
+  ok(!git(repo,['ls-tree','-z',base,'--','.meta']).length,'base owns .meta')
+  const cwd=join(parent,leaf)
+  ok(!st(cwd),'worktree path already occupied')
+  // Git arbitrates existing/live branches across competing processes; never --force/-B/remove.
+  git(repo,['worktree','add','-b',branch,'--',cwd,base])
+  symlinkSync(meta,join(cwd,'.meta'))
+  const plan={role:'dev',repo,cwd,branch,base,meta}
+  ok(inspectCandidate(plan,base).sameCleanCommit,'unexpected checkout content')
+  return Object.freeze(plan)
+}
+export function prepareReview({repo,parent,leaf,base}) {
+  directory(repo);privateDir(parent)
+  ok(hash(base) && /^[a-zA-Z0-9_-]{1,80}$/.test(leaf) &&
+    word(repo,'rev-parse','--verify',base+'^{commit}')===base,'unavailable review commit')
+  const cwd=join(parent,leaf)
+  mkdirSync(cwd,{mode:0o700}) // exclusive: never reuse another reviewer's view
+  const dirs=new Set([cwd])
+  const records=git(repo,['ls-tree','-rz','--full-tree',base])
+  const decoded=new TextDecoder('utf-8',{fatal:true}).decode(records)
+  let total=0
+  for (const entry of decoded.split('\0').filter(Boolean)) {
+    const m=/^(100644|100755) blob ([0-9a-f]{40,64})\t([\s\S]+)$/.exec(entry)
+    ok(m && hash(m[2]) && m[3].split('/').every(x=>x && !['.','..','.git'].includes(x.toLowerCase())),
+      'unsupported review tree (links, gitlinks and special paths refused)')
+    const file=join(cwd,m[3])
+    for (let p=dirname(file);p!==cwd;p=dirname(p)) dirs.add(p)
+    mkdirSync(dirname(file),{recursive:true,mode:0o700})
+    const blob=git(repo,['cat-file','blob',m[2]])
+    total+=blob.length;ok(total<=64*1024*1024,'review export exceeds limit')
+    writeFileSync(file,blob,{flag:'wx',mode:0o400})
+  }
+  for (const p of [...dirs].sort((a,b)=>b.length-a.length)) chmodSync(p,0o500)
+  return Object.freeze({role:'review',repo,cwd,branch:null,base,meta:null})
+}
+export function claimWriter(tree,key) {
+  const {cwd}=tree
+  ok(tree.role==='dev' && lstatSync(join(directory(cwd),'.git')).isFile(),'linked writer checkout required')
+  const admin=directory(word(cwd,'rev-parse','--absolute-git-dir'))
+  ok(word(cwd,'symbolic-ref','--short','HEAD')===tree.branch,'writer branch changed')
+  // Durable per-worktree, not per process, recipient, spool or branch-name cache.
+  writeFileSync(join(admin,'murcott-n7-writer'),key+'\n',{flag:'wx',mode:0o600,flush:true})
+}
+export const digest = b => createHash('sha256').update(b).digest('hex')

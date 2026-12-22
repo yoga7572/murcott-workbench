@@ -1,4 +1,5 @@
 import test from "node:test";
+import {REFUSALS} from "../core/refusals.mjs";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {language, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, placeNote, share, ROOM, links, gate, coalescer} from "../web/model.mjs";
@@ -113,15 +114,15 @@ const scripts = readdirSync(web).filter(f=>/\.m?js$/.test(f));
 const stated = {
   stage:["todo","working","deciding","returned","accepted","pending","opened","sent","ended","received","fault","replaced","unknown"],
   fault:["open_failed","not_sent","not_ready","awaiting_answer","send_unknown","terminal_exited","terminal_error","terminal_unreachable"],
-  need:["answer","returned","deciding","working","candidate","question","delivery","denied","flag"], source:["message","code","terminal","doc","wiki"],
+  need:["answer","stopped","returned","deciding","working","candidate","question","delivery","denied","flag"], source:["message","code","terminal","doc","wiki"],
   term:["live","finished","unknown"], delivery:["queued","sent","unknown"], verdict:["PASS","FAIL"], status:["A","M","D","R"],
-  check:["none","undeclared","queued","running","passed","failed","skipped"], evCheck:["passed","failed","skipped"], skip:["dirty","unreadable","commit_missing","host_error"], stale:["replaced","rerun"],
+  check:["none","undeclared","queued","running","passed","failed","skipped"], evCheck:["passed","failed","skipped"], skip:["dirty","not_head","unreadable","commit_missing","host_error"], stale:["replaced","rerun"],
   verb:["read","look","edit","run","web","other"], did:["read","look","edit","run","web","other"]
 };
 test("every key the page asks for, and every code the contract states, has words",()=>{
   for (const f of scripts) for (const [,k] of source(f).matchAll(/\b(?:tr|phrase|count)\("([A-Za-z_]+)"(?!\s*\+)/g)) assert.ok(k in en,f+": "+k);
   for (const [group,codes] of Object.entries(stated)) for (const c of codes) assert.ok(group+"_"+c in en,group+"_"+c);
-  for (const [,list] of source("forms.mjs").matchAll(/const KNOWN = \[([^\]]+)\]/g)) for (const [,c] of list.matchAll(/"(\w+)"/g)) assert.ok("err_"+c in en,c);
+  for (const lang of [en,hans,hant]) for (const c of REFUSALS) assert.ok(lang["err_"+c],c);
   for (const k of Object.keys(en)) for (const lang of [hans,hant])
     assert.deepEqual([...lang[k].matchAll(/\{\w+\}/g)].map(m=>m[0]).filter(v=>!en[k].includes(v)&&!k.endsWith("_one")),[],k);
 });

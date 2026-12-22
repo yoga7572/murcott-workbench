@@ -25,6 +25,12 @@ function result(r, k) {
     r.tail ? el("pre", r.tail, "mono") : hint(tr("printedNothing")),
     box("p", "small sum", el("span", tr(r.bytes > new TextEncoder().encode(r.tail).length ? "outputCut" : "outputAll", {n: num(r.bytes)})), el("code", "SHA-256 " + r.sha256))));
 }
+// What the host will run once the agent reports, named before the work is handed over.
+export function checkPlan(plan) {
+  const commands = list(plan?.commands), auto = plan?.auto !== false; if (!commands.length) return null;
+  const n = box("div", "plan", el("p", tr(auto ? "planAuto" : "planManual"), "small"), box("ul", "", ...commands.map(c => box("li", "", el("code", c)))));
+  n.dataset.key = "check-plan"; return n;
+}
 const staleTag = c => c.stale ? el("span", tr("stale_" + c.stale), "badge") : null;
 const body = c => c.state === "skipped" ? el("p", tr("skip_" + (c.reason ?? "host_error")), "small") : list(c.results).map((r, i) => result(r, c.id + "-" + i));
 // The card in the conversation: whose run, which commit, and every command.

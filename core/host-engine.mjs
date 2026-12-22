@@ -165,12 +165,12 @@ export function engine(store,{adapters={},clock=Date.now,onAppend=()=>{}}={}) {
   }
   function liveJob(p,w) {
     const line=view(p,w.task,p.owner).lines.find(l=>l.job===w.job)
-    check(line && !line.voided && !line.receipt,409,'inactive dispatch')
+    check(line && !line.voided && !line.receipt,409,'inactive dispatch','replaced')
   }
   function render(p,w) {
     const rendered=parts(p,w).text, packet=Buffer.from(rendered,'utf8')
     check(packet.toString('utf8')===rendered,400,'packet contains invalid Unicode')
-    check(packet.length<=256*1024,413,'packet too large; narrow open evidence explicitly')
+    check(packet.length<=256*1024,413,'packet too large; narrow open evidence explicitly','packet_too_large')
     return packet
   }
   function issue(p,w,status,socket) {
@@ -347,12 +347,12 @@ export function engine(store,{adapters={},clock=Date.now,onAppend=()=>{}}={}) {
       get:(path,q={})=>route(a,'GET',['v1','projects',p.id,...path],new URLSearchParams(q),null,null),
       issue(ref,task,seat,packet,socket) {
         const w=job(ref,task,seat,packet), old=wakeOf(p,w)
-        check(!old || old.status==='issued',409,'packet already sent')
+        check(!old || old.status==='issued',409,'packet already sent','already_sent')
         liveJob(p,w); render(p,w)
         return issue(p,w,'issued',socket)
       },
       packet(ref,task,seat) {
-        const w=wakeOf(p,{task,k:'job',ref,seat}); check(w,409,'no issued credential')
+        const w=wakeOf(p,{task,k:'job',ref,seat}); check(w,409,'no issued credential','not_open')
         liveJob(p,w); return render(p,w)
       },
       mark(ref,task,seat,status,bytes) {

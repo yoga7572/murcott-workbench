@@ -1,3 +1,4 @@
+import './own-home.mjs'
 import http from 'node:http'
 import { execFile,execFileSync } from 'node:child_process'
 import { mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync } from 'node:fs'

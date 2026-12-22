@@ -4,7 +4,7 @@ import { existsSync,mkdirSync,mkdtempSync,realpathSync,rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
-import { exportCommit,inspectCandidate } from './dispatch/workspace.mjs'
+import { branchTip,exportCommit,inspectCandidate } from './dispatch/workspace.mjs'
 import { note } from './ui/cards.mjs'
 import { isCommit } from './ui/diff.mjs'
 import { redact } from './ui/files.mjs'
@@ -67,13 +67,18 @@ export function createChecks({repo,ledger,fleet,path,auto,seconds,changed}) {
   const queue=new Map(), tried=new Set(), stop=new AbortController()
   let working=Promise.resolve()
   // Why this candidate cannot be checked, or null. The seat's word is enough to
-  // refuse. To accept, the host looks at the checkout itself while there is one.
+  // refuse. To accept, the host looks at the checkout itself.
   function obstacle(c,dispatch) {
     if(!isCommit(repo,c.cand)) return 'commit_missing'
     const said=note(c.text).dirty, tree=fleet.route(dispatch.id)?.tree
-    if(said===true) return 'dirty'
-    if(!tree || !existsSync(tree.cwd)) return said===false ? null : 'unreadable'
-    try {return inspectCandidate(tree).dirty ? 'dirty' : null} catch {return 'unreadable'}
+    if(!tree) return 'unreadable'
+    try {
+      // A released checkout was clean, and its branch still says where it stood.
+      const here=existsSync(tree.cwd);if(!here && said!==false) return 'unreadable'
+      const now=here ? inspectCandidate(tree) : {commit:branchTip(tree),dirty:false}
+      // A seat can name any commit. Only the one its work stands at is the work.
+      return now.commit!==c.cand ? 'not_head' : said===true || now.dirty ? 'dirty' : null
+    } catch {return 'unreadable'}
   }
   async function run({c,dispatch,start}) {
     const live=queue.get(c.id)

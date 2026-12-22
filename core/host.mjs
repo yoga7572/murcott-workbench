@@ -3,7 +3,7 @@ import { chmodSync, lstatSync, realpathSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
-import { check, keyOK, openStore, initProject } from './host-store.mjs'
+import { check, hash, keyOK, openStore, initProject, privateDir } from './host-store.mjs'
 import { engine, HOST_VERSION } from './host-engine.mjs'
 import { PRODUCT_NAME, ENV_PREFIX } from '../mods/workbench/product.mjs'
 
@@ -25,6 +25,17 @@ const listen=(s,addr)=>new Promise((yes,no)=>{
   const fail=e=>{s.off('listening',ok);no(e)}, ok=()=>{s.off('error',fail);yes()}
   s.once('error',fail);s.once('listening',ok);s.listen(addr)
 })
+// The system allows a socket name about 103 bytes, and a data directory can be longer.
+// So the socket has a short name of its own, made from the data directory, in a
+// directory only this user can open. /tmp is second: programs that a CLI confines may
+// still write there, and could put a socket of their own in its place.
+export function socketFor(root,home=homedir()) {
+  const leaf=hash(root).slice(0,16)+'.sock'
+  const dir=[join(home,'.murcott','run'),join(realpathSync('/tmp'),'murcott-'+process.getuid())]
+    .find(d=>Buffer.byteLength(join(d,leaf))<=103)
+  privateDir(dir)
+  return join(dir,leaf)
+}
 // surface({engine,socket,changed}) returns an async handler (req,res) that answers
 // a request itself and resolves true, or resolves false to leave it to the /v1 API.
 export async function startHost({root,port=null,adapters={},clock=Date.now,ownerFiles=true,
@@ -32,7 +43,9 @@ export async function startHost({root,port=null,adapters={},clock=Date.now,owner
   check(port===null || Number.isInteger(port) && port>=0 && port<=65535)
   const st=openStore(root,{ownerFiles})
   const e=engine(st,{adapters,clock,onAppend:(p,id)=>{onAppend(p,id);appended()}})
-  const socket=join(st.host,'murcott.sock'), peers=new Set(), servers=[], conns=new Set()
+  let socket
+  try {socket=socketFor(st.root)} catch(err) {st.close();throw err}
+  const peers=new Set(), servers=[], conns=new Set()
   let timer,closing=false,ownedSocket=false
   const pump=client=>{
     try {
@@ -101,7 +114,6 @@ export async function startHost({root,port=null,adapters={},clock=Date.now,owner
     } finally { st.close() }
   }
   try {
-    check(Buffer.byteLength(socket)<=103,400,'Unix socket path too long; choose a shorter private root')
     const old=lstatSync(socket,{throwIfNoEntry:false})
     if(old) { check(old.isSocket(),500,'unexpected file at socket path');unlinkSync(socket) }
     await listen(server(),{path:socket}); ownedSocket=true; chmodSync(socket,0o600)

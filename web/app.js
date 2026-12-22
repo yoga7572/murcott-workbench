@@ -1,12 +1,13 @@
-import {S, alone, seatBusy, $, tr, backend, lang, useLocale, num, ago, date, took, list, taskRow, strings, phone, narrow, keep, recall, unread} from "./state.mjs";
+import {S, alone, seatBusy, $, tr, words, refusal, backend, lang, useLocale, num, ago, date, took, list, taskRow, strings, phone, narrow, keep, recall, unread} from "./state.mjs";
 import {children} from "./dom.mjs";
 import {links} from "./model.mjs";
-import {el, box, btn, rowBtn, hint, icon, stageMark, avatar, spin, named, said} from "./bits.mjs";
+import {el, box, btn, rowBtn, hint, icon, stageMark, avatar, spin, named, said, copyText} from "./bits.mjs";
 import {api, onNet, invalidate, refresh, show, closeTab, stopRetry, dropStream, requireLogin} from "./net.mjs";
 import {openForm, dismiss, saveDraft, showIssue, refreshReview} from "./forms.mjs";
 import {rail, needsPage, agentsPage, tasksPage, mobileNav, newTask, isMac} from "./rail.mjs";
 import {chatPage, terminalPage} from "./stream.mjs";
 import {sideBar, sideBody, judgeDock, mountLineEdit, showPlace, widePage} from "./review.mjs";
+import {checkPlan} from "./checks.mjs";
 import {layout} from "./split.mjs";
 import {renderComposer} from "./composer.mjs";
 import {settingsPage, applyTheme} from "./settings.mjs";
@@ -58,7 +59,7 @@ function bar() {
 function newPage() {
   const d = S.drafts.get("new"), seats = list(S.state?.seats).filter(s => s.name), now = seats.some(s => s.id === d?.to) ? d.to : seats[0]?.id;
   return box("div", "column hero", el("h1", tr("heroTitle")), el("p", tr("heroText", {project: S.state?.project?.name ?? ""}), "muted"),
-    box("div", "agents-pick", ...seats.map(s => { const b = rowBtn("pick-" + s.id, "agent-pick", () => newTask(s.id), false, avatar(s.id), box("span", "two", el("span", s.name, "top"), el("span", tr({received: "stage_received", working: "stage_working"}[s.state] ?? s.state), "sub"))); b.setAttribute("aria-pressed", String(s.id === now)); return b; })));
+    box("div", "agents-pick", ...seats.map(s => { const b = rowBtn("pick-" + s.id, "agent-pick", () => newTask(s.id), false, avatar(s.id), box("span", "two", el("span", s.name, "top"), el("span", tr({received: "stage_received", working: "stage_working"}[s.state] ?? s.state), "sub"))); b.setAttribute("aria-pressed", String(s.id === now)); return b; })), checkPlan(S.state?.project?.checks));
 }
 function searchPage() {
   const input = el("input", null, "", "q"); input.type = "search"; input.setAttribute("aria-label", tr("searchHint")); input.placeholder = tr("searchHint"); input.id = "searchText";
@@ -96,7 +97,13 @@ function notice() {
   if (!S.auth) return [];
   if (!navigator.onLine) return [box("div", "banner", icon("offline"), el("span", S.last ? tr("offlineSince", {t: date(S.last)}) : tr("offline")))];
   if (S.error) return [box("div", "banner bad", icon("alert"), el("span", tr(S.error)), btn("retry-read", tr("retry"), invalidate, {cls: "small"}))];
-  return [];
+  // Everything that keeps work from starting, before anybody presses a button.
+  return list(S.state?.setup).map(({code, ...detail}, i) => {
+    const n = box("div", "banner setup", icon("alert", "needs"), el("span", words(refusal(code, detail))),
+      detail.fix ? btn("fix" + i, tr("copyFix"), ev => copyText(detail.fix, ev.currentTarget), {cls: "small"}) :
+      code === "worktree_limit" && S.view !== "settings" ? btn("free-one", tr("showCopies"), () => show("settings"), {cls: "small"}) : null);
+    n.dataset.key = "setup-" + code + i; return n;
+  });
 }
 let paintedLang = "";
 function paint() {

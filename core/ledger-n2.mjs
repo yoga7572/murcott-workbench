@@ -46,7 +46,7 @@ export function checkField(c,k) {
     case 'status': need(v === 'open' || v === 'done','flag status'); break;
     case 'checks': need(commands(v),'expected 1 to 64 commands'); break;
     case 'results': need(Array.isArray(v) && v.length > 0 && Array.from(v).every(ran),'invalid check results'); break;
-    case 'reason': need(['dirty','unreadable','commit_missing','host_error'].includes(v),'check reason'); break;
+    case 'reason': need(['dirty','not_head','unreadable','commit_missing','host_error'].includes(v),'check reason'); break;
     case 'start': need(v === 'auto' || v === 'owner','check start'); break;
     default: return false;
   }

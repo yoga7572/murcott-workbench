@@ -5,11 +5,13 @@ import { join, resolve } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { init, ledgerFor } from './ledger.mjs'
 import { ident, verifyDevice } from './ledger-auth.mjs'
+import { quoted } from './refusals.mjs'
 
 export const secret = () => randomBytes(32).toString('base64url')
 export const hash = s => createHash('sha256').update(s).digest('hex')
-export function check(ok, status=400, message='invalid request') {
-  if (!ok) throw Object.assign(Error(message), {status})
+// `code` is for refusals the page can meet; see refusals.mjs.
+export function check(ok, status=400, message='invalid request', code) {
+  if (!ok) throw Object.assign(Error(message), {status, ...(code ? {code} : {})})
 }
 export const keyOK = s => ident(s) && s!=='.' && s!=='..'
 export const object = x => x!==null && typeof x==='object' && !Array.isArray(x)
@@ -17,11 +19,11 @@ export function keys(o, allowed) {
   return object(o) && Object.keys(o).every(k => allowed.includes(k))
 }
 
-function privateDir(path) {
+export function privateDir(path) {
   mkdirSync(path, {recursive:true,mode:0o700})
   const s=lstatSync(path)
   check(s.isDirectory() && s.uid===process.getuid() && !(s.mode & 0o077),
-    500,'private directory required: '+path)
+    500,'private directory required: '+path+(s.isDirectory() && s.uid===process.getuid() ? '; run: chmod 700 '+quoted(path) : ''))
 }
 // Durable lock FILE; SQLite's exclusive OS lock goes away on process death.
 // Never unlink or replace this file, even on orderly shutdown.

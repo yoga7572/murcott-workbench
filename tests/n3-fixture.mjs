@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import './own-home.mjs'
 import http from 'node:http'
 import { mkdtempSync,mkdirSync,readFileSync,rmSync } from 'node:fs'
 import { join } from 'node:path'

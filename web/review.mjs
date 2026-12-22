@@ -1,5 +1,5 @@
 // The right side: what to check before deciding, the task itself, and the project's notes.
-import {S, $, tr, who, num, count, clock, date, strings, present, narrow, cards, candidates, dispatches, candidate, mayDo, can, list, shortSHA, key, docked} from "./state.mjs";
+import {S, $, tr, words, who, num, count, clock, date, strings, present, narrow, cards, candidates, dispatches, candidate, mayDo, can, list, shortSHA, key, docked} from "./state.mjs";
 import {el, join, box, btn, rowBtn, hint, icon, avatar, name, prose, stats, pathName, copyText, said} from "./bits.mjs";
 import {counterReview, diffAnchor} from "./model.mjs";
 import {show, sliceDiff, taskURL, paint, invalidate} from "./net.mjs";
@@ -181,5 +181,5 @@ export function mountLineEdit() {
   }
   field.readOnly = stop; $("lineSubmit").disabled = !!w?.busy || !allowLine(e);
   $("lineSubmit").textContent = tr(w?.busy ? "busy" : w?.retry ? "retry" : "addCounter");
-  $("lineIssue").textContent = w?.issue ? tr(w.issue) : "";
+  $("lineIssue").textContent = w?.issue ? words(w.issue) : "";
 }

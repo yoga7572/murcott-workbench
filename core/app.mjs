@@ -32,14 +32,14 @@ export function loadConfig(root) {
   need(keys(w,['parent','max']) && (w.max===undefined || Number.isSafeInteger(w.max) && w.max>0),'invalid worktrees')
   need(keys(t,['backend','socket']) && /^[a-z]+$/.test(t.backend??'') && isAbsolute(t.socket??''),'invalid terminal')
   const parent=w.parent ?? join(root,'worktrees')
-  if(!existsSync(parent)) mkdirSync(parent,{mode:0o700})
+  if(!existsSync(parent)) mkdirSync(parent,{recursive:true,mode:0o700})
   const own=[...new Set([dirname(process.execPath),...(process.env.PATH??'').split(delimiter)].filter(isAbsolute))].join(delimiter)
   need(Array.isArray(c.seats) && c.seats.length,'at least one seat is required')
   const seats=c.seats.map(s=>{
     need(keys(s,['id','name','vendor','command','path']) && ident(s.id) && text(s.name) && text(s.vendor),'invalid seat')
     need(s.id!==(p.owner??'owner') && s.id!=='owner','a seat cannot be the owner')
-    need(Array.isArray(s.command) && s.command.every(text) && isAbsolute(s.command[0]) && existsSync(s.command[0]),
-      'seat '+s.id+': command must start with an existing absolute path')
+    need(Array.isArray(s.command) && s.command.every(text) && isAbsolute(s.command[0]),
+      'seat '+s.id+': command must start with an absolute path') // a missing program is shown on the page
     return {...s,path:s.path ?? own}
   })
   need(new Set(seats.map(s=>s.id)).size===seats.length,'duplicate seat id')

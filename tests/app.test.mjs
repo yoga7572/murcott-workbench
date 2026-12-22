@@ -21,13 +21,15 @@ test('sign in once, then read state and task in the frozen shape',async t=>{
   await task(ui)
   const state=await ui.get('/ui/state'), want=sample('state')
   assert.deepEqual(shape(state),shape(want))
+  for(const k of ['project','worktrees']) assert.deepEqual(shape(state[k]),shape(want[k]))
+  assert.deepEqual([state.setup,state.worktrees],[[],{used:0,max:5,held:[]}])
   assert.deepEqual(shape(state.seats[0]),shape(want.seats[0]));assert.deepEqual(shape(state.tasks[0]),shape(want.tasks[0]))
   assert.deepEqual(state.tasks,[{id:'T1',title:'入口無聲失敗',stage:'todo',needsMe:false}])
   const v=await ui.get('/ui/tasks/T1'), like=sample('task')
   assert.deepEqual(shape(v),shape(like));assert.deepEqual(v.task,{id:'T1',title:'入口無聲失敗',acceptance:DONE})
   assert.deepEqual(v.cards.map(c=>[c.type,c.by,c.text]),[['message','owner',ASK],['rule','owner',DONE]])
   for(const c of v.cards) assert.deepEqual(shape(c),shape(like.cards.find(x=>x.type===c.type)))
-  assert.match(v.cards[0].at,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/)
+  assert.match(v.cards[0].at,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/)
 })
 
 test('a signed-in client adds a device; a stranger, an old code and a wrong origin cannot',async t=>{
@@ -69,7 +71,7 @@ async function delivered(x,id,change) {
   for(const [args,input] of [[['candidate','改為比對真實路徑']],[['receipt','--done'],'tests 4 pass 4 fail 0\n']]) {
     const r=await seat(term,args,input);assert.equal(r.code,0,r.err)
   }
-  return {term,cand:git('rev-parse','HEAD')}
+  term.status='idle';return {term,cand:git('rev-parse','HEAD')} // it said its last words
 }
 const edit=cwd=>{
   writeFileSync(join(cwd,'entry.mjs'),'one\nTWO\nthree\n');rmSync(join(cwd,'old.txt'))
@@ -129,8 +131,10 @@ test('request to verdict: dispatch, trust pause, packet, candidate, diff, return
   assert.equal((await ui.post('/ui/tasks/T1/judge',{id:'j1',cand,verdict:'FAIL',text:'第二行還是錯的',seen:['x1'],judged:null})).unsigned,true)
   s=await ui.get('/ui/state');assert.equal(s.tasks[0].stage,'returned');assert.deepEqual(s.queues.decide,[])
 
+  // The same line goes on in the same working copy, with what was left in it.
   const redo=await delivered(x,'d2',cwd=>{
-    assert.equal(readFileSync(join(cwd,'entry.mjs'),'utf8'),'one\nTWO\nthree\n','redo starts from the returned candidate')
+    assert.equal(cwd,term.cwd);assert.equal(git('rev-parse','HEAD'),cand,'redo starts from the returned candidate')
+    assert.equal(readFileSync(join(cwd,'entry.mjs'),'utf8'),'later\n')
     writeFileSync(join(cwd,'entry.mjs'),'one\n2\nthree\n')
   })
   assert.ok(readFileSync(JSON.parse(/Task packet: ("[^"]+")/.exec(redo.term.typed[0])[1]),'utf8').includes('第二行還是錯的'))
@@ -171,7 +175,7 @@ test('an unknown send is reported and never repeated; dispatching again still wo
 
 test('every write is refused from another origin, without a session, or with a reused id',async t=>{
   const x=await boot(t), {app,ui}=x;await task(ui)
-  const paths=['/ui/tasks','/ui/tasks/T1/say','/ui/tasks/T1/dispatch','/ui/dispatch/d1/open','/ui/dispatch/d1/send',
+  const paths=['/ui/tasks','/ui/tasks/T1/say','/ui/tasks/T1/dispatch','/ui/dispatch/d1/open','/ui/dispatch/d1/send','/ui/dispatch/d1/release',
     '/ui/tasks/T1/counter','/ui/tasks/T1/judge','/ui/tasks/T1/check','/ui/settings','/ui/start']
   for(const path of [...paths,'/ui/login']) for(const Origin of ['http://evil.example','null',app.origin.replace('127.0.0.1','localhost')]) {
     const r=await ui.raw('POST',path,{body:{id:'z',code:'x'},headers:{Origin}})
@@ -236,7 +240,8 @@ test('restart rebuilds the cards and finds running programs again without starti
 
 test('a full worktree parent refuses the dispatch and removes nothing',async t=>{
   const x=await boot(t,{max:1});await task(x.ui);await opened(x)
-  await assert.rejects(x.ui.post('/ui/tasks/T1/dispatch',{id:'d2',seat:'claude',role:'dev'}),{status:409,code:'worktree_limit',error:/1 of 1/})
+  await task(x.ui,'T2')
+  await assert.rejects(x.ui.post('/ui/tasks/T2/dispatch',{id:'d2',seat:'claude',role:'dev'}),{status:409,code:'worktree_limit',error:/1 of 1/})
   assert.equal(readdirSync(x.p.trees).length,1);assert.equal((await card(x,'d1')).stage,'opened')
 })
 

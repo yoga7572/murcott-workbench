@@ -85,7 +85,8 @@ test('an interrupted checkout is continued although it holds the last place',asy
   prepareWriter({repo:x.p.repo,parent:x.p.trees,leaf,branch:'murcott/'+leaf,base:x.p.base,meta:x.p.meta}) // then the host died
   await x.ui.post('/ui/dispatch/d1/open',{id:'o'})
   assert.equal(x.backend.terminals.length,1);assert.deepEqual(readdirSync(x.p.trees),[leaf])
-  await assert.rejects(dispatch(x,'d2'),{code:'worktree_limit'})
+  await x.ui.post('/ui/tasks',{id:'T2',title:'t',text:ASK,acceptance:DONE})
+  await assert.rejects(x.ui.post('/ui/tasks/T2/dispatch',{id:'d2',seat:'claude',role:'dev'}),{code:'worktree_limit'})
 })
 for(const where of ['its final name','a draft']) test('an unfinished review export under '+where+' is replaced by a whole one',async t=>{
   const x=await boot(t,{max:2});await make(x.ui);const term=await ready(x);await x.ui.post('/ui/dispatch/d1/send',{id:'s'})

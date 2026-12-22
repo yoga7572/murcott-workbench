@@ -30,7 +30,7 @@ async function deliver(x,id,change,{report='tests 4 pass 4 fail 0\n',late=()=>{}
   for(const [args,input] of [[['candidate',note]],[['receipt',work],report]]) {
     const r=await seat(term,args,input);assert.equal(r.code,0,r.err)
   }
-  return {term,cand:git('rev-parse','HEAD')}
+  term.status='idle';return {term,cand:git('rev-parse','HEAD')}
 }
 const asSeat=(term,body)=>call('http://unused','POST','/v1/projects/demo/events',{body,
   headers:{Authorization:'Bearer '+term.env.MURCOTT_TOKEN},socketPath:term.env.MURCOTT_SOCKET})

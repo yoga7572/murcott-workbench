@@ -1,7 +1,8 @@
-import {S, $, tr, backend, lang, useLocale, keep, clock, took, list, strings} from "./state.mjs";
+import {S, $, tr, num, taskRow, key, backend, words, refusal, lang, useLocale, keep, clock, took, list, strings} from "./state.mjs";
 import {el, box, btn, avatar, copyText} from "./bits.mjs";
 import {locales} from "./model.mjs";
-import {api, writes, invalidate, paint, requireLogin} from "./net.mjs";
+import {inlineWrite, inlineIssue, busy, canWrite} from "./forms.mjs";
+import {show, segment, api, writes, invalidate, paint, requireLogin} from "./net.mjs";
 
 const NAMES = {en: "English", "zh-Hans": "简体中文", "zh-Hant": "繁體中文"};
 let saving = false, issue = "", pairing = false, pairIssue = "", pairTimer = null;
@@ -21,7 +22,7 @@ async function setLocale(next) {
   try { await writes.write("settings", "/ui/settings", {locale: next}, api); useLocale(next); invalidate(); }
   catch (err) {
     if (err.status === 401) return requireLogin("session");
-    issue = err.definite ? "writeError" : "retrySame";
+    issue = err.definite ? refusal(err.code, err.detail, err.why) : "retrySame";
   } finally { saving = false; paint(); }
 }
 async function pair() {
@@ -44,6 +45,17 @@ const pick = (k, options, now, set, off) => {
   const n = box("div", "segment", ...options.map(([v, label]) => btn(k + v, label, () => set(v), {on: v === now, off})));
   n.setAttribute("role", "group"); return n;
 };
+// Who holds a place. Only finished, clean work can give it back; the host says which.
+function copies() {
+  const w = S.state?.worktrees; if (!w) return null;
+  return box("section", "sheet", setting(tr("copies"), tr("copiesNote"), el("span", tr("copiesUsed", {n: num(w.used), max: num(w.max)}), "small")),
+    ...list(w.held).map(x => {
+      const k = key("release", x.ref), b = busy(k);
+      return box("div", "setting", avatar(x.seat), box("div", "two", el("h2", taskRow(x.task)?.title ?? tr("task")), el("p", tr(x.release ? "copyFree" : "copyHeld"), "sub")),
+        x.release || b ? btn(k, tr(b?.busy ? "busy" : b?.retry ? "retry" : "do_release"), () => inlineWrite(k, "/ui/dispatch/" + segment(x.ref) + "/release", {}), {cls: "small", off: !canWrite() || !!b?.busy}) :
+          btn("held-" + x.ref, tr("openTask"), () => show("task", {task: x.task, ref: x.ref}), {cls: "link"}), inlineIssue(k));
+    }));
+}
 export function settingsPage() {
   const waiting = writes.pending("settings"), field = S.pair && el("code", S.pair.url, "url");
   const left = S.pair && el("span", tr("expiresIn", {t: took(Date.parse(S.pair.expires) - Date.now())}));
@@ -52,7 +64,7 @@ export function settingsPage() {
     el("h1", tr("settings")),
     box("section", "sheet",
       setting(tr("language"), tr("languageNote"), pick("locale-", [...locales.map(l => [l, NAMES[l]]), ["system", tr("followSystem")]], lang.setting, setLocale, saving || !!waiting || !navigator.onLine),
-        waiting && !saving ? btn("locale-retry", tr("retry"), () => setLocale(lang.setting), {cls: "small"}) : null, issue ? el("p", tr(issue), "issue") : null),
+        waiting && !saving ? btn("locale-retry", tr("retry"), () => setLocale(lang.setting), {cls: "small"}) : null, issue ? el("p", words(issue), "issue") : null),
       setting(tr("theme"), tr("themeNote"), pick("theme-", ["light", "dark", "system"].map(t => [t, tr("theme_" + t)]), S.theme, t => { S.theme = t; keep("theme", t); applyTheme(); paint(); }))),
     box("section", "sheet",
       setting(tr("pair"), tr("pairNote"), S.pair ? null : btn("pair", tr(pairing ? "busy" : "pairMake"), pair, {off: pairing || !navigator.onLine}), pairIssue ? el("p", tr(pairIssue), "issue") : null),
@@ -61,5 +73,6 @@ export function settingsPage() {
     box("section", "sheet",
       ...list(S.state?.seats).map(s => box("div", "setting", avatar(s.id), box("div", "two", el("h2", s.name), el("p", s.vendor ?? "", "sub")), el("span", tr({received: "stage_received", working: "stage_working"}[s.state] ?? s.state ?? "unknown"), "small"))),
       setting(tr("terminalBackend"), null, el("span", strings(backend(), tr(S.state?.terminal?.reachable ? "reachable" : "unreachable")), "small " + (S.state?.terminal?.reachable ? "" : "bad")))),
+    copies(),
     btn("reload", tr("reload"), () => location.reload(), {cls: "ghost small"}));
 }

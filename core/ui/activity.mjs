@@ -204,7 +204,8 @@ async function unpack(path,most) {
   return Buffer.concat(parts)
 }
 
-// `task`: {ref,kind,cwd,opened,opening}. `opening` is the line Murcott itself typed.
+// `task`: {ref,kind,cwd,opened,until,opening}. `until()` is when the next round took over the
+// same checkout, or null. `opening` is the line Murcott itself typed.
 function follow(task,root,clock) {
   const api=KINDS[task.kind], epoch=hash(task.ref+clock()+Math.random()).slice(0,8)
   const items=[], byKey=new Map(), files=new Map()
@@ -239,7 +240,7 @@ function follow(task,root,clock) {
     for(const line of end<0 ? [] : head.subarray(0,end).toString('utf8').split('\n')) {
       const row=parse(line), h=row && api.head(object(row));if(!h) continue
       let same=h.cwd===task.cwd;if(!same) try {same=realpathSync(h.cwd)===task.cwd} catch {}
-      f.use=same && !h.nested && (h.at===null || h.at>=task.opened-2000);f.start=h.at??0
+      f.use=same && !h.nested && (h.at===null || h.at>=task.opened-2000 && h.at<(task.until?.() ?? Infinity)-2000);f.start=h.at??0
       return
     }
     if(size>=CHUNK || f.packed) f.use=false

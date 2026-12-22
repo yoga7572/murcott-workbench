@@ -118,9 +118,10 @@ test('AC-29: N3 delivery, custom template, candidate then scoped locally verifie
     }}
   }})
   f=await n3(t,{adapters})
-  const sock=relative(realpathSync(f.root),realpathSync(dirname(f.socket)))
+  const sock=relative(realpathSync(process.env.HOME), // the home own-home.mjs made for this process
+    realpathSync(dirname(f.socket)))
   assert.ok(!sock.startsWith('..')&&!isAbsolute(sock)&&Buffer.byteLength(f.socket)<=100,
-    'use the N3 fixture’s exclusive short socket directory, not TMPDIR')
+    'use the short socket directory in the fixture’s own home, not TMPDIR')
   await f.seed();await f.dev()
   const deliver=async(ref,seat)=>{
     try {return await f.deliver(ref,seat)}

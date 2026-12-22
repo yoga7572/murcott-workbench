@@ -12,6 +12,12 @@
   "checks": { "auto": true, "seconds": 600 },
   "seats": [
     { "id": "claude", "name": "Claude Code", "vendor": "anthropic", "command": ["/absolute/path/to/claude"] },
-    { "id": "codex", "name": "Codex", "vendor": "openai", "command": ["/absolute/path/to/codex"] }
+    { "id": "codex", "name": "Codex", "vendor": "openai", "command": [
+      "/absolute/path/to/codex", "-s", "workspace-write",
+      "-c", "sandbox_workspace_write.network_access=true",
+      "-c", "shell_environment_policy.inherit=\"all\"",
+      "-c", "shell_environment_policy.ignore_default_excludes=true",
+      "-c", "shell_environment_policy.include_only=[\"PATH\",\"HOME\",\"USER\",\"LOGNAME\",\"SHELL\",\"TMPDIR\",\"LANG\",\"TERM\",\"MURCOTT_PROJECT\",\"MURCOTT_SOCKET\",\"MURCOTT_TASK\",\"MURCOTT_TOKEN\"]"
+    ] }
   ]
 }

@@ -14,13 +14,15 @@ export function segment(id) {
 }
 export const taskURL = id => "/ui/tasks/" + segment(id);
 
+// Refused before anything was done, although the status says the fault is on the host's side.
+const SETTLED = ["checkout_failed", "terminal_unreachable"];
 export async function api(url, body) {
   const res = await fetch(url, {method: body === undefined ? "GET" : "POST", credentials: "same-origin",
     cache: "no-store", redirect: "error", ...(body === undefined ? {signal: AbortSignal.timeout(20000)} : {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})});
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw Object.assign(new Error("HTTP " + res.status), {status: res.status, code: data.code,
-      definite: res.status >= 400 && res.status < 500 && res.status !== 408});
+    throw Object.assign(new Error("HTTP " + res.status), {status: res.status, code: data.code, why: data.error, detail: data.detail,
+      definite: res.status >= 400 && res.status < 500 && res.status !== 408 || SETTLED.includes(data.code)});
   }
   if (body !== undefined) return res.json().catch(() => ({})); // the write happened either way
   const data = await res.json();

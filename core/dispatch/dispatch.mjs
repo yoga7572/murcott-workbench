@@ -65,7 +65,7 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter,syncDir=sy
       [r.rev,r.gen].every(n=>Number.isSafeInteger(n) && n>0) &&
       ['dev','review'].includes(r.tree?.role) && safePath(r.tree.cwd),'invalid dispatch route')
     mkdirSync(a.dir,{recursive:true,mode:0o700});syncDir(dirname(a.dir))
-    if(r.tree.role==='dev') bindWriter(r.tree,ref)
+    if(r.tree.role==='dev') bindWriter(r.tree,ref,r.after??null)
     save(a,'route.json',r);a.route=r
   }
   async function look(a) {

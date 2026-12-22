@@ -15,8 +15,8 @@ const page = await openPage(url => {
   if (url === "/ui/state") return host.state;
   if (url === "/ui/tasks/T1") return host.task;
   if (url.startsWith("/ui/tasks/T1/diff")) return host.diff;
-  if (url.startsWith("/ui/tasks/T1/activity")) return {...host.activity, dispatch: "d1", more: false};
-  if (url.startsWith("/ui/tasks/T1/terminal")) return host.terminal;
+  if (url.startsWith("/ui/tasks/T1/activity")) return url.includes("d2") ? {...host.activity, dispatch: "d2", seat: "codex", state: "waiting", items: [], more: false} : {...host.activity, dispatch: "d1", more: false};
+  if (url.startsWith("/ui/tasks/T1/terminal")) return {...host.terminal, dispatch: url.split("dispatch=")[1]};
 });
 const {S} = await import("../web/state.mjs"), {invalidate, paint} = await import("../web/net.mjs");
 const {counterReview} = await import("../web/model.mjs");
@@ -58,7 +58,7 @@ test("a view has one main button", async () => {
   await page.click($('[data-key="side-close"]')); assert.deepEqual(names(), ["Return"]); assert.ok($(".decide").querySelector(".go"), "alone, the card has it");
   $("#chatText").value = "words"; for (const f of $("#chatText").listeners.input) f(); assert.deepEqual(names(), ["Return"], "also while writing");
   // Work that waits to be opened, below a candidate that waits.
-  host.task.cards.push({...card("d1"), id: "d2", gen: 2, stage: "pending", actions: ["open", "send"]}); await reload(); assert.deepEqual(names(), ["Return"]);
+  host.task.cards.push({...card("d1"), id: "d9", gen: 3, stage: "pending", actions: ["open", "send"]}); await reload(); assert.deepEqual(names(), ["Return"]);
   const c = card("cand1"), actions = c.actions; c.actions = []; await reload(); assert.equal(names().length, 1); assert.ok($(".after").querySelector(".go"));
   host.task.cards.pop(); await reload(); assert.deepEqual(page.mains().map(n => n.id), ["chatSend"], "else the composer");
   $("#chatText").value = ""; for (const f of $("#chatText").listeners.input) f();
@@ -108,4 +108,37 @@ test("ages on the left follow the language", async () => {
     host.state.locale = locale; await reload();
     const ages = all("#rail .age").map(n => n.textContent.replace(/\s/g, "")).filter(Boolean); assert.ok(ages.length); for (const x of ages) assert.equal(x, unit);
   }
+});
+
+test("needs you: every seat that waits has a row there and a card in its task", async () => {
+  host.state.locale = "en"; await reload();
+  const rows = () => all("#rail .need").map(n => n.dataset.key);
+  assert.deepEqual(rows(), ["need-candidate-cand1", "need-answer-d2", "need-answer-d3"]);
+  card("d1").waiting = "answer"; host.state.queues.decide.push({task: "T1", ref: "d1", text: null, kind: "answer"}); await reload();
+  assert.ok(rows().includes("need-answer-d1"));
+  const asks = all(".ask"); assert.deepEqual(asks.map(n => n.dataset.key), ["ask-d1", "ask-d2"]);
+  // Only the terminal that was read is quoted, never one seat's screen under another's name.
+  assert.deepEqual(asks.map(n => !!n.querySelector(".screen")), [false, true]);
+  await page.click(all("#rail .need").find(n => n.dataset.key === "need-answer-d1")); await page.settle(() => S.dispatch === "d1" && !S.loading);
+  card("d1").waiting = null; host.state.queues.decide.pop();
+});
+test("what is missing is said before work is handed over, with the command that repairs it", async () => {
+  await reload(); const n = $(".setup"); assert.ok(n);
+  assert.match(n.textContent, /Other users of this computer can open.*chmod 700 '\/Users\/me\/trees'.*Copy command/);
+});
+test("a refusal is shown with its reason; one without words shows what the host wrote", async () => {
+  const {refusal, words} = await import("../web/state.mjs");
+  assert.match(words(refusal("tree_in_use", {seat: "Codex"})), /^Codex is still busy/);
+  assert.match(words(refusal("never_seen", undefined, "the disk is on fire")), /the disk is on fire/);
+});
+test("the commands the host will run stand on the dispatch and on a new task", async () => {
+  const c = card("d1"); c.stage = "sent"; await reload();
+  assert.match(all(".plan").map(n => n.textContent).join(), /When the agent reports, the host runs:node --test/);
+  c.stage = "received"; S.view = "new"; await reload();
+  assert.match(all(".plan").map(n => n.textContent).join(), /the host runs:node --test/); S.view = "task"; await reload();
+});
+test("in a narrow column the two menus and the words over the terminal are never cut", () => {
+  const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8"), narrow = /@container talk \(max-width: 460px\) \{(.*)\}/.exec(css)[1];
+  assert.match(narrow, /\.tools \{ flex-wrap: wrap/); assert.match(narrow, /\.tools \.select \{ flex: none/);
+  assert.match(css, /\.stand-in \.event \.words \{ white-space: normal; overflow: visible/);
 });

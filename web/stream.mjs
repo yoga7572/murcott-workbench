@@ -1,9 +1,9 @@
 // The centre: one task as a conversation.
 import {roomBeside} from "./split.mjs";
-import {S, tr, backend, num, phrase, count, clock, ago, date, took, strings, present, cards, dispatches, dispatchCard, seatName, who, mayDo, can, list, shortSHA, key, mainPlace} from "./state.mjs";
+import {S, tr, has, backend, num, phrase, words, refusal, count, clock, ago, date, took, strings, present, cards, dispatches, dispatchCard, seatName, who, mayDo, can, list, shortSHA, key, mainPlace} from "./state.mjs";
 import {el, join, box, btn, hint, icon, avatar, name, prose, spin, stats, said, fold} from "./bits.mjs";
 import {counterReview} from "./model.mjs";
-import {checkCard, checkWord, checkTone} from "./checks.mjs";
+import {checkCard, checkWord, checkTone, checkPlan} from "./checks.mjs";
 import {timeline, toolKind, toolCounts, firstLine} from "./timeline.mjs";
 import {show, activities, spoken, taskURL, paint, segment, invalidate} from "./net.mjs";
 import {inlineWrite, inlineIssue, judgeButtons, busy, canWrite} from "./forms.mjs";
@@ -43,29 +43,32 @@ function owner(c) {
   n.dataset.key = n.dataset.ref = c.id; n.tabIndex = -1; return n;
 }
 // One line for a fact in the ledger. Long words open in place.
-function event(c, i, words, {text, side, cls = "", below} = {}) {
+function event(c, i, words, {text, side, cls = "", below, inside} = {}) {
   const long = present(text) && (text.length > 64 || text.includes("\n"));
   const head = [icon(i), join(el("span", null, "words"), words, present(text) ? el("span", firstLine(text, 200), "quote") : null), side];
-  const n = fold(c.id, "event " + cls, head, long ? prose(text, "inside") : null);
+  const n = fold(c.id, "event " + cls, head, inside ?? (long ? prose(text, "inside") : null));
   n.dataset.ref = c.id; n.tabIndex = -1;
-  return below ? [n, below] : n;
+  return below ? [n, ...below] : n;
 }
 export function dispatchButtons(d, main = mainPlace() === d.id) {
-  return ["open", "send"].filter(op => can(d, op)).map(op => {
+  return ["open", "send", "release"].filter(op => can(d, op)).map(op => {
     const k = key(op, d.id), w = busy(k);
     return btn(k, tr(w?.busy ? "busy" : w?.retry ? "retry" : "do_" + op), () => inlineWrite(k, "/ui/dispatch/" + segment(d.id) + "/" + op, {}),
-      {cls: main && (op === "send" || !can(d, "send")) ? "go small" : "small", off: !canWrite() || !!w?.busy});
+      {cls: main && op !== "release" && (op === "send" || !can(d, "send")) ? "go small" : "small", off: !canWrite() || !!w?.busy});
   });
 }
 const WAITS = ["not_ready", "awaiting_answer"];
 export const dispatchState = d => {
   const bad = d.stage === "fault" || d.fault && !WAITS.includes(d.fault);
-  return el("span", d.fault ? tr("fault_" + d.fault) : tr("stage_" + (d.stage ?? "unknown")), "small " + (bad ? "bad" : d.fault === "awaiting_answer" ? "needs" : ""));
+  return el("span", d.fault ? tr(has("fault_" + d.fault) ? "fault_" + d.fault : "fault_open_failed") : tr("stage_" + (d.stage ?? "unknown")), "small " + (bad ? "bad" : d.fault === "awaiting_answer" ? "needs" : ""));
 };
 function dispatchEvent(c) {
-  const acts = dispatchButtons(c), issues = ["open", "send"].map(op => inlineIssue(key(op, c.id))).filter(Boolean);
+  const acts = dispatchButtons(c), issues = ["open", "send", "release"].map(op => inlineIssue(key(op, c.id))).filter(Boolean);
+  const plan = checkPlan({commands: c.checks, auto: S.state?.project?.checks?.auto}), over = ["received", "replaced"].includes(c.stage);
+  // Why it did not start, in full: the few words at the side have no room for what to do.
+  if (c.fault && !has("fault_" + c.fault) && !issues.length) issues.push(el("p", words(refusal(c.fault)), "issue"));
   return event(c, "send", phrase(c.role === "review" ? "evReview" : "evDispatch", {seat: name(c.seat)}),
-    {side: dispatchState(c), below: acts.length || issues.length ? box("div", "after", ...acts, ...issues) : null});
+    {side: dispatchState(c), inside: over ? plan : null, below: [acts.length || issues.length ? box("div", "after", ...acts, ...issues) : null, over ? null : plan].filter(Boolean)});
 }
 export const waitsForOwner = c => !c.verdict && (can(c, "PASS") || can(c, "FAIL"));
 function candidateRow(c) {
@@ -112,25 +115,25 @@ function rowNode(row) {
 // Nothing runs yet: one press gives the task to an agent.
 function handOver(why) {
   const k = key("hand", S.task), w = busy(k), url = taskURL(S.task) + "/dispatch";
-  return box("section", "hand", el("p", tr(why)),
+  return box("section", "hand", el("p", tr(why)), checkPlan(S.state?.project?.checks),
     box("div", "picks", ...list(S.state?.seats).filter(s => s.name).map(s => {
       const b = btn("hand-" + s.id, s.name, () => inlineWrite(k, url, {seat: s.id, role: "dev", start: true}),
         {cls: "pick", off: !canWrite() || !!w?.busy || !!w?.retry && w.retry.body.seat !== s.id});
       b.prepend(avatar(s.id)); return b;
     }), w?.busy ? spin() : null), inlineIssue(k));
 }
-const asking = d => S.acts.get(d.id)?.state === "waiting" || d.fault === "awaiting_answer";
+const asking = d => d.waiting === "answer" || S.acts.get(d.id)?.state === "waiting" || d.fault === "awaiting_answer";
 // The question lives in the real terminal; this page can only show it and say where it is.
 function waiting(d) {
-  const at = S.terminal?.dispatch === d.id && S.terminal.address, app = el("strong", backend());
-  return box("section", "decide ask", box("div", "decide-top", icon("alert", "needs"), join(el("strong"), phrase("waitsInTerminal", {seat: seatName(d.seat) || tr("someAgent")})), toTerminal()),
-    list(S.terminal?.lines).length ? box("div", "screen", terminalLines(S.terminal, 10)) : null,
+  const mine = S.terminal?.dispatch === d.id ? S.terminal : null, at = mine?.address, app = el("strong", backend());
+  const n = box("section", "decide ask", box("div", "decide-top", icon("alert", "needs"), join(el("strong"), phrase("waitsInTerminal", {seat: seatName(d.seat) || tr("someAgent")})), toTerminal(d)),
+    list(mine?.lines).length ? box("div", "screen", terminalLines(mine, 10)) : null,
     join(el("p"), phrase(at ? "answerAt" : "answerThere", {app, name: el("code", at || d.seat + "-")})));
+  n.dataset.key = "ask-" + d.id; return n;
 }
-const toTerminal = () => btn("to-terminal", tr("terminal"), () => { S.mode = "terminal"; invalidate(); }, {cls: "link"});
+const toTerminal = d => btn("to-terminal-" + d.id, tr("terminal"), () => show("task", {dispatch: d.id, mode: "terminal"}), {cls: "link"});
 function tail(live, d) {
   if (!d) return mayDo("dispatch") ? handOver("handTo") : null;
-  if (asking(d)) return waiting(d);
   // Returned or blocked work goes nowhere by itself either.
   const dev = dispatches().findLast(c => c.role === "dev" && c.stage !== "replaced");
   if (dev?.stage === "received" && mayDo("dispatch")) {
@@ -153,9 +156,10 @@ export function chatPage() {
   return box("div", "column stream",
     hidden ? btn("earlier", tr("earlier", {n: num(hidden)}), () => { S.all = true; paint(); }, {cls: "ghost small center"}) : null,
     ...rows.slice(hidden).map(rowNode).flat(),
-    silent ? box("section", "stand-in", box("div", "row event", icon("terminal"), el("span", tr("terminalInstead"), "words"), toTerminal()),
+    silent ? box("section", "stand-in", box("div", "row event", icon("terminal"), el("span", tr("terminalInstead"), "words"), toTerminal(d)),
       S.terminal ? box("div", "screen", terminalLines(S.terminal, 16)) : null) : null,
-    tail(live, d));
+    // One card for each program that asks, whichever of them is selected.
+    ...dispatches().filter(asking).map(waiting), asks ? null : tail(live, d));
 }
 export function terminalPage() {
   const d = dispatchCard(), all = dispatches();

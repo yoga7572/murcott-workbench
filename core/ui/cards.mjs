@@ -75,7 +75,12 @@ export function projectTask(view,x) {
     else if(c.kind==='rule') cards.push({...card,rev:c.rev,text:c.text})
     else if(c.kind==='dispatch') {
       const t=x.terminal(c);if(t.auto) auto.add(c.id)
-      cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,...dispatchState({receipt:j.receipt,live:live.has(c.job)},t)})
+      const s=dispatchState({receipt:j.receipt,live:live.has(c.job)},t)
+      if(live.has(c.job) && x.releasable(c,!!j.judge)) s.actions=[...s.actions,'release']
+      // A seat waits for the owner when its program shows a question, also after its
+      // receipt, or when it stopped without one.
+      cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,...s,waiting:t.phase!=='none' && t.alive===true && t.status==='blocked' ? 'answer' :
+        s.stage==='ended' ? 'stopped' : null,checks:c.role==='dev' ? c.checks??[] : []})
     }
     else if(c.kind==='candidate') {
       const current=live.has(c.job), verdict=j.judge?.verdict??null, stats=x.stats(c), busy=x.checking(c.id)
@@ -101,9 +106,10 @@ export function projectTask(view,x) {
     else if(c.kind==='judge') cards.push({...card,cand:c.cand,verdict:c.verdict,unsigned:e.unsigned,text:c.text})
     else if(typeof c.text==='string') cards.push({...card,text:c.text})
   }
-  return {cards,jobs,live,proposals,openCounters,...taskStage(cards,auto)}
+  return {cards,jobs,live,proposals,openCounters,...needs(taskStage(cards,auto),cards)}
 }
 
+const needs=(s,cards)=>({...s,needsMe:s.needsMe || cards.some(c=>c.waiting)})
 function taskStage(cards,auto) {
   const is=(stage,needsMe)=>({stage,needsMe})
   const dispatches=cards.filter(c=>c.type==='dispatch' && c.stage!=='replaced')

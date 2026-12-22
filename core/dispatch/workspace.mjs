@@ -3,6 +3,7 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync, readFileS
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
+import { refusal } from '../refusals.mjs'
 
 const ok = (v,m) => { if (!v) throw Error(m) }
 const hash = s => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(s)
@@ -50,6 +51,7 @@ export async function exportCommit(repo,commit,dir) {
 }
 const word=(d,...args)=>git(d,args).toString('utf8').trim()
 const head=d=>word(d,'rev-parse','--verify','HEAD^{commit}')
+export const branchTip=({repo,branch})=>word(repo,'rev-parse','--verify','refs/heads/'+branch+'^{commit}')
 const st=p=>lstatSync(p,{throwIfNoEntry:false})
 const exactMeta=(cwd,meta)=>st(join(cwd,'.meta'))?.isSymbolicLink() &&
   readlinkSync(join(cwd,'.meta'))===meta && realpathSync(join(cwd,'.meta'))===meta
@@ -89,11 +91,26 @@ export function prepareWriter({repo,parent,leaf,branch,base,meta,resume=false}) 
   const made=resume && word(repo,'for-each-ref','--format=%(objectname)','refs/heads/'+branch)===base
   // Git arbitrates existing/live branches across competing processes; never --force/-B/remove.
   if(!st(cwd)) git(repo,made ? ['worktree','add','--',cwd,branch] : ['worktree','add','-b',branch,'--',cwd,base])
+  chmodSync(cwd,0o700) // Git makes it as open as the umask allows
   excludeMeta(cwd)
   if(!st(join(cwd,'.meta'))) symlinkSync(meta,join(cwd,'.meta'))
   const plan={role:'dev',repo,cwd,branch,base,meta}
   ok(inspectCandidate(plan,base).sameCleanCommit,'unexpected checkout content')
   return Object.freeze(plan)
+}
+// The next round of the same line goes on where the last one stopped, with whatever it left there.
+export function continueWriter(tree,base) {
+  const {cwd,branch,meta}=tree
+  ok(hash(base) && word(directory(cwd),'rev-parse','--show-toplevel')===cwd &&
+    word(cwd,'symbolic-ref','--short','HEAD')===branch,'the working copy is no longer on its own branch')
+  excludeMeta(cwd)
+  if(!st(join(cwd,'.meta'))) symlinkSync(directory(meta),join(cwd,'.meta'))
+  return Object.freeze({...tree,base})
+}
+// Never forced: Git itself refuses while something is changed or untracked. The branch stays.
+export function removeWriter({role,repo,cwd,branch,meta}) {
+  ok(role==='dev' && !inspectCandidate({cwd,branch,meta}).dirty,'not a clean working copy')
+  git(repo,['worktree','remove','--',cwd])
 }
 const partial=leaf=>'.'+leaf+'.partial'
 // How an export compares with the commit: whole, part (only files of ours, not all complete), other.
@@ -108,7 +125,7 @@ function compare(cwd,files) {
   walk('')
   return foreign ? 'other' : same===files.size ? 'whole' : 'part'
 }
-function discard(cwd) { // only ever an unfinished export, whose directories may be read-only
+function discard(cwd) { // only ever an export, whose directories may be read-only
   const open=d=>{chmodSync(d,0o700);for(const e of readdirSync(d,{withFileTypes:true})) if(e.isDirectory()) open(join(d,e.name))}
   open(directory(cwd));rmSync(cwd,{recursive:true})
 }
@@ -150,22 +167,35 @@ export function prepareReview({repo,parent,leaf,base,resume=false}) {
   renameSync(draft,cwd)
   return plan
 }
-export function claimWriter(tree,key) {
+// A finished review needs its copy no more; the commit can be exported again.
+export function removeReview(parent,{role,cwd}) {
+  ok(role==='review' && dirname(cwd)===parent && !st(join(cwd,'.git')),'not a review export')
+  discard(cwd)
+}
+// `after`: the earlier dispatch of the same line that this one takes the checkout over from.
+export function claimWriter(tree,key,after=null) {
   const {cwd}=tree
   ok(tree.role==='dev' && lstatSync(join(directory(cwd),'.git')).isFile(),'linked writer checkout required')
   const admin=directory(word(cwd,'rev-parse','--absolute-git-dir'))
   ok(word(cwd,'symbolic-ref','--short','HEAD')===tree.branch,'writer branch changed')
   // Durable per-worktree, not per process, recipient, spool or branch-name cache.
   const file=join(admin,'murcott-n7-writer')
-  try {writeFileSync(file,key+'\n',{flag:'wx',mode:0o600,flush:true})}
-  catch(e) {if(e.code!=='EEXIST' || readFileSync(file,'utf8')!==key+'\n') throw e}
+  try {return writeFileSync(file,key+'\n',{flag:'wx',mode:0o600,flush:true})}
+  catch(e) {
+    const now=e.code==='EEXIST' && readFileSync(file,'utf8')
+    if(now===key+'\n') return
+    if(!now || after===null || now!==after+'\n') throw e
+  }
+  const next=file+'.next'
+  writeFileSync(next,key+'\n',{mode:0o600,flush:true});renameSync(next,file)
 }
 export const digest = b => createHash('sha256').update(b).digest('hex')
-// Nothing here ever deletes a checkout; the owner frees a place by removing one.
+// Only checkouts somebody can write in take a place. A review export has no .git.
+export const writers=parent=>readdirSync(privateDir(parent),{withFileTypes:true})
+  .filter(e=>e.isDirectory() && st(join(parent,e.name,'.git'))).map(e=>e.name)
 // `own`: the place this dispatch may already hold from an interrupted preparation.
 export function assertCapacity(parent,max,own=null) {
-  const used=readdirSync(privateDir(parent),{withFileTypes:true})
-    .filter(e=>e.isDirectory() && (own===null || e.name!==own && e.name!==partial(own))).length
-  if(used>=max) throw Object.assign(Error('worktree limit reached: '+used+' of '+max+' in '+parent+
-    '. Remove a checkout you no longer need, or raise worktrees.max'),{status:409,code:'worktree_limit',notSent:true})
+  const used=writers(parent).filter(n=>n!==own).length
+  if(used>=max) throw refusal(409,'worktree_limit','worktree limit reached: '+used+' of '+max+' in '+parent+
+    '. Release a checkout you no longer need, or raise worktrees.max',{used,max})
 }

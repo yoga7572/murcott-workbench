@@ -51,6 +51,10 @@ export const tr = (key, vars) => {
   const s = has(key) ? dict[lang.now][key] : dict[lang.now].unknown;
   return vars ? s.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m) : s;
 };
+// Why the host said no: a key, or a key with what fills its gaps.
+export const words = issue => typeof issue === "string" ? tr(issue) : tr(issue.key, issue.vars);
+// A reason this page has no words for is shown as the host wrote it, never as a bare "refused".
+export const refusal = (code, detail = {}, why = "") => ({key: has("err_" + code) ? "err_" + code : "err_rejected", vars: {why, ...detail}});
 // The same, with nodes in the gaps: "Asked {seat} to develop".
 export const phrase = (key, vars) => tr(key).split(/(\{\w+\})/).filter(Boolean)
   .map(p => /^\{\w+\}$/.test(p) ? vars[p.slice(1, -1)] ?? "" : p);

@@ -193,7 +193,7 @@ test('Claude Code: words and tools of this checkout only, in the frozen shape',a
   assert.deepEqual(a.items.map(brief),[['seat','**Looking** at it, [redacted]'],['Read','entry.mjs','ok',null],
     ['Bash','node --test \\ tests','error','tests 4\npass 3\n[redacted]\nfail 1'],['Edit','entry.mjs','running',null],
     ['owner','continue please'],['owner','/model opus'],['owner','typed while busy']])
-  assert.match(a.items[0].at,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/)
+  assert.match(a.items[0].at,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/)
 })
 test('only what came later is returned: half lines, long output, a later result, a second file',async t=>{
   const x=await started(t);await handed(x);const {cwd}=x.term, f=claudeFile(x,cwd)

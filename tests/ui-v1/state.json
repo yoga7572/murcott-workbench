@@ -3,7 +3,38 @@
   "locale": "en",
   "project": {
     "id": "murcott",
-    "name": "Murcott"
+    "name": "Murcott",
+    "checks": {
+      "commands": [
+        "node --test"
+      ],
+      "auto": true
+    }
+  },
+  "setup": [
+    {
+      "code": "parent_not_private",
+      "path": "/Users/me/trees",
+      "fix": "chmod 700 '/Users/me/trees'"
+    }
+  ],
+  "worktrees": {
+    "used": 2,
+    "max": 5,
+    "held": [
+      {
+        "task": "T1",
+        "ref": "d1",
+        "seat": "claude",
+        "release": false
+      },
+      {
+        "task": "T2",
+        "ref": "d3",
+        "seat": "codex",
+        "release": false
+      }
+    ]
   },
   "terminal": {
     "backend": "herdr",
@@ -20,7 +51,7 @@
       "id": "codex",
       "name": "Codex",
       "vendor": "openai",
-      "state": "idle"
+      "state": "working"
     }
   ],
   "tasks": [
@@ -33,8 +64,8 @@
     {
       "id": "T2",
       "title": "差異頁對齊",
-      "stage": "todo",
-      "needsMe": false
+      "stage": "working",
+      "needsMe": true
     }
   ],
   "queues": {
@@ -44,6 +75,18 @@
         "ref": "cand1",
         "text": null,
         "kind": "candidate"
+      },
+      {
+        "task": "T1",
+        "ref": "d2",
+        "text": null,
+        "kind": "answer"
+      },
+      {
+        "task": "T2",
+        "ref": "d3",
+        "text": null,
+        "kind": "answer"
       }
     ],
     "anomalies": [],

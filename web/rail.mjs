@@ -14,17 +14,19 @@ const seatStates = {idle: "idle", working: "working", received: "stage_received"
 export function needItems() {
   const q = S.state?.queues ?? {};
   const rows = [...list(q.decide), ...list(q.anomalies).map(x => ({...x, bad: true}))];
-  // A task can need the owner without an entry in a queue: a CLI asks something, or returned work has no next round.
-  for (const t of list(S.state?.tasks)) if (t.needsMe && !rows.some(x => x.task === t.id)) {
-    const d = list(S.over.get(t.id)?.cards).findLast(c => c.type === "dispatch" && c.stage !== "replaced");
-    rows.push({task: t.id, ref: d?.id ?? null, text: null, kind: d?.fault === "awaiting_answer" ? "answer" : t.stage});
+  // The host lists every seat that waits. A task can need the owner without one: returned work has no next round.
+  for (const t of list(S.state?.tasks)) {
+    const mine = rows.filter(x => x.task === t.id), seatsOnly = mine.every(x => ["answer", "stopped"].includes(x.kind));
+    if (!t.needsMe || mine.length && !(seatsOnly && t.stage === "returned")) continue;
+    const d = list(S.over.get(t.id)?.cards).findLast(c => c.type === "dispatch" && c.role !== "review" && c.stage !== "replaced");
+    rows.push({task: t.id, ref: d?.id ?? null, text: null, kind: t.stage});
   }
   return rows;
 }
 export function needRow(x) {
   const t = taskRow(x.task), c = list(S.over.get(x.task)?.cards).find(c => c.id === x.ref), id = c?.seat ?? c?.by;
   const line = present(x.text) ? firstLine(x.text, 120) : c?.type === "candidate" ? firstLine(c.note, 120) || tr("need_candidate") : tr("need_" + x.kind);
-  const go = () => show("task", x.kind === "candidate" ? {task: x.task, candidateRef: x.ref, ref: x.ref, side: "review"} : {task: x.task, ref: x.ref});
+  const go = () => show("task", x.kind === "candidate" ? {task: x.task, candidateRef: x.ref, ref: x.ref, side: "review"} : {task: x.task, ref: x.ref, ...(c?.type === "dispatch" ? {dispatch: x.ref} : {})});
   return rowBtn("need-" + x.kind + "-" + (x.ref ?? x.task), "item need", S.auth ? go : null, false,
     seat(id) ? avatar(id) : box("span", "lead", icon(x.bad ? "alert" : "inbox", x.bad ? "bad" : "needs")),
     box("span", "two", el("span", t?.title || tr("task"), "top"), el("span", line, "sub")),

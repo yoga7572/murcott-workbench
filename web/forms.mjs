@@ -1,20 +1,18 @@
 // Everything that changes the ledger: one id per request, the same id on a retry.
-import {S, $, tr, cards, seat, list, can, mayDo, shortSHA, key, count} from "./state.mjs";
+import {S, $, tr, words, refusal, cards, seat, list, can, mayDo, shortSHA, key, count} from "./state.mjs";
 import {el, join, box, btn, icon} from "./bits.mjs";
 import {children} from "./dom.mjs";
-import {checkWord, checkTone} from "./checks.mjs";
+import {checkWord, checkTone, checkPlan} from "./checks.mjs";
 import {counterReview, newCounters, verdictAction} from "./model.mjs";
 import {api, writes, taskURL, invalidate, paint, refresh, requireLogin} from "./net.mjs";
 
-const KNOWN = ["worktree_limit", "same_seat", "same_vendor", "not_idle", "not_open", "terminal_unreachable", "busy", "replaced", "already_received",
-  "already_sent", "stale", "signature_required", "no_receipt", "blocked_work", "checkout_failed", "open_failed", "send_unknown", "commit_missing", "seat_missing", "no_checks"];
-const refused = err => err.status === 413 ? "long" : KNOWN.includes(err.code) ? "err_" + err.code : "writeError";
+const refused = err => err.status === 413 && err.code !== "packet_too_large" ? "long" : refusal(err.code, err.detail, err.why || "HTTP " + err.status);
 
 export const canWrite = () => S.auth && navigator.onLine && !S.error;
 export const busy = k => S.inline.get(k);
 export function inlineIssue(k) {
   const w = S.inline.get(k); if (!w?.issue) return null;
-  const n = el("p", tr(w.issue), "issue"); n.setAttribute("role", "alert"); return n;
+  const n = el("p", words(w.issue), "issue"); n.setAttribute("role", "alert"); return n;
 }
 export async function inlineWrite(k, url, body, {clear, done, send = api} = {}) {
   const w = S.inline.get(k) || {};
@@ -24,7 +22,7 @@ export async function inlineWrite(k, url, body, {clear, done, send = api} = {}) 
     const retry = w.retry, result = await writes.write(k, retry?.url ?? url, retry?.body ?? body, send);
     S.inline.delete(k); clear?.(); done?.(result); invalidate();
   } catch (err) {
-    if (!err.definite) { w.retry ||= {url, body}; w.issue = "retrySame"; }
+    if (!err.definite) { w.retry ||= {url, body}; w.issue = err.code ? refused(err) : "retrySame"; }
     else if (err.status === 401) { w.retry = null; w.issue = "session"; requireLogin("session"); }
     else { w.retry = null; w.issue = refused(err); refresh(); }
   } finally { w.busy = false; paint(); }
@@ -55,7 +53,7 @@ function allowed(e) {
 const fields = () => [...$("fields").querySelectorAll("[name]")];
 const values = () => Object.fromEntries(fields().map(n => [n.name, n.value]));
 export function saveDraft() { if (S.edit && S.edit.op !== "login") S.drafts.set(S.edit.key, values()); }
-export function showIssue(k) { if (S.edit) S.edit.issue = k; $("formIssue").textContent = k ? tr(k) : ""; }
+export function showIssue(k) { if (S.edit) S.edit.issue = k; $("formIssue").textContent = k ? words(k) : ""; }
 export function dismiss(force = false) {
   if (!S.edit || !force && (S.edit.busy || S.edit.op === "login")) return;
   saveDraft(); $("editor").close(); S.edit = null; $("fields").replaceChildren(); $("review").replaceChildren(); showIssue("");
@@ -119,11 +117,12 @@ export function refreshReview() {
     const v = verdictAction(rv.seen.length > 0, e.op, failing(c));
     $("submit").textContent = tr(v.label); $("submit").classList.toggle("go", v.primary);
   }
+  if (e.op === "dispatch") children($("review"), [values().role === "review" ? null : checkPlan(S.state?.project?.checks)].filter(Boolean));
   // Only an already-issued, identical operation may be retried after a lost reply.
   // An uncertain judge retries the original seen. The host must deduplicate or reject it.
   $("submit").disabled = e.busy || !ok;
   $("cancel").textContent = tr("cancel");
-  if (e.issue) $("formIssue").textContent = tr(e.issue);
+  if (e.issue) $("formIssue").textContent = words(e.issue);
   if (saved) $("submit").textContent = tr("retry");
   if (!ok && !saved && !e.issue) showIssue(!navigator.onLine ? "offline" : S.error ? "readError" : "unavailable");
   else if (ok && ["unavailable", "readError", "offline"].includes(e.issue)) showIssue("");
@@ -144,6 +143,7 @@ function makeBody(e, v) {
   }
   return {cand: e.cand, verdict: e.op, text: v.text, seen: e.seen.slice(), judged: e.judged ?? null};
 }
+$("fields").addEventListener("change", () => { if (S.edit?.op === "dispatch") refreshReview(); });
 let composing = false, suppress = false;
 const guard = () => { suppress = true; setTimeout(() => { suppress = false; }, 0); };
 $("form").addEventListener("compositionstart", () => { composing = true; });
@@ -174,8 +174,8 @@ $("form").onsubmit = async ev => {
   } catch (err) {
     if (e.op === "login") { if (fields()[0]) fields()[0].value = ""; showIssue([400, 401, 403].includes(err.status) ? "expired" : "readError"); }
     else if (err.local) showIssue(err.code);
-    else if (!attempt) showIssue("writeError");
-    else if (!err.definite) { S.pendingUI.set(e.key, attempt); showIssue("retrySame"); }
+    else if (!attempt) showIssue(refusal("rejected", {}, err.message));
+    else if (!err.definite) { S.pendingUI.set(e.key, attempt); showIssue(err.code ? refused(err) : "retrySame"); }
     else {
       S.pendingUI.delete(e.key);
       if (err.status === 401) { e.busy = false; requireLogin("session"); return; }

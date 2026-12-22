@@ -58,3 +58,41 @@ test('a DONE receipt over uncommitted changes says so before its evidence',{time
   await ok(f.cmd('dev',['receipt','--done'],'node --test: ok\n',f.home))
   assert.equal((await task(f)).report.text,'含未提交内容：\n M work.txt\n\nnode --test: ok\n')
 })
+
+const deliverTo=async(f,seat,ref,id,cand)=>{
+  await f.deliver(ref,seat)
+  const {context:c}=await packet(f,seat)
+  return post(f,seat,{id,kind:'candidate',rev:c.rev,gen:c.gen,job:c.job,seat,cand,ref,text:'candidate note '+cand})
+}
+
+test('a re-dispatched developer receives the previous candidate and its open counterexamples',{timeout:20000},async t=>{
+  const f=await fixture(t);await f.seed();await f.dev()
+  await deliverTo(f,'dev','d','c1','x')
+  await post(f,'dev',{id:'done1',kind:'receipt',rev:1,gen:1,job:'j',seat:'dev',cand:'x',work:'DONE',text:'ran'})
+  await review(f,'ra','A','check',1,'x');await f.deliver('ra','A')
+  for(const [id,text] of [['ctr1','input 123 leaks'],['ctr2','already settled']])
+    await post(f,'A',{id,kind:'counter',rev:1,gen:1,job:'j-ra',seat:'A',cand:'x',ref:'ra',text})
+  await f.put('settled','flag',{ref:'ctr2',status:'open'});await f.put('settled2','flag',{ref:'ctr2',status:'done'})
+  await f.put('no','judge',{rev:1,gen:1,job:'j',seat:'dev',cand:'x',receipt:'done1',ref:'ctr1',verdict:'FAIL',text:'not yet'})
+  await f.dev('d2','j2','dev',2)
+  // A generation that delivered nothing does not hide the one that did.
+  await f.dev('d3','j3','dev',3);await f.deliver('d3','dev')
+  const sent=f.calls.get('dev').at(-1).bytes.toString()
+  assert.ok(sent.includes('candidate note x') && sent.includes('input 123 leaks'),sent)
+  assert.ok(!sent.includes('already settled'))
+  assert.equal((await packet(f,'dev')).context.cand,null) // x is history, not this dispatch's candidate
+  // After redelivery both stay visible, each under its own candidate.
+  await post(f,'dev',{id:'c2',kind:'candidate',rev:1,gen:3,job:'j3',seat:'dev',cand:'y',ref:'d3',text:'candidate note y'})
+  const {text}=await packet(f,'dev')
+  assert.ok(text.indexOf('candidate note y')<text.indexOf('candidate note x'))
+  assert.ok(text.indexOf('candidate note x')<text.indexOf('input 123 leaks'))
+})
+
+test('each development line receives its own candidate, not the latest one of the task',{timeout:20000},async t=>{
+  const f=await fixture(t);await f.seed();await f.dev()
+  await f.put('e','dispatch',{job:'k',seat:'dev2',line:'build2',rev:1,gen:1,role:'dev'})
+  await deliverTo(f,'dev','d','c1','x');await deliverTo(f,'dev2','e','c2','y')
+  const {text,context}=await packet(f,'dev')
+  assert.equal(context.cand,'x')
+  assert.ok(text.includes('candidate note x') && !text.includes('candidate note y'),text)
+})

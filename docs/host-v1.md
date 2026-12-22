@@ -165,7 +165,9 @@ anomaly is visible to the owner; anonymous callers do not invent actors in logs.
 `packet` format 1: original verbatim → full current rule/revision → literal R/AC
 → role/worktree/base and addressed message → candidate, open counters/questions
 → checks → separately labeled, rebuttable dispatcher's opinion → three retrieval
-commands. No chat dump. The request supplies trusted R/AC/worktree/base/checks/
+commands. A development packet follows its own line: the candidate this dispatch
+delivered or reuses, then the line's previous candidate under `上一代候选` with
+the counterexamples the owner has not closed (flag done). No chat dump. The request supplies trusted R/AC/worktree/base/checks/
 opinion; original and ruling come from actual visible N2 evidence, not overrides
 from the dispatcher. Missing required dispatch original/ruling blocks the send;
 unrelated chat, concealed reviewers' reports, hidden items and closed flags are

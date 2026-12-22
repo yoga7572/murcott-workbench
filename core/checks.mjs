@@ -1,11 +1,12 @@
 import { execFileSync,spawn } from 'node:child_process'
 import { createHash,randomUUID } from 'node:crypto'
-import { existsSync,mkdirSync,mkdtempSync,realpathSync,rmSync } from 'node:fs'
+import { closeSync,existsSync,fsyncSync,mkdirSync,mkdtempSync,openSync,readFileSync,realpathSync,rmSync,writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
+import { privateDir } from './host-store.mjs'
 import { after as wait } from './after.mjs'
-import { branchTip,exportCommit,inspectCandidate } from './dispatch/workspace.mjs'
+import { branchTip,exportCommit,inspectCandidate,markedProblem,folderId } from './dispatch/workspace.mjs'
 import { note } from './ui/cards.mjs'
 import { isCommit } from './ui/diff.mjs'
 import { redact } from './ui/files.mjs'
@@ -63,9 +64,16 @@ export async function runChecks({repo,commit,commands,path,seconds,signal,after=
 
 // The host's own checks of delivered candidates, one at a time. The commands come
 // from the owner's dispatch in the ledger and from nowhere else; what happened goes
-// back into the ledger. Only the queue is kept here, so a stopped run starts over.
-export function createChecks({repo,ledger,fleet,path,auto,seconds,changed,after}) {
+// back into the ledger. A separate observation is keyed by the exact check event.
+export function createChecks({repo,ledger,fleet,released=()=>false,path,auto,seconds,changed,after}) {
   const queue=new Map(), tried=new Set(), stop=new AbortController()
+  const dir=join(ledger.dir,'check-observations')
+  const key=id=>join(dir,createHash('sha256').update(id).digest('hex'))
+  function atFinish(id) {
+    if(!id) return null
+    try {const s=readFileSync(key(id),'utf8');return ['matches','released','unreadable','commit_missing','not_head','dirty'].includes(s) ? s : null}
+    catch {return null}
+  }
   let working=Promise.resolve()
   // Why this candidate cannot be checked, or null. The seat's word is enough to
   // refuse. To accept, the host looks at the checkout itself.
@@ -75,10 +83,12 @@ export function createChecks({repo,ledger,fleet,path,auto,seconds,changed,after}
     if(!tree) return 'unreadable'
     try {
       // A released checkout was clean, and its branch still says where it stood.
-      const here=existsSync(tree.cwd);if(!here && said!==false) return 'unreadable'
+      const gone=released(tree,dispatch.id,c.cand), here=!gone && existsSync(tree.cwd)
+      if(!here && (!gone || said!==false)) return 'unreadable'
+      if(here && tree.identity && folderId(tree.cwd)!==tree.identity) return 'unreadable'
       const now=here ? inspectCandidate(tree) : {commit:branchTip(tree),dirty:false}
       // A seat can name any commit. Only the one its work stands at is the work.
-      return now.commit!==c.cand ? 'not_head' : said===true || now.dirty ? 'dirty' : null
+      return now.commit!==c.cand ? 'not_head' : said===true || now.dirty || (here && markedProblem(tree.cwd)) ? 'dirty' : null
     } catch {return 'unreadable'}
   }
   async function run({c,dispatch,start}) {
@@ -90,7 +100,17 @@ export function createChecks({repo,ledger,fleet,path,auto,seconds,changed,after}
         signal:stop.signal,progress(n) {live.state='running';live.done=n;changed()}})}
     } catch {found={reason:'host_error'}}
     if(stop.signal.aborted) return
-    ledger.append({id:randomUUID(),task:c.task,kind:'check',rev:c.rev,gen:c.gen,job:c.job,seat:c.seat,cand:c.cand,
+    const id=randomUUID()
+    if(found.results) {
+      let observation='unreadable'
+      try {observation=obstacle(c,dispatch) ?? (released(fleet.route(dispatch.id).tree,dispatch.id,c.cand) ? 'released' : 'matches')} catch {}
+      // Missing side data is unknown; it must not discard the commit's actual result.
+      try {
+        privateDir(dir);writeFileSync(key(id),observation,{flag:'wx',mode:0o600,flush:true})
+        const fd=openSync(dir,'r');try {fsyncSync(fd)} finally {closeSync(fd)}
+      } catch {}
+    }
+    ledger.append({id,task:c.task,kind:'check',rev:c.rev,gen:c.gen,job:c.job,seat:c.seat,cand:c.cand,
       ref:c.id,start,...found})
   }
   function add(c,dispatch,start) {
@@ -100,7 +120,7 @@ export function createChecks({repo,ledger,fleet,path,auto,seconds,changed,after}
       .finally(()=>{queue.delete(c.id);changed()})
     changed();return true
   }
-  return {add,
+  return {add,atFinish,
     state:id=>queue.get(id) ?? null,
     // Finds deliveries nobody has checked yet, also those from before a restart.
     scan(view) {

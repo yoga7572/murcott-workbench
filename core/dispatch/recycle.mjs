@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process'
 import { chmodSync,lstatSync,mkdirSync,readdirSync,readFileSync,renameSync,rmSync,statSync,writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { basename,join } from 'node:path'
-import { randomBytes } from 'node:crypto'
+import { basename,dirname,join } from 'node:path'
+import { createHash,randomBytes } from 'node:crypto'
 import { promisify } from 'node:util'
 import { refusal } from '../refusals.mjs'
 import { privateDir } from '../host-store.mjs'
-import { directory,forgetWriter } from './workspace.mjs'
+import { branchTip,directory,folderId,forgetWriter,movedWriter,pinHistory } from './workspace.mjs'
 
 export const KEEP_DAYS=7, KEEP=KEEP_DAYS*86400000
 const RECORD='item.json', MODULES='modules', AGAIN=3600000
@@ -21,7 +21,27 @@ const there=p=>!!lstatSync(p,{throwIfNoEntry:false})
 //   ID/modules     what Git kept of its submodules, commits included, if there was any
 // `rename` is for tests: a second file system is not at hand there.
 export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync}={}) {
+  if(lstatSync(dir,{throwIfNoEntry:false})?.isSymbolicLink())
+    throw Error(dir+' is a symbolic link; move the link aside and create a private directory here (mode 700)')
   privateDir(dir)
+  const rootId=folderId(dir), registry=dir+'.records'
+  privateDir(registry)
+  const safeRoot=()=>{try {return folderId(dir)===rootId} catch {return false}}
+  const receipt=id=>join(registry,createHash('sha256').update(id).digest('hex'))
+  const read=id=>{try {return JSON.parse(readFileSync(receipt(id),'utf8'))} catch(e) {if(e.code==='ENOENT') return null;throw e}}
+  const write=(id,row)=>{
+    const p=receipt(id);writeFileSync(p+'.new',JSON.stringify(row),{mode:0o600,flush:true});renameSync(p+'.new',p)
+  }
+  const copyKey=tree=>'copy:'+JSON.stringify([tree.repo,tree.cwd,tree.branch,tree.identity??null])
+  const releasedCopy=tree=>!!read(copyKey(tree))
+  const released=(tree,ref,commit=null)=>!!ref && !!read('ref:'+ref)?.some(r=>(commit===null || commit===r.commit) &&
+    r.cwd===tree.cwd && r.role===tree.role && r.branch===tree.branch && r.identity===(tree.identity??null))
+  function finish(id,item) {
+    if(!item.ref) return
+    const key='ref:'+item.ref, old=read(key)??[]
+    if(!old.some(r=>r.id===id)) write(key,[...old,{id,cwd:item.from,role:item.role,branch:item.branch??null,identity:item.identity??null,commit:item.commit??null}])
+    if(item.role==='dev') write(item.copyKey,{id})
+  }
   const sizes=new Map(), going=new Map(), rest=new Map() // id -> bytes, deletion under way, time of the next try
   let measuring=Promise.resolve(), closed=false
   const boxOf=id=>join(dir,id)
@@ -31,17 +51,25 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
   }
   // A folder without a readable record was not made here. It is neither listed nor deleted.
   function items() {
-    const all=[];if(!there(dir)) return all
+    const all=[];if(!there(dir) || !safeRoot()) return all
     for(const e of readdirSync(dir,{withFileTypes:true})) if(e.isDirectory()) try {
-      const item=JSON.parse(readFileSync(join(boxOf(e.name),RECORD),'utf8'))
-      if(Number.isSafeInteger(item.at) && basename(item.name)===item.name) all.push({...item,id:e.name})
+      const row=read('box:'+e.name)
+      if(row && row.box===folderId(boxOf(e.name))) all.push({...row.item,id:e.name})
     } catch {}
     return all.sort((a,b)=>b.at-a.at || (a.id<b.id ? 1 : -1))
   }
   function forget(id,item) {
-    forgetWriter(item.repo,item.from,join(boxOf(id),MODULES),rename)
+    const key='box:'+id, row=read(key)
+    forgetWriter(item.repo,item.from,join(boxOf(id),MODULES),rename,modules=>{
+      const dir=join(dirname(dirname(dirname(modules))),'murcott-recovered',id)
+      privateDir(dirname(dir));privateDir(dir)
+      item.modules=join(dir,MODULES)
+      write(key,{...row,item});save(id,item)
+      return item.modules
+    })
     const {repo,...done}=item
-    try {save(id,done)} catch {} // Git is done with it; sweep() finds nothing left to do and writes this again
+    // Once Git has forgotten the checkout, never roll the folder back alone.
+    try {finish(id,done);save(id,done);write(key,{...row,item:done})} catch {changed()}
   }
   const held=id=>readdirSync(boxOf(id)).filter(n=>!n.startsWith(RECORD))
   // Moves the folder of `tree` here and ends its registration in Git. All or nothing: when
@@ -51,13 +79,15 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
     const id=new Date(clock()).toISOString().replace(/\D/g,'').slice(0,14)+'-'+randomBytes(4).toString('hex')
     const box=boxOf(id), to=join(box,name)
     // `repo` stays in the record until Git has forgotten the folder.
-    const item={...source,role:tree.role,from,name,at:clock(),...(tree.role==='dev' ? {branch:tree.branch,repo:tree.repo} : {})}
-    privateDir(dir);mkdirSync(box,{mode:0o700})
+    const item={...source,...(tree.identity ? {identity:tree.identity} : {}),role:tree.role,from,name,at:clock(),...(tree.role==='dev' ? {branch:tree.branch,repo:tree.repo,commit:branchTip(tree),copyKey:copyKey(tree)} : {})}
+    if(!safeRoot()) throw Error('recycle directory changed: '+dir)
+    mkdirSync(box,{mode:0o700})
     try {
-      save(id,item)
+      save(id,item);write('box:'+id,{box:folderId(box),item})
+      if(item.repo) pinHistory(tree,id)
       chmodSync(from,mode | 0o700) // a read-only folder cannot change its parent
       rename(from,to)
-      if(item.repo) forget(id,item)
+      if(item.repo) forget(id,item);else finish(id,item)
     } catch(e) {
       if(there(to)) try {rename(to,from)} catch {changed();return id} // its place is taken: it is safe here, and sweep() goes on
       try {chmodSync(from,mode)} catch {}
@@ -69,11 +99,18 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
   }
   // Its record goes last, so a deletion that was cut short is still listed and goes on.
   function remove(id) {
+    const row=read('box:'+id), matches=()=>row && safeRoot() && there(boxOf(id)) && folderId(boxOf(id))===row.box
     if(!going.has(id)) going.set(id,(async()=>{
-      const all=async()=>{for(const n of held(id)) await rm(join(boxOf(id),n),{recursive:true,force:true})}
+      if(!matches()) return
+      const all=async()=>{for(const n of held(id)) {
+        if(!matches()) throw Error('recycle item changed')
+        await rm(join(boxOf(id),n),{recursive:true,force:true})
+      }}
       try {await all()} catch { // the folders of a review copy are read-only
+        if(!matches()) return
         await run('/bin/chmod',['-R','u+rwx',boxOf(id)]).catch(()=>{});await all()
       }
+      if(!matches()) return
       await rm(boxOf(id),{recursive:true,force:true});sizes.delete(id);rest.delete(id)
     })().finally(()=>{going.delete(id);changed()}))
     return going.get(id)
@@ -90,28 +127,60 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
     }
     return sizes.get(id)
   }
-  return {dir,take,
+  return {dir,take,released,releasedCopy,
     // `path` is where the folder is now.
     list:()=>items().map(({repo,name,...item})=>{
       const path=join(boxOf(item.id),name)
-      return {...item,until:item.at+KEEP,bytes:size(item.id),path:there(path) ? path : boxOf(item.id)}
+      const modules=item.modules??join(boxOf(item.id),MODULES)
+      return {...item,modules:there(modules) ? modules : null,until:item.at+KEEP,bytes:size(item.id),path:there(path) ? path : boxOf(item.id)}
     }),
     other:path=>statSync(path).dev!==statSync(dir).dev,
     // Deletes the named items and says which could not go. One that is gone already is no error.
     async empty(ids) {
       const known=new Set(items().map(i=>i.id)), left=[]
-      for(const id of ids) if(known.has(id)) await remove(id).catch(e=>left.push({id,why:e.message}))
+      for(const id of new Set(ids)) if(known.has(id)) try {
+        const box=boxOf(id), key='box:'+id
+        if(!safeRoot()) throw Error('recycle directory changed')
+        if(!there(box)) continue
+        const row=read(key)
+        if(!row?.item || folderId(box)!==row.box) throw Error('recycle item identity changed')
+        if(row.item.repo) {
+          const item=row.item
+          if(!movedWriter(item.repo,item.from,join(box,item.name)))
+            throw Error('cannot verify the pending worktree registration')
+          forget(id,item)
+          // Git may be done even though writing the completed record failed.
+          const done=read(key)
+          if(!safeRoot() || !done?.item || done.box!==row.box || folderId(box)!==row.box || done.item.repo)
+            throw Error('the completed release was not confirmed')
+        }
+        await remove(id)
+        if(there(box)) throw Error('recycle item was not removed')
+      } catch(e) {left.push({id,why:e.message})}
       return left
     },
     // Looked at every few seconds. Only starts what is due.
     sweep() {
+      if(!safeRoot()) return
       const now=clock()
+      // Legacy interrupted moves: finish only a verified Git registration. Never
+      // enroll the directory for listing, expiry or recursive deletion on this evidence.
+      for(const e of readdirSync(dir,{withFileTypes:true})) if(e.isDirectory() && !read('box:'+e.name)) try {
+        const box=boxOf(e.name), file=join(box,RECORD)
+        if(!lstatSync(file).isFile()) continue
+        const i=JSON.parse(readFileSync(file,'utf8'))
+        if(i.role==='dev' && basename(i.from)===i.name && !['.','..'].includes(i.name) &&
+          movedWriter(i.repo,i.from,join(box,i.name))) forgetWriter(i.repo,i.from,join(box,MODULES),rename)
+      } catch {}
       for(const {id,...item} of items()) {
         if(going.has(id) || rest.get(id)>now) continue
         // An empty item: the owner took the folder back, or it never came.
+        if(item.repo && held(id).length) {
+          if(!there(item.from)) try {forget(id,item)} catch {rest.set(id,now+AGAIN)}
+          continue
+        }
         const due=now-item.at>=KEEP || !held(id).length
         if(due) {remove(id).catch(()=>rest.set(id,now+AGAIN));continue}
-        if(item.repo && !there(item.from)) try {forget(id,item)} catch {rest.set(id,now+AGAIN)}
       }
     },
     close() {closed=true;return Promise.allSettled([measuring,...going.values()])}}

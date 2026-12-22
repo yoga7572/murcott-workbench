@@ -29,13 +29,18 @@ export function localTime(ms) {
 // Every refusal has a stable code for the client and an English line for logs.
 // The owner's own surface. `ledger` is engine.local(project): this process is the
 // owner's, so no owner credential exists to be stored, sent or stolen.
+export async function probeSeat(seat,after,probe=envProblem) {
+  try {return await probe(seat,{after})} catch(e) {
+    return {code:'seat_env_unknown',detail:{seat:seat.name,why:redact(String(e?.message??e)).slice(0,300)}}
+  }
+}
 export function createSurface({config,ledger,socket,fleet,backend,records,recycle,activity,sessions,web,clock=Date.now,after=timer}) {
   const {repo,meta}=config.project, seats=new Map(config.seats.map(s=>[s.id,s]))
   const cache=new Map(), pending=new Map(), busy=new Set(), streams=new Set(), later=new Map()
   let rev=clock(), origin=null, reachable=false, timer=null, beat=0, closed=false
 
   const changed=()=>{if(closed) return;rev++;for(const res of streams) res.write('data: '+JSON.stringify({rev})+'\n\n')}
-  const checks=createChecks({repo,ledger,fleet,...config.checks,changed,after})
+  const checks=createChecks({repo,ledger,fleet,released:recycle.released,...config.checks,changed,after})
   function once(key,make) {
     if(!cache.has(key)) {if(cache.size>=64) cache.delete(cache.keys().next().value);cache.set(key,make())}
     return cache.get(key)
@@ -50,7 +55,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
   function roles() {
     const all=new Map()
     for(const id of ledger.tasks()) for(const {command:c} of ledger.view(id).history) {
-      const tree=c.kind==='dispatch' && fleet.route(c.id)?.tree;if(tree) all.set(tree.cwd,tree.role)
+      const tree=c.kind==='dispatch' && fleet.route(c.id)?.tree;if(tree) all.set(tree.cwd,tree.role==='dev' && recycle.releasedCopy(tree) ? 'released' : tree.role)
     }
     return all
   }
@@ -58,8 +63,8 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
   const room=own=>assertCapacity(config.worktrees.parent,config.worktrees.max,roles(),own)
   let baseless=null
   async function probe(seat) {
-    const was=JSON.stringify(blocked.get(seat.id)?.code), p=await envProblem(seat,{after}).catch(()=>null)
-    blocked.set(seat.id,p);if(JSON.stringify(p?.code)!==was) changed()
+    const was=JSON.stringify(blocked.get(seat.id)), p=await probeSeat(seat,after)
+    blocked.set(seat.id,p);if(JSON.stringify(p)!==was) changed()
     return p
   }
   // Everything that is missing, at once, for the page to show before anybody presses a button.
@@ -87,7 +92,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     const baseOf=c=>fleet.route(refs.get(c.job))?.origin ??
       (isCommit(repo,c.cand) ? once('base '+c.cand,()=>mergeBase(repo,head(),c.cand)) : null)
     const p=projectTask(view,{to:records.said,at:id=>localTime(records.time(id)),
-      checking:checks.state,
+      checking:checks.state,atFinish:checks.atFinish,
       terminal:c=>({...fleet.status(c.id),auto:records.handover(c.id)}),releasable,
       delivery:id=>DELIVERY[records.out(id)]??'none',
       stats(c) {
@@ -114,13 +119,13 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     // Who holds which working copy. A later round of a line holds the one of the earlier.
     for(const t of tasks) for(const c of t.cards) {
       const tree=c.type==='dispatch' && c.role==='dev' && fleet.route(c.id)?.tree
-      if(tree && existsSync(tree.cwd)) held.set(tree.cwd,{task:t.id,ref:c.id,seat:c.seat,release:c.actions.includes('release')})
+      if(tree && !recycle.releasedCopy(tree) && existsSync(tree.cwd)) held.set(tree.cwd,{task:t.id,ref:c.id,seat:c.seat,release:c.actions.includes('release')})
     }
     return {locale:records.setting('locale')??'en',project:{id:config.project.id,name:config.project.name,
       checks:{commands:config.project.checks,auto:config.checks.auto}},
       setup:setup(),worktrees:{used:places(),max:config.worktrees.max,held:[...held.values()]},
-      recycle:{days:KEEP_DAYS,items:recycle.list().map(({id,task,ref,seat,role,gen,at,until,bytes,from,path})=>
-        ({id,task,ref,seat,role,gen,at:localTime(at),until:localTime(until),bytes,from,path}))},
+      recycle:{days:KEEP_DAYS,items:recycle.list().map(({id,task,ref,seat,role,gen,at,until,bytes,from,path,modules})=>
+        ({id,task,ref,seat,role,gen,at:localTime(at),until:localTime(until),bytes,from,path,modules}))},
       terminal:{backend:config.terminal.backend,reachable},
       seats:config.seats.map(s=>({id:s.id,name:s.name,vendor:s.vendor,state:seat(s)})),
       tasks:tasks.map(t=>({id:t.id,title:t.title,stage:t.stage,needsMe:t.needsMe})),
@@ -299,7 +304,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     c.line===line && c.gen<before)
   // The working copy an earlier round of this line left, if it is still there.
   function heldBy(t,line,before) {
-    for(const c of rounds(t,line,before).reverse()) {const r=fleet.route(c.id);if(r && existsSync(r.tree.cwd)) return {ref:c.id,...r}}
+    for(const c of rounds(t,line,before).reverse()) {const r=fleet.route(c.id);if(r && !recycle.releasedCopy(r.tree) && existsSync(r.tree.cwd)) return {ref:c.id,...r}}
     return null
   }
   function nextRound(id,ref,route) {
@@ -327,7 +332,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
   }
   function releasable(c,over) {
     const tree=c.role==='dev' && over && fleet.route(c.id)?.tree
-    if(!tree || !existsSync(tree.cwd) || !idleNow(c.id)) return false
+    if(!tree || recycle.releasedCopy(tree) || !existsSync(tree.cwd) || !idleNow(c.id)) return false
     const known=tidy.get(c.id);return known ? known.clean : look(c.id)
   }
   // What the recycle area remembers about a folder: the dispatch it was made for.
@@ -338,7 +343,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     const decided=()=>{
       const {t,c}=dispatched(ref), job=t.jobs.get(c.job), tree=fleet.route(ref)?.tree
       refuse(c.role==='dev' && tree,409,'not_releasable','only the working copy of a development dispatch can be released')
-      refuse(existsSync(tree.cwd),409,'already_released','this working copy was released before')
+      refuse(!recycle.releasedCopy(tree) && existsSync(tree.cwd),409,'already_released','this working copy was released before')
       refuse(t.live.has(c.job),409,'replaced','a newer dispatch works in this copy')
       refuse(settled(job),409,'no_verdict','the work in this copy has no verdict yet')
       return {tree,task:t.id,c}

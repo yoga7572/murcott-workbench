@@ -26,7 +26,7 @@ const gitCall=(cwd,args)=>[['--no-replace-objects','-c','core.hooksPath=/dev/nul
   timeout:30000,maxBuffer:16*1024*1024}]
 export function git(cwd,args,more={}) {
   const [argv,options]=gitCall(cwd,args)
-  return execFileSync('git',argv,{...options,...more,stdio:['ignore','pipe','pipe']})
+  return execFileSync('git',argv,{...options,...more,stdio:[more.input===undefined ? 'ignore' : 'pipe','pipe','pipe']})
 }
 const run=promisify(execFile)
 // The files of one commit, exactly, in the new directory `dir`. A .gitattributes in
@@ -94,7 +94,7 @@ export function prepareWriter({repo,parent,leaf,branch,base,meta,resume=false}) 
   chmodSync(cwd,0o700) // Git makes it as open as the umask allows
   excludeMeta(cwd)
   if(!st(join(cwd,'.meta'))) symlinkSync(meta,join(cwd,'.meta'))
-  const plan={role:'dev',repo,cwd,branch,base,meta}
+  const plan={role:'dev',repo,cwd,branch,base,meta,identity:folderId(cwd)}
   ok(inspectCandidate(plan,base).sameCleanCommit,'unexpected checkout content')
   return Object.freeze(plan)
 }
@@ -115,6 +115,9 @@ export function unsaved(tree) {
   const {cwd}=tree;let dirty=true
   try {dirty=inspectCandidate(tree).dirty} catch {}
   if(dirty) return refusal(409,'tree_dirty','the working copy holds changes that are in no commit, or is not on its own branch',{path:cwd})
+  return markedProblem(cwd)
+}
+export function markedProblem(cwd) {
   const marked=names(cwd,'-v').filter(r=>/^[a-zS] /.test(r)).map(r=>r.slice(2))
   return marked.length ? refusal(409,'tree_marked','Git was told not to report changes of '+marked.length+' file(s) in this working copy',
     {path:cwd,n:marked.length,file:marked[0]}) : null
@@ -143,11 +146,36 @@ function adminOf(repo,cwd) {
 // Ends the registration of a folder that has already moved away; the branch stays. With the
 // folder gone Git deletes only its own notes. Those hold the repositories of initialized
 // submodules, with commits that may be nowhere else, so they move to `keep` first.
-export function forgetWriter(repo,cwd,keep,rename=renameSync) {
+export function forgetWriter(repo,cwd,keep,rename=renameSync,fallback=null) {
   const admin=adminOf(repo,cwd);if(!admin) return
   const modules=join(admin,'modules'), had=!!st(modules)
-  if(had) rename(modules,keep)
-  try {git(repo,['worktree','remove','--',cwd])} catch(e) {if(had) rename(keep,modules);throw e}
+  let dest=keep
+  if(had) try {rename(modules,keep)} catch(e) {
+    if(e.code!=='EXDEV' || !fallback) throw e
+    // Keep Git's module stores whole, on their original filesystem.
+    dest=fallback(modules)
+    try {renameSync(modules,dest)} catch(e) {
+      if(e.code==='EXDEV') throw refusal(409,'recycle_elsewhere','the Git module store cannot move to the recovery directory',{path:modules,to:dest})
+      throw e
+    }
+  }
+  try {git(repo,['worktree','remove','--',cwd])} catch(e) {if(had) (dest===keep ? rename : renameSync)(dest,modules);throw e}
+}
+// Both ends of Git's linked-worktree registration must name these exact folders.
+export function movedWriter(repo,from,to) {
+  try {
+    const admin=adminOf(directory(repo),from)
+    return !st(from) && !!admin && readFileSync(join(directory(to),'.git'),'utf8').trim()==='gitdir: '+admin
+  } catch {return false}
+}
+// Pin commits that would otherwise lose the last reflog or per-worktree reference.
+export function pinHistory(tree,id) {
+  const {cwd}=tree, refs='refs/murcott/recovered/'+id+'/'
+  const log=word(cwd,'reflog','show','--format=%H','HEAD').split('\n').filter(Boolean)
+  const local=word(cwd,'for-each-ref','--format=%(objectname) %(refname)','refs/worktree').split('\n').filter(Boolean)
+  const lines=[...new Set([head(cwd),...log])].map(h=>'update '+refs+'head/'+h+' '+h)
+  for(const row of local) {const [h,r]=row.split(' ');lines.push('update '+refs+'local/'+r.slice(14)+' '+h)}
+  git(cwd,['update-ref','--stdin'],{input:lines.join('\n')+'\n',stdio:['pipe','pipe','pipe']})
 }
 const partial=leaf=>'.'+leaf+'.partial'
 // How an export compares with the commit: whole, part (only files of ours, not all complete), other.
@@ -185,10 +213,10 @@ export function prepareReview({repo,parent,leaf,base,resume=false}) {
     total+=blob.length;ok(total<=64*1024*1024,'review export exceeds limit')
     files.set(m[3],blob)
   }
-  const plan=Object.freeze({role:'review',repo,cwd,branch:null,base,meta:null})
+  const plan=()=>Object.freeze({role:'review',repo,cwd,branch:null,base,meta:null,identity:folderId(cwd)})
   const left=st(cwd) && compare(directory(cwd),files)
   ok(left!=='other','review path holds something else')
-  if(left==='whole') return plan
+  if(left==='whole') return plan()
   if(left==='part') discard(cwd)
   if(st(draft)) discard(draft)
   mkdirSync(draft,{mode:0o700})
@@ -202,12 +230,20 @@ export function prepareReview({repo,parent,leaf,base,resume=false}) {
   ok(compare(draft,files)==='whole','review export differs from the commit')
   for (const p of [...dirs].sort((a,b)=>b.length-a.length)) chmodSync(p,0o500)
   renameSync(draft,cwd)
-  return plan
+  return plan()
 }
 // A finished review needs its copy no more. The record of the dispatch says what this folder
 // is. What the reviewer put into it does not, and goes to the recycle area with it.
+export function folderId(path) {
+  const s=lstatSync(directory(path),{bigint:true})
+  return [s.dev,s.ino,s.birthtimeNs].join(':')
+}
 export function removeReview(tree,recycle,source={}) {
   ok(tree.role==='review','not a review export')
+  ok(tree.identity && (folderId(tree.cwd)===tree.identity ||
+    (recycle.released(tree,source.ref) && st(join(tree.cwd,'.git'))?.isDirectory() &&
+      word(tree.cwd,'rev-parse','--show-toplevel')===tree.cwd)),
+    'review folder identity is unknown or changed')
   return recycle.take(tree,source)
 }
 // `after`: the earlier dispatch of the same line that this one takes the checkout over from.

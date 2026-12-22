@@ -101,7 +101,7 @@ export function projectTask(view,x) {
       const current=live.has(c.job), verdict=j.judge?.verdict??null, stats=x.stats(c), busy=x.checking(c.id)
       cards.push({...card,cand:c.cand,gen:c.gen,dispatch:j.dispatch.id,base:stats.base,seat:c.seat,files:stats.files,adds:stats.adds,dels:stats.dels,
         ...(({dirty,note})=>({dirty,note}))(note(c.text)),
-        receipt:j.receipt ? {work:j.receipt.work,text:j.receipt.text} : null, checks:hostChecks(j,busy),
+        receipt:j.receipt ? {work:j.receipt.work,text:j.receipt.text} : null, checks:{...hostChecks(j,busy),checkoutAtFinish:x.atFinish?.(j.check?.id)??null},
         counters:view.history.filter(h=>h.command.kind==='counter' && h.command.cand===c.cand).map(h=>h.command.id),
         verdict,judged:j.judge?.id??null,unsigned:j.judge?.unsigned??null,
         actions:!current ? [] : ['counter',
@@ -110,7 +110,7 @@ export function projectTask(view,x) {
           ...(j.receipt && j.dispatch.checks && !busy ? ['check'] : [])]})
     }
     else if(c.kind==='check')
-      cards.push({...card,by:'host',cand:c.cand,seat:c.seat,state:outcome(c),reason:c.reason??null,start:c.start,results:c.results??[],
+      cards.push({...card,by:'host',cand:c.cand,seat:c.seat,state:outcome(c),checkoutAtFinish:x.atFinish?.(c.id)??null,reason:c.reason??null,start:c.start,results:c.results??[],
         stale:!live.has(c.job) ? 'replaced' : j.check.id!==c.id ? 'rerun' : null})
     // A receipt with a candidate is shown on that candidate. Others stand alone.
     else if(c.kind==='receipt') {if(!j.candidate) cards.push({...card,seat:c.seat,work:c.work,text:c.text})}

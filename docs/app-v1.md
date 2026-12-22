@@ -97,6 +97,12 @@ The first two you have to clear up in the folder. For the third the page asks: i
 many files go to the recycle area, and goes on when you agree. The answer carries that
 number, so a file that came later is asked about again.
 
+A check tests the exported commit. Its result stays with that commit. The separate
+`checkoutAtFinish` observation is `matches`, `released`, a refusal reason or null
+(no recorded observation). Recorded observations survive a host restart; they are not a live filesystem watch.
+Marked index entries prevent a clean result. As with release, Git status cannot see
+all files or changes hidden by repository settings.
+
 ### The recycle area
 
 The host never deletes a working copy or a review copy that a seat was given. It renames
@@ -108,6 +114,14 @@ the look.
   dispatch it was made for, when it moved and where it was. Settings lists each with its
   source, time, size and present path. The size is what `du` counts when the item is first
   listed; it is not measured again.
+- **Recovery inventory.** Before moving anything, inspect both `path` and `modules`
+  in the recycle item. If modules is not null, copy that entire directory as well.
+  On separate disks the module stores stay under the common Git directory in
+  `murcott-recovered/ID/modules`; this external backup does not expire. Local HEAD
+  reflog commits and worktree refs are pinned under `refs/murcott/recovered/ID/`.
+  The owner can remove those pins and external backups after verifying recovery.
+  A folder and its item.json alone do not establish ownership for expiry. Old
+  unregistered items are left alone for manual recovery.
 - **Taking something back.** Copy what you need, or move the folder out; the host then
   forgets the item. It is plain files: Git no longer knows the folder, so for the history
   use the branch in the repository. The repositories of initialized submodules lie beside

@@ -13,7 +13,11 @@ export function parentProblem(path) {
   if(!st) return is('parent_missing','the folder for working copies does not exist','mkdir -p -m 700 '+quoted(path))
   if(!st.isDirectory() || realpathSync(path)!==path) return is('parent_not_directory','the place for working copies is not a plain folder')
   if(st.uid!==process.getuid()) return is('parent_not_owned','the folder for working copies belongs to another user')
-  return st.mode & 0o077 ? is('parent_not_private','private directory required','chmod 700 '+quoted(path)) : null
+  const fix='chmod 700 '+quoted(path)
+  if(st.mode & 0o077) return is('parent_not_private','private directory required',fix)
+  try {if((st.mode & 0o300)!==0o300) throw Error();accessSync(path,constants.W_OK | constants.X_OK)}
+  catch {return is('parent_not_private','the private folder must be writable and searchable by its owner',fix)}
+  return null
 }
 
 const runs=p=>{try {accessSync(p,constants.X_OK);return statSync(p).isFile()} catch {return false}}

@@ -151,10 +151,22 @@ manifest.json, RETURN.md; recipient needs no local path or login. The returned
 directory is for the owner's UI only. Private export seal binds the assignment,
 base, requested model, source bytes, tests and check IDs. Transfer is manual.
 
-Prepare a disposable private standalone Git checkout at trees/ASSIGNMENT
-with that exact HEAD. It must have private trusted .git metadata, no shared
-objects, linked .git pointer, submodules, remote/config includes or custom
-filters. Never pass the product repository. Put the reviewed return file at
+Prepare a disposable, exclusively owned standalone Git checkout at
+trees/ASSIGNMENT with that exact HEAD. Use plain git init with an empty or
+stock sample-only template and normal Git commit to prepare the synthetic base.
+Never target the product repository. Before spawning Git or writing any
+returned bytes, the service rejects live/custom hooks (including non-executable
+non-sample entries), hook path overrides, local filters or includes, any
+attributes files in the worktree (including ignored paths) or .git/info,
+file/symlink/object sharing, alternate stores, linked .git repositories,
+submodules, pending Git operations and non-private metadata. Local Git config
+is restricted to git-init metadata; it is not loaded to decide what to allow.
+The pinned Git executable sees only the private HOME/XDG and no system config
+or attributes. Import uses ordinary git add and git commit with no hook or
+verification bypass. If a checkout has required hooks or filters, import
+refuses it rather than running or disabling them. Use a separate safe
+checkout and the separately bound local checks; do not edit an existing
+repo's hooks to make this path accept it. Put the reviewed return file at
 inbox/ASSIGNMENT.patch. One v1 text patch: {version:1,project,assignment,base,
 edits:[{path,before,after}]}; before is lowercase SHA-256, after is complete
 UTF-8 replacement text. Only exported regular text sources may be replaced;
@@ -179,5 +191,11 @@ N3 engine writes, revocation/expiry before launch and simultaneous budget
 claims. tests/n8-host.test.mjs drives all six child protocols, confirmation,
 crash/timeout, project isolation and the N3 Unix-socket delivery fixture.
 tests/n8-manual.test.mjs builds disposable Git repos and verifies actual
-commit parent and local-check evidence. No production device, account,
+commit parent, refusal before mutation (including an executable hook whose
+marker must remain absent), and local-check evidence. tests/n8-tmpdir.test.mjs
+runs the three suites again with a long space-containing TMPDIR; the N3
+fixture owns a short Unix socket directory independent of TMPDIR. The native
+fixture verifies the launcher supplied exactly env:{}; the child accepts
+only Darwin's optional runtime-added numeric __CF_USER_TEXT_ENCODING, not
+an arbitrary inherited key, token or host field. No production device, account,
 real worktree, web service, terminal agent, external model or charge is needed.

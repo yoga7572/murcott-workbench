@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { realpathSync,mkdtempSync,mkdirSync,writeFileSync,rmSync } from 'node:fs'
+import { realpathSync,mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join,relative,isAbsolute,dirname } from 'node:path'
 import { plugins,settings } from '../core/plugins/host.mjs'
 import { seatAdapters,bindN3Seat } from '../core/plugins/n3.mjs'
 import { fixture as n3 } from './n3-fixture.mjs'
@@ -22,7 +22,7 @@ function wasm(r,mode) {
     ...sec(11,[1,0,65,...pos(1048576),11,...vec(out)])])
 }
 function temp(t) {
-  const p=realpathSync(mkdtempSync(join(tmpdir(),'n8-h-')))
+  const p=realpathSync(mkdtempSync(join(tmpdir(),'n8 host tests-')))
   t.after(()=>rmSync(p,{recursive:true,force:true}));return p
 }
 function install(dir,kind,bytes,exe='image.wasm',name=kind) {
@@ -50,7 +50,7 @@ test('six versioned interfaces run as separate synthetic subprocesses, malformed
 test('project exact-image approval, changed bytes re-prompt; crash/timeout confined and sanitized',async t=>{
   const p=join(temp(t),'p'),dir=join(p,'meta-harness','plugins'),faults=[],approvals=new Set()
   mkdirSync(dir,{recursive:true})
-  const host=plugins({exception:()=>{},project:'p',identity,projectRoot:p,roots:{project:dir},ms:1000,
+  const host=plugins({project:'p',identity,projectRoot:p,roots:{project:dir},ms:1000,
     approved:x=>approvals.has(x.hash),exception:x=>faults.push(x)})
   install(dir,'notify',wasm({seen:true}))
   assert.throws(()=>host.install('project','notify'),/CONFIRM/)
@@ -70,35 +70,74 @@ test('project exact-image approval, changed bytes re-prompt; crash/timeout confi
 test('AC-29: N3 delivery, custom template, candidate then scoped locally verified receipt; no bearer to guest',async t=>{
   const dir=temp(t),p=join(dir,'p'),q=join(dir,'q')
   mkdirSync(join(p,'meta-harness'),{recursive:true});mkdirSync(q)
-  const local={seats:{dev:'demo'},templates:{dev:'local',review:'independent local'}}
+  const local={seats:{dev:'demo',reviewer:'demo'},templates:{dev:'local',review:'independent local'}}
   writeFileSync(join(p,'meta-harness','n8.json'),JSON.stringify(local))
   const builtin={templates:{dev:'builtin',review:'stock'}}
   const cfg=settings({project:'p',identity,projectRoot:p,builtin,user:{templates:{dev:'user'}}})
   const other=settings({project:'q',identity:{...identity,project:'q'},projectRoot:q,builtin})
   assert.equal(cfg.templates.review,'independent local');assert.equal(other.templates.review,'stock')
   assert.equal(other.seats.dev,undefined);assert.equal(cfg.templates.dev,'local')
-  const fixed="let s='';for await(const c of process.stdin)s+=c;const f=JSON.parse(s);"+
-    "if(Object.keys(process.env).length||Object.keys(f.body).sort().join(',')!=='packet,ref,seat,template'||f.body.template!=='local')process.exit(9);"+
-    "console.log(JSON.stringify({version:1,result:{acceptedBytes:Buffer.byteLength(f.body.packet),candidate:'synthetic'}}))"
+  // The OS may add exactly one numeric Darwin field *after* spawn with env:{}.
+  // Don't normalize or remove anything in production, and don't whitelist all __CF_*.
+  const fixed=[
+    "let s='';for await(const c of process.stdin)s+=c;const f=JSON.parse(s);",
+    "const systemField=/^(?:0x)?[a-f0-9]{1,8}:(?:0x)?[a-f0-9]{1,8}:(?:0x)?[a-f0-9]{1,8}$/i;",
+    "if(!Object.entries(process.env).every(([k,v])=>process.platform==='darwin'&&k==='__CF_USER_TEXT_ENCODING'&&systemField.test(v)))process.exit(9);",
+    "if(Object.keys(f).sort().join(',')!=='body,kind,op,product,project,version'||f.version!==1||f.kind!=='seat'||f.op!=='dispatch'||f.project!=='p')process.exit(10);",
+    "if(Object.keys(f.body).sort().join(',')!=='packet,ref,seat,template'||s.includes('N8_PARENT_ONLY_SENTINEL'))process.exit(11);",
+    "const templates={dev:'local',reviewer:'independent local'};if(f.body.template!==templates[f.body.seat]||!f.body.packet.includes('本人原话'))process.exit(12);",
+    "console.log(JSON.stringify({version:1,result:{acceptedBytes:Buffer.byteLength(f.body.packet),candidate:'synthetic'}}));"
+  ].join('')
   const plugdir=join(p,'meta-harness','plugins');install(plugdir,'seat','inert-test-image','sample','demo')
-  const host=plugins({exception:()=>{},project:'p',identity,projectRoot:p,roots:{project:plugdir},approved:()=>true,
-    // This fixture executes ONLY its built-in synthetic program, never raw package code.
-    nativeSandbox:()=>spawn(process.execPath,['--input-type=module','-e',fixed],{cwd:dir,env:{},stdio:['pipe','pipe','ignore']})})
+  const faults=[],order=[],evidencePath=join(dir,'verification fixture.txt')
+  writeFileSync(evidencePath,'synthetic candidate\n')
+  const host=plugins({exception:x=>faults.push(x.code),project:'p',identity,projectRoot:p,roots:{project:plugdir},approved:()=>true,
+    // Actual broker input must be empty on every platform. Test runs only this
+    // fixed program; no manifest-derived process or shell command is used.
+    nativeSandbox:({env,stdio})=>{
+      assert.deepEqual(env,{})
+      return spawn(process.execPath,['--input-type=module','-e',fixed],{cwd:dir,env,stdio})
+    }})
   host.install('project','demo')
-  let f,order=[]
+  let f
   const adapters=seatAdapters({project:'p',identity,config:cfg,host,bind:({project,task,seat,ref,env})=>{
+    assert.equal(project,'p');assert.equal(task,'T')
+    const review=ref==='review-d',expected=review?'reviewer':'dev'
+    assert.equal(seat,expected);assert.equal(ref,review?'review-d':'d')
     const token=env[ENV_PREFIX+'_TOKEN']
-    return {role:'dev',async submit({candidate:cand}){
-      const base={task,seat,job:'j',gen:1,rev:1,cand}
-      await f.api('POST',f.base+'/events',{...base,id:'from-seat',kind:'candidate',ref,text:'synthetic'},token)
-      const v=(await f.api('GET',f.base+'/events/from-seat')).event
-      assert.equal(v.command.cand,cand);order.push('local-check')
-      await f.api('POST',f.base+'/events',{...base,id:'verified',kind:'receipt',work:'DONE',text:'fixture-check'},token)
+    assert.ok(typeof token==='string'&&token!==f.owner)
+    const post=(kind,rest)=>f.api('POST',f.base+'/events',{task,seat,job:review?'review-job':'j',gen:1,rev:1,kind,...rest},token)
+    return {role:review?'review':'dev',async submit({candidate:cand}){
+      await assert.rejects(f.api('GET',f.base+'/queues',undefined,token)) // guest is not owner
+      if(!review)await post('candidate',{id:'from-seat',cand,ref,text:'synthetic'})
+      const v=(await f.api('GET',f.base+'/events/from-seat',undefined,token)).event
+      assert.equal(v.command.cand,cand)
+      assert.equal(readFileSync(evidencePath,'utf8'),cand+' candidate\n')
+      order.push(seat+':local-check')
+      await post('receipt',{id:review?'review-verified':'verified',cand,work:'DONE',text:'fixture-check'})
     }}
   }})
-  f=await n3(t,{adapters});await f.seed();await f.dev()
-  await f.deliver('d','dev');assert.deepEqual(order,['local-check'])
-  assert.equal((await f.api('GET',f.base+'/events/verified')).event.assignment.seat,'dev')
+  f=await n3(t,{adapters})
+  const sock=relative(realpathSync(f.root),realpathSync(dirname(f.socket)))
+  assert.ok(!sock.startsWith('..')&&!isAbsolute(sock)&&Buffer.byteLength(f.socket)<=100,
+    'use the N3 fixture’s exclusive short socket directory, not TMPDIR')
+  await f.seed();await f.dev()
+  const deliver=async(ref,seat)=>{
+    try {return await f.deliver(ref,seat)}
+    catch {assert.fail('N3 handoff failed for '+seat+'; plugin fault codes: '+JSON.stringify(faults)+
+      '; local checks completed: '+JSON.stringify(order))}
+  }
+  await deliver('d','dev')
+  await f.put('review-d','dispatch',{line:'review',job:'review-job',rev:1,gen:1,seat:'reviewer',role:'review',target:'synthetic'})
+  await deliver('review-d','reviewer')
+  assert.deepEqual(order,['dev:local-check','reviewer:local-check'])
+  assert.deepEqual(faults,[])
+  for(const [event,seat,job,line] of [['verified','dev','j','build'],['review-verified','reviewer','review-job','review']]){
+    const r=(await f.api('GET',f.base+'/events/'+event)).event
+    assert.equal(r.command.work,'DONE');assert.equal(r.command.cand,'synthetic')
+    assert.equal(r.command.text,'fixture-check')
+    assert.deepEqual(r.assignment,{project:'p',task:'T',seat,job,line})
+  }
   assert.equal((await f.api('GET','/v1/seats')).result.routes instanceof Object,true)
   assert.throws(()=>adapters.deliver({identity:{actor:'owner'},ref:'d',seat:'dev',bytes:Buffer.alloc(0)}))
 })

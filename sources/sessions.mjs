@@ -31,7 +31,12 @@ function rowAt(kind,raw,r,roots,loc,inherited,session) {
   }
   const body=fragments(payload); if(!body) return null;
   const safe=fragments(safeFields(payload));
-  return {raw,body,safe,indexMasked:safe!==body || safe.includes(M),
+  // Provider IDs are grouping inputs, never returned as session handles.
+  // With no usable Codex boundary, don't join otherwise unrelated orphan rows.
+  const present=v=>typeof v==='string' && v.length>0;
+  const group=kind==='claude' ? (present(r.sessionId)?['id',r.sessionId]:['file']) :
+    present(session)?['id',session]:loc.sessionAt!==null?['boundary',loc.sessionAt]:['record',loc.offset];
+  return {raw,body,safe,group,indexMasked:safe!==body || safe.includes(M),
     author:typeof role==='string'?role:null,at:time(r.timestamp),version:typeof version==='string'?version:null,
     context:cwd,loc};
 }

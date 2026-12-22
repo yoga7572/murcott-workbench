@@ -67,6 +67,7 @@
         "x1"
       ],
       "verdict": null,
+      "judged": null,
       "actions": [
         "counter",
         "PASS",

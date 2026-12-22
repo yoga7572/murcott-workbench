@@ -22,6 +22,7 @@ export function fakeTerminal() {
       return {address:t.address,label:t.label}
     },
     async inspect(h) {
+      await mode.hold
       const none={alive:null,exit:null,foreground:null,idle:null,turn:null,status:null}
       if(mode.down) return none
       const t=find(h);if(!t) return {...none,alive:false}
@@ -32,7 +33,7 @@ export function fakeTerminal() {
       if(mode.send==='refused') throw lost()
       const t=find(h);t.typed.push(text)
       if(mode.send==='ack-lost') throw Error('lost')
-      t.status='working';return {turn:t.turn,started:true}
+      t.status='working';return {turn:t.turn,started:mode.started??true}
     },
     async read(h) {return {text:'$ '+(find(h).typed.at(-1)??'')+'\ntoken=abcdef123456\n',complete:false}},
     async close(h) {find(h).alive=false},
@@ -91,10 +92,17 @@ export async function signIn(app) {
 }
 export async function boot(t,options={}) {
   const p=options.project ?? project(t,options), backend=options.backend ?? fakeTerminal()
-  let app=await startApp({root:p.data,web:p.web,backend}), ui=await signIn(app)
+  const homes=options.homes ?? {claude:join(p.root,'native','claude'),codex:join(p.root,'native','codex')}
+  const run=()=>startApp({root:p.data,web:p.web,backend,homes}) // never the real session files
+  let app=await run(), ui=await signIn(app)
   t.after(()=>app.close())
-  return {p,backend,get app(){return app},get ui(){return ui},
-    async restart() {await app.close();app=await startApp({root:p.data,web:p.web,backend});ui=await signIn(app)}}
+  return {p,backend,homes,get app(){return app},get ui(){return ui},
+    async restart() {await app.close();app=await run();ui=await signIn(app)}}
+}
+export const cardOf=async(x,id,task='T1')=>(await x.ui.get('/ui/tasks/'+task)).cards.find(c=>c.id===id)
+export async function until(f) {
+  for(let i=0;i<150;i++) {if(await f()) return;await new Promise(r=>setTimeout(r,60))}
+  throw Error('condition not reached: '+f)
 }
 // Acts as the program in the newest terminal, through the real seat command.
 export function seat(term,args,input='') {

@@ -66,10 +66,11 @@ from `text`. A fact the host cannot establish is `null`. The client shows its ow
 - `rule`: `rev`, `text`.
 - `dispatch`: `seat`, `role`, `gen`, `stage`, `fault`, `actions`. `stage` is one
   of `pending`, `opened`, `sent`, `ended`, `received`, `fault`, `replaced`,
-  `unknown`. `ended` means the turn is over without a receipt. After a restart
-  terminal facts are `unknown`; ledger facts stay.
+  `unknown`. `ended` means the turn is over without a receipt. After a restart the
+  host finds running programs again by looking only; it is `unknown` until then.
 - `candidate`: `cand`, `base`, `seat`, `files`, `adds`, `dels`, `dirty`, `note`,
-  `receipt` (`{work, text}` or null), `counters`, `verdict`, `actions`.
+  `receipt` (`{work, text}` or null), `counters`, `verdict`, `judged` (the ID of the
+  latest judgment, or null), `actions`.
 - `counter`: `cand`, `text`, `path`, `line`, `open`.
 - `question`: `text`, `open`, `actions`.
 
@@ -110,7 +111,7 @@ first result. Errors are `{error, code}` with a non-2xx status.
 | `POST /ui/dispatch/ID/open` | `{id}`: prepare the checkout and start the native CLI |
 | `POST /ui/dispatch/ID/send` | `{id}`: hand over the packet. Allowed only when idle |
 | `POST /ui/tasks/T/counter` | `{id, cand, text, path?, line?}` |
-| `POST /ui/tasks/T/judge` | `{id, cand, verdict, text, seen}` |
+| `POST /ui/tasks/T/judge` | `{id, cand, verdict, text, seen, judged}` |
 
 `start` (always on for `/ui/start`) opens the terminal and hands over the packet by
 itself, once, when the CLI is first idle. If the CLI asks something first, the
@@ -125,7 +126,8 @@ With no running terminal the message is only recorded (`none`).
 `open` and `send` are separate because a new checkout can make the CLI ask
 whether to trust the folder. The owner answers that in the real terminal.
 `judge` takes `verdict` `PASS` or `FAIL`. `seen` lists the open counter IDs that
-were on screen. The host refuses the call if another one arrived meanwhile.
+were on screen. `judged` is required: the candidate card's `judged` as it was on
+screen. The host answers 409 `stale` if another counter or judgment arrived meanwhile.
 Without an enrolled device a judgment is stored with `unsigned: true`.
 `dispatch` refuses the candidate's own seat, or its vendor, as reviewer.
 

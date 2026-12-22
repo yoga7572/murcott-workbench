@@ -2,12 +2,16 @@ import { hash,keyOK,keys } from '../host-store.mjs'
 import { ordered } from '../ledger-auth.mjs'
 import { assertCapacity,git,prepareReview,prepareWriter } from '../dispatch/workspace.mjs'
 import { counterText,projectTask } from './cards.mjs'
+import { sessionKind } from './activity.mjs'
 import { diff,isCommit,mergeBase,stats } from './diff.mjs'
 import { docFiles,docText,PAGE_HEADERS,redact,searchCode,searchDocs,staticFile } from './files.mjs'
 
 const LOCALES=['en','zh-Hans','zh-Hant','system']
-const PROTOCOL=1, HITS=100, NONE={phase:'none',seen:true,fault:null}
+const PROTOCOL=1, HITS=100, RETRY=5000, DELIVERY={queued:'queued',sending:'queued',sent:'sent',unknown:'unknown'}, NONE={phase:'none',seen:true,fault:null}
 export const refuse=(ok,status,code,message)=>{if(!ok) throw Object.assign(Error(message),{status,code})}
+// What a person can type. An escape sequence could end the paste early.
+const typeable=s=>!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(s)
+const given=(v,ok)=>v===undefined || v===null || ok(v)
 const words=(v,max=20000)=>typeof v==='string' && v.trim().length>0 && v.length<=max
 const pad=n=>String(n).padStart(2,'0')
 export function localTime(ms) {
@@ -19,9 +23,9 @@ export function localTime(ms) {
 // Every refusal has a stable code for the client and an English line for logs.
 // The owner's own surface. `ledger` is engine.local(project): this process is the
 // owner's, so no owner credential exists to be stored, sent or stolen.
-export function createSurface({config,ledger,socket,fleet,backend,records,sessions,web,clock=Date.now}) {
+export function createSurface({config,ledger,socket,fleet,backend,records,activity,sessions,web,clock=Date.now}) {
   const {repo,meta}=config.project, seats=new Map(config.seats.map(s=>[s.id,s]))
-  const cache=new Map(), pending=new Map(), busy=new Set(), streams=new Set()
+  const cache=new Map(), pending=new Map(), busy=new Set(), streams=new Set(), later=new Map()
   let rev=clock(), origin=null, reachable=false, timer=null, beat=0, closed=false
 
   const changed=()=>{rev++;for(const res of streams) res.write('data: '+JSON.stringify({rev})+'\n\n')}
@@ -39,7 +43,8 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
     const baseOf=c=>fleet.route(refs.get(c.job))?.origin ??
       (isCommit(repo,c.cand) ? once('base '+c.cand,()=>mergeBase(repo,head(),c.cand)) : null)
     const p=projectTask(view,{to:records.said,at:id=>localTime(records.time(id)),
-      terminal:c=>fleet.status(c.id),
+      terminal:c=>({...fleet.status(c.id),auto:records.handover(c.id)}),
+      delivery:id=>DELIVERY[records.out(id)]??'none',
       stats(c) {
         const base=baseOf(c)
         if(!base || !isCommit(repo,c.cand)) return {base,files:null,adds:null,dels:null}
@@ -108,10 +113,24 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
       lines:redact(r.text).replace(/\s+$/,'').split('\n').filter((l,i,a)=>a.length>1 || l)}
   }
 
+  async function conversation(id,ref,after) {
+    const t=task(id), d=t.cards.find(c=>c.type==='dispatch' && c.id===ref)
+    refuse(d,404,'not_found','no such dispatch in this task')
+    const s=fleet.status(ref), route=fleet.route(ref), kind=sessionKind(seats.get(d.seat)?.vendor)
+    const state=s.phase==='none' || s.alive===null ? 'unknown' : !s.alive ? 'finished' :
+      s.status==='blocked' ? 'waiting' : s.status===null ? 'unknown' : ['idle','done'].includes(s.status) ? 'idle' : 'working'
+    const r=route && kind ? await activity.read({ref,kind,cwd:route.tree.cwd,opened:route.opened??0,opening:fleet.opening(ref)},
+      after,state==='finished') : null
+    return {dispatch:ref,seat:d.seat,source:r?.found ? 'session' : 'none',state,cursor:r?.cursor??null,more:r?.more??false,
+      items:(r?.items??[]).map(i=>({...i,at:localTime(i.at)}))}
+  }
+
   // --- writes
   const append=(id,taskId,kind,rest)=>ledger.append({id,task:taskId,kind,...rest})
   function createTask(b) {
-    refuse(words(b.title,200) && words(b.text) && words(b.acceptance),400,'bad_request','title, text and acceptance are required')
+    refuse(words(b.text) && given(b.title,v=>words(v,200)) && given(b.acceptance,words),400,'bad_request',
+      'text is required; title and acceptance must be text')
+    b={...b,title:b.title??b.text.trim().split(/[\r\n]/)[0].slice(0,200),acceptance:b.acceptance??b.text}
     records.putTask(b.id,b.title.trim(),b.acceptance)
     append(b.id,b.id,'say',{scope:'main',text:b.text})
     append(b.id+'.rule',b.id,'rule',{prev:0,rev:1,void:[],ref:b.id,text:b.acceptance})
@@ -123,13 +142,21 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
     records.putSetting('locale',b.locale)
     return {locale:b.locale}
   }
+  // The newest terminal of this seat for this task that is not known to be gone.
+  const listener=(t,seat)=>t.cards.findLast(c=>{
+    if(c.type!=='dispatch' || c.seat!==seat || c.stage==='replaced') return false
+    const s=fleet.status(c.id);return s.phase!=='none' && s.alive!==false
+  })?.id
   function say(id,b) {
-    task(id)
+    const t=task(id)
     const to=b.to??null, mode=b.mode??'main'
     refuse(words(b.text),400,'bad_request','text is required')
     refuse(['main','aside'].includes(mode) && (to===null || seats.has(to)),400,'bad_request','unknown addressee or mode')
+    refuse(to===null || typeable(b.text),400,'bad_request','text for a seat must not contain control characters')
+    const ref=to && listener(t,to)
     if(to) records.putSaid(b.id,to)
     append(b.id,id,'say',{scope:mode,text:b.text})
+    if(ref) {records.putOut(b.id,id,ref);relay(ref).catch(()=>{})}
     return {task:id}
   }
   function createDispatchEvent(id,b) {
@@ -174,16 +201,17 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
   // The checkout is planned from the dispatch id alone, so a retry finds it again.
   function checkout(t,c) {
     const known=fleet.route(c.id);if(known) return known
-    const tag=hash(c.id).slice(0,8), {parent}=config.worktrees
-    const slug=(t.id.replace(/[^A-Za-z0-9_-]/g,'-').slice(0,24).replace(/^-+/,'')||'task')+'-'+tag
+    const {parent,max}=config.worktrees
+    const slug=(t.id.replace(/[^A-Za-z0-9_-]/g,'-').slice(0,24).replace(/^-+/,'')||'task')+'-'+hash(c.id).slice(0,8)
+    assertCapacity(parent,max,slug)
     const earlier=[...t.proposals.values()].findLast(p=>p.job.startsWith('dev.'))
     const start=c.role==='review' ? c.target : earlier?.cand ?? head()
     const origin=c.role==='review' ? null : earlier ? t.baseOf(earlier) ?? start : start
-    const plan={repo,parent,leaf:slug,base:start}
+    const plan={repo,parent,leaf:slug,base:start,resume:true}
     let tree
-    try {tree=c.role==='review' ? prepareReview(plan) : prepareWriter({...plan,branch:'murcott/'+slug,meta,resume:true})}
+    try {tree=c.role==='review' ? prepareReview(plan) : prepareWriter({...plan,branch:'murcott/'+slug,meta})}
     catch(e) {refuse(false,500,'checkout_failed','the checkout was not completed: '+String(e.stderr||e.message).trim().slice(0,300))}
-    const r={project:config.project.id,task:t.id,ref:c.id,seat:c.seat,line:c.line,job:c.job,rev:c.rev,gen:c.gen,tree,origin}
+    const r={project:config.project.id,task:t.id,ref:c.id,seat:c.seat,line:c.line,job:c.job,rev:c.rev,gen:c.gen,tree,origin,opened:clock()}
     fleet.register(c.id,r)
     return r
   }
@@ -199,8 +227,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
     try {return await work()} finally {busy.delete(ref);changed()}
   }
   const open=ref=>exclusive(ref,async()=>{
-    const {t,c,seat}=active(ref), known=fleet.route(ref)
-    if(!known) assertCapacity(config.worktrees.parent,config.worktrees.max)
+    const {t,c,seat}=active(ref)
     const {tree}=checkout(t,c)
     await fleet.open(ref,{argv:seat.command,path:seat.path,name:c.seat,
       issue:()=>ledger.issue(ref,t.id,c.seat,packetSpec(t,c,tree),socket)})
@@ -208,10 +235,65 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
   })
   const send=ref=>exclusive(ref,async()=>{
     const {t,c}=active(ref)
-    try {ledger.mark(ref,t.id,c.seat,'accepted',await fleet.send(ref,ledger.packet(ref,t.id,c.seat)))}
+    try {ledger.mark(ref,t.id,c.seat,'accepted',await fleet.send(ref,ledger.packet(ref,t.id,c.seat),()=>active(ref)))}
     catch(e) {if(e.code==='send_unknown') ledger.mark(ref,t.id,c.seat,'unknown');throw e}
     return {dispatch:ref}
   })
+  // --- what the host does by itself
+  // Creates nothing twice: every step is found again under the same id.
+  async function begin(id,b) {
+    refuse(given(b.start,v=>typeof v==='boolean'),400,'bad_request','start must be true or false')
+    const r=createDispatchEvent(id,b);if(!b.start) return r
+    const ref=r.dispatch;if(fleet.status(ref).phase!=='none') return r
+    records.putHandover(ref)
+    // The dispatch exists now, so a failure belongs on its card, where it can be opened again.
+    try {await open(ref)} catch {if(!fleet.status(ref).fault) fleet.blame(ref,'open_failed')}
+    return r
+  }
+  async function start(b) {
+    refuse(seats.has(b.seat),400,'bad_request','unknown seat')
+    if(!ledger.tasks().includes(b.id)) assertCapacity(config.worktrees.parent,config.worktrees.max)
+    const {seat,...rest}=b, {task:id}=createTask(rest)
+    return {task:id,...await begin(id,{id:b.id+'.dispatch',seat,role:'dev',start:true})}
+  }
+  const wait=ref=>busy.has(ref) || later.get(ref)>clock()
+  // Hands the packet over the first time the CLI is idle. The journal of the
+  // dispatch, not this call, is what makes a second one impossible.
+  async function handOver(ref) {
+    if(wait(ref)) return
+    const s=fleet.status(ref)
+    if(s.phase==='sent' || s.phase==='unsure') return records.endHandover(ref)
+    try {active(ref)} catch {return records.endHandover(ref)}
+    if(s.phase!=='opened' || !s.alive || !s.idle) return
+    try {await send(ref)} catch {later.set(ref,clock()+RETRY)}
+    if(!closed && ['sent','unsure'].includes(fleet.status(ref).phase)) {records.endHandover(ref);changed()}
+  }
+  // Types waiting words one at a time, each only into an idle CLI.
+  async function relay(ref) {
+    while(!closed && !wait(ref)) {
+      const next=records.nextOut(ref), s=fleet.status(ref);if(!next) return
+      const current=()=>{const {t,c}=dispatched(ref);return t.live.has(c.job)}
+      if(s.alive===false || !current()) {if(records.dropOut(ref)) changed();return}
+      if(!s.alive || !s.idle || records.handover(ref) && s.phase==='opened') return
+      // Line breaks as the CLI's own input has them; not one other character is changed.
+      const text=ledger.view(next.task).history.find(e=>e.command.id===next.id).command.text.replace(/\r\n?/g,'\n')
+      let state='unknown', tried=false
+      busy.add(ref)
+      try {
+        const ack=await fleet.say(ref,text,()=>{
+          refuse(!closed && current(),409,'replaced','this dispatch was replaced')
+          records.setOut(next.id,'sending');tried=true
+        })
+        // Typed, but no work began: it may still sit in the input line.
+        if(ack.started!==false) state='sent'
+      } catch(e) {if(!tried || e.notSent===true) state='queued'}
+      finally {busy.delete(ref)}
+      if(closed) return // a "sending" left behind is read as unknown by the next run
+      records.setOut(next.id,state)
+      if(state==='queued') {if(tried) later.set(ref,clock()+RETRY);return}
+      changed()
+    }
+  }
   function counter(id,b) {
     const c=task(id).proposals.get(b.cand)
     refuse(c,404,'not_found','no such candidate in this task')
@@ -227,9 +309,11 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
     refuse(c,404,'not_found','no such candidate in this task')
     refuse(['PASS','FAIL'].includes(b.verdict),400,'bad_request','verdict must be PASS or FAIL')
     refuse(Array.isArray(b.seen) && b.seen.every(s=>typeof s==='string'),400,'bad_request','seen must list the open counters on screen')
+    refuse(b.judged===null || typeof b.judged==='string',400,'bad_request','judged must be the judgment on screen, or null')
     const missed=t.openCounters(b.cand).filter(x=>!b.seen.includes(x))
     refuse(!missed.length,409,'stale',missed.length+' open counter(s) were not on screen')
     const job=t.jobs.get(c.job)
+    refuse(b.judged===(job.judge?.id??null),409,'stale','another judgment was not on screen')
     refuse(t.live.has(c.job),409,'replaced','a newer dispatch replaced this candidate')
     refuse(job.receipt,409,'no_receipt','the candidate has no receipt yet')
     refuse(b.verdict!=='PASS' || job.receipt.work==='DONE',409,'blocked_work','blocked work cannot pass')
@@ -296,6 +380,8 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
       return reply(res,200,candidateDiff(decodeURIComponent(m[1]),q.get('cand')))
     if(m=match(get,/^\/ui\/tasks\/([^/]+)\/terminal$/,path))
       return reply(res,200,await terminal(decodeURIComponent(m[1]),q.get('dispatch')))
+    if(m=match(get,/^\/ui\/tasks\/([^/]+)\/activity$/,path))
+      return reply(res,200,await conversation(decodeURIComponent(m[1]),q.get('dispatch'),q.get('after')))
     if(post) {
       const b=await readBody(req), run=async(allowed,work)=>reply(res,200,await write(path,b,allowed,work))
       // Answered outside write(): a sign-in code is never stored.
@@ -305,11 +391,12 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
         return reply(res,200,{url:origin+'/#code='+code,expires:localTime(until)})
       }
       if(path==='/ui/settings') return run(['locale'],settings)
+      if(path==='/ui/start') return run(['text','seat','title','acceptance'],start)
       if(path==='/ui/tasks') return run(['title','text','acceptance'],createTask)
       if(m=/^\/ui\/tasks\/([^/]+)\/(say|dispatch|counter|judge)$/.exec(path)) {
         const id=decodeURIComponent(m[1]), [allowed,work]={
-          say:[['text','to','mode'],say], dispatch:[['seat','role','target'],createDispatchEvent],
-          counter:[['cand','text','path','line'],counter], judge:[['cand','verdict','text','seen'],judge]}[m[2]]
+          say:[['text','to','mode'],say], dispatch:[['seat','role','target','start'],begin],
+          counter:[['cand','text','path','line'],counter], judge:[['cand','verdict','text','seen','judged'],judge]}[m[2]]
         return run(allowed,b=>work(id,b))
       }
       if(m=/^\/ui\/dispatch\/([^/]+)\/(open|send)$/.exec(path)) {
@@ -345,12 +432,15 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
   async function watch() {
     let news=false
     try {await backend.list();news=!reachable;reachable=true} catch {news=reachable;reachable=false}
-    for(const id of ledger.tasks()) for(const l of ledger.view(id).lines) {
-      if(l.voided || l.receipt) continue
-      const ref=ledger.view(id).history.find(e=>e.command.kind==='dispatch' && e.command.job===l.job)?.command.id
-      if(ref) try {news=await fleet.poll(ref) || news} catch {}
-    }
-    if(news && !closed) changed()
+    // A terminal can be talked to after its receipt, so every known one is watched until it ends.
+    for(const id of ledger.tasks()) for(const e of ledger.view(id).history) if(e.command.kind==='dispatch')
+      try {news=await fleet.poll(e.command.id) || news} catch {}
+    if(streams.size) news=await activity.poll() || news
+    if(closed) return
+    if(news) changed()
+    // Not awaited: the backend may hold a message while a person is typing there.
+    for(const ref of records.handovers()) handOver(ref).catch(()=>{})
+    for(const ref of records.waiting()) relay(ref).catch(()=>{})
   }
   return {handle,changed,
     async start(at) {

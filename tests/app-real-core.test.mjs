@@ -60,7 +60,7 @@ test('opt-in: one whole round over HTTP on a disposable Core',{skip:!socket,time
     const screen=await ui.get('/ui/tasks/T1/terminal?dispatch='+id);assert.equal(screen.state,'live')
     log('GET terminal',screen.state,JSON.stringify(screen.lines.at(-1)))
     if(n===1) await ui.post('/ui/tasks/T1/counter',{id:'x1',cand:k.cand,text:'still wrong',path:'entry.mjs',line:4})
-    const judged=await ui.post('/ui/tasks/T1/judge',{id:'j'+n,cand:k.cand,verdict,text:n===1?'again':'',seen:n===1?['x1']:[]})
+    const judged=await ui.post('/ui/tasks/T1/judge',{id:'j'+n,cand:k.cand,verdict,text:n===1?'again':'',seen:n===1?['x1']:[],judged:null})
     log('POST /ui/tasks/T1/judge',verdict,JSON.stringify(judged),JSON.stringify((await ui.get('/ui/state')).tasks[0]))
   }
   assert.equal((await ui.get('/ui/state')).tasks[0].stage,'accepted');assert.ok(existsSync(trust))

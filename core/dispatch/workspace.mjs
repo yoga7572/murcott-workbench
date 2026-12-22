@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 
@@ -71,13 +71,31 @@ export function prepareWriter({repo,parent,leaf,branch,base,meta,resume=false}) 
   ok(inspectCandidate(plan,base).sameCleanCommit,'unexpected checkout content')
   return Object.freeze(plan)
 }
-export function prepareReview({repo,parent,leaf,base}) {
+const partial=leaf=>'.'+leaf+'.partial'
+// How an export compares with the commit: whole, part (only files of ours, not all complete), other.
+function compare(cwd,files) {
+  let same=0, foreign=false
+  const walk=dir=>{for(const e of readdirSync(join(cwd,dir),{withFileTypes:true})) {
+    const p=dir+e.name
+    if(e.isDirectory()) walk(p+'/')
+    else if(!e.isFile() || !files.has(p)) foreign=true
+    else if(readFileSync(join(cwd,p)).equals(files.get(p))) same++
+  }}
+  walk('')
+  return foreign ? 'other' : same===files.size ? 'whole' : 'part'
+}
+function discard(cwd) { // only ever an unfinished export, whose directories may be read-only
+  const open=d=>{chmodSync(d,0o700);for(const e of readdirSync(d,{withFileTypes:true})) if(e.isDirectory()) open(join(d,e.name))}
+  open(directory(cwd));rmSync(cwd,{recursive:true})
+}
+// The export gets its real name only when it is complete. resume:true takes up
+// what an interrupted preparation of the same plan left behind.
+export function prepareReview({repo,parent,leaf,base,resume=false}) {
   directory(repo);privateDir(parent)
   ok(hash(base) && /^[a-zA-Z0-9_-]{1,80}$/.test(leaf) &&
     word(repo,'rev-parse','--verify',base+'^{commit}')===base,'unavailable review commit')
-  const cwd=join(parent,leaf)
-  mkdirSync(cwd,{mode:0o700}) // exclusive: never reuse another reviewer's view
-  const dirs=new Set([cwd])
+  const cwd=join(parent,leaf), draft=join(parent,partial(leaf)), files=new Map()
+  ok(resume || !st(cwd),'review path already occupied') // never reuse another reviewer's view
   const records=git(repo,['ls-tree','-rz','--full-tree',base])
   const decoded=new TextDecoder('utf-8',{fatal:true}).decode(records)
   let total=0
@@ -85,15 +103,28 @@ export function prepareReview({repo,parent,leaf,base}) {
     const m=/^(100644|100755) blob ([0-9a-f]{40,64})\t([\s\S]+)$/.exec(entry)
     ok(m && hash(m[2]) && m[3].split('/').every(x=>x && !['.','..','.git'].includes(x.toLowerCase())),
       'unsupported review tree (links, gitlinks and special paths refused)')
-    const file=join(cwd,m[3])
-    for (let p=dirname(file);p!==cwd;p=dirname(p)) dirs.add(p)
-    mkdirSync(dirname(file),{recursive:true,mode:0o700})
     const blob=git(repo,['cat-file','blob',m[2]])
     total+=blob.length;ok(total<=64*1024*1024,'review export exceeds limit')
+    files.set(m[3],blob)
+  }
+  const plan=Object.freeze({role:'review',repo,cwd,branch:null,base,meta:null})
+  const left=st(cwd) && compare(directory(cwd),files)
+  ok(left!=='other','review path holds something else')
+  if(left==='whole') return plan
+  if(left==='part') discard(cwd)
+  if(st(draft)) discard(draft)
+  mkdirSync(draft,{mode:0o700})
+  const dirs=new Set([draft])
+  for(const [name,blob] of files) {
+    const file=join(draft,name)
+    for (let p=dirname(file);p!==draft;p=dirname(p)) dirs.add(p)
+    mkdirSync(dirname(file),{recursive:true,mode:0o700})
     writeFileSync(file,blob,{flag:'wx',mode:0o400})
   }
+  ok(compare(draft,files)==='whole','review export differs from the commit')
   for (const p of [...dirs].sort((a,b)=>b.length-a.length)) chmodSync(p,0o500)
-  return Object.freeze({role:'review',repo,cwd,branch:null,base,meta:null})
+  renameSync(draft,cwd)
+  return plan
 }
 export function claimWriter(tree,key) {
   const {cwd}=tree
@@ -107,8 +138,10 @@ export function claimWriter(tree,key) {
 }
 export const digest = b => createHash('sha256').update(b).digest('hex')
 // Nothing here ever deletes a checkout; the owner frees a place by removing one.
-export function assertCapacity(parent,max) {
-  const used=readdirSync(privateDir(parent),{withFileTypes:true}).filter(e=>e.isDirectory()).length
+// `own`: the place this dispatch may already hold from an interrupted preparation.
+export function assertCapacity(parent,max,own=null) {
+  const used=readdirSync(privateDir(parent),{withFileTypes:true})
+    .filter(e=>e.isDirectory() && (own===null || e.name!==own && e.name!==partial(own))).length
   if(used>=max) throw Object.assign(Error('worktree limit reached: '+used+' of '+max+' in '+parent+
     '. Remove a checkout you no longer need, or raise worktrees.max'),{status:409,code:'worktree_limit',notSent:true})
 }

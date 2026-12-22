@@ -30,7 +30,12 @@ The journal of a dispatch is a directory under `spool`: `route.json` before the
 terminal exists, `terminal.json` with the launch label before the launch, so a
 lost acknowledgment is found again and not started twice, `sending` while the
 line is typed, `sent.json` after a positive acknowledgment. No credential is
-written there. After a restart `seen` is `false` until `open` looks again.
+written there. Each step syncs the file and its directory. After a restart `seen` is
+`false` until `poll` or `open` looks at the terminal again. `poll` only looks.
+
+`send(ref, bytes, still)` calls `still()` right before `sending` is written; it
+throws when a newer dispatch took over. `say(ref, text, begin)` types later words
+into the same program and does the same with `begin()`.
 
 ## Seat environment
 
@@ -45,8 +50,10 @@ a program is about to start, because a new credential retires the previous one.
 when the repository does not. `resume: true` finishes the same plan after an
 interruption. One dispatch may write in a checkout. `prepareReview` exports the
 pinned commit as read-only files without `.git`; links and submodules are
-refused. `assertCapacity` counts the directories in the parent. Nothing here
-deletes a branch or a checkout.
+refused. It writes to a hidden draft, compares it with the commit and then renames
+it; `resume: true` replaces an unfinished one. `assertCapacity` counts the
+directories in the parent, except the place the same dispatch already holds.
+Nothing here deletes a branch or a finished checkout.
 
 `bin/murcott candidate` reads HEAD and the working state and posts that commit
 with a machine-readable `N7` line. It is the seat's own statement. Show the diff
@@ -57,7 +64,11 @@ of the commit, not of the checkout.
 A backend implements `create`, `inspect`, `send`, `read`, `close` and `list`
 (see [ui-v1](ui-v1.md)). `inspect` may add `status`, the program's own word. An
 error from `create` or `send` sets `notSent: true` only when the request
-positively had no effect.
+positively had no effect. For Herdr these are the kinds decided before typing:
+`not_found`, `finished`, `blocked`, `status_mismatch`, `invalid_params`, `denied`,
+`config`, `machine_unknown`, `needs_target`, `needs_update`. `unavailable` and
+`cancelled` prove nothing. A program that says `done` has no atomic guard: the
+Core can only be asked to type if `idle` or `working`.
 
 ## Tests
 

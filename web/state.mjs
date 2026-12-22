@@ -60,6 +60,12 @@ export const phrase = (key, vars) => tr(key).split(/(\{\w+\})/).filter(Boolean)
   .map(p => /^\{\w+\}$/.test(p) ? vars[p.slice(1, -1)] ?? "" : p);
 export const num = n => typeof n === "number" ? new Intl.NumberFormat(lang.now).format(n) : tr("unknown");
 export const count = (key, n) => tr(n === 1 ? key + "_one" : key, {n: num(n)});
+// The space on a disk, as the Finder counts it.
+export function space(n) {
+  if (typeof n !== "number") return tr("sizeUnknown");
+  const at = Math.min(3, Math.max(1, Math.floor(Math.log10(Math.max(n, 1)) / 3)));
+  return new Intl.NumberFormat(lang.now, {style: "unit", unit: ["kilobyte", "megabyte", "gigabyte"][at - 1], maximumFractionDigits: 1}).format(n / 1000 ** at);
+}
 const ms = at => new Date(at ?? NaN).getTime();
 const fmt = (at, o) => Number.isFinite(ms(at)) ? new Intl.DateTimeFormat(lang.now, o).format(new Date(at)) : "";
 export const date = at => fmt(at, {dateStyle: "medium", timeStyle: "short"}) || tr("unknown");
@@ -85,6 +91,8 @@ export function mainPlace() {
   if (S.mode === "terminal") return hand(dispatchCard()) ? S.dispatch : null;
   return waits.at(-1)?.id ?? dispatches().findLast(hand)?.id ?? null;
 }
+// The terminal of a round that a newer one of the same line took over. It stays open.
+export const earlier = d => d.earlier ? tr("earlierRound") : null;
 export const dispatchCard = () => dispatches().find(c => c.id === S.dispatch);
 export const seat = id => list(S.state?.seats).find(s => s.id === id);
 export const seatName = id => seat(id)?.name || "";

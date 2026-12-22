@@ -1,4 +1,5 @@
 import './own-home.mjs'
+import assert from 'node:assert/strict'
 import http from 'node:http'
 import { execFile,execFileSync } from 'node:child_process'
 import { mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync } from 'node:fs'
@@ -97,7 +98,7 @@ export async function signIn(app) {
 export async function boot(t,options={}) {
   const p=options.project ?? project(t,options), backend=options.backend ?? fakeTerminal()
   const homes=options.homes ?? {claude:join(p.root,'native','claude'),codex:join(p.root,'native','codex')}
-  const run=()=>startApp({root:p.data,web:p.web,backend,homes,...(options.after ? {after:options.after} : {})}) // never the real session files
+  const run=()=>startApp({root:p.data,web:p.web,backend,homes,...(options.after ? {after:options.after} : {}),...(options.clock ? {clock:options.clock} : {})}) // never the real session files
   let app=await run(), ui=await signIn(app)
   t.after(()=>app.close())
   return {p,backend,homes,get app(){return app},get ui(){return ui},
@@ -116,3 +117,18 @@ export function seat(term,args,input='') {
     c.stdin.on('error',()=>{});c.stdin.end(input)
   })
 }
+// One dispatch through its steps: opened and handed over, delivered, judged, released.
+export async function opened(x,id,body={},task='T1') {
+  await x.ui.post('/ui/tasks/'+task+'/dispatch',{id,seat:'claude',role:'dev',...body})
+  await x.ui.post('/ui/dispatch/'+id+'/open',{id:id+'-o'})
+  const term=x.backend.terminals.at(-1);term.status='idle';await until(async()=>(await cardOf(x,id,task)).actions.includes('send'))
+  await x.ui.post('/ui/dispatch/'+id+'/send',{id:id+'-s'});return term
+}
+export async function deliver(x,id,text,task='T1') {
+  const term=await opened(x,id,{},task), git=gitIn(term.cwd,x.p.home)
+  writeFileSync(join(term.cwd,'entry.mjs'),text);git('add','-A');git('commit','-qm','work '+id)
+  assert.equal((await seat(term,['candidate','n'])).code,0);assert.equal((await seat(term,['receipt','--done'],'ok\n')).code,0)
+  term.status='idle';return {term,git,cand:git('rev-parse','HEAD')}
+}
+export const judge=(x,id,cand,verdict)=>x.ui.post('/ui/tasks/T1/judge',{id,cand,verdict,text:'because',seen:[],judged:null})
+export const releaseOf=(x,ref='d1',body={})=>x.ui.post('/ui/dispatch/'+ref+'/release',{id:'r'+Math.random().toString(36).slice(2),...body})

@@ -5,6 +5,7 @@ import { cliProblem,envProblem,parentProblem } from '../preflight.mjs'
 import { refusal,refuse,REFUSALS } from '../refusals.mjs'
 import { ordered } from '../ledger-auth.mjs'
 import { assertCapacity,continueWriter,git,prepareReview,prepareWriter,removeReview,removeWriter,unsaved,writers } from '../dispatch/workspace.mjs'
+import { KEEP_DAYS } from '../dispatch/recycle.mjs'
 import { createChecks } from '../checks.mjs'
 import { counterText,projectTask,settled } from './cards.mjs'
 import { sessionKind } from './activity.mjs'
@@ -28,7 +29,7 @@ export function localTime(ms) {
 // Every refusal has a stable code for the client and an English line for logs.
 // The owner's own surface. `ledger` is engine.local(project): this process is the
 // owner's, so no owner credential exists to be stored, sent or stolen.
-export function createSurface({config,ledger,socket,fleet,backend,records,activity,sessions,web,clock=Date.now,after=timer}) {
+export function createSurface({config,ledger,socket,fleet,backend,records,recycle,activity,sessions,web,clock=Date.now,after=timer}) {
   const {repo,meta}=config.project, seats=new Map(config.seats.map(s=>[s.id,s]))
   const cache=new Map(), pending=new Map(), busy=new Set(), streams=new Set(), later=new Map()
   let rev=clock(), origin=null, reachable=false, timer=null, beat=0, closed=false
@@ -66,6 +67,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     const {parent,max}=config.worktrees, out=[parentProblem(parent),baseless,...config.seats.map(s=>cliProblem(s) ?? blocked.get(s.id))]
     if(!reachable) out.push({code:'terminal_unreachable',detail:{path:config.terminal.socket}})
     const used=places();if(used>=max) out.push({code:'worktree_limit',detail:{used,max}})
+    try {if(recycle.other(parent)) out.push({code:'recycle_elsewhere',detail:{path:parent,to:recycle.dir}})} catch {} // named above
     return out.filter(Boolean).map(({code,detail})=>({code,...detail}))
   }
   // The same before each dispatch, first the cheap ones.
@@ -117,6 +119,8 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     return {locale:records.setting('locale')??'en',project:{id:config.project.id,name:config.project.name,
       checks:{commands:config.project.checks,auto:config.checks.auto}},
       setup:setup(),worktrees:{used:places(),max:config.worktrees.max,held:[...held.values()]},
+      recycle:{days:KEEP_DAYS,items:recycle.list().map(({id,task,ref,seat,role,gen,at,until,bytes,from,path})=>
+        ({id,task,ref,seat,role,gen,at:localTime(at),until:localTime(until),bytes,from,path}))},
       terminal:{backend:config.terminal.backend,reachable},
       seats:config.seats.map(s=>({id:s.id,name:s.name,vendor:s.vendor,state:seat(s)})),
       tasks:tasks.map(t=>({id:t.id,title:t.title,stage:t.stage,needsMe:t.needsMe})),
@@ -287,7 +291,9 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     if(!tree || !existsSync(tree.cwd) || !idleNow(c.id)) return false
     const known=tidy.get(c.id);return known ? known.clean : look(c.id)
   }
-  // `ignored`: how many ignored files the owner was told of and agreed to lose.
+  // What the recycle area remembers about a folder: the dispatch it was made for.
+  const sourceOf=c=>({task:c.task,ref:c.id,seat:c.seat,line:c.line,gen:c.gen})
+  // `ignored`: how many ignored files the owner was told of and agreed to let go.
   const release=(ref,{ignored=0})=>exclusive(ref,async()=>{
     refuse(Number.isSafeInteger(ignored) && ignored>=0,400,'bad_request','ignored must be a number of files')
     const decided=()=>{
@@ -296,27 +302,35 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
       refuse(existsSync(tree.cwd),409,'already_released','this working copy was released before')
       refuse(t.live.has(c.job),409,'replaced','a newer dispatch works in this copy')
       refuse(settled(job),409,'no_verdict','the work in this copy has no verdict yet')
-      return {tree,task:t.id}
+      return {tree,task:t.id,c}
     }
-    const {tree,task}=decided();await quiet(tree,task);decided()
-    try {removeWriter(tree,ignored)} catch(e) {if(REFUSALS.has(e.code)) {look(ref);throw e};throw refusal(409,'release_failed','Git did not remove the working copy: '+gitSaid(e),{why:gitSaid(e),path:tree.cwd})}
+    const {tree,task,c}=decided();await quiet(tree,task);decided()
+    try {removeWriter(tree,ignored,recycle,sourceOf({...c,task}))} catch(e) {if(REFUSALS.has(e.code)) {look(ref);throw e};throw refusal(409,'release_failed','the working copy was not moved to the recycle area: '+gitSaid(e),{why:gitSaid(e),path:tree.cwd})}
     tidy.delete(ref);return {dispatch:ref}
   })
   // A review is over when its receipt is in, or another took its place. Its program may
   // still be writing its last words, so the copy stays until it is idle, but not for ever.
+  const stays=new Map() // a review copy that could not be moved -> when to try again
   function clearReviews() {
     let gone=false
     for(const id of ledger.tasks()) {
       const view=ledger.view(id), events=view.history.map(e=>e.command), live=new Set(view.lines.filter(l=>!l.voided).map(l=>l.job))
       for(const c of events) {
         const tree=c.kind==='dispatch' && c.role==='review' && fleet.route(c.id)?.tree
-        if(!tree || busy.has(c.id) || !existsSync(tree.cwd)) continue
+        if(!tree || busy.has(c.id) || stays.get(c.id)>clock() || !existsSync(tree.cwd)) continue
         const end=events.find(e=>e.kind==='receipt' && e.job===c.job) ?? (live.has(c.job) ? null : events.findLast(e=>e.kind==='dispatch' && e.line===c.line))
         if(!end || !idleNow(c.id) && clock()-(records.time(end.id)??0)<LINGER) continue
-        try {removeReview(tree);gone=true} catch {} // looked at again; it takes no place
+        try {removeReview(tree,recycle,sourceOf({...c,task:id}));gone=true} catch {stays.set(c.id,clock()+LINGER)} // it takes no place
       }
     }
     return gone
+  }
+  // Deletes for good, so only what the owner had on the screen.
+  async function empty(b) {
+    refuse(Array.isArray(b.items) && b.items.length && b.items.every(i=>typeof i==='string'),400,'bad_request','items must list what was on the screen')
+    const left=await recycle.empty(b.items)
+    refuse(!left.length,409,'recycle_failed',left.length+' item(s) could not be deleted',{n:left.length,why:redact(left[0]?.why ?? '').slice(0,300)})
+    return {emptied:b.items.length}
   }
   const gitSaid=e=>redact(String(e.stderr||e.message).trim()).slice(0,300)
   // The first round's checkout is planned from the dispatch id alone, so a retry finds it
@@ -538,6 +552,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
         return reply(res,200,{url:origin+'/#code='+code,expires:localTime(until)})
       }
       if(path==='/ui/settings') return run(['locale'],settings)
+      if(path==='/ui/recycle/empty') return run(['items'],empty)
       if(path==='/ui/start') return run(['text','seat','title','acceptance'],start)
       if(path==='/ui/tasks') return run(['title','text','acceptance'],createTask)
       if(m=/^\/ui\/tasks\/([^/]+)\/(say|dispatch|counter|judge|check)$/.exec(path)) {
@@ -588,6 +603,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     if(!closed) for(const id of ledger.tasks()) checks.scan(ledger.view(id))
     if(!closed) news=clearReviews() || news
     if(++looks%4===0) {
+      if(!closed) try {recycle.sweep()} catch {}
       for(const [ref,{clean}] of tidy) news=look(ref)!==clean || news
       const now=baseProblem();news=now?.code!==baseless?.code || news;baseless=now
       const folder=parentProblem(config.worktrees.parent)?.code;news=folder!==folder0 || news;folder0=folder
@@ -611,5 +627,5 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
       await loop()
     },
     close() {if(closed) return;closed=true;clearTimeout(timer);for(const res of streams) res.end()
-      return checks.close().finally(()=>records.close())}}
+      return Promise.all([checks.close(),recycle.close()]).finally(()=>records.close())}}
 }

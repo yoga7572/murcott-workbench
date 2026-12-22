@@ -145,16 +145,36 @@ test("releasing asks first when Git ignores files in the copy, and says how many
   });
   const k = JSON.stringify(["release", "d1"]), button = pre => all(".btn").find(n => n.dataset.key === pre + k), rests = () => page.settle(() => !S.inline.get(k)?.busy);
   c.actions = ["release"]; await reload(); assert.equal($(".confirm"), null);
-  await page.click(button("")); await rests(); assert.match($(".confirm").textContent, /^3 files that Git ignores.*will be deleted.*\/trees\/aDelete 3 files and releaseCancel$/);
+  await page.click(button("")); await rests(); assert.match($(".confirm").textContent, /^3 files that Git ignores.*recycle area.*after 7 days.*\/trees\/aRelease with 3 filesCancel$/);
   assert.equal(button(""), undefined, "one question at a time"); assert.equal(all(".issue").filter(n => n.textContent).length, 0);
   await page.click(button("no-")); assert.equal($(".confirm"), null); assert.equal(sent.length, 1, "Cancel sends nothing");
   // The same question under Settings. The number is the host's, also when it grew meanwhile.
   host.state.worktrees = {used: 1, max: 5, held: [{task: "T1", ref: "d1", seat: "claude", release: true}]}; S.view = "settings"; await reload();
   await page.click(button("")); await rests(); left = 1; await page.click(button("yes-")); await rests();
-  assert.match($(".confirm").textContent, /^1 file that Git ignores.*Delete 1 file and release/);
+  assert.match($(".confirm").textContent, /^1 file that Git ignores.*Release with 1 file/);
   await page.click(button("yes-")); await rests(); assert.equal($(".confirm"), null);
   assert.deepEqual(sent.map(s => s[1]), [undefined, undefined, 3, 1]); assert.equal(sent[0][0], "/ui/dispatch/d1/release");
   c.actions = was; S.view = "task"; page.post(null); await reload();
+});
+test("the recycle area names each folder with its source, time, size and place, and is emptied only after a yes", async () => {
+  const k = JSON.stringify(["recycle"]), button = pre => all(".btn").find(n => n.dataset.key === pre + k), sent = [], [item] = host.state.recycle.items;
+  page.post(async (url, body) => { sent.push([url, body.items]); return {status: 200, body: {emptied: 1}}; });
+  S.view = "settings"; await reload(); const row = all(".setting").find(n => n.dataset.key === "recycled-" + item.id);
+  for (const w of [host.state.tasks[0].title, "Codex", "Round 1", "48.2 MB", item.path, item.from, "Dec 22, 2026", "Dec 29, 2026"]) assert.ok(row.textContent.includes(w), w + " in " + row.textContent);
+  await page.click(button("")); assert.match($(".confirm").textContent, /^1 folder will be deleted for good/); assert.equal(sent.length, 0);
+  await page.click(button("no-")); assert.equal($(".confirm"), null); assert.equal(sent.length, 0, "Cancel sends nothing");
+  await page.click(button("")); host.state.recycle.items = [item, {...item, id: "later"}]; await reload(); // came while the question stood
+  await page.click(button("yes-")); await page.settle(() => !S.inline.get(k)); assert.deepEqual(sent, [["/ui/recycle/empty", [item.id]]], "only what was asked about");
+  host.state.recycle.items = []; await reload(); assert.equal(button(""), undefined); assert.match($(".settings").textContent, /Recycle area.*Empty/);
+  host.state.recycle.items = [item]; S.view = "task"; page.post(null); await reload();
+});
+test("the terminal of an earlier round says so, in the chat and over the terminal", async () => {
+  const c = card("d1"), tags = () => all(".tag").map(n => n.textContent); assert.deepEqual(tags(), []);
+  c.earlier = true; await reload(); assert.ok(tags().length && tags().every(w => w === "Earlier round"));
+  S.mode = "terminal"; S.dispatch = "d1"; await reload();
+  assert.equal($(".console-top").querySelector(".tag")?.textContent, "Earlier round");
+  assert.match(all(".pick").find(n => n.dataset.key === "term-d1").textContent, /Earlier round$/); assert.doesNotMatch(all(".pick").find(n => n.dataset.key === "term-d2").textContent, /Earlier/);
+  c.earlier = false; S.mode = "chat"; await reload();
 });
 test("in a narrow column the two menus and the words over the terminal are never cut", () => {
   const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8"), narrow = /@container talk \(max-width: 460px\) \{(.*)\}/.exec(css)[1];

@@ -1,6 +1,6 @@
 // The centre: one task as a conversation.
 import {roomBeside} from "./split.mjs";
-import {S, tr, has, backend, num, phrase, words, refusal, count, clock, ago, date, took, strings, present, cards, dispatches, dispatchCard, seatName, who, mayDo, can, list, shortSHA, key, mainPlace} from "./state.mjs";
+import {S, tr, has, backend, num, phrase, words, refusal, count, clock, ago, date, took, strings, present, cards, dispatches, dispatchCard, earlier, seatName, who, mayDo, can, list, shortSHA, key, mainPlace} from "./state.mjs";
 import {el, join, box, btn, hint, icon, avatar, name, prose, spin, stats, said, fold} from "./bits.mjs";
 import {counterReview} from "./model.mjs";
 import {checkCard, checkWord, checkTone, checkPlan} from "./checks.mjs";
@@ -58,6 +58,7 @@ export function dispatchButtons(d, main = mainPlace() === d.id) {
   });
 }
 const WAITS = ["not_ready", "awaiting_answer"];
+const earlierTag = d => earlier(d) ? el("span", earlier(d), "tag small") : null;
 export const dispatchState = d => {
   const bad = d.stage === "fault" || d.fault && !WAITS.includes(d.fault);
   return el("span", d.fault ? tr(has("fault_" + d.fault) ? "fault_" + d.fault : "fault_open_failed") : tr("stage_" + (d.stage ?? "unknown")), "small " + (bad ? "bad" : d.fault === "awaiting_answer" ? "needs" : ""));
@@ -68,7 +69,7 @@ function dispatchEvent(c) {
   // Why it did not start, in full: the few words at the side have no room for what to do.
   if (c.fault && !has("fault_" + c.fault) && !issues.length) issues.push(el("p", words(refusal(c.fault)), "issue"));
   return event(c, "send", phrase(c.role === "review" ? "evReview" : "evDispatch", {seat: name(c.seat)}),
-    {side: dispatchState(c), inside: over ? plan : null, below: [acts.length || issues.length ? box("div", "after", ...acts, ...issues) : null, over ? null : plan].filter(Boolean)});
+    {side: earlier(c) ? box("span", "side", earlierTag(c), dispatchState(c)) : dispatchState(c), inside: over ? plan : null, below: [acts.length || issues.length ? box("div", "after", ...acts, ...issues) : null, over ? null : plan].filter(Boolean)});
 }
 export const waitsForOwner = c => !c.verdict && (can(c, "PASS") || can(c, "FAIL"));
 function candidateRow(c) {
@@ -126,7 +127,7 @@ const asking = d => d.waiting === "answer" || S.acts.get(d.id)?.state === "waiti
 // The question lives in the real terminal; this page can only show it and say where it is.
 function waiting(d) {
   const mine = S.terminal?.dispatch === d.id ? S.terminal : null, at = mine?.address, app = el("strong", backend());
-  const n = box("section", "decide ask", box("div", "decide-top", icon("alert", "needs"), join(el("strong"), phrase("waitsInTerminal", {seat: seatName(d.seat) || tr("someAgent")})), toTerminal(d)),
+  const n = box("section", "decide ask", box("div", "decide-top", icon("alert", "needs"), join(el("strong"), phrase("waitsInTerminal", {seat: seatName(d.seat) || tr("someAgent")})), earlierTag(d), toTerminal(d)),
     list(mine?.lines).length ? box("div", "screen", terminalLines(mine, 10)) : null,
     join(el("p"), phrase(at ? "answerAt" : "answerThere", {app, name: el("code", at || d.seat + "-")})));
   n.dataset.key = "ask-" + d.id; return n;
@@ -166,10 +167,10 @@ export function terminalPage() {
   if (!d) return box("div", "column", hint(tr("noOutput")));
   const t = S.terminal, place = typeof t?.address === "string" ? t.address : "";
   return box("div", "console",
-    box("div", "console-top", avatar(d.seat), name(d.seat), el("span", strings(tr("term_" + (t?.state ?? "unknown")), t?.at ? date(t.at) : ""), "small"),
+    box("div", "console-top", avatar(d.seat), name(d.seat), earlierTag(d), el("span", strings(tr("term_" + (t?.state ?? "unknown")), t?.at ? date(t.at) : ""), "small"),
       t?.truncated ? el("span", tr("truncated"), "small") : null, ...dispatchButtons(d)),
     place ? box("p", "place small", el("span", tr("placeIn", {name: backend()})), el("code", place)) : null,
-    all.length > 1 ? box("div", "picks", ...all.map(c => btn("term-" + c.id, strings(seatName(c.seat), tr(c.role), tr("round", {n: num(c.gen)})), () => show("task", {dispatch: c.id}), {cls: "pick", on: c.id === d.id}))) : null,
+    all.length > 1 ? box("div", "picks", ...all.map(c => btn("term-" + c.id, strings(seatName(c.seat), tr(c.role), tr("round", {n: num(c.gen)}), earlier(c)), () => show("task", {dispatch: c.id}), {cls: "pick", on: c.id === d.id}))) : null,
     inlineIssue(key("open", d.id)), inlineIssue(key("send", d.id)),
     box("div", "screen", terminalLines(t)), hint(tr("terminalReadOnly")));
 }

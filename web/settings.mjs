@@ -1,4 +1,4 @@
-import {S, $, tr, num, taskRow, key, backend, words, refusal, lang, useLocale, keep, clock, took, list, strings} from "./state.mjs";
+import {S, $, tr, num, taskRow, key, backend, words, refusal, count, space, date, seatName, lang, useLocale, keep, clock, took, list, strings} from "./state.mjs";
 import {el, box, btn, avatar, copyText} from "./bits.mjs";
 import {locales} from "./model.mjs";
 import {inlineWrite, inlineIssue, releaseAsk, busy, canWrite} from "./forms.mjs";
@@ -56,6 +56,29 @@ function copies() {
           btn("held-" + x.ref, tr("openTask"), () => show("task", {task: x.task, ref: x.ref}), {cls: "link"}), inlineIssue(k), releaseAsk(x.ref));
     }));
 }
+// What was released or tidied up. Only this button, or time, deletes anything of it for good.
+let emptying = null;
+function recycled() {
+  const r = S.state?.recycle; if (!r) return null;
+  const items = list(r.items), k = key("recycle"), b = busy(k), ids = items.map(x => x.id);
+  const go = items => { emptying = null; inlineWrite(k, "/ui/recycle/empty", {items}); };
+  const ask = emptying && !b?.busy && !b?.retry ? box("div", "confirm", el("p", count("emptyAsk", emptying.length)),
+    box("div", "actions", btn("yes-" + k, count("emptyYes", emptying.length), () => go(emptying), {cls: "small", off: !canWrite()}),
+      btn("no-" + k, tr("cancel"), () => { emptying = null; paint(); }, {cls: "ghost small"}))) : null;
+  ask?.setAttribute("role", "alert");
+  return box("section", "sheet",
+    setting(tr("recycle"), tr("recycleNote", {n: num(r.days)}), ask || !items.length && !b ? null :
+      btn(k, tr(b?.busy ? "busy" : b?.retry ? "retry" : "emptyRecycle"), () => { if (b?.retry) go(ids); else { emptying = ids; paint(); } }, {cls: "small", off: !canWrite() || !!b?.busy}),
+      items.length ? null : el("span", tr("recycleEmpty"), "small"), inlineIssue(k), ask),
+    ...items.map(x => {
+      const path = el("code", x.path), row = box("div", "setting", avatar(x.seat), box("div", "two", el("h2", taskRow(x.task)?.title ?? tr("task")),
+        el("p", strings(seatName(x.seat), tr(x.role), tr("round", {n: num(x.gen)}), space(x.bytes)), "sub"),
+        el("p", tr("recycledAt", {at: date(x.at), until: date(x.until)}), "sub")),
+        btn("copy-" + x.id, tr("copyPath"), ev => copyText(x.path, ev.currentTarget, path), {cls: "small", i: "copy"}),
+        box("p", "where small", el("span", tr("isAt")), path), box("p", "where small", el("span", tr("wasAt")), el("code", x.from)));
+      row.dataset.key = "recycled-" + x.id; return row;
+    }));
+}
 export function settingsPage() {
   const waiting = writes.pending("settings"), field = S.pair && el("code", S.pair.url, "url");
   const left = S.pair && el("span", tr("expiresIn", {t: took(Date.parse(S.pair.expires) - Date.now())}));
@@ -73,6 +96,6 @@ export function settingsPage() {
     box("section", "sheet",
       ...list(S.state?.seats).map(s => box("div", "setting", avatar(s.id), box("div", "two", el("h2", s.name), el("p", s.vendor ?? "", "sub")), el("span", tr({received: "stage_received", working: "stage_working"}[s.state] ?? s.state ?? "unknown"), "small"))),
       setting(tr("terminalBackend"), null, el("span", strings(backend(), tr(S.state?.terminal?.reachable ? "reachable" : "unreachable")), "small " + (S.state?.terminal?.reachable ? "" : "bad")))),
-    copies(),
+    copies(), recycled(),
     btn("reload", tr("reload"), () => location.reload(), {cls: "ghost small"}));
 }

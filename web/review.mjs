@@ -1,5 +1,5 @@
 // The right side: what to check before deciding, the task itself, and the project's notes.
-import {S, $, tr, words, who, num, count, clock, date, strings, present, narrow, cards, candidates, dispatches, candidate, mayDo, can, list, shortSHA, key, docked} from "./state.mjs";
+import {S, $, tr, words, who, num, count, clock, date, strings, present, narrow, cards, candidates, dispatches, candidate, mayDo, can, list, shortSHA, key, docked, earlier} from "./state.mjs";
 import {el, join, box, btn, rowBtn, hint, icon, avatar, name, prose, stats, pathName, copyText, said} from "./bits.mjs";
 import {counterReview, diffAnchor} from "./model.mjs";
 import {show, sliceDiff, taskURL, paint, invalidate} from "./net.mjs";
@@ -121,7 +121,7 @@ function taskTab() {
     present(d.task.acceptance) ? part(tr("acceptance"), null, prose(d.task.acceptance)) : null,
     rule && rule.text !== d.task.acceptance ? part(tr("ruleNow"), el("span", tr("version", {n: num(rule.rev)}), "small"), prose(rule.text)) : null,
     part(tr("dispatches"), mayDo("dispatch") ? btn("assign", tr("assign"), () => openForm("dispatch"), {i: "plus", quiet: true, cls: "icon-btn", off: !canWrite()}) : null,
-      all.length ? all.map(c => { const n = box("div", "assignment", avatar(c.seat), box("div", "two", box("span", "top", name(c.seat), el("span", strings(tr(c.role), tr("round", {n: num(c.gen)})), "small")),
+      all.length ? all.map(c => { const n = box("div", "assignment", avatar(c.seat), box("div", "two", box("span", "top", name(c.seat), el("span", strings(tr(c.role), tr("round", {n: num(c.gen)}), earlier(c)), "small")),
         box("span", "sub", dispatchState(c), el("time", clock(c.at)))), ...dispatchButtons(c, false)); n.dataset.key = c.id; return n; }) : hint(tr("noDispatch")))];
 }
 function docsTab() {

@@ -8,24 +8,11 @@ import { socketFor } from '../core/host.mjs'
 import { claimWriter,prepareWriter } from '../core/dispatch/workspace.mjs'
 import { timeline } from '../web/timeline.mjs'
 import { handTimer } from './patience.mjs'
-import { boot,cardOf,gitIn,looked,project,seat,until,ASK,DONE } from './app-fixture.mjs'
+import { boot,cardOf,deliver,gitIn,judge,looked,opened,project,releaseOf,seat,until,ASK,DONE } from './app-fixture.mjs'
 
 const make=(x,id='T1')=>x.ui.post('/ui/tasks',{id,title:'t',text:ASK,acceptance:DONE})
 const cards=async(x,task='T1')=>(await x.ui.get('/ui/tasks/'+task)).cards
 const state=x=>x.ui.get('/ui/state')
-async function opened(x,id,body={},task='T1') {
-  await x.ui.post('/ui/tasks/'+task+'/dispatch',{id,seat:'claude',role:'dev',...body})
-  await x.ui.post('/ui/dispatch/'+id+'/open',{id:id+'-o'})
-  const term=x.backend.terminals.at(-1);term.status='idle';await until(async()=>(await cardOf(x,id,task)).actions.includes('send'))
-  await x.ui.post('/ui/dispatch/'+id+'/send',{id:id+'-s'});return term
-}
-async function deliver(x,id,text,task='T1') {
-  const term=await opened(x,id,{},task), git=gitIn(term.cwd,x.p.home)
-  writeFileSync(join(term.cwd,'entry.mjs'),text);git('add','-A');git('commit','-qm','work '+id)
-  assert.equal((await seat(term,['candidate','n'])).code,0);assert.equal((await seat(term,['receipt','--done'],'ok\n')).code,0)
-  term.status='idle';return {term,git,cand:git('rev-parse','HEAD')}
-}
-const judge=(x,id,cand,verdict)=>x.ui.post('/ui/tasks/T1/judge',{id,cand,verdict,text:'because',seen:[],judged:null})
 const checkOf=async(x,cand)=>(await cards(x)).findLast(c=>c.type==='check' && c.cand===cand)
 
 test('a folder others can open is named with its repair, and nothing is started or written',async t=>{
@@ -167,7 +154,6 @@ test('release: only clean and decided work, the branch stays, and the work can s
   const next=await opened(x,'d2');assert.notEqual(next.cwd,term.cwd);assert.equal(readFileSync(join(next.cwd,'entry.mjs'),'utf8'),'one\n','goes on from the work')
 })
 
-const releaseOf=(x,ref='d1',body={})=>x.ui.post('/ui/dispatch/'+ref+'/release',{id:'r'+Math.random().toString(36).slice(2),...body})
 const offers=async(x,ref='d1')=>(await cardOf(x,ref)).actions.includes('release')
 for(const [mark,undo] of [['--assume-unchanged','--no-assume-unchanged'],['--skip-worktree','--no-skip-worktree']])
 test('release: a file marked '+mark+' keeps the copy, changed or not, until the mark is gone',async t=>{

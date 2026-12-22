@@ -63,6 +63,8 @@ export function projectTask(view,x) {
     // Words that never reach the seat do not answer its question.
     if(c.kind==='say' && c.scope!=='aside' && e.actor===view.viewer) {const to=x.to(c.id);if(to) last[to]=e.seq}
   })
+  // The newest round of each line. The terminal of any other is one of an earlier round.
+  const newest=new Map([...jobs.values()].map(j=>[j.dispatch.line,j.dispatch.job]))
   const accepted=[...jobs.values()].some(j=>j.judge?.verdict==='PASS' && live.has(j.dispatch.job))
   const counterOpen=c=>!closed.has(c.id) && !accepted
   const openCounters=cand=>view.history.filter(e=>e.command.kind==='counter' && e.command.cand===cand &&
@@ -81,7 +83,7 @@ export function projectTask(view,x) {
       if(live.has(c.job) && x.releasable(c,settled(j))) s.actions=[...s.actions,'release']
       // A seat waits for the owner when its program shows a question, also after its
       // receipt, or when it stopped without one.
-      cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,...s,waiting:t.phase!=='none' && t.alive===true && t.status==='blocked' ? 'answer' :
+      cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,earlier:newest.get(c.line)!==c.job,...s,waiting:t.phase!=='none' && t.alive===true && t.status==='blocked' ? 'answer' :
         s.stage==='ended' ? 'stopped' : null,checks:c.role==='dev' ? c.checks??[] : []})
     }
     else if(c.kind==='candidate') {

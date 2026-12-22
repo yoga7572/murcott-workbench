@@ -7,7 +7,8 @@ export const REFUSALS=new Set(['bad_code','signed_out','bad_origin','bad_host','
   'terminal_unreachable','commit_missing','stale','no_receipt','no_checks','blocked_work','signature_required',
   'invalid_dispatch','packet_too_large','disk_full','rejected',
   'parent_missing','parent_not_directory','parent_not_owned','parent_not_private','base_missing','seat_cli_missing','seat_env_blocked',
-  'tree_in_use','tree_dirty','tree_marked','ignored_files','no_verdict','not_releasable','already_released','release_failed'])
+  'tree_in_use','tree_dirty','tree_marked','ignored_files','no_verdict','not_releasable','already_released','release_failed',
+  'recycle_elsewhere','recycle_failed'])
 export function refusal(status,code,message,detail) {
   if(!REFUSALS.has(code)) throw Error('refusal without words: '+code)
   return Object.assign(Error(message),{status,code,...(detail ? {detail} : {})})

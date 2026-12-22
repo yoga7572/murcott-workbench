@@ -123,15 +123,31 @@ const filesIn=dir=>readdirSync(dir,{withFileTypes:true}).reduce((n,e)=>n+(e.isDi
 // Files Git ignores, without our own link. A repository inside is one name that ends in a slash.
 export const ignoredFiles=cwd=>names(cwd,'--others','--ignored','--exclude-standard').filter(p=>p!=='.meta')
   .reduce((n,p)=>n+(p.endsWith('/') ? filesIn(join(cwd,p)) : 1),0)
-// Never forced, and Git itself refuses again while something is changed or untracked. It
-// deletes ignored files without a word, so the owner must have agreed to that many.
-export function removeWriter(tree,agreed=0) {
-  const {role,repo,cwd}=tree
+// Gives the copy of a developer to the recycle area. The looks before it are there to stop
+// what is plainly unfinished. They cannot find everything, and need not: nothing is deleted.
+export function removeWriter(tree,agreed,recycle,source={}) {
+  const {role,cwd}=tree
   ok(role==='dev','not a working copy of a developer')
   const why=unsaved(tree);if(why) throw why
   const n=ignoredFiles(cwd)
-  if(n>agreed) throw refusal(409,'ignored_files',n+' file(s) that Git ignores would be deleted',{path:cwd,n})
-  git(repo,['worktree','remove','--',cwd])
+  if(n>agreed) throw refusal(409,'ignored_files',n+' file(s) that Git ignores are in no commit',{path:cwd,n})
+  return recycle.take(tree,source)
+}
+// What Git keeps for the linked working copy that was at `cwd`, found by its own note.
+function adminOf(repo,cwd) {
+  const all=join(word(repo,'rev-parse','--path-format=absolute','--git-common-dir'),'worktrees')
+  return (st(all) ? readdirSync(all) : []).map(n=>join(all,n)).find(d=>{
+    try {return resolve(d,readFileSync(join(d,'gitdir'),'utf8').trim())===join(cwd,'.git')} catch {return false}
+  })
+}
+// Ends the registration of a folder that has already moved away; the branch stays. With the
+// folder gone Git deletes only its own notes. Those hold the repositories of initialized
+// submodules, with commits that may be nowhere else, so they move to `keep` first.
+export function forgetWriter(repo,cwd,keep,rename=renameSync) {
+  const admin=adminOf(repo,cwd);if(!admin) return
+  const modules=join(admin,'modules'), had=!!st(modules)
+  if(had) rename(modules,keep)
+  try {git(repo,['worktree','remove','--',cwd])} catch(e) {if(had) rename(keep,modules);throw e}
 }
 const partial=leaf=>'.'+leaf+'.partial'
 // How an export compares with the commit: whole, part (only files of ours, not all complete), other.
@@ -146,7 +162,7 @@ function compare(cwd,files) {
   walk('')
   return foreign ? 'other' : same===files.size ? 'whole' : 'part'
 }
-function discard(cwd) { // only ever an export, whose directories may be read-only
+function discard(cwd) { // only ever an unfinished export that nobody was given; its directories may be read-only
   const open=d=>{chmodSync(d,0o700);for(const e of readdirSync(d,{withFileTypes:true})) if(e.isDirectory()) open(join(d,e.name))}
   open(directory(cwd));rmSync(cwd,{recursive:true})
 }
@@ -188,11 +204,11 @@ export function prepareReview({repo,parent,leaf,base,resume=false}) {
   renameSync(draft,cwd)
   return plan
 }
-// A finished review needs its copy no more; the commit can be exported again. The record
-// of the dispatch says what this folder is. What the reviewer put into it does not.
-export function removeReview({role,cwd}) {
-  ok(role==='review','not a review export')
-  discard(cwd)
+// A finished review needs its copy no more. The record of the dispatch says what this folder
+// is. What the reviewer put into it does not, and goes to the recycle area with it.
+export function removeReview(tree,recycle,source={}) {
+  ok(tree.role==='review','not a review export')
+  return recycle.take(tree,source)
 }
 // `after`: the earlier dispatch of the same line that this one takes the checkout over from.
 export function claimWriter(tree,key,after=null) {

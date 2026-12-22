@@ -6,6 +6,7 @@ import { after as wait } from './after.mjs'
 import { startHost } from './host.mjs'
 import { ident } from './ledger-auth.mjs'
 import { createDispatch } from './dispatch/dispatch.mjs'
+import { openRecycle } from './dispatch/recycle.mjs'
 import { openRecords } from './ui/store.mjs'
 import { openSessions } from './ui/session.mjs'
 import { createSurface } from './ui/surface.mjs'
@@ -58,6 +59,7 @@ export async function startApp({root,port=0,web=WEB,clock=Date.now,after=wait,ba
   if(!existsSync(join(root,'projects',id,'ledger.sqlite'))) initProject(root,id,config.project.owner)
   backend??=(await import('./terminal/'+config.terminal.backend+'.mjs')).open({socket:config.terminal.socket})
   const sessions=openSessions({clock})
+  const recycle=openRecycle(join(root,'recycle'),{clock,changed:()=>surface?.changed()})
   let surface,records
   const host=await startHost({root,port,clock,ownerFiles:false,
     onAppend(p,event) {if(p===id) {records.putTime(event,clock());surface.changed()}},
@@ -65,7 +67,7 @@ export async function startApp({root,port=0,web=WEB,clock=Date.now,after=wait,ba
       const ledger=engine.local(id), spool=join(ledger.dir,'dispatch')
       mkdirSync(spool,{recursive:true,mode:0o700})
       records=openRecords(ledger.dir)
-      surface=createSurface({config,ledger,socket,backend,records,sessions,web,clock,after,
+      surface=createSurface({config,ledger,socket,backend,records,recycle,sessions,web,clock,after,
         activity:createActivity({homes,clock}),fleet:createDispatch({terminal:backend,spool})})
       return surface.handle
     }})

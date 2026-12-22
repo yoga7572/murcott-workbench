@@ -28,7 +28,7 @@ export async function inlineWrite(k, url, body, {clear, done, send = api} = {}) 
     else { w.retry = null; w.issue = refused(err); refresh(); }
   } finally { w.busy = false; paint(); }
 }
-// Files Git ignores go with the folder. The host counts them and refuses until that number comes back.
+// Files Git ignores go to the recycle area with the folder. The host counts them and refuses until that number comes back.
 export function releaseAsk(ref) {
   const k = key("release", ref), w = S.inline.get(k), ask = w?.ask; if (!ask) return null;
   const n = box("div", "confirm", el("p", count("releaseAsk", ask.n)), el("code", ask.path),

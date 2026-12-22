@@ -327,6 +327,8 @@ textarea::placeholder, input::placeholder { color: light-dark(#696969, #9a9a9a);
 .pair { display: grid; gap: 9px; padding: 13px 0; } .pair .small { display: flex; flex-wrap: wrap; gap: 4px 12px; } .pair .small.needs { color: var(--needs); }
 .url { padding: 9px 11px; border-radius: 8px; background: var(--bubble); overflow-wrap: anywhere; user-select: all; }
 .settings > .btn { justify-self: start; }
+.where { flex: 1 1 100%; min-width: 0; display: flex; gap: 8px; } .where span { flex: none; min-width: 62px; } .where code { min-width: 0; overflow-wrap: anywhere; }
+.tag { flex: none; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; }
 .console { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; min-height: 100%; } .console .screen { flex: 1; } .console-top { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; } .console-top .btn { margin-left: auto; } .console-top .avatar { width: 24px; height: 24px; }
 .place { display: flex; gap: 8px; align-items: center; } .place code { color: var(--text); }
 .list-page { padding: 6px 8px 20px; } .page-top { display: flex; align-items: center; justify-content: space-between; padding: 12px 8px; } .page-top h1 { font-size: 20px; line-height: 28px; }

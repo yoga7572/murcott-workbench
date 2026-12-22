@@ -5,6 +5,7 @@ import { counterText,projectTask } from './cards.mjs'
 import { diff,isCommit,mergeBase,stats } from './diff.mjs'
 import { docFiles,docText,PAGE_HEADERS,redact,searchCode,searchDocs,staticFile } from './files.mjs'
 
+const LOCALES=['en','zh-Hans','zh-Hant','system']
 const PROTOCOL=1, HITS=100, NONE={phase:'none',seen:true,fault:null}
 export const refuse=(ok,status,code,message)=>{if(!ok) throw Object.assign(Error(message),{status,code})}
 const words=(v,max=20000)=>typeof v==='string' && v.trim().length>0 && v.length<=max
@@ -60,7 +61,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
         .sort((a,b)=>b.seq-a.seq)[0]
       return !last || last.judged ? 'idle' : STATE[last.stage] ?? 'working'
     }
-    return {project:{id:config.project.id,name:config.project.name},
+    return {locale:records.setting('locale')??'en',project:{id:config.project.id,name:config.project.name},
       terminal:{backend:config.terminal.backend,reachable},
       seats:config.seats.map(s=>({id:s.id,name:s.name,vendor:s.vendor,state:seat(s)})),
       tasks:tasks.map(t=>({id:t.id,title:t.title,stage:t.stage,needsMe:t.needsMe})),
@@ -115,6 +116,12 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
     append(b.id,b.id,'say',{scope:'main',text:b.text})
     append(b.id+'.rule',b.id,'rule',{prev:0,rev:1,void:[],ref:b.id,text:b.acceptance})
     return {task:b.id}
+  }
+  // The interface language stops here: it is read by state() and nothing else.
+  function settings(b) {
+    refuse(LOCALES.includes(b.locale),400,'bad_request','locale must be one of '+LOCALES.join(', '))
+    records.putSetting('locale',b.locale)
+    return {locale:b.locale}
   }
   function say(id,b) {
     task(id)
@@ -181,11 +188,9 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
     return r
   }
   function packetSpec(t,c,tree) {
-    const visible=ledger.view(t.id,c.seat).history.filter(e=>!e.redacted && typeof e.command.text==='string')
-    const asked=visible.find(e=>e.command.kind==='say' && e.actor===ledger.owner)
-    const verdict=c.role==='dev' && visible.findLast(e=>e.command.kind==='judge' && e.command.verdict==='FAIL')
-    return {message:(verdict||asked).command.id,requirements:[asked.command.text],
-      acceptance:[t.acceptance ?? '(not recorded; follow the current rule)'],worktree:tree.cwd,base:tree.base,
+    const asked=t.view.history.find(e=>e.command.kind==='say' && e.actor===ledger.owner).command
+    return {message:asked.id,requirements:[t.title],
+      acceptance:[t.acceptance ?? '(not recorded; follow the current ruling)'],worktree:tree.cwd,base:tree.base,
       checks:config.project.checks,opinion:''}
   }
   async function exclusive(ref,work) {
@@ -293,6 +298,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
       return reply(res,200,await terminal(decodeURIComponent(m[1]),q.get('dispatch')))
     if(post) {
       const b=await readBody(req), run=async(allowed,work)=>reply(res,200,await write(path,b,allowed,work))
+      if(path==='/ui/settings') return run(['locale'],settings)
       if(path==='/ui/tasks') return run(['title','text','acceptance'],createTask)
       if(m=/^\/ui\/tasks\/([^/]+)\/(say|dispatch|counter|judge)$/.exec(path)) {
         const id=decodeURIComponent(m[1]), [allowed,work]={
@@ -350,5 +356,5 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
       }
       await loop()
     },
-    close() {closed=true;clearTimeout(timer);for(const res of streams) res.end();records.close()}}
+    close() {if(closed) return;closed=true;clearTimeout(timer);for(const res of streams) res.end();records.close()}}
 }

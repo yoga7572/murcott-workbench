@@ -41,7 +41,7 @@ export function inspectCandidate({cwd,branch,meta},expected=null) {
   const onlyLink=status.equals(Buffer.from('?? .meta\0'))
   const dirty=!linked || (status.length>0 && !onlyLink)
   ok(head(cwd)===commit && word(cwd,'symbolic-ref','--short','HEAD')===branch,'checkout changed during probe')
-  return {commit,dirty,label:dirty?'含未提交内容':'干净提交',
+  return {commit,dirty,label:dirty?'uncommitted changes':'clean commit',
     sameCleanCommit:expected!==null && expected===commit && !dirty}
 }
 // Without this a seat's ordinary `git add -A` commits the link into its candidate.

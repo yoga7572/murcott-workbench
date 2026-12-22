@@ -1,6 +1,6 @@
 # Murcott usage adapter v1 (N6, R50 / AC-24)
 
-Target base: 4108acdfe0af994990dd4d7cbe8e78f6a0c501e3 (dot/usage-meter).
+N6 R1 base: 8ca6784 (original N6 patch applied).
 Read-only projection for the existing murcott host. No CLI registration, ledger
 migration, N3/host edit, network access, disk scan, environment lookup, quota
 check, charge or estimate. v1 is a report version, not the ledger version.
@@ -9,47 +9,49 @@ check, charge or estimate. v1 is a report version, not the ledger version.
 
 Import createUsageAdapter from core/usage/index.mjs. Its argument is a
 synchronous lookup of **explicitly supplied** project bundles, not a path or
-account locator. It returns a callable with the N3 shape
-{identity:{project,actor,role},path,query,body}. Mount only GET /usage; inside
-the handler path is exactly /usage. Query and body must be absent, null or
-empty plain objects. The host authenticates the caller, binds their actor and
-role to the selected project, and passes identity separately from request
-data. Neither query/body nor archive text may supply it. There is no anonymous
-or seat view. Missing identity, non-owner role, missing/wrong project, or
-actor not equal to the bundle owner: FORBIDDEN. Wrong path: NOT_FOUND.
-Nonempty operands: BAD_REQUEST. Invalid/mixed-project archive: TypeError
-("invalid usage archive"), no partial report. Do not serve loader exceptions
-or raw input as HTTP messages.
+account locator. It returns a callable with the N3 shape {identity:{project,actor,role},path,query,body}. The integrated
+N3 HTTP route is GET /v1/usage?project=P&task=T. The adapter receives
+path ['v1','usage'], query as a plain object, and body null or undefined.
+Query may be empty; project and task are optional nonempty string identifiers.
+The project query asserts the project already bound to the caller; it never
+selects a project to load. The adapter retains the standalone string path
+'/usage' with its original empty operands; it is not the N3 HTTP route.
 
-Complete wiring example (illustrative N3 route; no change to host required
-by this patch). The staged clip is supplied as a string, not a path:
+The host authenticates the caller, binds their actor and role to the selected
+project, and passes identity separately from request data. Neither query/body
+nor archive text may supply it. Missing identity, non-owner role, a mismatched
+project assertion, missing/wrong project bundle, or an actor different from
+the bundle owner: FORBIDDEN. Wrong adapter path: NOT_FOUND. Unknown query
+keys, invalid identifiers or a non-null N3 body: BAD_REQUEST. An invalid or
+mixed-project archive throws TypeError ("invalid usage archive"), with no
+partial report. These are adapter errors, not HTTP status promises; N3 handles
+them and must not serve loader exceptions or raw input to the client.
+
+N3 registration and call example (no host edits or imports in N6). Supply
+redactedClaudeJSONL as a string from the explicitly staged archive:
 
 ~~~js
 import {createUsageAdapter} from './core/usage/index.mjs';
 
-export function makeUsageRoute(redactedClaudeJSONL) {
-  const project = 'p1';
+export function usageAdapters(redactedClaudeJSONL) {
+  const project = 'p';
   const archives = new Map([[project,{
-    project, owner:'alice',
+    project, owner:'owner',
     dispatches:[{project,task:'T',seat:'writer',dispatch:'D1',cli:'claude',
       cwd:'/work/T',startMs:100,endMs:200}],
     sources:[{project,cli:'claude',session:'s1',cwd:'/work/T',
       jsonl:redactedClaudeJSONL,marks:[{line:1,atMs:150}]}]
   }]]);
-  const usage = createUsageAdapter(p=>archives.get(p));
-  return function getUsage(trustedIdentity,{path,query,body}) {
-    try { return {status:200,body:usage({identity:trustedIdentity,path,query,body})}; }
-    catch (e) {
-      const status = ({FORBIDDEN:403,NOT_FOUND:404,BAD_REQUEST:400})[e.code] ?? 500;
-      return {status,body:{error:status === 500 ? 'usage unavailable' : e.code}};
-    }
-  };
+  return {usage:createUsageAdapter(p=>archives.get(p))};
 }
 
-// Executable example with an explicit synthetic clip:
-const get = makeUsageRoute('{"type":"assistant","message":{"usage":{"input_tokens":2}}}');
-const reply = get({project:'p1',actor:'alice',role:'owner'},{path:'/usage',query:{},body:null});
-if (reply.status !== 200 || reply.body.rows[0].dispatch !== 'D1') throw Error('bad route');
+// Supply the return value as the existing N3 adapters option.
+// Equivalent adapter invocation for GET /v1/usage?project=p&task=T:
+const adapters = usageAdapters('{"type":"assistant","message":{"usage":{"output_tokens":2005}}}');
+const trustedIdentity = {project:'p',actor:'owner',role:'owner'};
+const response = {result:adapters.usage({identity:trustedIdentity,
+  path:['v1','usage'],query:{project:'p',task:'T'},body:null})};
+if (response.result.rows[0].usage.output !== 2005) throw Error('bad route');
 ~~~
 
 Project bundles and rows carry a mandatory project tag; mixing tags refuses
@@ -134,6 +136,16 @@ invalid-usage, indeterminate-snapshot, out-of-order, reanchor,
 counter-discontinuity and conflicting-request; duplicates and baseline-only have
 separate counts. Unassigned recognized observations are not skipped records.
 
+A task query returns only that task's matched rows and summaries. Attribution
+always runs over **all** project dispatches first; a different task's competing
+dispatch still makes a row unassigned. A task view never sends unassigned
+records or project-wide diagnostics: unassigned and notices are empty arrays,
+counts is {}, and skipped is 0 (redacted, not evidence that nothing was
+skipped). possiblyUnassigned can flag ambiguity affecting the selected task
+without exposing competing task or raw observation details. A well-formed
+task not present in the project returns empty rows and tasks. Omit task for
+the full owner-project report, including unassigned evidence and diagnostics.
+
 tasks[].seats[].runs[] nest all declared dispatches, even those with no
 observed records. Each level has dispatches, unobservedDispatches, requests
 (observed request rows only), spans, possiblyUnassigned (uncertain rows, once
@@ -159,4 +171,6 @@ AC-24: Codex 21218 input / 251 output / 9472 cache read / unknown write;
 Claude 2 / 2005 / 112669 / 33975; the external dispatch is present with
 unknown counters, actual model and duration. Tests cover repeated cumulative
 snapshots, missing fields, overlap, cross-window deltas, project/actor
-isolation and a staged, temporary-directory call through the exported API.
+isolation, a staged temporary-directory call through the exported API, and
+the observed N3 adapter call shapes (unfiltered and task-scoped). The N6 tests
+simulate calls to the adapter, not N3's real socket.

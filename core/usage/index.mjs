@@ -1,8 +1,8 @@
 import {keys, obj, id, nat, dir, need, readSource} from './records.mjs';
 
 const metrics = [...keys,'elapsedMs'];
-const blank = x => x == null || (obj(x) &&
-  [null,Object.prototype].includes(Object.getPrototypeOf(x)) && Object.keys(x).length === 0);
+const plain = x => obj(x) && [null,Object.prototype].includes(Object.getPrototypeOf(x));
+const blank = x => x == null || (plain(x) && Reflect.ownKeys(x).length === 0);
 function stop(code) { throw Object.assign(new Error(code),{code}); }
 
 function accumulator() {
@@ -112,10 +112,35 @@ export function createUsageAdapter(loadProject) {
   return function usage(request) {
     const who = request?.identity;
     if (!obj(who) || !id(who.project) || !id(who.actor) || who.role !== 'owner') stop('FORBIDDEN');
-    if (request.path !== '/usage') stop('NOT_FOUND');
-    if (!blank(request.query) || !blank(request.body)) stop('BAD_REQUEST');
+    const {path,query,body} = request;
+    let task;
+    if (path === '/usage') {
+      if (!blank(query) || !blank(body)) stop('BAD_REQUEST');
+    } else if (Array.isArray(path) && path.length === 2 && path[0] === 'v1' && path[1] === 'usage') {
+      if (body != null) stop('BAD_REQUEST');
+      if (query != null) {
+        if (!plain(query) || Reflect.ownKeys(query).some(k=>k !== 'project' && k !== 'task'))
+          stop('BAD_REQUEST');
+        if (Object.hasOwn(query,'project')) {
+          if (!id(query.project)) stop('BAD_REQUEST');
+          if (query.project !== who.project) stop('FORBIDDEN');
+        }
+        if (Object.hasOwn(query,'task')) {
+          task = query.task;
+          if (!id(task)) stop('BAD_REQUEST');
+        }
+      }
+    } else stop('NOT_FOUND');
+    // Query.project is an assertion, not a project selector. Authority remains
+    // the host-bound identity and the trusted bundle owner.
     const b = loadProject(who.project);
     if (!obj(b) || b.project !== who.project || b.owner !== who.actor) stop('FORBIDDEN');
-    return projectReport(b);
+    const report = projectReport(b);
+    if (task === undefined) return report;
+    // Attribute against all dispatches first: filtering earlier could remove a
+    // competing dispatch and turn an ambiguous record into a false assignment.
+    return {version:report.version,project:report.project,
+      rows:report.rows.filter(r=>r.task === task),tasks:report.tasks.filter(t=>t.task === task),
+      unassigned:[],notices:[],counts:{},skipped:0};
   };
 }

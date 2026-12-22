@@ -52,7 +52,7 @@ export async function startApp({root,port=0,web=WEB,clock=Date.now,backend}) {
   const config=loadConfig(root), id=config.project.id
   if(!existsSync(join(root,'projects',id,'ledger.sqlite'))) initProject(root,id,config.project.owner)
   backend??=(await import('./terminal/'+config.terminal.backend+'.mjs')).open({socket:config.terminal.socket})
-  const sessions=openSessions()
+  const sessions=openSessions({clock})
   let surface,records
   const host=await startHost({root,port,clock,ownerFiles:false,
     onAppend(p,event) {if(p===id) {records.putTime(event,clock());surface.changed()}},

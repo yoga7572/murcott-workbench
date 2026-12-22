@@ -274,7 +274,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
     }
     if(post && path==='/ui/login') {
       const cookie=sessions.login((await readBody(req))?.code)
-      refuse(cookie,401,'bad_code','the code is wrong or already used; restart the host for a new one')
+      refuse(cookie,401,'bad_code','the code is wrong, expired or already used')
       return reply(res,200,{ok:true},{'Set-Cookie':cookie})
     }
     refuse(sessions.valid(req.headers.cookie),401,'signed_out','sign in first')
@@ -298,6 +298,12 @@ export function createSurface({config,ledger,socket,fleet,backend,records,sessio
       return reply(res,200,await terminal(decodeURIComponent(m[1]),q.get('dispatch')))
     if(post) {
       const b=await readBody(req), run=async(allowed,work)=>reply(res,200,await write(path,b,allowed,work))
+      // Answered outside write(): a sign-in code is never stored.
+      if(path==='/ui/pair') {
+        refuse(keys(b,[]),400,'bad_request','unexpected fields')
+        const {code,until}=sessions.invite()
+        return reply(res,200,{url:origin+'/#code='+code,expires:localTime(until)})
+      }
       if(path==='/ui/settings') return run(['locale'],settings)
       if(path==='/ui/tasks') return run(['title','text','acceptance'],createTask)
       if(m=/^\/ui\/tasks\/([^/]+)\/(say|dispatch|counter|judge)$/.exec(path)) {

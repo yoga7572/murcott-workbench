@@ -9,7 +9,7 @@ const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
   '.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png',
   '.ico':'image/x-icon','.woff2':'font/woff2','.webmanifest':'application/manifest+json'}
 // Seat text is untrusted and this page can act as the owner, so no inline script.
-export const PAGE_HEADERS={'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; "+
+export const PAGE_HEADERS={'Content-Security-Policy':"default-src 'self'; "+
   "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Cache-Control':'no-cache'}
 

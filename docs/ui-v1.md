@@ -10,6 +10,9 @@ Samples are in `tests/ui-v1/*.json`. Synthetic data, safe to publish.
 on 127.0.0.1. It prints one line of JSON: `{socket, url}`. `url` ends in
 `/#code=ONE_TIME_CODE`. The page posts the code to `POST /ui/login {code}` and
 gets an `HttpOnly; SameSite=Strict` session cookie. A code works once.
+A signed-in client gets a code for another device with `POST /ui/pair {}`, which
+returns `{url, expires}`. That code lasts five minutes and is never stored. A
+seat has no session, so it cannot make one.
 Every `/ui/` route needs that session. Every POST also needs an `Origin` equal
 to the page's own origin, and `Content-Type: application/json`.
 The owner credential never goes into a file or into a seat's environment.

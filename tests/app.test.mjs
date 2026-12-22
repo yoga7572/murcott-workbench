@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fixture } from './n3-fixture.mjs'
+import { openSessions } from '../core/ui/session.mjs'
 import { boot,call,gitIn,project,seat,ASK,DONE } from './app-fixture.mjs'
 
 const sample=n=>JSON.parse(readFileSync(new URL('./ui-v1/'+n+'.json',import.meta.url),'utf8'))
@@ -27,6 +28,27 @@ test('sign in once, then read state and task in the frozen shape',async t=>{
   assert.deepEqual(v.cards.map(c=>[c.type,c.by,c.text]),[['message','owner',ASK],['rule','owner',DONE]])
   for(const c of v.cards) assert.deepEqual(shape(c),shape(like.cards.find(x=>x.type===c.type)))
   assert.match(v.cards[0].at,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/)
+})
+
+test('a signed-in client adds a device; a stranger, an old code and a wrong origin cannot',async t=>{
+  const {app,ui,p}=await boot(t), login=code=>call(app.origin,'POST','/ui/login',{body:{code}})
+  assert.equal((await call(app.origin,'POST','/ui/pair',{body:{}})).status,401)
+  assert.equal((await ui.raw('POST','/ui/pair',{body:{},headers:{Origin:'http://evil.example'}})).status,403)
+  const r=await ui.post('/ui/pair',{}), code=r.url.split('#code=')[1]
+  assert.ok(r.url.startsWith(app.origin+'/#code='))
+  const phone=await login(code);assert.equal(phone.status,200)
+  assert.equal((await login(code)).status,401)
+  const cookie=phone.headers['set-cookie'][0].split(';')[0]
+  assert.equal((await call(app.origin,'GET','/ui/state',{cookie})).status,200)
+  assert.equal((await ui.raw('GET','/ui/state')).status,200) // the first device stays signed in
+  const files=readdirSync(p.data,{recursive:true,withFileTypes:true}).filter(e=>e.isFile())
+  for(const f of files) assert.ok(!readFileSync(join(f.parentPath,f.name)).includes(code),f.name)
+})
+test('a device code expires after five minutes, the printed one does not',()=>{
+  let now=0;const s=openSessions({clock:()=>now}), late=s.invite(), good=s.invite()
+  now=5*60000-1;assert.ok(s.login(good.code))
+  now=5*60000;assert.equal(s.login(late.code),null)
+  now=1e12;assert.ok(s.login(s.code))
 })
 
 async function opened(x,id='d1',body={seat:'claude',role:'dev'}) {

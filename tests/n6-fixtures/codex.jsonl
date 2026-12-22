@@ -1,0 +1,1 @@
+{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":21218,"cached_input_tokens":9472,"output_tokens":251,"reasoning_output_tokens":0,"total_tokens":21469},"last_token_usage":{"input_tokens":21218,"cached_input_tokens":9472,"output_tokens":251,"reasoning_output_tokens":0,"total_tokens":21469}}}}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import net from 'node:net'
 import { mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,statSync,writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { coreSocket,hcExecutable } from '../core/dispatch/hc.mjs'
+import { coreSocket,hcExecutable } from '../core/terminal/herdr.mjs'
 import { temp } from './n7-fixture.mjs'
 
 const quote=s=>"'"+s.replaceAll("'","'\\''")+"'"

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, lstatSync, mkdirSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 
@@ -16,7 +16,7 @@ export function privateDir(p) {
   ok(st.uid===process.getuid() && !(st.mode & 0o077),'private directory required')
   return p
 }
-function git(cwd,args) {
+export function git(cwd,args) {
   // A trusted local repository, no shell, inherited Git credentials, lazy fetch or hooks.
   return execFileSync('git',['--no-replace-objects','-c','core.hooksPath=/dev/null',
     '-c','core.fsmonitor=false','-c','protocol.allow=never','-C',cwd,...args],{
@@ -44,7 +44,8 @@ export function inspectCandidate({cwd,branch,meta},expected=null) {
   return {commit,dirty,label:dirty?'含未提交内容':'干净提交',
     sameCleanCommit:expected!==null && expected===commit && !dirty}
 }
-export function prepareWriter({repo,parent,leaf,branch,base,meta}) {
+// resume:true finishes a preparation of the same plan that was cut short.
+export function prepareWriter({repo,parent,leaf,branch,base,meta,resume=false}) {
   directory(repo);privateDir(parent);directory(meta)
   ok(/^[a-zA-Z0-9_-]{1,80}$/.test(leaf) && typeof branch==='string' &&
     /^[a-zA-Z0-9][a-zA-Z0-9_./-]{0,120}$/.test(branch) && hash(base),'invalid checkout plan')
@@ -52,10 +53,11 @@ export function prepareWriter({repo,parent,leaf,branch,base,meta}) {
   git(repo,['check-ref-format','--branch',branch])
   ok(!git(repo,['ls-tree','-z',base,'--','.meta']).length,'base owns .meta')
   const cwd=join(parent,leaf)
-  ok(!st(cwd),'worktree path already occupied')
+  ok(resume || !st(cwd),'worktree path already occupied')
+  const made=resume && word(repo,'for-each-ref','--format=%(objectname)','refs/heads/'+branch)===base
   // Git arbitrates existing/live branches across competing processes; never --force/-B/remove.
-  git(repo,['worktree','add','-b',branch,'--',cwd,base])
-  symlinkSync(meta,join(cwd,'.meta'))
+  if(!st(cwd)) git(repo,made ? ['worktree','add','--',cwd,branch] : ['worktree','add','-b',branch,'--',cwd,base])
+  if(!st(join(cwd,'.meta'))) symlinkSync(meta,join(cwd,'.meta'))
   const plan={role:'dev',repo,cwd,branch,base,meta}
   ok(inspectCandidate(plan,base).sameCleanCommit,'unexpected checkout content')
   return Object.freeze(plan)
@@ -90,6 +92,14 @@ export function claimWriter(tree,key) {
   const admin=directory(word(cwd,'rev-parse','--absolute-git-dir'))
   ok(word(cwd,'symbolic-ref','--short','HEAD')===tree.branch,'writer branch changed')
   // Durable per-worktree, not per process, recipient, spool or branch-name cache.
-  writeFileSync(join(admin,'murcott-n7-writer'),key+'\n',{flag:'wx',mode:0o600,flush:true})
+  const file=join(admin,'murcott-n7-writer')
+  try {writeFileSync(file,key+'\n',{flag:'wx',mode:0o600,flush:true})}
+  catch(e) {if(e.code!=='EEXIST' || readFileSync(file,'utf8')!==key+'\n') throw e}
 }
 export const digest = b => createHash('sha256').update(b).digest('hex')
+// Nothing here ever deletes a checkout; the owner frees a place by removing one.
+export function assertCapacity(parent,max) {
+  const used=readdirSync(privateDir(parent),{withFileTypes:true}).filter(e=>e.isDirectory()).length
+  if(used>=max) throw Object.assign(Error('工作樹已滿：'+used+'／'+max+'，在 '+parent+
+    '。請先收走不用的工作樹，或在設定檔調高 worktrees.max'),{status:409,code:'worktree_limit',notSent:true})
+}

@@ -1,133 +1,142 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { existsSync,mkdirSync,readFileSync,renameSync,unlinkSync,writeFileSync } from 'node:fs'
+import { isAbsolute,join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { request } from '../murcott.mjs'
-import { ENV_PREFIX as E } from '../../mods/workbench/product.mjs'
-import { privateDir, digest, inspectCandidate, claimWriter } from './workspace.mjs'
+import { fileURLToPath } from 'node:url'
+import { ENV_PREFIX as E,PRODUCT_COMMAND as CLI } from '../../mods/workbench/product.mjs'
+import { claimWriter,digest,privateDir } from './workspace.mjs'
 
-import { facts,same,runAttempt } from './session.mjs'
-
-const ok=(v,m)=>{if(!v)throw Error(m)}
-const id=s=>typeof s==='string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(s) && s!=='.' && s!=='..'
+const BIN=fileURLToPath(new URL('./bin',import.meta.url))
+const ident=s=>typeof s==='string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(s) && s!=='.' && s!=='..'
 const safePath=s=>typeof s==='string' && isAbsolute(s) && s.length<=700 && !/[\x00-\x1f\x7f]/.test(s)
-const k=(p,t,r,s)=>JSON.stringify([p,t,r,s])
-const envKey=s=>E+'_'+s
-function checkIdentity(i) {ok(i && [i.project,i.task,i.actor].every(id),'bound host identity required')}
-function publicState(a) {
-  return structuredClone({project:a.r.project,task:a.r.task,ref:a.r.ref,line:a.r.line,
-    gen:a.r.gen,rev:a.r.rev,job:a.r.job,seat:a.r.seat,role:a.r.tree.role,machine:a.r.machine,
-    terminal:a.address,terminalCreated:!!a.address,cliStarted:a.cli,delivered:a.delivered,
-    turnEnded:a.ended,turnOK:a.ended && a.turnStatus==='done' && !a.turnFault,turnStatus:a.turnStatus,waitObservation:a.observed??null,receipt:a.receipt,fault:a.fault,health:a.health,
-    stage:a.receipt?'已回执':a.fault?'执行异常':a.ended?'回合结束未回执':a.delivered?'已送达':a.cli?'CLI 已启动':a.address?'终端已建立':'待派发',
-    packet:a.packet && {machine:a.r.machine,path:a.visible,bytes:a.count,digest:a.sha},
-    canDispatch:false}) // this one-shot terminal is never a target for another job
+const ENV=['PROJECT','SOCKET','TASK','TOKEN'].map(k=>E+'_'+k).sort().join()
+// notSent marks a failure that positively reached nobody; the caller may retry.
+const fail=(code,message,notSent=true)=>{throw Object.assign(Error(message),{code,notSent})}
+const need=(v,m)=>{if(!v) fail('invalid_dispatch',m)}
+
+export function briefing(role,path) {
+  const head='任務包在 '+JSON.stringify(path)+'，先完整讀完再動手。'
+  return head+(role==='dev' ?
+    '改完先 git commit，再執行 '+CLI+' candidate "一句說明"，最後把驗證命令的真實輸出接到 '+CLI+' receipt --done；做不下去改用 --blocked。不要推送。' :
+    '這是唯讀審查，不改檔。每個問題執行一次 '+CLI+' counter "反例與重現步驟"，看完把檢查命令的真實輸出接到 '+CLI+' receipt --done。')
 }
-async function current(r,env) {
-  const base='/v1/projects/'+encodeURIComponent(r.project)
-  const get=s=>request(env[envKey('SOCKET')],env[envKey('TOKEN')],'GET',base+s)
-  const [{context:c},{event:e}]=await Promise.all([get('/packet'),get('/events/'+encodeURIComponent(r.ref))])
-  const d=e?.command
-  ok(c && d?.kind==='dispatch' && !e.obsolete && !e.redacted && e.actor===r.owner &&
-    d.id===r.ref && d.role===r.tree.role && c.ref===r.ref &&
-    ['task','seat','job','line','gen','rev'].every(key=>c[key]===r[key] && d[key]===r[key]),
-    'inactive or mismatched N3 dispatch')
-}
-// routes and input lease come ONLY from trusted workspace bootstrap, never HTTP body/packet.
-// Core has no draft bit. lease() must exclude human, competing and pending writes until release.
-export function createDispatch({core,routes,lease,live=current,bindWriter=claimWriter}) {
-  ok(typeof core?.call==='function' && Array.isArray(routes) && typeof lease==='function','missing trusted bindings')
-  const plans=new Map(),attempts=new Map(),writers=new Set()
-  for(const input of routes) {
-    const r=structuredClone(input)
-    ok([r.project,r.task,r.ref,r.seat,r.owner,r.line,r.job,r.machine].every(id) &&
-      r.seat!==r.owner && [r.rev,r.gen].every(x=>Number.isSafeInteger(x)&&x>0) &&
-      ['dev','review'].includes(r.tree?.role) && safePath(r.tree.cwd) && safePath(r.spool) &&
-      safePath(r.visibleSpool) && (!r.bin || safePath(r.bin)) && Array.isArray(r.argv) && safePath(r.argv[0]) &&
-      r.argv.every(s=>typeof s==='string' && s.length && !s.includes('\0')) &&
-      typeof r.foreground==='string' && r.foreground.length && Array.isArray(r.foregroundArgv) &&
-      r.foregroundArgv.length && r.foregroundArgv.every(s=>typeof s==='string' && s.length) &&
-      typeof r.path==='string' && r.path.split(':').every(safePath) &&
-      Number.isFinite(r.timeout) && r.timeout>0 && r.timeout<=3600,'invalid deployment route')
-    if(r.machine==='local') ok(r.spool===r.visibleSpool,'wrong local spool')
-    else ok(/^[A-Za-z0-9_-]+$/.test(r.machine) && r.sharedMountVerified===true && safePath(r.bin),'remote mapping not verified')
-    privateDir(r.spool)
-    if(r.tree.role==='dev') {
-      const key=JSON.stringify([r.machine,r.tree.cwd])
-      ok(!writers.has(key),'duplicate worktree writer');writers.add(key)
+
+// One project's dispatches. A dispatch is opened (native CLI started in its own
+// checkout) and later sent (packet handed over), each at most once. The journal
+// directory of a dispatch is what survives a restart:
+//   route.json     assignment and checkout, before the terminal exists
+//   terminal.json  the label of the launch, then the address the backend gave
+//   sending        exists from just before typing; left behind means "unsure"
+//   sent.json      positive acknowledgment
+export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
+  privateDir(spool)
+  const attempts=new Map()
+  const file=(a,name)=>join(a.dir,name)
+  const load=(a,name)=>existsSync(file(a,name)) ? JSON.parse(readFileSync(file(a,name),'utf8')) : null
+  function save(a,name,value) {
+    const tmp=file(a,name+'.'+randomUUID())
+    writeFileSync(tmp,Buffer.isBuffer(value)?value:JSON.stringify(value)+'\n',{flag:'wx',mode:0o600,flush:true})
+    renameSync(tmp,file(a,name))
+  }
+  function at(ref) {
+    need(ident(ref),'dispatch reference required')
+    if(!attempts.has(ref)) {
+      const a={ref,dir:join(spool,digest(Buffer.from(ref))),seen:false,facts:null,fault:null}
+      a.route=load(a,'route.json');a.terminal=load(a,'terminal.json');a.sent=load(a,'sent.json')
+      attempts.set(ref,a)
     }
-    const key=k(r.project,r.task,r.ref,r.seat)
-    ok(!plans.has(key),'duplicate dispatch route');plans.set(key,r)
+    return attempts.get(ref)
   }
-  const lookup=(identity,ref,seat)=>{
-    checkIdentity(identity)
-    const key=k(identity.project,identity.task,ref,seat),r=plans.get(key)
-    ok(r && r.owner===identity.actor,'unbound dispatch')
-    return {r,key,a:attempts.get(key)}
+  const phase=a=>a.sent ? 'sent' : existsSync(file(a,'sending')) ? 'unsure' : a.terminal?.handle ? 'opened' : 'none'
+  function status(ref) {
+    const a=at(ref), f=a.facts
+    return {phase:phase(a),seen:a.seen,alive:f?.alive??null,exit:f?.exit??null,idle:f?.idle??null,
+      status:f?.status??null,fault:a.fault,
+      ended:!!a.sent && Number.isSafeInteger(f?.turn) && f.turn>a.sent.turn && f.idle===true}
   }
-  const get=a=>core.call('terminal.get',{terminal:a.address})
-  // Owner-side entry. Never trust prose to select a machine, CLI, checkout, branch or base.
-  function handoff(identity,ref,seat,packet,{socket,token}={}) {
-    const {r}=lookup(identity,ref,seat)
-    ok(safePath(socket) && typeof token==='string' && token.length && packet &&
-      (!Object.hasOwn(packet,'worktree') || packet.worktree===r.tree.cwd) &&
-      (!Object.hasOwn(packet,'base') || packet.base===r.tree.base),'owner handoff mismatch')
-    return request(socket,token,'POST','/v1/dispatches/'+encodeURIComponent(ref)+'/deliver',
-      {project:r.project,task:r.task,seat,packet:{...packet,worktree:r.tree.cwd,base:r.tree.base}})
+  function register(ref,route) {
+    const a=at(ref), r=structuredClone(route)
+    need(phase(a)==='none','dispatch already has a terminal')
+    need([r.project,r.task,r.seat,r.line,r.job].every(ident) && r.ref===ref &&
+      [r.rev,r.gen].every(n=>Number.isSafeInteger(n) && n>0) &&
+      ['dev','review'].includes(r.tree?.role) && safePath(r.tree.cwd),'invalid dispatch route')
+    mkdirSync(a.dir,{recursive:true,mode:0o700})
+    if(r.tree.role==='dev') bindWriter(r.tree,ref)
+    save(a,'route.json',r);a.route=r
   }
-  function deliver({identity,ref,seat,bytes,env}={}) {
-    const {r,key,a}=lookup(identity,ref,seat)
-    ok(!a && Buffer.isBuffer(bytes) && bytes.length>0 && bytes.length<=262144,'duplicate or invalid packet')
-    ok(env && Object.keys(env).sort().join()===['PROJECT','SOCKET','TASK','TOKEN'].map(envKey).sort().join() &&
-      env[envKey('PROJECT')]===r.project && env[envKey('TASK')]===r.task &&
-      safePath(env[envKey('SOCKET')]) && typeof env[envKey('TOKEN')]==='string' && env[envKey('TOKEN')].length>0,
-      'invalid seat environment')
-    const state={r,nonce:randomUUID(),address:null,created:null,cli:false,delivered:false,ended:false,
-      turnStatus:null,health:'preparing',receipt:null,fault:null,wait:null}
-    attempts.set(key,state)
-    // Durable exclusive tombstone and seat-addressed byte handoff BEFORE first async boundary.
-    // Crash/restart is intentionally not a reason to send again.
+  async function look(a) {
+    a.facts=await terminal.inspect(a.terminal.handle);a.seen=true
+    return a.facts
+  }
+  // issue() mints the seat credential. It runs only when a program is really about
+  // to start, because it retires the credential of any earlier one.
+  async function open(ref,{argv,path,name,issue}) {
+    const a=at(ref), before=phase(a)
+    if(before==='sent' || before==='unsure') fail('already_sent','任務包已送出，不能重開終端')
+    need(a.route && safePath(argv?.[0]) && argv.every(s=>typeof s==='string' && s.length && !s.includes('\0')) &&
+      typeof path==='string' && path.split(':').every(safePath),'invalid seat command')
     try {
-      privateDir(r.spool)
-      if(r.machine==='local' && r.tree.role==='dev') bindWriter(r.tree,key)
-      const leaf=digest(Buffer.from(key)), dir=join(r.spool,leaf)
-      mkdirSync(dir,{mode:0o700})
-      writeFileSync(join(dir,'assignment.json'),JSON.stringify({version:1,project:r.project,task:r.task,
-        ref:r.ref,line:r.line,job:r.job,rev:r.rev,gen:r.gen,seat:r.seat,machine:r.machine,
-        role:r.tree.role,repo:r.tree.repo??null,worktree:r.tree.cwd,branch:r.tree.branch,
-        base:r.tree.base})+'\n',{flag:'wx',mode:0o600,flush:true})
-      const path=join(dir,'packet.md')
-      writeFileSync(path,bytes,{flag:'wx',mode:0o600,flush:true})
-      const accepted=readFileSync(path);ok(accepted.equals(bytes),'packet readback mismatch')
-      Object.assign(state,{packet:path,visible:join(r.visibleSpool,leaf,'packet.md'),count:accepted.length,sha:digest(accepted)})
-      return runAttempt(core,state,{...env},live,lease)
-    } catch {state.fault='packet_unconfirmed';state.health='exception';throw Error('packet not confirmed')}
-  }
-  function find(i,ref,seat){const {a}=lookup(i,ref,seat);ok(a,'no attempt');return a}
-  async function refresh(i,ref,seat) {
-    const a=find(i,ref,seat)
-    if(a.address)try{
-      const t=await get(a)
-      if(!same(t,a) || t.state!=='live' || !facts(t,a.r)) {
-        a.health=t?.state==='finished'?'exited':'wrong_foreground';a.fault='execution_exception'
+      // A launch whose acknowledgment was lost is found again by its label.
+      if(a.terminal && !a.terminal.handle) {
+        const handle=(await terminal.list(a.terminal.label))[0]
+        if(handle) {a.terminal={...a.terminal,handle};save(a,'terminal.json',a.terminal)}
       }
-    } catch {a.health='unreachable';a.fault='execution_exception'}
-    return publicState(a)
+      if(a.terminal?.handle) {
+        const f=await look(a)
+        if(f.alive===null) fail('terminal_unreachable','終端後端沒有回應')
+        if(f.alive) {a.fault=null;return}
+      }
+      const seat=issue(), r=a.route
+      need(Object.keys(seat).sort().join()===ENV,'invalid seat environment')
+      const env={...seat,PATH:BIN+':'+path,[E+'_MACHINE']:'local'}
+      if(r.tree.role==='dev') Object.assign(env,{[E+'_WORKTREE']:r.tree.cwd,[E+'_BRANCH']:r.tree.branch,[E+'_META']:r.tree.meta})
+      const label=randomUUID()
+      a.terminal={label};save(a,'terminal.json',a.terminal)
+      const handle=await terminal.create({argv,cwd:r.tree.cwd,env,label,name:name+'-'+label.slice(0,8)})
+      a.terminal={label,handle};save(a,'terminal.json',a.terminal)
+      a.fault=null
+      await look(a)
+    } catch(e) {
+      a.fault='終端沒有啟動：'+e.message
+      if(e.code && Object.hasOwn(e,'notSent')) throw e
+      fail('open_failed',a.fault)
+    }
   }
-  // getEvent is the trusted, owner-authenticated N3 GET events/ID, not a client-supplied receipt.
-  async function receipt(i,ref,seat,eventId,getEvent) {
-    const a=find(i,ref,seat),r=a.r
-    ok(id(eventId) && typeof getEvent==='function','ledger reader required')
-    const {event:e}=await getEvent(i,eventId),c=e?.command
-    ok(e && !e.redacted && !e.obsolete && e.actor===r.seat && c?.id===eventId && c.kind==='receipt' &&
-      ['task','seat','job','rev','gen'].every(n=>c[n]===r[n]) && ['DONE','BLOCKED'].includes(c.work) &&
-      typeof c.text==='string' && c.text.trim() && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(c.cand),'late or unrelated receipt')
-    a.receipt={id:eventId,work:c.work,candidate:c.cand,machine:r.machine}
-    return publicState(a)
+  // accepted: called once the packet is durably filed and the backend acknowledged it.
+  async function send(ref,bytes) {
+    const a=at(ref), now=phase(a)
+    if(now==='sent' || now==='unsure') fail('already_sent','任務包已送出或結果不明，不會重送')
+    if(now!=='opened' || !a.seen) fail('not_open','先開啟終端')
+    need(Buffer.isBuffer(bytes) && bytes.length>0 && bytes.length<=262144,'invalid packet')
+    const f=await look(a)
+    if(f.alive!==true || f.idle!==true) fail('not_idle','終端還沒閒置，任務包沒有送出')
+    const path=file(a,'packet.md')
+    save(a,'packet.md',bytes)
+    need(readFileSync(path).equals(bytes),'packet readback mismatch')
+    writeFileSync(file(a,'sending'),'',{flag:'wx',mode:0o600,flush:true})
+    let ack
+    try {ack=await terminal.send(a.terminal.handle,briefing(a.route.tree.role,path))}
+    catch(e) {
+      if(e.notSent===true) {
+        unlinkSync(file(a,'sending'));a.fault='上次沒有送出，可以重試'
+        fail('not_sent','任務包沒有送出，可以重試：'+e.message)
+      }
+      fail('send_unknown','送出結果不明，不會自動重送',false)
+    }
+    a.sent={turn:ack.turn,bytes:bytes.length,sha256:digest(bytes)};save(a,'sent.json',a.sent);a.fault=null
+    return bytes.length
   }
-  return {deliver,handoff,refresh,receipt,status:(i,ref,seat)=>publicState(find(i,ref,seat)),
-    async settled(i,ref,seat){const a=find(i,ref,seat);await a.wait;return publicState(a)},
-    inspect(i,ref,seat,commit){const r=lookup(i,ref,seat).r
-      ok(r.tree.role==='dev' && r.machine==='local','inspect on the owning machine')
-      return {...inspectCandidate(r.tree,commit),machine:r.machine}}
-  }
+  return {register,open,send,status,
+    route:ref=>at(ref).route,
+    async poll(ref) {
+      const a=at(ref);if(!a.seen || !a.terminal?.handle) return false
+      const was=JSON.stringify(status(ref));await look(a)
+      return JSON.stringify(status(ref))!==was
+    },
+    async read(ref) {
+      const a=at(ref);if(!a.terminal?.handle) return null
+      const f=await terminal.inspect(a.terminal.handle)
+      if(f.alive===null) return {state:'unknown',text:'',complete:false}
+      try {return {state:f.alive?'live':'finished',...await terminal.read(a.terminal.handle)}}
+      catch {return {state:f.alive?'live':'finished',text:'',complete:false}}
+    }}
 }

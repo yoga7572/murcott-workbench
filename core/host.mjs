@@ -25,9 +25,13 @@ const listen=(s,addr)=>new Promise((yes,no)=>{
   const fail=e=>{s.off('listening',ok);no(e)}, ok=()=>{s.off('error',fail);yes()}
   s.once('error',fail);s.once('listening',ok);s.listen(addr)
 })
-export async function startHost({root,port=null,adapters={},clock=Date.now}={}) {
+// surface({engine,socket,changed}) returns an async handler (req,res) that answers
+// a request itself and resolves true, or resolves false to leave it to the /v1 API.
+export async function startHost({root,port=null,adapters={},clock=Date.now,ownerFiles=true,
+  onAppend=()=>{},surface=null}={}) {
   check(port===null || Number.isInteger(port) && port>=0 && port<=65535)
-  const st=openStore(root), e=engine(st,{adapters,clock})
+  const st=openStore(root,{ownerFiles})
+  const e=engine(st,{adapters,clock,onAppend:(p,id)=>{onAppend(p,id);appended()}})
   const socket=join(st.host,'murcott.sock'), peers=new Set(), servers=[], conns=new Set()
   let timer,closing=false,ownedSocket=false
   const pump=client=>{
@@ -48,8 +52,11 @@ export async function startHost({root,port=null,adapters={},clock=Date.now}={}) 
     } catch { peers.delete(client);client.res.end() }
   }
   const changed=()=>{for(const c of peers) pump(c)}
+  const appended=()=>setImmediate(()=>{if(!closing) changed()})
+  const extra=surface?.({engine:e,socket,host:st.host})
   const handle=async(req,res)=>{
     try {
+      if(extra && await extra(req,res)) return
       const match=/^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization??'')
       const token=match?.[1], writing=!['GET','HEAD'].includes(req.method)
       e.auth(token,writing) // reject unauthenticated bodies before consuming them
@@ -71,7 +78,6 @@ export async function startHost({root,port=null,adapters={},clock=Date.now}={}) 
       }
       const candidate=e.route(a,req.method,path,q,b,socket)
       const result=candidate instanceof Promise ? await candidate : candidate
-      if(writing) changed()
       json(res,200,result)
     } catch(err) {
       if(res.headersSent) { res.end();return }

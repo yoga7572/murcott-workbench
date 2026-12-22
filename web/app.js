@@ -1,13 +1,14 @@
-import {S, alone, seatBusy, $, tr, words, refusal, backend, lang, useLocale, num, ago, date, took, list, taskRow, strings, phone, narrow, keep, recall, unread} from "./state.mjs";
+import {S, seatBusy, $, tr, backend, lang, useLocale, num, ago, date, took, list, taskRow, strings, phone, keep, recall, unread} from "./state.mjs";
 import {children} from "./dom.mjs";
 import {links} from "./model.mjs";
-import {el, box, btn, rowBtn, hint, icon, stageMark, avatar, spin, named, said, copyText} from "./bits.mjs";
+import {el, box, btn, rowBtn, hint, icon, stageMark, spin, named, said} from "./bits.mjs";
 import {api, onNet, invalidate, refresh, show, closeTab, stopRetry, dropStream, requireLogin} from "./net.mjs";
 import {openForm, dismiss, saveDraft, showIssue, refreshReview} from "./forms.mjs";
-import {rail, needsPage, agentsPage, tasksPage, mobileNav, newTask, isMac} from "./rail.mjs";
-import {chatPage, terminalPage} from "./stream.mjs";
-import {sideBar, sideBody, judgeDock, mountLineEdit, showPlace, widePage} from "./review.mjs";
-import {checkPlan} from "./checks.mjs";
+import {rail, strip, tasksPage, mobileNav, newTask, setupItems, isMac} from "./rail.mjs";
+import {chatPage} from "./stream.mjs";
+import {sideBar, sideTop, sideBody, judgeDock, docsPage} from "./review.mjs";
+import {mountLineEdit, showPlace, stepSpot} from "./changes.mjs";
+import {TABS, tabButton, openSide, closeSide, taskTop, waitLine} from "./task.mjs";
 import {layout} from "./split.mjs";
 import {renderComposer} from "./composer.mjs";
 import {settingsPage, applyTheme} from "./settings.mjs";
@@ -16,12 +17,11 @@ let railOpen = recall("rail", true) !== false, searchTimer = null;
 const toggleRail = () => { railOpen = !railOpen; keep("rail", railOpen); paint(); };
 
 // --- places, so Back works in a browser, in an installed window and on a phone
-let here = null, place = null, home = "tasks", depth = 0, deepest = 0, moving = false;
+let here = null, place = null, depth = 0, deepest = 0, moving = false;
 function track() {
   if (!S.auth || !S.view || S.loading && !S.state) return;
   const at = {view: S.view, task: S.task, side: phone.matches && S.sideOpen}, now = JSON.stringify(at);
   if (now === here) return;
-  if (["needs", "agents", "tasks"].includes(at.view)) home = at.view;
   const closed = place?.side && !at.side && place.view === at.view && place.task === at.task; // closing the review is not a new place
   place = at;
   if (here === null || closed && !moving) history.replaceState({...at, depth}, "");
@@ -36,7 +36,7 @@ window.addEventListener("popstate", ev => {
   show(p.view, p.view === "task" ? {task: p.task, ...(p.side ? {side: S.side} : {})} : {});
   if (phone.matches && !p.side) { S.sideOpen = false; paint(); }
 });
-const back = () => phone.matches ? show(home) : depth > 0 ? history.back() : show("new");
+const back = () => phone.matches ? show("tasks") : depth > 0 ? history.back() : show("new");
 
 // --- centre
 function tab(id) {
@@ -47,26 +47,20 @@ function tab(id) {
 }
 function bar() {
   const inTask = S.view === "task", t = taskRow(S.task);
-  const modes = !inTask ? null : box("div", "segment modes", ...["chat", "terminal"].map(m => btn("mode-" + m, tr(m), () => { S.mode = m; if (alone()) S.wide = false; $("main").dataset.stick = "1"; invalidate(); }, {i: m, on: !alone() && S.mode === m})));
-  if (modes) { modes.setAttribute("role", "group"); modes.setAttribute("aria-label", tr("viewAs")); }
-  if (phone.matches) return !inTask && !["new", "search"].includes(S.view) ? [] : [btn("back", tr("back"), back, {i: "back", quiet: true, cls: "icon-btn"}),
-    box("div", "two", el("strong", inTask ? t?.title || tr("task") : tr(S.view === "new" ? "newTask" : "search"), "top"), inTask && t ? el("span", tr("stage_" + t.stage), "sub") : null),
-    inTask ? modes : null, inTask ? btn("side-open", tr("reviewTab"), () => { S.side = "review"; S.sideOpen = true; invalidate(); }, {i: "review", quiet: true, cls: "icon-btn"}) : null];
+  if (phone.matches) return !inTask && !["new", "docs"].includes(S.view) ? [] : [btn("back", tr("back"), back, {i: "back", quiet: true, cls: "icon-btn"}),
+    box("div", "two", el("strong", inTask ? t?.title || tr("task") : tr(S.view === "new" ? "newTask" : "docs"), "top"), inTask ? waitLine() : null),
+    inTask ? btn("side-open", tr("showPanel"), () => openSide(S.side), {i: "panelRight", quiet: true, cls: "icon-btn"}) : null];
   return [railOpen ? null : btn("rail-open", tr("showRail"), toggleRail, {i: "panelLeft", quiet: true, cls: "icon-btn"}),
-    box("nav", "tabs", ...S.tabs.map(tab), btn("tab-new", tr("newTask"), () => newTask(), {i: "plus", quiet: true, cls: "icon-btn"})), modes,
-    inTask && !S.sideOpen ? btn("side-open", tr("showPanel"), () => { S.sideOpen = true; invalidate(); }, {i: "panelRight", quiet: true, cls: "icon-btn"}) : null].filter(Boolean);
+    box("nav", "tabs", ...S.tabs.map(tab), btn("tab-new", tr("newTask"), () => newTask(), {i: "plus", quiet: true, cls: "icon-btn"})),
+    inTask && !S.sideOpen ? box("div", "openers", ...TABS.map(x => tabButton(x, "tab", true))) : null].filter(Boolean);
 }
-function newPage() {
-  const d = S.drafts.get("new"), seats = list(S.state?.seats).filter(s => s.name), now = seats.some(s => s.id === d?.to) ? d.to : seats[0]?.id;
-  return box("div", "column hero", el("h1", tr("heroTitle")), el("p", tr("heroText", {project: S.state?.project?.name ?? ""}), "muted"),
-    box("div", "agents-pick", ...seats.map(s => { const b = rowBtn("pick-" + s.id, "agent-pick", () => newTask(s.id), false, avatar(s.id), box("span", "two", el("span", s.name, "top"), el("span", tr({received: "stage_received", working: "stage_working"}[s.state] ?? s.state), "sub"))); b.setAttribute("aria-pressed", String(s.id === now)); return b; })), checkPlan(S.state?.project?.checks));
-}
+const newPage = () => box("div", "column hero", el("h1", tr("heroTitle")), el("p", tr("heroText"), "muted"));
 function searchPage() {
   const input = el("input", null, "", "q"); input.type = "search"; input.setAttribute("aria-label", tr("searchHint")); input.placeholder = tr("searchHint"); input.id = "searchText";
   input.value = S.query; input.autocomplete = "off";
   input.addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { S.query = $("searchText").value.trim(); invalidate(); }, 250); });
   const r = S.results, hits = list(r?.hits), icons = {message: "chat", code: "terminal", terminal: "terminal", doc: "file", wiki: "book"};
-  const open = h => h.task ? () => show("task", {task: h.task, ref: h.ref}) : h.source === "doc" && S.state?.tasks?.length ? () => { S.sideOpen = true; show("task", {task: S.task || S.tabs[0] || S.state.tasks[0].id, side: "docs", path: String(h.ref).replace(/:\d+$/, "")}); } : null;
+  const open = h => h.task ? () => show("task", {task: h.task, ref: h.ref}) : h.source === "doc" ? () => show("docs", {path: String(h.ref).replace(/:\d+$/, "")}) : null;
   return box("div", "column search", box("div", "search-box", icon("search"), input), !S.query ? hint(tr("searchIdle")) : r?.failed ? hint(tr("readError")) : !r || r.q !== undefined && r.q !== S.query ? hint(tr("loading")) :
     !hits.length ? hint(tr("noHits")) : [hint(tr("hitCount", {shown: num(r.shown), total: num(r.total)})), ...hits.map((h, i) => {
       const go = open(h), inside = [icon(icons[h.source] ?? "file"), box("span", "two", el("span", h.text ?? "", "top"), el("span", strings(tr("source_" + h.source), h.task ? taskRow(h.task)?.title : h.ref), "sub")), h.at ? el("time", ago(h.at), "age") : null];
@@ -75,11 +69,10 @@ function searchPage() {
 }
 function page() {
   switch (S.view) {
-    case "task": return !S.detail ? box("div", "blank", S.loading ? spin() : null, hint(tr(S.loading ? "loading" : "readError"))) : S.mode === "terminal" ? terminalPage() : chatPage();
+    case "task": return !S.detail ? box("div", "blank", S.loading ? spin() : null, hint(tr(S.loading ? "loading" : "readError"))) : chatPage();
     case "new": return newPage();
-    case "needs": return needsPage();
-    case "agents": return agentsPage();
     case "tasks": return tasksPage();
+    case "docs": return docsPage();
     case "search": return searchPage();
     case "settings": return settingsPage();
     default: return S.loading ? box("div", "blank", spin(), hint(tr("loading"))) : el("div");
@@ -97,13 +90,8 @@ function notice() {
   if (!S.auth) return [];
   if (!navigator.onLine) return [box("div", "banner", icon("offline"), el("span", S.last ? tr("offlineSince", {t: date(S.last)}) : tr("offline")))];
   if (S.error) return [box("div", "banner bad", icon("alert"), el("span", tr(S.error)), btn("retry-read", tr("retry"), invalidate, {cls: "small"}))];
-  // Everything that keeps work from starting, before anybody presses a button.
-  return list(S.state?.setup).map(({code, ...detail}, i) => {
-    const n = box("div", "banner setup", icon("alert", "needs"), el("span", words(refusal(code, detail))),
-      detail.fix ? btn("fix" + i, tr("copyFix"), ev => copyText(detail.fix, ev.currentTarget), {cls: "small"}) :
-      code === "worktree_limit" && S.view !== "settings" ? btn("free-one", tr("showCopies"), () => show("settings"), {cls: "small"}) : null);
-    n.dataset.key = "setup-" + code + i; return n;
-  });
+  // The checklist on the left lists these; where it is not on screen they stand here.
+  return !S.state || !phone.matches && railOpen && S.panel === "work" ? [] : setupItems().map(n => { n.classList.add("banner"); return n; });
 }
 let paintedLang = "";
 function paint() {
@@ -115,10 +103,11 @@ function paint() {
   }
   const inTask = S.view === "task", t = taskRow(S.task);
   document.title = inTask && t ? t.title + " · Murcott" : "Murcott";
-  Object.assign(document.body.dataset, {view: S.auth ? S.view || "loading" : "login", side: inTask && S.sideOpen && S.auth ? "open" : "closed", rail: railOpen ? "open" : "closed", wide: String(S.wide), mode: S.mode});
+  Object.assign(document.body.dataset, {view: S.auth ? S.view || "loading" : "login", side: inTask && S.sideOpen && S.auth ? "open" : "closed", rail: railOpen ? "open" : "closed"});
   layout();
   const stick = main.dataset.stick === "1" || main.scrollHeight - main.scrollTop - main.clientHeight < 48, before = main.scrollTop;
   const active = document.activeElement, activeKey = active?.dataset?.key;
+  children($("strip"), S.auth && S.state ? strip(railOpen, toggleRail) : []);
   children($("railTop"), [box("div", "brand", Object.assign(el("img"), {src: "./icon.svg", alt: ""}), el("strong", "Murcott")),
     btn("go-back", tr("back"), back, {i: "back", quiet: true, cls: "icon-btn", off: depth < 1}), btn("go-forward", tr("forward"), () => history.forward(), {i: "back", quiet: true, cls: "icon-btn flip", off: depth >= deepest}),
     btn("rail-close", tr("hideRail"), toggleRail, {i: "panelLeft", quiet: true, cls: "icon-btn"})]);
@@ -126,26 +115,26 @@ function paint() {
   children($("bar"), S.auth ? bar() : []);
   children($("notice"), notice());
   children($("page"), S.auth ? [page()] : []);
-  children($("changes"), S.auth && inTask && S.wide ? [widePage()] : []);
+  $("taskTop").hidden = !S.auth || !inTask || phone.matches; children($("taskTop"), $("taskTop").hidden ? [] : taskTop());
   const side = S.auth && inTask && S.sideOpen;
-  children($("sideBar"), side ? sideBar() : []); children($("sideBody"), side ? sideBody().flat().filter(Boolean) : []);
+  children($("sideBar"), side ? sideBar() : []); children($("sideTop"), side ? sideTop() : []); children($("sideBody"), side ? sideBody().flat().filter(Boolean) : []);
   const verdict = side ? judgeDock() : []; $("judgeDock").hidden = !verdict.length; children($("judgeDock"), verdict);
   children($("status"), S.auth ? status() : []); children($("mobile"), S.auth ? mobileNav() : []);
   renderComposer(); mountLineEdit(); refreshReview(); showPlace();
   if (activeKey && !active.isConnected && document.activeElement === document.body)
     [...document.querySelectorAll("[data-key]")].find(n => n.dataset.key === activeKey)?.focus({preventScroll: true});
-  if (!alone()) main.scrollTop = inTask && S.detail && stick && !S.ref ? main.scrollHeight : before;
+  main.scrollTop = inTask && S.detail && stick && !S.ref ? main.scrollHeight : before;
   if (inTask && S.detail) delete main.dataset.stick;
   latest(); track();
 }
 function latest() {
-  const m = $("main"), away = S.view === "task" && !alone() && m.scrollHeight - m.scrollTop - m.clientHeight > 240;
+  const m = $("main"), away = S.view === "task" && m.scrollHeight - m.scrollTop - m.clientHeight > 240;
   $("latest").hidden = !away;
   if (away) children($("latest"), [icon("down"), el("span", tr("latest"))]);
 }
 // The composer grows and shrinks; a reader at the end stays at the end.
 let atEnd = true;
-new ResizeObserver(() => { const m = $("main"); if (atEnd && S.view === "task" && !alone()) m.scrollTop = m.scrollHeight; }).observe($("main"));
+new ResizeObserver(() => { const m = $("main"); if (atEnd && S.view === "task") m.scrollTop = m.scrollHeight; }).observe($("main"));
 $("main").addEventListener("scroll", () => { const m = $("main"); atEnd = m.scrollHeight - m.scrollTop - m.clientHeight < 48; }, {passive: true});
 $("main").addEventListener("scroll", latest, {passive: true});
 $("latest").onclick = () => { $("main").scrollTop = $("main").scrollHeight; };
@@ -168,11 +157,9 @@ document.addEventListener("keydown", ev => {
   if (main && !ev.altKey && !ev.shiftKey && ev.code === "KeyK") { ev.preventDefault(); show("search"); $("searchText")?.focus(); }
   else if (ev.altKey && !ev.metaKey && !ev.ctrlKey && ev.code === "KeyN") { ev.preventDefault(); newTask(); }
   else if (ev.key === "Escape") {
-    if (alone()) { S.wide = false; paint(); }
-    else if (narrow.matches && S.sideOpen) { S.sideOpen = false; paint(); }
-    else if (typing(ev.target)) ev.target.blur();
-    else if (S.wide) { S.wide = false; paint(); }
+    if (typing(ev.target)) ev.target.blur(); else if (S.view === "task" && S.sideOpen) closeSide();
   }
+  else if (["j", "k"].includes(ev.key) && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !typing(ev.target) && S.view === "task" && S.sideOpen && S.side === "changes") { ev.preventDefault(); stepSpot(ev.key === "j" ? 1 : -1); }
 });
 setInterval(() => {
   if (document.hidden || !S.auth) return;
@@ -180,7 +167,7 @@ setInterval(() => {
   for (const n of document.querySelectorAll("[data-until]")) n.textContent = tr("expiresIn", {t: took(Date.parse(n.dataset.until) - Date.now())});
 }, 1000);
 setInterval(() => { if (!document.hidden && S.auth && !document.getSelection()?.toString()) paint(); }, 30000);
-phone.addEventListener("change", () => { if (!phone.matches && ["needs", "agents", "tasks"].includes(S.view)) S.view = ""; invalidate(); });
+phone.addEventListener("change", () => { invalidate(); });
 window.addEventListener("languagechange", () => { if (lang.setting === "system") { useLocale("system"); paint(); } });
 window.addEventListener("focus", () => { if (S.auth && navigator.onLine) refresh(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.auth && navigator.onLine) refresh(); });

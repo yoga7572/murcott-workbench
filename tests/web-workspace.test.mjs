@@ -3,7 +3,7 @@ import {REFUSALS} from "../core/refusals.mjs";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {worked} from "./patience.mjs";
-import {language, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, placeNote, share, ROOM, links, gate, coalescer} from "../web/model.mjs";
+import {language, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, placeNote, spotsOf, placeSpot, sideWidth, ROOM, links, gate, coalescer} from "../web/model.mjs";
 import {timeline, toolCounts, mergeItems, elapsed, lasted, age} from "../web/timeline.mjs";
 import {blocks, inline, safeLink, gist} from "../web/markdown.mjs";
 import {languageOf, markLine, marker} from "../web/highlight.mjs";
@@ -117,7 +117,7 @@ const stated = {
   fault:["open_failed","not_sent","not_ready","awaiting_answer","send_unknown","terminal_exited","terminal_error","terminal_unreachable"],
   need:["answer","stopped","returned","deciding","working","candidate","question","delivery","denied","flag"], source:["message","code","terminal","doc","wiki"],
   term:["live","finished","unknown"], delivery:["queued","sent","unknown"], verdict:["PASS","FAIL"], status:["A","M","D","R"],
-  check:["none","undeclared","queued","running","passed","failed","skipped"], evCheck:["passed","failed","skipped"], skip:["dirty","not_head","unreadable","commit_missing","host_error"], stale:["replaced","rerun"],
+  check:["none","undeclared","queued","running","passed","failed","skipped"], evCheck:["passed","failed","skipped"], at:["free","asking","busy","review","say","sayAuthor","sayReview","in_progress","starting","gone","same_vendor"], next:["answer","stopped","returned","deciding","working","candidate","question","delivery","denied","flag"], skip:["dirty","not_head","unreadable","commit_missing","host_error"], stale:["replaced","rerun"],
   verb:["read","look","edit","run","web","other"], did:["read","look","edit","run","web","other"]
 };
 test("every key the page asks for, and every code the contract states, has words",()=>{
@@ -227,9 +227,15 @@ test("a counterexample is placed on its page of lines, or known to have no place
   assert.deepEqual(placeNote(files,{path:"b",line:600}),{index:1,cursors:null});
   assert.deepEqual(placeNote(files,{path:"gone",line:1}),{index:null,cursors:null});
 });
-test("chat and changes both keep a usable width",()=>{
-  for (const w of [ROOM.chat+ROOM.changes,860,1400]) for (const r of [0,.48,1]) { const s = share(r,w)*w; assert.ok(s>=ROOM.chat-.01&&w-s>=ROOM.changes-.01); }
-  assert.equal(share(.48,1400),.48);
+test("the conversation and the panel both keep a usable width",()=>{
+  for (const room of [ROOM.chat+ROOM.side,860,1400]) for (const w of [0,380,560,9999]) { const s = sideWidth(w,room); assert.ok(s>=ROOM.side&&s<=ROOM.most&&room-s>=ROOM.chat); }
+  assert.equal(sideWidth(560,1400),560);
+});
+test("every place that changed is listed over all files, and found on its page",()=>{
+  const row = (k,o,n)=>({k,o,n,t:"x"}), files = [{path:"a",binary:true,hunks:[]},{path:"b",hunks:[{header:"@@",lines:[row(" ",1,1),row("-",2,null),row("+",null,2),row("+",null,3)]},{header:"@@",lines:Array.from({length:250},(_,i)=>row("+",null,i+20))}]},{path:"c",hunks:[{header:"@@",lines:[row("-",7,null),row("-",8,null)]}]}];
+  const spots = spotsOf(files); assert.deepEqual(spots.map(s=>[s.f,s.h,s.from,s.to,s.adds,s.dels]),[[1,0,1,3,2,1],[1,1,20,269,250,0],[2,0,7,8,0,2]]);
+  for (const s of spots) assert.ok(diffPage(files[s.f],placeSpot(files,s).at(-1)).rows.some(r=>r.header));
+  assert.deepEqual(placeNote(files,{path:"b",line:200}).h,1);
 });
 test("code colours read well on plain, added and removed lines, in light and dark",()=>{
   const css = source("style.css"), pair = v => new RegExp("--"+v+": light-dark\\((#\\w+), (#\\w+)\\)").exec(css).slice(1);

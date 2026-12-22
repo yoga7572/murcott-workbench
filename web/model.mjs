@@ -52,25 +52,41 @@ export function diffPage(file, cursor = [0, -1], limit = 100) {
   }
   return {rows, next:h < hunks.length ? [h, i] : null};
 }
-// The least each side needs to stay usable; between those, the reader's choice.
-export const ROOM = {chat: 330, changes: 340};
-export const share = (wanted, width) => Math.max(ROOM.chat / width, Math.min(1 - ROOM.changes / width, wanted));
-// Where a note on a new-side line is shown: its file, and the pages to step through to reach it.
-export function placeNote(files, note, limit = 100) {
-  const index = files.findIndex(f => f.path === note.path);
-  if (index < 0) return {index: null, cursors: null};
-  const hunks = list(files[index].hunks), stack = [[0, -1]];
+// The least the conversation and the panel need to stay usable; between those, the reader's choice.
+export const ROOM = {chat: 360, side: 340, most: 720};
+export const sideWidth = (wanted, room) => Math.round(Math.max(ROOM.side, Math.min(ROOM.most, room - ROOM.chat, wanted)));
+// The pages to step through until `hit(h, i)`, where i is -1 on the line that heads a hunk.
+function pagesTo(file, hit, limit) {
+  const hunks = list(file?.hunks), stack = [[0, -1]];
   let row = 0;
   for (let h = 0; h < hunks.length; h++) {
     const lines = list(hunks[h].lines);
     for (let i = -1; i < lines.length; i++) {
       if (row && row % limit === 0) stack.push([h, i]);
       row++;
-      if (i >= 0 && lines[i].k !== "-" && lines[i].n === note.line) return {index, cursors: stack};
+      if (hit(h, i)) return {h, cursors: stack};
     }
   }
-  return {index, cursors: null};
+  return null;
 }
+// Where a note on a new-side line is shown: its file, its hunk, and the pages before it.
+export function placeNote(files, note, limit = 100) {
+  const index = files.findIndex(f => f.path === note.path);
+  if (index < 0) return {index: null, cursors: null};
+  const at = pagesTo(files[index], (h, i) => { const x = i >= 0 && files[index].hunks[h].lines[i]; return x && x.k !== "-" && x.n === note.line; }, limit);
+  return {index, cursors: at?.cursors ?? null, ...(at ? {h: at.h} : {})};
+}
+// Every place that changed, over all files, in order: one for each hunk.
+export const spotsOf = files => files.flatMap((file, f) => list(file.hunks).map((hunk, h) => {
+  let adds = 0, dels = 0, from = null, to = null, old = null, last = null;
+  for (const r of list(hunk.lines)) {
+    if (r.k === "+") adds++; else if (r.k === "-") dels++;
+    if (r.n != null) { from ??= r.n; to = r.n; }
+    if (r.o != null) { old ??= r.o; last = r.o; }
+  }
+  return {f, h, from: from ?? old, to: to ?? last, adds, dels};
+}));
+export const placeSpot = (files, spot, limit = 100) => pagesTo(files[spot.f], h => h === spot.h, limit)?.cursors ?? [[0, -1]];
 export function links(online, streamOpen, last) {
   return {status: !online ? "offline" : streamOpen ? "online" : "reconnecting", last};
 }

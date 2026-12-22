@@ -15,33 +15,34 @@
 <body data-view="loading" data-side="closed" data-rail="open">
 <a class="skip" href="#main" id="skip"></a>
 <div id="shell">
-  <nav id="rail"><div id="railTop"></div><div id="railBody"></div></nav>
+  <nav id="rail"><div id="strip"></div><div id="panel"><div id="railTop"></div><div id="railBody"></div></div></nav>
   <section id="centre">
     <header id="bar"></header>
     <div id="notice" role="status"></div>
-    <div id="work"><div id="talk">
+    <div id="taskTop" hidden></div>
+    <div id="talk">
     <main id="main" tabindex="-1"><div id="page"></div></main>
     <div id="dock" hidden>
       <button type="button" id="latest" class="btn small" hidden></button>
+      <div id="atMenu" class="pop" role="listbox" hidden></div>
       <form id="composer" novalidate>
+        <div id="chips" class="chips" hidden></div>
         <textarea id="chatText" rows="2"></textarea>
         <label id="acceptRow" hidden><span id="acceptLabel"></span><textarea id="acceptText" rows="2"></textarea></label>
         <div class="tools">
-          <label class="select who-pick"><span id="chatFace"></span><select id="chatTo"></select></label>
-          <label class="select" id="modePick"><select id="chatMode"></select></label>
+          <button type="button" class="btn icon-btn" id="atButton" aria-haspopup="listbox" aria-controls="atMenu" aria-expanded="false"></button>
+          <div id="modePick" class="segment" role="group"></div>
           <button type="button" class="btn small" id="acceptToggle" aria-expanded="false"></button>
           <kbd id="chatKeys"></kbd>
           <button type="submit" class="btn go send" id="chatSend"></button>
         </div>
       </form>
       <p id="chatIssue" class="issue" role="alert"></p>
-      <p id="chatWill" class="small"></p>
+      <div id="chatWill" class="will"></div>
     </div>
     </div>
-    <div id="divide" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="talk changes" hidden></div>
-    <section id="changes" hidden></section></div>
   </section>
-  <aside id="side"><header id="sideBar"></header><div id="sideBody"></div><div id="judgeDock" class="actions" hidden></div></aside>
+  <aside id="side"><div id="grip" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="side"></div><header id="sideBar"></header><div id="sideTop"></div><div id="sideBody"></div><div id="judgeDock" class="actions" hidden></div></aside>
   <footer id="status"></footer>
   <nav id="mobile"></nav>
 </div>

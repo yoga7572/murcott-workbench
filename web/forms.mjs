@@ -1,8 +1,8 @@
 // Everything that changes the ledger: one id per request, the same id on a retry.
-import {S, $, tr, words, refusal, cards, seat, list, can, mayDo, shortSHA, key, count} from "./state.mjs";
+import {S, $, tr, words, refusal, cards, can, shortSHA, key, count} from "./state.mjs";
 import {el, join, box, btn, icon} from "./bits.mjs";
 import {children} from "./dom.mjs";
-import {checkWord, checkTone, checkPlan} from "./checks.mjs";
+import {checkWord, checkTone} from "./checks.mjs";
 import {counterReview, newCounters, verdictAction} from "./model.mjs";
 import {api, writes, segment, taskURL, invalidate, paint, refresh, requireLogin} from "./net.mjs";
 
@@ -56,7 +56,6 @@ export function counterRow(r, fresh, go, gone) {
 const title = e => tr(e.op === "counter" ? "addCounter" : isJudge(e) ? e.op : "form_" + e.op);
 function allowed(e) {
   if (!canWrite() || e.task !== S.task || S.detail?.task?.id !== S.task) return false;
-  if (e.op === "dispatch") return mayDo("dispatch");
   const c = cards().find(x => x.id === e.card);
   return c && can(c, e.op) && c.cand === e.cand;
 }
@@ -75,23 +74,16 @@ export function openForm(op, c, extra = {}) {
   S.edit = e; $("fields").replaceChildren(); $("review").replaceChildren(); $("formIssue").textContent = "";
   $("editor").dataset.op = op;
   const old = S.drafts.get(k) || {};
-  function field(name, label, {choices, value = "", multi = false, optional = false, secret = false} = {}) {
-    const n = el(choices ? "select" : multi ? "textarea" : "input"); n.name = name;
-    if (choices) for (const [v, text] of choices) { const o = el("option", text); o.value = v; n.append(o); }
-    else if (multi) n.rows = 3;
+  function field(name, label, {value = "", multi = false, optional = false, secret = false} = {}) {
+    const n = el(multi ? "textarea" : "input"); n.name = name;
+    if (multi) n.rows = 3;
     else { n.type = secret ? "password" : "text"; if (secret) { n.autocomplete = "off"; n.spellcheck = false; } }
     n.required = !optional;
-    const was = Object.hasOwn(old, name) ? old[name] : value;
-    n.value = choices && !choices.some(x => x[0] === was) ? choices[0]?.[0] ?? "" : was;
+    n.value = Object.hasOwn(old, name) ? old[name] : value;
     const t = el("span", tr(label)); t.dataset.translate = label;
-    $("fields").append(join(el("label"), t, choices ? box("span", "select", n, icon("chevron")) : n)); return n;
+    $("fields").append(join(el("label"), t, n)); return n;
   }
   if (op === "login") field("code", "loginCode", {secret: true});
-  if (op === "dispatch") {
-    field("seat", "agent", {choices: list(S.state?.seats).filter(s => s.name).map(s => [s.id, s.name])});
-    field("role", "role", {choices: [["dev", tr("dev")], ["review", tr("review")]]});
-    field("target", "target", {optional: true, choices: [["", "—"], ...cards().filter(x => x.type === "candidate").map(x => [x.cand, shortSHA(x.cand)])]});
-  }
   if (op === "counter") {
     field("text", "counterText", {multi: true}); field("path", "path", {value: extra.path || "", optional: true});
     field("line", "line", {optional: true}).inputMode = "numeric";
@@ -127,7 +119,6 @@ export function refreshReview() {
     const v = verdictAction(rv.seen.length > 0, e.op, failing(c));
     $("submit").textContent = tr(v.label); $("submit").classList.toggle("go", v.primary);
   }
-  if (e.op === "dispatch") children($("review"), [values().role === "review" ? null : checkPlan(S.state?.project?.checks)].filter(Boolean));
   // Only an already-issued, identical operation may be retried after a lost reply.
   // An uncertain judge retries the original seen. The host must deduplicate or reject it.
   $("submit").disabled = e.busy || !ok;
@@ -140,12 +131,6 @@ export function refreshReview() {
 function makeBody(e, v) {
   const local = code => { throw {code, local: true}; };
   if (fields().some(n => n.required && !n.value.trim())) local("needFields");
-  if (e.op === "dispatch") {
-    const target = cards().find(c => c.type === "candidate" && c.cand === v.target), by = seat(v.seat), author = target && seat(target.seat);
-    if (!by || v.role === "review" && !target) local("needTarget");
-    if (v.role === "review" && (by.id === target.seat || by.vendor && author?.vendor === by.vendor)) local("err_same_vendor");
-    return {seat: v.seat, role: v.role, ...(v.role === "review" ? {target: v.target} : {}), start: true};
-  }
   if (e.op === "counter") {
     const path = v.path.trim(), s = v.line.trim(), line = Number(s);
     if (s && (!path || !/^[1-9]\d*$/.test(s) || !Number.isSafeInteger(line))) local("needFields");
@@ -153,7 +138,6 @@ function makeBody(e, v) {
   }
   return {cand: e.cand, verdict: e.op, text: v.text, seen: e.seen.slice(), judged: e.judged ?? null};
 }
-$("fields").addEventListener("change", () => { if (S.edit?.op === "dispatch") refreshReview(); });
 let composing = false, suppress = false;
 const guard = () => { suppress = true; setTimeout(() => { suppress = false; }, 0); };
 $("form").addEventListener("compositionstart", () => { composing = true; });

@@ -15,6 +15,11 @@ export function checkWord(ck) {
   if (state === "failed") { const n = checkCounts(card(ck)?.results); return tr("check_failed", {n: num(n.failed), total: num(n.total)}); }
   return tr("check_" + state);
 }
+// "2 commands, 41s", only for a run that ended.
+export function checkTook(ck) {
+  const r = ["passed", "failed"].includes(ck?.state) ? list(card(ck)?.results) : [];
+  return r.length ? count("checksTook", r.length) + tr("comma") + tookExactly(r.reduce((n, x) => n + x.ms, 0)) : null;
+}
 export const checkTone = state => LOOK[state]?.[1] ?? "";
 function result(r, k) {
   const good = r.exit === 0 && !r.timeout;

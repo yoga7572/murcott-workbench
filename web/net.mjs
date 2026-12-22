@@ -1,4 +1,4 @@
-import {S, $, tr, keep, recall, cards, dispatches, lang, useLocale, list, seatWork, lastAt, phone, narrow} from "./state.mjs";
+import {S, $, tr, keep, recall, cards, dispatches, lang, useLocale, list, seatWork, lastAt, phone, narrow, flags, waitsForOwner} from "./state.mjs";
 import {gate, coalescer} from "./model.mjs";
 import {mergeItems} from "./timeline.mjs";
 
@@ -48,18 +48,24 @@ function diffRead(url, load, cand, cs, reset = false) {
   }
   return new Promise((resolve, reject) => {
     const id = ++job; jobs.set(id, {resolve, reject});
-    worker.postMessage({id, url, load, index: reset ? 0 : S.fileIndex, offset: reset ? 0 : S.fileOffset, cursor: reset ? [0, -1] : S.cursors.at(-1),
+    worker.postMessage({id, url, load, index: reset ? 0 : S.fileIndex, offset: reset ? 0 : S.fileOffset, cursor: reset ? [0, -1] : S.cursors.at(-1), spot: reset ? 0 : S.want,
       notes: list(cs).filter(c => c.type === "counter" && c.cand === cand && c.path).map(({id, path, line}) => ({id, path, line}))});
   });
 }
+// The answer says where the place that was asked for is.
+function adopt(d) {
+  if (d?.cursors) Object.assign(S, {fileIndex: d.index, fileOffset: d.offset, cursors: d.cursors, want: null});
+  S.diff = d;
+}
+const first = () => ({fileIndex: 0, fileOffset: 0, cursors: [[0, -1]], spot: 0, want: null});
 export function sliceDiff() {
-  if (!showsDiff() || !S.cand) return;
+  if (!S.cand) return;
   const token = ++sliceSeq, e = S.epoch, cand = S.cand;
   diffRead(taskURL(S.task) + "/diff?cand=" + a(cand), false, cand, S.detail?.cards).then(d => {
-    if (e === S.epoch && token === sliceSeq && d.cand === S.cand) { S.diff = d; paint(); }
+    if (e === S.epoch && token === sliceSeq && d.cand === S.cand) { adopt(d); paint(); }
   }, () => { if (e === S.epoch && token === sliceSeq) invalidate(); });
 }
-export const showsDiff = () => S.view === "task" && (S.wide || S.sideOpen && S.side === "review");
+export const showsDiff = () => S.view === "task" && S.sideOpen && ["changes", "review"].includes(S.side);
 
 // --- live updates
 let stream = null, rev = null, retryTimer = null, retryDelay = 1000, liveTimer = null;
@@ -159,6 +165,8 @@ async function survey() {
 }
 function markSeen() {
   if (S.view !== "task" || !S.task || document.hidden) return;
+  const notes = S.sideOpen && S.side === "record" ? flags(S.task).filter(x => !S.flags.includes(x.ref)) : [];
+  if (notes.length) { S.flags = [...S.flags, ...notes.map(x => x.ref)].slice(-400); keep("flags", S.flags); }
   const at = Date.parse(lastAt(S.task));
   if (Number.isFinite(at) && at !== S.seen[S.task]) {
     S.seen[S.task] = at;
@@ -174,16 +182,13 @@ export function remember(task) {
 }
 export function show(view, o = {}) {
   const changed = o.task !== undefined && o.task !== S.task;
-  if (changed) Object.assign(S, {task: o.task, detail: null, cand: "", dispatch: "", terminal: null, diff: null, mode: "chat", all: false, wide: false});
+  if (changed) Object.assign(S, {task: o.task, detail: null, cand: "", dispatch: "", terminal: null, diff: null, all: false});
   if (view !== S.view || changed || o.cand !== undefined) S.lineEdit = S.jump = null;
-  if (o.cand !== undefined && o.cand !== S.cand) Object.assign(S, {cand: o.cand, diff: null, cursors: [[0, -1]], fileIndex: 0, fileOffset: 0});
+  if (o.cand !== undefined && o.cand !== S.cand) Object.assign(S, {cand: o.cand, diff: null, ...first(), want: 0});
   if (o.dispatch !== undefined && o.dispatch !== S.dispatch) Object.assign(S, {dispatch: o.dispatch, terminal: null});
   if (o.side) { S.side = o.side; S.sideOpen = true; }
   else if (narrow.matches && (view !== S.view || changed)) S.sideOpen = false;
-  if (o.wide !== undefined) S.wide = o.wide;
-  if (o.mode) S.mode = o.mode;
   if (o.path !== undefined && o.path !== S.path) { S.path = o.path; S.docs = S.docs && {...S.docs, path: null, text: null}; }
-  if (view !== "task") S.wide = false;
   S.candidateRef = o.candidateRef ?? null; S.ref = o.ref ?? null;
   if (view === "task") remember(S.task);
   if (view !== "settings") S.pair = null;
@@ -201,7 +206,7 @@ export function closeTab(id) {
 }
 function firstView(tasks) {
   if (!tasks.length) return ["new"];
-  if (phone.matches) return ["needs"];
+  if (phone.matches) return ["tasks"];
   const open = recall("open", ""), pick = tasks.find(t => t.id === open) ?? tasks.find(t => t.needsMe) ?? tasks.find(t => t.stage === "working") ?? tasks[0];
   return ["task", pick.id];
 }
@@ -232,20 +237,20 @@ export const refresh = coalescer(async () => {
     await Promise.all(ds.slice(-8).map(x => readActivity(t, x)));
     if (e !== S.epoch) return;
     const silent = dp && dp.stage !== "pending" && (!spoken(S.acts.get(dp.id)) || S.acts.get(dp.id).state === "waiting");
-    const wantDocs = S.view === "task" && S.sideOpen && S.side === "docs";
+    const wantDocs = S.view === "docs";
     const [df, tm, rs, dc] = await Promise.all([
-      showsDiff() && c ? diffRead(taskURL(t) + "/diff?cand=" + a(c.cand), true, c.cand, d.cards, c.cand !== S.cand).catch(soft) : null,
-      dp && (S.mode === "terminal" || silent) ? api(taskURL(t) + "/terminal?dispatch=" + a(dp.id)).catch(soft) : null,
+      c && (showsDiff() || waitsForOwner(c)) ? diffRead(taskURL(t) + "/diff?cand=" + a(c.cand), true, c.cand, d.cards, c.cand !== S.cand).catch(soft) : null,
+      dp && (S.sideOpen && S.side === "terminal" || silent) ? api(taskURL(t) + "/terminal?dispatch=" + a(dp.id)).catch(soft) : null,
       S.view === "search" && S.query ? api("/ui/search?q=" + a(S.query) + "&scope=project").catch(soft) : null,
       wantDocs ? api("/ui/docs" + (S.path ? "?path=" + a(S.path) : "")).catch(soft) : null]);
     if (e !== S.epoch) return;
     if (df && !df.failed && df.cand !== c.cand || tm && !tm.failed && tm.dispatch !== dp.id) throw new Error("identity");
-    if (S.cand !== (c?.cand || "")) Object.assign(S, {fileIndex: 0, fileOffset: 0, cursors: [[0, -1]]});
+    if (S.cand !== (c?.cand || "")) Object.assign(S, first());
     if (!writes.pending("settings") && lang.setting !== (s.locale ?? "en")) useLocale(s.locale ?? "en");
     S.state = s; S.detail = d; S.cand = c?.cand || ""; S.dispatch = dp?.id || "";
     if (d) { S.over.set(t, {stage: rows.find(x => x.id === t)?.stage, cards: d.cards}); keep("open", t); }
     S.diffError = df?.failed ? "diffError" : "";
-    if (sliceSeq === sliceAt || !df) S.diff = df?.failed ? null : df; else sliceDiff();
+    if (sliceSeq === sliceAt || !df) adopt(df?.failed ? null : df); else sliceDiff();
     S.terminal = tm?.failed ? null : tm; S.results = rs;
     if (wantDocs) { S.docsError = dc.failed ? "docsError" : ""; if (!dc.failed) S.docs = dc; }
     S.error = ""; S.last = Date.now(); stopRetry(); retryDelay = 1000;

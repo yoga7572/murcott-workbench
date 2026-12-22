@@ -18,7 +18,7 @@ export const narrow = matchMedia("(max-width:1023px)");
 
 export const S = {
   // where the reader is
-  view: "", task: "", cand: "", dispatch: "", mode: "chat", side: "review", sideOpen: !narrow.matches, wide: false, split: false,
+  view: "", task: "", cand: "", dispatch: "", side: "changes", sideOpen: false, max: false, panel: "work",
   tabs: list(recall("tabs", [])).filter(x => typeof x === "string").slice(0, 12), path: "", query: "", all: false,
   // what the host said
   state: null, detail: null, diff: null, diffError: "", terminal: null, results: null, docs: null, docsError: "",
@@ -26,16 +26,13 @@ export const S = {
   // connection
   auth: true, error: "", connected: false, last: null, loading: true, epoch: 0,
   // diff window
-  fileOffset: 0, fileIndex: 0, cursors: [[0, -1]], fileOpen: true,
+  fileOffset: 0, fileIndex: 0, cursors: [[0, -1]], spot: 0, want: null, look: "both", opened: new Map(), looked: recall("looked", {}),
   // words not sent yet, kept by place
   drafts: new Map(), inline: new Map(), pendingUI: new Map(), fresh: new Map(), jump: null,
   edit: null, lineEdit: null, ref: null, candidateRef: null,
-  seen: recall("seen", {}), theme: recall("theme", "system"), pair: null
+  seen: recall("seen", {}), flags: list(recall("flags", [])), ruled: true, theme: recall("theme", "system"), pair: null
 };
-if (!S.seen || typeof S.seen !== "object") S.seen = {};
-
-// The changes stand alone only where both do not fit.
-export const alone = () => S.wide && !S.split;
+for (const k of ["seen", "looked"]) if (!S[k] || typeof S[k] !== "object" || Array.isArray(S[k])) S[k] = {};
 
 let saved;
 try { saved = localStorage.getItem("murcott.language"); } catch {}
@@ -82,13 +79,13 @@ export const cards = () => list(S.detail?.cards);
 export const candidates = () => cards().filter(c => c.type === "candidate");
 export const dispatches = () => cards().filter(c => c.type === "dispatch");
 export const candidate = () => candidates().find(c => c.cand === S.cand);
-export const docked = c => S.view === "task" && S.sideOpen && S.side === "review" && S.cand === c.cand;
+export const docked = c => S.view === "task" && S.sideOpen && ["changes", "review"].includes(S.side) && S.cand === c.cand;
+export const waitsForOwner = c => !c.verdict && (can(c, "PASS") || can(c, "FAIL"));
 // A view has one inverted button. This is where it is: "panel", the id of a card, or null when it is left to the composer.
 export function mainPlace() {
   if (S.view !== "task") return null;
   const waits = candidates().filter(c => can(c, "PASS") || can(c, "FAIL")), hand = d => d && (can(d, "open") || can(d, "send"));
   if (waits.some(docked)) return "panel";
-  if (S.mode === "terminal") return hand(dispatchCard()) ? S.dispatch : null;
   return waits.at(-1)?.id ?? dispatches().findLast(hand)?.id ?? null;
 }
 // The terminal of a round that a newer one of the same line took over. It stays open.
@@ -116,7 +113,7 @@ export function seatWork(id) {
   return best;
 }
 // Busy means working at this moment. A seat that reported, stopped or waits for an answer is not.
-const active = c => { const s = S.acts.get(c.id)?.state; return !["received", "replaced"].includes(c.stage) && (s && s !== "unknown" ? s === "working" : c.stage === "sent" && !c.fault); };
+export const active = c => { const s = S.acts.get(c.id)?.state; return !["received", "replaced"].includes(c.stage) && (s && s !== "unknown" ? s === "working" : c.stage === "sent" && !c.fault); };
 export const seatBusy = s => { const w = seatWork(s.id); return s.state === "working" && (!w || active(w.card)); };
 export const taskBusy = t => { const o = S.over.get(t.id); return t.stage === "working" && (!o || list(o.cards).some(c => c.type === "dispatch" && active(c))); };
 export function lastAt(task) {
@@ -126,3 +123,13 @@ export function lastAt(task) {
   return at;
 }
 export const unread = task => { const at = lastAt(task); return Boolean(at && S.seen[task] && Date.parse(at) > S.seen[task]); };
+// Notes for a debrief that this device has not shown yet.
+export const flags = task => list(S.state?.queues?.review).filter(x => x.task === task);
+export const flagged = task => flags(task).some(x => !S.flags.includes(x.ref));
+// Which pieces of a change were looked at, on this device only. Another commit starts from none.
+export const looked = cand => list(S.looked[cand]);
+export function look(cand, i, on) {
+  const rest = looked(cand).filter(x => x !== i); delete S.looked[cand]; S.looked[cand] = on ? [...rest, i] : rest;
+  for (const c of Object.keys(S.looked).slice(0, -40)) delete S.looked[c];
+  keep("looked", S.looked);
+}

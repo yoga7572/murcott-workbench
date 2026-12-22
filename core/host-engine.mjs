@@ -7,6 +7,9 @@ import { packetParts, packetSpec } from './host-packet.mjs'
 import { ENV_PREFIX } from '../mods/workbench/product.mjs'
 
 export const HOST_VERSION=1
+const LIMIT=100
+const page=(total,hits)=>({hits,total,shown:hits.length,truncated:total>hits.length})
+const sayDigest=(actor,c)=>hash(JSON.stringify([actor,c.task,c.id,c.scope,c.text]))
 export function engine(store,{adapters={},clock=Date.now}={}) {
   const {db,projects,owners}=store
   const sql=s=>db.prepare(s)
@@ -30,6 +33,10 @@ export function engine(store,{adapters={},clock=Date.now}={}) {
     const w=sql('SELECT * FROM wakes WHERE digest=?').get(digest)
     check(w,401,'unknown credential')
     w.actor=w.seat
+    return live(w,writing)
+  }
+  function live(w,writing=false) {
+    if(w.k==='owner') return w
     const p=projects.get(w.p)
     const own=view(p,w.task,p.owner), self=view(p,w.task,w.seat)
     const seen=self.history.find(e=>e.command.id===w.ref && !e.redacted)
@@ -54,10 +61,46 @@ export function engine(store,{adapters={},clock=Date.now}={}) {
   function scopedView(p,t,a) {
     scope(a,p.id,t)
     const v=view(p,t,a.actor)
-    if(a.k!=='discussion') return v
-    const ids=parts(p,a).ids
-    return {...v,history:v.history.filter(e=>ids.has(e.command.id) ||
-      (e.actor===a.actor && e.command.ref===a.ref && ['reply','ask'].includes(e.command.kind)))}
+    const ids=a.k==='discussion' ? parts(p,a).ids : null
+    const history=ids ? v.history.filter(e=>ids.has(e.command.id) ||
+      (e.actor===a.actor && e.command.ref===a.ref && ['reply','ask'].includes(e.command.kind))) : v.history
+    const map=new Map(sql('SELECT * FROM assigned_speech WHERE p=? AND task=?').all(p.id,t).map(r=>[r.id,r]))
+    if(!map.size) return ids ? {...v,history} : v
+    const current=new Map(v.lines.map(l=>[l.job,l]))
+    return {...v,history:history.map(e=>{
+      const c=e.command, row=c.kind==='say' && !e.redacted && map.get(c.id)
+      if(!row || row.actor!==e.actor || row.digest!==sayDigest(e.actor,c)) return e
+      const job=current.get(row.job)
+      return {...e,job:row.job,line:row.line,dispatchRevision:row.rev,dispatchPredatesRule:row.rev<v.revision,
+        obsolete:!job || job.voided,dispatchGeneration:row.gen,assignment:{project:p.id,task:t,line:row.line,job:row.job,seat:e.actor}}
+    })}
+  }
+  function assignedSay(p,a,c,d) {
+    // N2 say has no ref/dispatch tuple. Bind the immutable event before
+    // appending it; project the binding only over a matching visible N2 event.
+    if(!keys(c,['id','task','kind','scope','text']) || !['main','aside'].includes(c.scope) ||
+      typeof c.text!=='string' || !c.text.trim() || !d) deny(a)
+    const digest=sayDigest(a.actor,c)
+    const old=sql('SELECT * FROM assigned_speech WHERE p=? AND id=?').get(p.id,c.id)
+    if(old) check(old.task===c.task && old.actor===a.actor && old.job===a.job &&
+      old.line===d.line && old.rev===d.rev && old.gen===d.gen && old.digest===digest,
+      409,'speech id conflict')
+    else {
+      check(!view(p,c.task,p.owner).history.some(e=>e.command.id===c.id),409,'speech id already used')
+      sql('INSERT INTO assigned_speech VALUES (?,?,?,?,?,?,?,?,?)')
+        .run(p.id,c.id,c.task,a.actor,d.line,a.job,d.rev,d.gen,digest)
+    }
+    try { return p.api.append(p.dir,a.actor,c) }
+    catch(err) {
+      // Do not erase provenance if SQLite acknowledged a commit before a
+      // later I/O failure, or if we cannot determine the outcome.
+      if(!old) try {
+        if(!p.api.show(p.dir,c.task,p.owner).history.some(e=>e.command.id===c.id))
+          sql('DELETE FROM assigned_speech WHERE p=? AND id=?').run(p.id,c.id)
+      } catch {}
+      p.cache.clear()
+      throw err
+    }
   }
   function rows(p,a) {
     return taskIds(p,a).flatMap(t=>scopedView(p,t,a).history)
@@ -87,6 +130,8 @@ export function engine(store,{adapters={},clock=Date.now}={}) {
     if(['ask','reply'].includes(c.kind)) {
       if(!keys(c,['id','task','kind','ref','text']) || c.ref!==a.ref) deny(a)
       r=p.api.append(p.dir,a.actor,c)
+    } else if(a.k==='job' && c.kind==='say') {
+      r=assignedSay(p,a,c,ref(a.ref)?.command)
     } else {
       if(a.k!=='job' || !['candidate','receipt','counter','comment'].includes(c.kind)) deny(a)
       const d=ref(a.ref)?.command
@@ -149,6 +194,42 @@ export function engine(store,{adapters={},clock=Date.now}={}) {
       return accepted(n)
     } catch { return uncertain() }
   }
+  function originals(p,a,id,q) {
+    // A discussion ticket opens its selected conversation only, never N4.
+    if(a.k==='discussion') deny(a)
+    const allowed=id===undefined ? ['scope','ref','q'] : ['scope','ref']
+    const params=[...q.keys()]
+    check(new Set(params).size===params.length && params.every(k=>allowed.includes(k)))
+    const task=q.get('scope'), ref=q.get('ref')
+    check(keyOK(task) && keyOK(ref) && (id===undefined || keyOK(id)),400,'scope and ref are required')
+    scope(a,p.id,task)
+    function visibleAnchor() {
+      live(a)
+      const v=scopedView(p,task,a)
+      check(v.history.some(e=>e.command.id===ref && !e.redacted),404,'source anchor not found or not readable')
+    }
+    visibleAnchor()
+    const identity={project:p.id,task,actor:a.actor,role:a.k==='owner'?'owner':'seat'}
+    const where={identity,anchor:{task,ref}}
+    if(a.k==='job') where.assignment={job:a.job,ref:a.ref}
+    const get=id!==undefined, handler=get?adapters.sourceGet:adapters.sourceSearch
+    check(typeof handler==='function',501,'source adapter not connected')
+    const value=handler(get?{...where,id}:{...where,query:q.get('q')??'',limit:LIMIT})
+    function finish(v) {
+      visibleAnchor() // recheck ACL/lease after a possibly asynchronous source operation
+      const within=x=>object(x) && keyOK(x.id) && x.ref===ref
+      if(get) {
+        check(v!==null,404,'original not found or not readable')
+        check(within(v) && v.id===id,502,'source adapter returned a different original')
+        return {original:v}
+      }
+      check(object(v) && Array.isArray(v.hits) && Number.isSafeInteger(v.total) && v.total>=0 &&
+        v.hits.length===Math.min(v.total,LIMIT) && v.hits.every(within) &&
+        new Set(v.hits.map(x=>x.id)).size===v.hits.length,502,'invalid source search result')
+      return page(v.total,v.hits)
+    }
+    return value && typeof value.then==='function' ? Promise.resolve(value).then(finish) : finish(value)
+  }
   function route(a,method,path,q,b,socket) {
     const p=projects.get(a.p), m=method+' '+path.join('/')
     if(m==='GET v1/projects') return {projects:[p.id]}
@@ -171,12 +252,16 @@ export function engine(store,{adapters={},clock=Date.now}={}) {
       }
       if(head==='search' && method==='GET' && rest.length===1) {
         const scopeId=q.get('scope'), tasks=scopeId?[scopeId]:taskIds(p,a)
+        let total=0
         const hits=tasks.flatMap(t=>{
           const v=scopedView(p,t,a), seq=new Map(v.history.map(e=>[e.command.id,e.seq]))
-          return search(v,a.actor,q.get('q')??'',100).messages.map(x=>({...x,task:t,seq:seq.get(x.id)}))
+          const found=search(v,a.actor,q.get('q')??'',LIMIT)
+          total+=found.total // exact visible count, before room.search clips its messages
+          return found.messages.map(x=>({...x,task:t,seq:seq.get(x.id)}))
         }).sort((x,y)=>y.seq-x.seq)
-        return {hits:hits.slice(0,100)}
+        return page(total,hits.slice(0,LIMIT))
       }
+      if(head==='originals' && method==='GET' && rest.length<=2) return originals(p,a,id,q)
       if(head==='queues' && m.startsWith('GET ') && rest.length===1) {
         needOwner(a); const decision=[],anomalies=[],retrospective=[]
         for(const t of p.tasks) {

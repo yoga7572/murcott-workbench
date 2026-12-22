@@ -30,7 +30,7 @@ export function request(socket,token,method,path,body) {
 }
 const idOK=s=>typeof s==='string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(s) && s!=='.' && s!=='..'
 const need=(v,msg)=>{if(!v)throw Error(msg)}
-const usage=PRODUCT_COMMAND+' packet | get ID | search WORDS | candidate NOTE | receipt --done|--blocked (output on stdin) | counter TEXT | ask TEXT | say TEXT | reply ID TEXT | event (JSON stdin) | deliver ID (JSON stdin)'
+const usage=PRODUCT_COMMAND+' packet | get ID | search WORDS | original ID REF | original-search REF WORDS | candidate NOTE | receipt --done|--blocked (output on stdin) | counter TEXT | ask TEXT | say TEXT | reply ID TEXT | event (JSON stdin) | deliver ID (JSON stdin)'
 export async function main(args,env=process.env) {
   const val=k=>env[ENV_PREFIX+'_'+k]
   const socket=val('SOCKET'), token=val('TOKEN'), project=val('PROJECT')
@@ -44,6 +44,13 @@ export async function main(args,env=process.env) {
   if(op==='get' && tail.length===1 && idOK(tail[0])) return get('/events/'+encodeURIComponent(tail[0]))
   if(op==='search' && tail.length) return get('/search?q='+encodeURIComponent(tail.join(' '))+
     (val('TASK')?'&scope='+encodeURIComponent(val('TASK')):''))
+  if(op==='original' || op==='original-search') {
+    const task=val('TASK'), ref=op==='original'?tail[1]:tail[0]
+    need(idOK(task) && idOK(ref) && (op==='original'?tail.length===2 && idOK(tail[0]):tail.length>=2),usage)
+    const bound='?scope='+encodeURIComponent(task)+'&ref='+encodeURIComponent(ref)
+    if(op==='original') return get('/originals/'+encodeURIComponent(tail[0])+bound)
+    return get('/originals'+bound+'&q='+encodeURIComponent(tail.slice(1).join(' ')))
+  }
   if(op==='event' && !tail.length) return call('POST',base+'/events',JSON.parse(stdin()))
   if(op==='deliver' && tail.length===1 && idOK(tail[0]))
     return call('POST','/v1/dispatches/'+encodeURIComponent(tail[0])+'/deliver',JSON.parse(stdin()))
@@ -53,8 +60,11 @@ export async function main(args,env=process.env) {
   const id=val('EVENT_ID')??randomUUID(), common={task:c.task,id}
   const tuple={seat:c.seat,rev:c.rev,gen:c.gen,job:c.job}, text=tail.join(' ')
   let cmd
-  if(op==='ask' || op==='say') {
-    need(text.trim(),usage);cmd={kind:op==='say'?'reply':'ask',ref:c.ref,text}
+  if(op==='say') {
+    need(text.trim(),usage)
+    cmd=c.job ? {kind:'say',scope:'main',text} : {kind:'reply',ref:c.ref,text}
+  } else if(op==='ask') {
+    need(text.trim(),usage);cmd={kind:'ask',ref:c.ref,text}
   } else if(op==='reply') {
     need(tail.length>=2 && tail[0]===c.ref,usage);cmd={kind:'reply',ref:tail[0],text:tail.slice(1).join(' ')}
   } else {

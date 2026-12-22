@@ -69,6 +69,12 @@ export function openStore(root) {
       CREATE TABLE denials(p TEXT,task TEXT,actor TEXT);
       PRAGMA user_version=1; COMMIT`)
     else check(fmt===1,500,'unsupported host store')
+    // Additive host-v1 extension. The N2 wire/body for say is unchanged.
+    db.exec(`CREATE TABLE IF NOT EXISTS assigned_speech(
+      p TEXT NOT NULL, id TEXT NOT NULL, task TEXT NOT NULL, actor TEXT NOT NULL,
+      line TEXT NOT NULL, job TEXT NOT NULL, rev INTEGER NOT NULL, gen INTEGER NOT NULL,
+      digest TEXT NOT NULL, PRIMARY KEY(p,id));
+      CREATE INDEX IF NOT EXISTS assigned_speech_task ON assigned_speech(p,task);`)
     // 'sending' survives a crash as uncertain. Never re-send it automatically.
     db.exec("UPDATE wakes SET status='unknown' WHERE status='sending'")
     for(const entry of readdirSync(l.projects,{withFileTypes:true})) {

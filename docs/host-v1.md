@@ -1,7 +1,8 @@
 # Murcott host / CLI protocol 1 (N3)
 
 Target: Node 24, built-in SQLite, Unix. Base: d998cc5a9c75aee5def30d15b1644f84c065394c.
-Host wire version 1 is independent of N2 ledger wire 5 / disk 4. No N2 file,
+Host wire version 1 (R1 adds fields and routes) is independent of N2 ledger wire
+5 / disk 4. No N2 file,
 desktop module, global configuration, service manager or dependency manifest is changed.
 
 ## Bring up a private local host
@@ -82,8 +83,14 @@ this is not a new incremental storage engine or an RPS benchmark. No persistent
 search-text index or public raw-file route is added. Existing direct N1/2 demo
 tools are trusted offline tools, not alternative writers while hosting.
 
-`host/n3.sqlite` format 1 persists only delivery/context records, hashed seat
-credentials, expiry and sanitized scope denials. No bearer is sent in the task
+`host/n3.sqlite` format 1 persists delivery/context records, hashed seat
+credentials, expiry, sanitized scope denials and, starting in R1, a speech
+attribution table (created additively at startup). No ledger migration or
+backfill of old anchored replies. Dispatch speech attribution is reserved before
+N2 append and applied only to an already committed, visible, exact matching
+N2 say (project, task, ID, actor, scope and text digest). No speech body is
+duplicated in the host DB. A reservation alone is never an event. Old speakers
+cannot borrow a different dispatch's attribution by reusing an event ID. No bearer is sent in the task
 markdown or logged by N3. On dispatch handoff the private
 `projects/P/packets/DISPATCH_EVENT_ID.md` records the UTF-8 snapshot. Event ID
 (rather than task-local job ID) avoids collisions between tasks. It is an
@@ -113,10 +120,18 @@ with dot/parent directory segments disallowed.
   job/seat. A bounded discussion write via append is only ask/reply to the
   exact anchor; raw unscoped seat append is never exposed. Receipt stops all
   future seat calls, including identical replays (owner can reconcile by ID).
-- GET /v1/projects/P/events/ID returns {event:projectedEnvelope}; search?q=TERM
-  inside the same prefix searches N2-redacted snippets, `scope=T` optionally
-  narrows to one task. Up to 100 newest hits. Seat cannot choose viewer or read
-  another task. GET .../packet with a live seat token returns {text,context}.
+  While the dispatch is live it may also author N2 say with scope main/aside;
+  the host binds its actor and exact dispatch. No client tuple/ref can be added
+  to say. Speech never changes rulings or receipts, and N2 blind-review filtering
+  still applies. A short discussion token may not POST say.
+- GET /v1/projects/P/events/ID returns {event:projectedEnvelope} or 404 when
+  not present/readable. It does not search for a replacement or consult N4.
+  GET /v1/projects/P/search?q=TERM searches N2-redacted snippets by case-folded
+  substring (e.g. `核对` or `--report=json`). Optional `scope=T` selects one task.
+  Always returns {hits,total,shown,truncated}: total counts all visible matches
+  before clipping, shown is hits.length, truncated means total > shown. Up to
+  100 hits by descending project event sequence, across the authorized task set.
+  Seat cannot choose viewer or read another task. GET .../packet with a live seat token returns {text,context}.
   Discussion reads are limited to its current packet references and that seat's
   direct anchored replies/questions, not the whole room transcript.
 - GET .../queues is owner-only: decision (open questions), anomalies (scope
@@ -177,15 +192,60 @@ as work. Standalone `serve` refuses deliveries until a sink is connected.
 
 In the isolated environment handed to exactly one seat, run the executable
 `core/murcott.mjs` (name it murcott in that terminal's launcher/PATH only).
-No global install. `packet`, `get ID`, `search TERM`; `candidate NOTE` reads the
+No global install. `packet`, `get EVENT_ID`, `search TERM`; `candidate NOTE` reads the
 current worktree's Git HEAD (no fetch/checkout); `receipt --done|--blocked`
 reads exact evidence text from stdin; `counter TEXT`, `ask TEXT`, `say TEXT`,
-`reply ANCHOR TEXT`. say is an anchored reply, not a scope change. Questions
+`reply ANCHOR TEXT`. For a dispatch, `say` posts main-scope speech attributed
+to that dispatch; `reply` remains an anchored reply. Under a short discussion
+token, CLI `say` is only an alias for replying to its one anchor. Questions
 enter the owner's decision queue directly. Writes have random event IDs unless
 MURCOTT_EVENT_ID is supplied for that single call. Do not retry with a fresh ID
 to resolve a lost acknowledgement. Raw `event` accepts JSON stdin and `deliver
 ID` accepts the above JSON stdin; neither raises the caller's authority.
 CLI returns nonzero for missing service/identity and does not start one.
+
+### N4 originals: separate, optional, scoped
+
+Without an injected source provider, valid source calls fail with 501. No
+hard dependency on N4 and no filesystem browsing in the host. A live dispatch
+token or owner may consult a currently visible, non-redacted N2 anchor in an
+authorized task. A short discussion token cannot use these routes, not even
+with its own anchor. Authentication, project/task scope and the same current
+projection as event reads are checked before delegation and again before
+returning an asynchronous result.
+
+- GET /v1/projects/P/originals/ORIGINAL_ID?scope=T&ref=EVENT_ID returns
+  {original} for that exact N4 ID. Missing/unreadable is 404, never a nearby
+  hit or a fallback to events.
+- GET /v1/projects/P/originals?scope=T&ref=EVENT_ID&q=TERM returns
+  {hits,total,shown,truncated}, for that same authorized anchor only. The
+  source provider must apply its own per-original visibility before matching
+  or counting, and preserve literal Chinese and command fragments (R29).
+- The trusted bootstrap injects `sourceGet({identity,anchor,assignment,id})`
+  and `sourceSearch({identity,anchor,assignment,query,limit})` via the same
+  adapters object; `assignment` is absent for owners. `identity` is {project,task,actor,role} from the host; `anchor` is
+  {task,ref}; `assignment` for a seat is {job,ref:dispatchEventID}. No bearer.
+  A provider must map the anchor to allowed N4 originals, authorize against
+  this identity, and never widen to the whole repository or use the caller's
+  text as a path. Return null for missing/forbidden get, or the exact original
+  record with {id,ref} and provider fields. Return {total,hits} for search,
+  with a visible match count before the cap and precisely min(total,limit)
+  ranked, distinct records, each with {id,ref}; `ref` is always the same N2
+  anchor. The host rejects mismatched IDs, anchors or inconsistent pages.
+  These callbacks may return results or Promises; the trusted provider owns
+  N4's contents and authorization, not N3's event projection.
+
+Example in the same trusted shell and with an adapter already installed;
+`source` is the N2 anchor created above, `origin-1` is an example provider ID:
+
+```sh
+murcott original origin-1 source
+murcott original-search source '--report=json'
+```
+
+Both commands send the existing MURCOTT_TOKEN on the private socket and require
+MURCOTT_TASK. Equivalently call the routes above with the Bearer header. No
+provider is launched by either command.
 
 Reserved owner-bound adapter routes: POST /v1/projects/P/pending (`pending`),
 POST /v1/pending/ID/sign (`sign`), GET /v1/seats (`seats`),

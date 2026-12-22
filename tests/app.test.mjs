@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync } from 'node:fs'
+import { mkdirSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { fixture } from './n3-fixture.mjs'
-import { boot,call,gitIn,seat,ASK,DONE } from './app-fixture.mjs'
+import { boot,call,gitIn,project,seat,ASK,DONE } from './app-fixture.mjs'
 
 const sample=n=>JSON.parse(readFileSync(new URL('./ui-v1/'+n+'.json',import.meta.url),'utf8'))
 const shape=o=>Object.keys(o).sort()
@@ -148,7 +150,7 @@ test('an unknown send is reported and never repeated; dispatching again still wo
 test('every write is refused from another origin, without a session, or with a reused id',async t=>{
   const x=await boot(t), {app,ui}=x;await task(ui)
   const paths=['/ui/tasks','/ui/tasks/T1/say','/ui/tasks/T1/dispatch','/ui/dispatch/d1/open','/ui/dispatch/d1/send',
-    '/ui/tasks/T1/counter','/ui/tasks/T1/judge']
+    '/ui/tasks/T1/counter','/ui/tasks/T1/judge','/ui/settings']
   for(const path of [...paths,'/ui/login']) for(const Origin of ['http://evil.example','null',app.origin.replace('127.0.0.1','localhost')]) {
     const r=await ui.raw('POST',path,{body:{id:'z',code:'x'},headers:{Origin}})
     assert.equal(r.status,403,path);assert.equal(r.json.code,'bad_origin')
@@ -289,4 +291,46 @@ test('the /v1 delivery route forgets a send that never left, and keeps an uncert
   assert.equal((await f.deliver('d','dev')).status,'accepted')
   await f.dev('d2','j2','dev',2);error=Error('lost')
   await assert.rejects(f.deliver('d2','dev'),/502/);error=null;await assert.rejects(f.deliver('d2','dev'),/409/)
+})
+
+test('locale is one stored setting, announced to open pages',async t=>{
+  const x=await boot(t);assert.equal((await x.ui.get('/ui/state')).locale,'en')
+  const frames=[], req=http.get(x.app.origin+'/ui/events',{headers:{Cookie:x.ui.cookie}},res=>res.on('data',d=>frames.push(String(d))))
+  t.after(()=>req.destroy());req.on('error',()=>{});await until(()=>frames.length===1)
+  assert.deepEqual(await x.ui.post('/ui/settings',{id:'l1',locale:'zh-Hant'}),{protocol:1,locale:'zh-Hant'})
+  await until(()=>frames.length>1);assert.equal((await x.ui.get('/ui/state')).locale,'zh-Hant')
+  assert.equal((await x.ui.raw('POST','/ui/settings',{body:{id:'l2',locale:'fr'}})).status,400)
+  await x.restart();assert.equal((await x.ui.get('/ui/state')).locale,'zh-Hant')
+})
+test('a seat gets the same packet, line and environment whatever the interface language',async t=>{
+  const p=project(t), rounds=[]
+  for(const locale of ['en','zh-Hant']) {
+    // Same directories, ids and clock-free inputs: only the language and the minted credential may differ.
+    for(const d of [p.trees,p.data+'/host',p.data+'/projects']) rmSync(d,{recursive:true,force:true})
+    mkdirSync(p.trees,{mode:0o700})
+    for(const b of p.git('for-each-ref','--format=%(refname:short)','refs/heads/murcott').split('\n').filter(Boolean)) {
+      p.git('worktree','prune');p.git('branch','-D',b)
+    }
+    const x=await boot(t,{project:p});await x.ui.post('/ui/settings',{id:'l',locale});await task(x.ui)
+    const term=await opened(x);await x.ui.post('/ui/dispatch/d1/send',{id:'s'})
+    const packet=readFileSync(JSON.parse(/Task packet: ("[^"]+")/.exec(term.typed[0])[1]))
+    const {MURCOTT_TOKEN,...env}=term.env;assert.match(MURCOTT_TOKEN,/^[\w-]{43}$/)
+    rounds.push({packet:packet.toString('hex'),line:term.typed[0],env,argv:term.argv,cwd:term.cwd})
+    assert.ok(!JSON.stringify([term.env,term.argv]).includes(locale==='en' ? '"en"' : locale) && !packet.includes(locale==='en' ? 'locale' : locale))
+    await x.app.close()
+  }
+  assert.deepEqual(rounds[1],rounds[0])
+})
+test('a seat blocked before any candidate reaches the owner with its reason',async t=>{
+  const x=await boot(t);await task(x.ui);const term=await opened(x);await x.ui.post('/ui/dispatch/d1/send',{id:'s'})
+  const r=await seat(term,['receipt','--blocked'],'no write access\n');assert.equal(r.code,0,r.err)
+  const cards=(await x.ui.get('/ui/tasks/T1')).cards
+  assert.equal(cards.find(c=>c.id==='d1').stage,'received')
+  assert.deepEqual((({type,work,text,by})=>({type,work,text,by}))(cards.at(-1)),{type:'receipt',work:'BLOCKED',text:'no write access\n',by:'claude'})
+  assert.deepEqual((await x.ui.get('/ui/state')).tasks[0].stage,'deciding')
+})
+test('both host entry points run through a symbolic link',t=>{
+  const p=project(t), link=join(p.root,'link');symlinkSync(fileURLToPath(new URL('..',import.meta.url)),link)
+  for(const name of ['app','host']) assert.throws(()=>execFileSync(process.execPath,[join(link,'core',name+'.mjs')],{stdio:'pipe'}),
+    e=>e.status===1 && /usage: node core\//.test(e.stderr))
 })

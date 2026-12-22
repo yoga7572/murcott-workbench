@@ -1,7 +1,7 @@
 import http from 'node:http'
-import { chmodSync, lstatSync, unlinkSync } from 'node:fs'
-import { join,resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { chmodSync, lstatSync, realpathSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 import { check, keyOK, openStore, initProject } from './host-store.mjs'
 import { engine, HOST_VERSION } from './host-engine.mjs'
@@ -114,7 +114,12 @@ export async function startHost({root,port=null,adapters={},clock=Date.now,owner
     return {socket,address,close}
   } catch(err) { await close();throw err }
 }
-if(process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
+// Node 24 point releases without import.meta.main need a canonical path check.
+const isMain=import.meta.main ?? (()=>{
+  if(!process.argv[1]) return false
+  try {return realpathSync(process.argv[1])===realpathSync(fileURLToPath(import.meta.url))} catch {return false}
+})()
+if(isMain) {
   try {
     const [op,...args]=process.argv.slice(2)
     const root=args[0]??process.env[ENV_PREFIX+'_DATA']??join(homedir(),'Library','Application Support',PRODUCT_NAME)

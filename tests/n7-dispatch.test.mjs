@@ -87,7 +87,7 @@ test('AC-12 HEAD plus staged/tracked/untracked changes; exact managed .meta only
   assert.ok(inspectCandidate(tree,base).sameCleanCommit)
   assert.equal(inspectCandidate(tree,'0'.repeat(40)).sameCleanCommit,false)
   writeFileSync(join(tree.cwd,'source.txt'),'changed')
-  assert.equal(inspectCandidate(tree,base).label,'含未提交内容')
+  assert.equal(inspectCandidate(tree,base).label,'uncommitted changes')
   execFileSync('git',['-C',tree.cwd,'add','--','source.txt'],{env:{PATH:'/usr/bin:/bin',HOME:root,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'}})
   assert.equal(inspectCandidate(tree,base).dirty,true)
   execFileSync('git',['-C',tree.cwd,'restore','--staged','--','source.txt'],{env:{PATH:'/usr/bin:/bin',HOME:root,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'}})

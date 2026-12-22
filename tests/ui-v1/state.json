@@ -1,0 +1,56 @@
+{
+  "protocol": 1,
+  "project": {
+    "id": "murcott",
+    "name": "Murcott"
+  },
+  "terminal": {
+    "backend": "herdr",
+    "reachable": true
+  },
+  "seats": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "vendor": "anthropic",
+      "state": "已回執"
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "vendor": "openai",
+      "state": "可派工"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "入口無聲失敗",
+      "stage": "待決定",
+      "needsMe": true
+    },
+    {
+      "id": "T2",
+      "title": "差異頁對齊",
+      "stage": "待派工",
+      "needsMe": false
+    }
+  ],
+  "queues": {
+    "decide": [
+      {
+        "task": "T1",
+        "ref": "cand1",
+        "text": "候選待驗收"
+      }
+    ],
+    "anomalies": [],
+    "review": [
+      {
+        "task": "T1",
+        "ref": "m1",
+        "text": "回報成功不等於做了事"
+      }
+    ]
+  }
+}

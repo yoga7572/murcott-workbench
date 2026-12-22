@@ -1,0 +1,23 @@
+{
+  "protocol": 1,
+  "q": "符號連結",
+  "total": 2,
+  "shown": 2,
+  "truncated": false,
+  "hits": [
+    {
+      "source": "討論",
+      "task": "T1",
+      "ref": "m1",
+      "at": "2026-12-22T11:20:00+08:00",
+      "text": "從符號連結啟動時什麼都不做"
+    },
+    {
+      "source": "程式碼",
+      "task": null,
+      "ref": "core/murcott.mjs:91",
+      "at": null,
+      "text": "pathToFileURL(resolve(process.argv[1]))"
+    }
+  ]
+}

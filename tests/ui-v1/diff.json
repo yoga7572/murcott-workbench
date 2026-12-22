@@ -1,0 +1,66 @@
+{
+  "protocol": 1,
+  "base": "b3173cb000000000000000000000000000000000",
+  "cand": "6be4131000000000000000000000000000000000",
+  "truncated": false,
+  "files": [
+    {
+      "path": "core/murcott.mjs",
+      "status": "M",
+      "adds": 3,
+      "dels": 1,
+      "binary": false,
+      "hunks": [
+        {
+          "header": "@@ -90,4 +90,6 @@",
+          "lines": [
+            {
+              "k": " ",
+              "o": 90,
+              "n": 90,
+              "t": "}"
+            },
+            {
+              "k": "-",
+              "o": 91,
+              "n": null,
+              "t": "if(pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {"
+            },
+            {
+              "k": "+",
+              "o": null,
+              "n": 91,
+              "t": "// Node resolves links before setting import.meta.url."
+            },
+            {
+              "k": "+",
+              "o": null,
+              "n": 92,
+              "t": "const entry=realpathSync(process.argv[1])"
+            },
+            {
+              "k": "+",
+              "o": null,
+              "n": 93,
+              "t": "if(pathToFileURL(entry).href===import.meta.url) {"
+            },
+            {
+              "k": " ",
+              "o": 92,
+              "n": 94,
+              "t": "\ttry { await main(process.argv.slice(2)) }"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "docs/圖.png",
+      "status": "A",
+      "adds": null,
+      "dels": null,
+      "binary": true,
+      "hunks": []
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "protocol": 1,
+  "task": {
+    "id": "T1",
+    "title": "入口無聲失敗",
+    "acceptance": "四個入口都有連結路徑測試"
+  },
+  "composer": {
+    "to": [
+      "claude",
+      "codex"
+    ],
+    "modes": [
+      "main",
+      "aside"
+    ]
+  },
+  "cards": [
+    {
+      "id": "m1",
+      "type": "message",
+      "at": "2026-12-22T11:20:00+08:00",
+      "by": "owner",
+      "text": "從符號連結啟動時什麼都不做，還回報成功。先修這個。",
+      "to": null,
+      "mode": "main",
+      "delivery": "none"
+    },
+    {
+      "id": "r1",
+      "type": "rule",
+      "at": "2026-12-22T11:21:00+08:00",
+      "by": "owner",
+      "rev": 1,
+      "text": "四個入口都要修，兩種暫存目錄都要過。"
+    },
+    {
+      "id": "d1",
+      "type": "dispatch",
+      "at": "2026-12-22T11:22:00+08:00",
+      "by": "owner",
+      "seat": "claude",
+      "role": "dev",
+      "gen": 1,
+      "stage": "已回執",
+      "fault": null,
+      "actions": []
+    },
+    {
+      "id": "cand1",
+      "type": "candidate",
+      "at": "2026-12-22T11:40:00+08:00",
+      "by": "claude",
+      "cand": "6be4131000000000000000000000000000000000",
+      "base": "b3173cb000000000000000000000000000000000",
+      "seat": "claude",
+      "files": 2,
+      "adds": 6,
+      "dels": 2,
+      "dirty": false,
+      "note": "改為比對真實路徑",
+      "receipt": {
+        "work": "DONE",
+        "text": "tests 84 pass 83 fail 1"
+      },
+      "counters": [
+        "x1"
+      ],
+      "verdict": null,
+      "actions": [
+        "counter",
+        "PASS",
+        "FAIL"
+      ]
+    },
+    {
+      "id": "x1",
+      "type": "counter",
+      "at": "2026-12-22T11:45:00+08:00",
+      "by": "owner",
+      "cand": "6be4131000000000000000000000000000000000",
+      "text": "預設暫存目錄下仍有失敗",
+      "path": "tests/entry.test.mjs",
+      "line": 12,
+      "open": true
+    }
+  ]
+}

@@ -194,7 +194,10 @@ In the isolated environment handed to exactly one seat, run the executable
 `core/murcott.mjs` (name it murcott in that terminal's launcher/PATH only).
 No global install. `packet`, `get EVENT_ID`, `search TERM`; `candidate NOTE` reads the
 current worktree's Git HEAD (no fetch/checkout); `receipt --done|--blocked`
-reads exact evidence text from stdin; `counter TEXT`, `ask TEXT`, `say TEXT`,
+reads exact evidence text from stdin. For a development dispatch, `--done` is
+refused when HEAD is not the delivered candidate, and starts the evidence with
+`含未提交内容` and the changed paths when the checkout is dirty. `--blocked`
+has no such check, so a seat that moved on can still report. `counter TEXT`, `ask TEXT`, `say TEXT`,
 `reply ANCHOR TEXT`. For a dispatch, `say` posts main-scope speech attributed
 to that dispatch; `reply` remains an anchored reply. Under a short discussion
 token, CLI `say` is only an alias for replying to its one anchor. Questions

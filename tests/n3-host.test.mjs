@@ -56,7 +56,7 @@ test('AC-11 task packet from visible originals, N2 scope, CLI HEAD, direct quest
   const head=(await git('rev-parse','HEAD')).stdout.trim()
   await ok(f.cmd('dev',['candidate','合成提交'],undefined,f.home))
   await ok(f.cmd('dev',['counter','测试边界']))
-  await ok(f.cmd('dev',['receipt','--done'],'node --test: synthetic output\n'))
+  await ok(f.cmd('dev',['receipt','--done'],'node --test: synthetic output\n',f.home))
   const task=(await f.api('GET',f.base+'/tasks/T')).task
   assert.equal(task.candidate,head);assert.equal(task.report.text,'node --test: synthetic output\n')
   assert.equal(task.work,'DONE');assert.equal(task.verdict,'UNDECIDED')
@@ -123,7 +123,7 @@ test('two independent live lines can submit concurrently; BLOCKED also expires a
   const post=(seat,c)=>f.api('POST',f.base+'/events',{task:'T',...c},f.token(seat))
   const tuples=jobs.map(([seat,job])=>({rev:1,gen:1,seat,job,cand:'c-'+seat}))
   await Promise.all(jobs.map(([seat,,ref],i)=>post(seat,{id:'e-'+seat,kind:'candidate',...tuples[i],ref,text:'test'})))
-  await Promise.all(jobs.map(([seat],i)=>f.cmd(seat,['receipt',i?'--done':'--blocked'],'fixture output').then(r=>assert.equal(r.code,0,r.err))))
+  await Promise.all(jobs.map(([seat],i)=>post(seat,{id:'r-'+seat,kind:'receipt',...tuples[i],work:i?'DONE':'BLOCKED',text:'fixture output'})))
   const {task}=await f.api('GET',f.base+'/tasks/T')
   assert.deepEqual(task.lines.map(l=>[l.job,l.work,l.verdict]),[['j','BLOCKED','UNDECIDED'],['j2','DONE','UNDECIDED']])
   for(const [seat] of jobs) await assert.rejects(f.api('GET',f.base+'/packet',undefined,f.token(seat)),/403/)

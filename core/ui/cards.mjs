@@ -1,10 +1,10 @@
 // Pure projection: ledger view + recorded extras + terminal facts -> the frozen UI JSON.
 // No I/O here. A fact nobody established stays null.
 const N7=/\nN7 (\{.*\})\s*$/
-const PLACE=/\n位置 (\S+?)(?::([1-9][0-9]*))?$/
+const PLACE=/\nat (\S+?)(?::([1-9][0-9]*))?$/
 
 export function counterText(text,path,line) {
-  return path ? text+'\n位置 '+path+(line ? ':'+line : '') : text
+  return path ? text+'\nat '+path+(line ? ':'+line : '') : text
 }
 function place(text) {
   const m=PLACE.exec(text)
@@ -19,21 +19,22 @@ function note(text) {
 }
 
 // ledger: {receipt,live}. terminal: what core/dispatch reports for this dispatch.
+// stage and fault are codes for the client to translate.
 export function dispatchState(ledger,t) {
   const is=(stage,fault=null,actions=[])=>({stage,fault,actions})
-  if(ledger.receipt) return is('已回執')
-  if(!ledger.live) return is('已被取代')
-  if(t.phase==='none') return is('待派發',t.fault,['open'])
-  if(t.phase==='unsure') return is(t.seen?'執行異常':'未知','送出結果不明，請到終端核對；需要重做就重新派工')
+  if(ledger.receipt) return is('received')
+  if(!ledger.live) return is('replaced')
+  if(t.phase==='none') return is('pending',t.fault,['open'])
+  if(t.phase==='unsure') return is(t.seen?'fault':'unknown','send_unknown')
   const reopen=t.phase==='opened' ? ['open'] : []
-  if(!t.seen) return is('未知',null,reopen)
-  if(t.alive===false) return is('執行異常','終端已結束',reopen)
-  if(t.alive===null) return is('未知','終端後端沒有回應',reopen)
-  if(t.phase==='opened') return is('終端已建立',t.fault ?? (t.status==='blocked' ? '終端正在等你回答' :
-    t.idle===true ? null : '等待終端就緒；若出現信任提示，請在終端回答'),t.idle===true ? ['send'] : [])
-  if(t.status==='error') return is('執行異常','終端回報錯誤')
-  if(t.status==='blocked') return is('已送達','終端正在等你回答')
-  return is(t.ended ? '回合結束未回執' : '已送達')
+  if(!t.seen) return is('unknown',null,reopen)
+  if(t.alive===false) return is('fault','terminal_exited',reopen)
+  if(t.alive===null) return is('unknown','terminal_unreachable',reopen)
+  const waiting=t.status==='blocked' ? 'awaiting_answer' : null
+  if(t.phase==='opened')
+    return is('opened',t.fault ?? waiting ?? (t.idle===true ? null : 'not_ready'),t.idle===true ? ['send'] : [])
+  if(t.status==='error') return is('fault','terminal_error')
+  return is(t.ended ? 'ended' : 'sent',waiting)
 }
 
 export function projectTask(view,x) {
@@ -89,15 +90,14 @@ export function projectTask(view,x) {
 
 function taskStage(cards) {
   const is=(stage,needsMe)=>({stage,needsMe})
-  const dispatches=cards.filter(c=>c.type==='dispatch' && c.stage!=='已被取代')
+  const dispatches=cards.filter(c=>c.type==='dispatch' && c.stage!=='replaced')
   const candidate=cards.findLast(c=>c.type==='candidate' && c.actions.length)
-  if(candidate?.verdict==='PASS') return is('已通過',false)
-  if(dispatches.some(d=>d.stage==='執行異常')) return is('執行異常',true)
-  if(cards.some(c=>c.type==='question' && c.open)) return is('待回答',true)
-  if(candidate?.verdict==='FAIL') return is('已退回',true)
-  if(candidate?.receipt) return is('待決定',true)
+  if(candidate?.verdict==='PASS') return is('accepted',false)
+  if(cards.some(c=>c.type==='question' && c.open)) return is('deciding',true)
+  if(candidate?.verdict==='FAIL') return is('returned',true)
+  if(candidate?.receipt) return is('deciding',true)
   const dev=dispatches.findLast(d=>d.role==='dev')
-  if(!dev) return is('待派工',false)
-  if(dev.stage==='已回執') return is('受阻',true)
-  return is(dev.stage,dev.stage!=='已送達')
+  if(!dev) return is('todo',false)
+  if(dev.stage==='received') return is('deciding',true) // blocked before any candidate
+  return is('working',dispatches.some(d=>d.stage==='fault') || dev.stage!=='sent' || dev.fault!==null)
 }

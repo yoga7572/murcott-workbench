@@ -181,12 +181,19 @@ or as a Promise for the destination ACK. Submit the addressed bytes on invocatio
 while authority is current: only waiting for the ACK may be asynchronous. Do not
 return a queued job, a local estimate or “will try”. No public registration
 or generic process-execution adapter. An exception, count mismatch or crash
-after claiming the handoff is uncertain; never blindly resend. The stable key
+after claiming the handoff is uncertain; never blindly resend. An error with
+`notSent: true` states that nothing left the host: the call answers 503, no
+record is kept and the same dispatch may be delivered later. The stable key
 is (project, task, kind, event, recipient). An identical confirmed repeat
 returns its historical count without a new wake. To reconcile, inspect the
 trusted destination/owner queue; a new explicit dispatch or message uses a new
 ID. N3 makes no claim that a received packet was read, executed or accepted
 as work. Standalone `serve` refuses deliveries until a sink is connected.
+
+`serve` writes the owner's bearer to `host/owner-P.token`, inside the directory
+whose socket path every seat knows. [app-v1](app-v1.md) starts the host with
+`ownerFiles: false`: it acts as the owner in process and no such file or bearer
+exists. Use `serve` only for trusted command-line work.
 
 ## Seat CLI and future seams
 

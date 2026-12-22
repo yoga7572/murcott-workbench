@@ -14,10 +14,12 @@ const fail=(code,message,notSent=true)=>{throw Object.assign(Error(message),{cod
 const need=(v,m)=>{if(!v) fail('invalid_dispatch',m)}
 
 export function briefing(role,path) {
-  const head='任務包在 '+JSON.stringify(path)+'，先完整讀完再動手。'
+  const head='Task packet: '+JSON.stringify(path)+'. Read all of it before you act. '
   return head+(role==='dev' ?
-    '改完先 git commit，再執行 '+CLI+' candidate "一句說明"，最後把驗證命令的真實輸出接到 '+CLI+' receipt --done；做不下去改用 --blocked。不要推送。' :
-    '這是唯讀審查，不改檔。每個問題執行一次 '+CLI+' counter "反例與重現步驟"，看完把檢查命令的真實輸出接到 '+CLI+' receipt --done。')
+    'When the change is done, git commit it, run '+CLI+' candidate "one-line note", then pipe the real output of the '+
+      'checks into '+CLI+' receipt --done (or --blocked if you cannot finish). Do not push.' :
+    'This is a read-only review: change nothing. Run '+CLI+' counter "problem and how to reproduce it" once per problem, '+
+      'then pipe the real output of your checks into '+CLI+' receipt --done.')
 }
 
 // One project's dispatches. A dispatch is opened (native CLI started in its own
@@ -71,7 +73,7 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
   // to start, because it retires the credential of any earlier one.
   async function open(ref,{argv,path,name,issue}) {
     const a=at(ref), before=phase(a)
-    if(before==='sent' || before==='unsure') fail('already_sent','任務包已送出，不能重開終端')
+    if(before==='sent' || before==='unsure') fail('already_sent','packet already sent; the terminal cannot be reopened')
     need(a.route && safePath(argv?.[0]) && argv.every(s=>typeof s==='string' && s.length && !s.includes('\0')) &&
       typeof path==='string' && path.split(':').every(safePath),'invalid seat command')
     try {
@@ -82,7 +84,7 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
       }
       if(a.terminal?.handle) {
         const f=await look(a)
-        if(f.alive===null) fail('terminal_unreachable','終端後端沒有回應')
+        if(f.alive===null) fail('terminal_unreachable','terminal backend did not answer')
         if(f.alive) {a.fault=null;return}
       }
       const seat=issue(), r=a.route
@@ -96,19 +98,19 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
       a.fault=null
       await look(a)
     } catch(e) {
-      a.fault='終端沒有啟動：'+e.message
+      a.fault=e.code==='terminal_unreachable' ? e.code : 'open_failed'
       if(e.code && Object.hasOwn(e,'notSent')) throw e
-      fail('open_failed',a.fault)
+      fail('open_failed','the terminal did not start: '+e.message)
     }
   }
   // accepted: called once the packet is durably filed and the backend acknowledged it.
   async function send(ref,bytes) {
     const a=at(ref), now=phase(a)
-    if(now==='sent' || now==='unsure') fail('already_sent','任務包已送出或結果不明，不會重送')
-    if(now!=='opened' || !a.seen) fail('not_open','先開啟終端')
+    if(now==='sent' || now==='unsure') fail('already_sent','packet already sent, or its outcome is unknown; it is never sent twice')
+    if(now!=='opened' || !a.seen) fail('not_open','open the terminal first')
     need(Buffer.isBuffer(bytes) && bytes.length>0 && bytes.length<=262144,'invalid packet')
     const f=await look(a)
-    if(f.alive!==true || f.idle!==true) fail('not_idle','終端還沒閒置，任務包沒有送出')
+    if(f.alive!==true || f.idle!==true) fail('not_idle','the terminal is not idle; nothing was sent')
     const path=file(a,'packet.md')
     save(a,'packet.md',bytes)
     need(readFileSync(path).equals(bytes),'packet readback mismatch')
@@ -117,10 +119,10 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
     try {ack=await terminal.send(a.terminal.handle,briefing(a.route.tree.role,path))}
     catch(e) {
       if(e.notSent===true) {
-        unlinkSync(file(a,'sending'));a.fault='上次沒有送出，可以重試'
-        fail('not_sent','任務包沒有送出，可以重試：'+e.message)
+        unlinkSync(file(a,'sending'));a.fault='not_sent'
+        fail('not_sent','nothing was sent; safe to retry: '+e.message)
       }
-      fail('send_unknown','送出結果不明，不會自動重送',false)
+      fail('send_unknown','the outcome of the send is unknown; it will not be repeated',false)
     }
     a.sent={turn:ack.turn,bytes:bytes.length,sha256:digest(bytes)};save(a,'sent.json',a.sent);a.fault=null
     return bytes.length

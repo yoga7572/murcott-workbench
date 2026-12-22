@@ -1,9 +1,10 @@
 import { readFileSync,readdirSync,realpathSync,statSync } from 'node:fs'
 import { extname,join,sep } from 'node:path'
 import { anchor,listMd,read } from '../project-links/files.mjs'
-import { mask } from '../../sources/common.mjs'
+import { mask as cover,M } from '../../sources/common.mjs'
 import { git } from '../dispatch/workspace.mjs'
 
+export const redact=s=>cover(s).replaceAll(M,'[redacted]')
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png',
   '.ico':'image/x-icon','.woff2':'font/woff2','.webmanifest':'application/manifest+json'}
@@ -33,16 +34,16 @@ export function docFiles(meta) {
   return ['README.md',...files.filter(f=>f!=='README.md')].filter(f=>files.includes(f))
     .concat(dirs.flatMap(d=>listMd(root,d)))
 }
-export const docText=(meta,path)=>mask(read(anchor(meta),path).text)
+export const docText=(meta,path)=>redact(read(anchor(meta),path).text)
 
-const clip=s=>mask(s).trim().slice(0,300)
+const clip=s=>redact(s).trim().slice(0,300)
 export function searchDocs(meta,q) {
   const needle=q.toLowerCase(), hits=[]
   for(const file of docFiles(meta)) {
     let text
     try {text=docText(meta,file)} catch {continue}
     text.split('\n').forEach((line,i)=>{if(line.toLowerCase().includes(needle))
-      hits.push({source:'文件',task:null,ref:file+':'+(i+1),at:null,text:clip(line)})})
+      hits.push({source:'doc',task:null,ref:file+':'+(i+1),at:null,text:clip(line)})})
   }
   return hits
 }
@@ -52,6 +53,6 @@ export function searchCode(repo,commit,q) {
   catch(e) {if(e.status===1) return [];throw e}
   return out.split('\n').filter(Boolean).map(row=>{
     const [path,line,...text]=row.split('\0')
-    return {source:'程式碼',task:null,ref:path.slice(commit.length+1)+':'+line,at:null,text:clip(text.join(''))}
+    return {source:'code',task:null,ref:path.slice(commit.length+1)+':'+line,at:null,text:clip(text.join(''))}
   })
 }

@@ -145,11 +145,14 @@ const LABEL='murcott_dispatch'
 export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)).call(m,p)}}) {
   const ours=(t,h)=>t?.address===h.address && t.created_ms===h.created && t.labels?.[LABEL]===h.label
   const handle=t=>({address:t.address,created:t.created_ms,label:t.labels[LABEL]})
+  // A dialog at startup is reported on a child record before the program itself reports.
+  const word=t=>t.reported!==true ? null : t.status?.state ??
+    (Object.values(t.records??{}).some(r=>r.state==='blocked') ? 'blocked' : null)
   const facts=t=>({alive:t.state==='live',exit:t.exit_code??null,
     foreground:t.foreground ? {name:t.foreground.name,argv:t.foreground.argv,cwd:t.foreground.cwd} : null,
-    idle:t.reported===true && t.status ? ['idle','done'].includes(t.status.state) : null,
+    idle:word(t)===null ? null : ['idle','done'].includes(word(t)),
     turn:t.reported===true && Number.isSafeInteger(t.turn) ? t.turn : null,
-    status:t.reported===true ? t.status?.state??null : null})
+    status:word(t)})
   const gone={alive:false,exit:null,foreground:null,idle:null,turn:null,status:null}
   async function inspect(h) {
     try {

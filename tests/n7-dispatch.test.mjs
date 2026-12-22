@@ -24,7 +24,7 @@ test('open starts the program; send types one line that points at the exact pack
   assert.deepEqual([d.status('d').phase,d.status('d').idle],['opened',true]);assert.equal(count('terminal.send'),0)
   assert.equal(await d.send('d',BYTES),BYTES.length)
   const [,sent]=core.calls.find(([m])=>m==='terminal.send')
-  const path=JSON.parse(/任務包在 ("(?:[^"\\]|\\.)*")/.exec(sent.text)[1])
+  const path=JSON.parse(/Task packet: ("(?:[^"\\]|\\.)*")/.exec(sent.text)[1])
   assert.deepEqual(readFileSync(path),BYTES);assert.equal(sent.if,'idle');assert.equal(sent.force,false)
   assert.ok(!sent.text.includes('原话'));assert.ok(!sent.text.includes('fixture-only'))
   assert.equal(d.status('d').phase,'sent');assert.equal(d.status('d').ended,false)
@@ -78,7 +78,7 @@ test('an interrupted checkout is finished, not duplicated; a full parent is refu
   assert.throws(()=>prepareWriter(plan))
   assert.deepEqual(prepareWriter({...plan,resume:true}),tree)
   assert.doesNotThrow(()=>assertCapacity(parent,2))
-  assert.throws(()=>assertCapacity(parent,1),{code:'worktree_limit',message:/已滿：1／1/})
+  assert.throws(()=>assertCapacity(parent,1),{code:'worktree_limit',message:/1 of 1/})
   assert.ok(statSync(tree.cwd).isDirectory())
 })
 test('AC-12 HEAD plus staged/tracked/untracked changes; exact managed .meta only',t=>{

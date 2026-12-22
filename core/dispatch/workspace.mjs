@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 
@@ -44,6 +44,14 @@ export function inspectCandidate({cwd,branch,meta},expected=null) {
   return {commit,dirty,label:dirty?'含未提交内容':'干净提交',
     sameCleanCommit:expected!==null && expected===commit && !dirty}
 }
+// Without this a seat's ordinary `git add -A` commits the link into its candidate.
+// info/exclude is local to this clone and never part of a commit.
+function excludeMeta(cwd) {
+  try {git(cwd,['check-ignore','-q','--no-index','--','.meta']);return} catch(e) {if(e.status!==1) throw e}
+  const file=word(cwd,'rev-parse','--path-format=absolute','--git-path','info/exclude')
+  mkdirSync(dirname(file),{recursive:true})
+  appendFileSync(file,'\n/.meta\n')
+}
 // resume:true finishes a preparation of the same plan that was cut short.
 export function prepareWriter({repo,parent,leaf,branch,base,meta,resume=false}) {
   directory(repo);privateDir(parent);directory(meta)
@@ -57,6 +65,7 @@ export function prepareWriter({repo,parent,leaf,branch,base,meta,resume=false}) 
   const made=resume && word(repo,'for-each-ref','--format=%(objectname)','refs/heads/'+branch)===base
   // Git arbitrates existing/live branches across competing processes; never --force/-B/remove.
   if(!st(cwd)) git(repo,made ? ['worktree','add','--',cwd,branch] : ['worktree','add','-b',branch,'--',cwd,base])
+  excludeMeta(cwd)
   if(!st(join(cwd,'.meta'))) symlinkSync(meta,join(cwd,'.meta'))
   const plan={role:'dev',repo,cwd,branch,base,meta}
   ok(inspectCandidate(plan,base).sameCleanCommit,'unexpected checkout content')
@@ -100,6 +109,6 @@ export const digest = b => createHash('sha256').update(b).digest('hex')
 // Nothing here ever deletes a checkout; the owner frees a place by removing one.
 export function assertCapacity(parent,max) {
   const used=readdirSync(privateDir(parent),{withFileTypes:true}).filter(e=>e.isDirectory()).length
-  if(used>=max) throw Object.assign(Error('工作樹已滿：'+used+'／'+max+'，在 '+parent+
-    '。請先收走不用的工作樹，或在設定檔調高 worktrees.max'),{status:409,code:'worktree_limit',notSent:true})
+  if(used>=max) throw Object.assign(Error('worktree limit reached: '+used+' of '+max+' in '+parent+
+    '. Remove a checkout you no longer need, or raise worktrees.max'),{status:409,code:'worktree_limit',notSent:true})
 }

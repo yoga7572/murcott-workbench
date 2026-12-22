@@ -93,7 +93,7 @@ export async function main(args,env=process.env) {
       const cand=head(env)
       cmd={kind:'candidate',...tuple,cand,ref:c.ref,text}
     } else {
-      need(c.cand,'no current candidate')
+      need(c.cand || op==='receipt' && tail[0]==='--blocked','no current candidate')
       if(op==='counter') { need(text.trim(),usage);cmd={kind:'counter',...tuple,cand:c.cand,ref:c.ref,text} }
       else {
         need(tail.length===1 && ['--done','--blocked'].includes(tail[0]),usage)
@@ -101,7 +101,7 @@ export async function main(args,env=process.env) {
         // A reviewer reads an export of its target commit, which has no Git checkout.
         if(tail[0]==='--done' && (await get('/events/'+encodeURIComponent(c.ref))).event.command.role==='dev')
           output=doneText(env,c.cand,output)
-        cmd={kind:'receipt',...tuple,cand:c.cand,work:tail[0]==='--done'?'DONE':'BLOCKED',text:output}
+        cmd={kind:'receipt',...tuple,...(c.cand?{cand:c.cand}:{}),work:tail[0]==='--done'?'DONE':'BLOCKED',text:output}
       }
     }
   }

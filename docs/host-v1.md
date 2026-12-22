@@ -199,7 +199,7 @@ current worktree's Git HEAD (no fetch/checkout); `receipt --done|--blocked`
 reads exact evidence text from stdin. For a development dispatch, `--done` is
 refused when HEAD is not the delivered candidate, and starts the evidence with
 `含未提交内容` and the changed paths when the checkout is dirty. `--blocked`
-has no such check, so a seat that moved on can still report. `counter TEXT`, `ask TEXT`, `say TEXT`,
+has no such check and needs no candidate, so a stuck seat can always report. `counter TEXT`, `ask TEXT`, `say TEXT`,
 `reply ANCHOR TEXT`. For a dispatch, `say` posts main-scope speech attributed
 to that dispatch; `reply` remains an anchored reply. Under a short discussion
 token, CLI `say` is only an alias for replying to its one anchor. Questions

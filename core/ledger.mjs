@@ -35,7 +35,7 @@ const schema = new Map(Object.entries({
   say: ['scope text'], reply: ['ref text'], rule: ['prev rev void ref text'],
   dispatch: ['rev line gen role job seat', 'target reuse'],
   candidate: ['rev gen job seat cand ref text'],
-  receipt: ['rev gen job seat cand work text'],
+  receipt: ['rev gen job seat work text', 'cand'], // cand is absent only when BLOCKED before delivery
   counter: ['cand ref text', 'rev gen job seat'], ask: ['ref text'],
   judge: ['rev gen job seat cand receipt ref verdict text'], ...fields
 }));
@@ -185,7 +185,7 @@ function machine(projectId,owner,verify) {
         need(j.role === 'dev', 'a review seat cannot deliver a candidate');
         // A job has no ordering field for competing builds. A replacement
         // needs a fresh dispatch so arrival order cannot revoke a review.
-        need(!j.proposal, 'new dispatch required for replacement');
+        need(!j.proposal && !j.receipt, 'new dispatch required for replacement');
         need(!t.candidates.has(c.cand) || j.reuse === c.cand,
           'reused candidate (dispatch must explicitly reuse it)');
         j.proposal = c.cand; j.proposalId = c.id; t.candidates.add(c.cand);
@@ -194,7 +194,8 @@ function machine(projectId,owner,verify) {
       case 'receipt': {
         const j = job();
         need(actor === c.seat, 'wrong seat');
-        need(subject(j) === c.cand, 'candidate mismatch');
+        need((subject(j) ?? undefined) === c.cand, 'candidate mismatch');
+        need(c.cand || c.work === 'BLOCKED', 'a completed receipt names its candidate');
         need(!j.receipt, 'second receipt');
         j.receipt = c.id;
         break;
@@ -308,7 +309,7 @@ function machine(projectId,owner,verify) {
       // a license to publish a peer reviewer's free text while either is blind.
       const official = actor === owner && ['dispatch','rule','judge'].includes(c.kind);
       const peer = viewer !== owner && actor !== viewer && !official && ownCommission &&
-        (scoped ? locked.has(cand) && ownCommission.has(cand)
+        (scoped && cand ? locked.has(cand) && ownCommission.has(cand)
           : [...ownCommission.keys()].some(x => locked.has(x)));
       const denied = viewer !== owner && (administrative(c.kind) || t.access.get(viewer)?.get(c.id) === false);
       const quoted = taint.has(c.ref) || taint.has(c.receipt);

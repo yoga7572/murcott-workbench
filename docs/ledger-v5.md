@@ -56,6 +56,15 @@ the wire shape and both field mutations individually, append and reopen a
 signed temporary ledger, verify a tampered body is rejected at replay, and
 exercise the staged desktop CLI and panel with the new record.
 
+## BLOCKED before delivery (2026-12-22)
+
+`receipt` may omit `cand` when `work` is BLOCKED and the dispatch has delivered
+no candidate. DONE always names the candidate, and so does BLOCKED once there is
+one. The projected record has `cand: null`. The receipt closes the dispatch.
+Format and wire numbers are unchanged and every existing format-4 ledger reads
+as before. A build from before this change refuses a ledger that holds such a
+receipt, so do not go back to one after writing it.
+
 ## Projection amendments (2026-12-22)
 
 These change what a viewer is shown, not the stored format. They replace the

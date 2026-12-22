@@ -131,3 +131,28 @@ test('replacing a reviewer keeps its counterexamples on the unchanged candidate'
   await post(f,'dev',{id:'c2',kind:'candidate',rev:1,gen:2,job:'j2',seat:'dev',cand:'y',ref:'d2',text:'y'})
   assert.deepEqual(await open(),[])
 })
+
+test('a seat without a candidate can report BLOCKED, and only BLOCKED',{timeout:20000},async t=>{
+  const f=await fixture(t);await f.seed();await f.dev();await f.deliver('d','dev')
+  const done=await f.cmd('dev',['receipt','--done'],'nothing to show\n')
+  assert.equal(done.code,1);assert.match(done.err,/no current candidate/)
+  const tuple={kind:'receipt',rev:1,gen:1,job:'j',seat:'dev',text:'x'}
+  await assert.rejects(post(f,'dev',{...tuple,id:'z1',work:'DONE'}),/400/)
+  await assert.rejects(post(f,'dev',{...tuple,id:'z2',work:'BLOCKED',cand:'invented'}),/400/)
+  await ok(f.cmd('dev',['receipt','--blocked'],'the build host is unreachable\n'))
+  await f.restart() // the stored receipt must replay
+  const now=await task(f)
+  assert.deepEqual([now.work,now.candidate,now.report.cand,now.report.text],
+    ['BLOCKED',null,null,'the build host is unreachable\n'])
+  await assert.rejects(packet(f,'dev'),/403/)
+  // The owner can hand the line on.
+  await f.dev('d2','j2','dev',2);assert.equal((await task(f)).work,'NO_RECEIPT')
+})
+
+test('a BLOCKED receipt names the candidate once there is one, and closes the dispatch',{timeout:20000},async t=>{
+  const f=await fixture(t);await f.seed();await f.dev();await deliverTo(f,'dev','d','c1','x')
+  const tuple={kind:'receipt',rev:1,gen:1,job:'j',seat:'dev',work:'BLOCKED',text:'x'}
+  await assert.rejects(post(f,'dev',{...tuple,id:'z1'}),/400/)
+  await post(f,'dev',{...tuple,id:'z2',cand:'x'})
+  assert.equal((await task(f)).report.cand,'x')
+})

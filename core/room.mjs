@@ -1,7 +1,7 @@
 import { indexed } from './ledger-index.mjs'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
+import { existsSync, realpathSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { init, append, show, event, PROTOCOL } from './ledger.mjs'
 
 export const DEMO_PROJECT = 'demo'
@@ -114,7 +114,15 @@ export function room(op,dir,project,task,...tail) {
   if (op==='brief') return brief(state,viewer)
   return {brief:brief(state,viewer),...search(state,viewer,op==='view' ? term : '')}
 }
-if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
+// Node 24 point releases without import.meta.main need a canonical path check.
+// Keep this local: the desktop stage copies this file without a CLI helper.
+const isMain=import.meta.main ?? (()=>{
+  if(!process.argv[1]) return false
+  try {
+    return realpathSync(process.argv[1])===realpathSync(fileURLToPath(import.meta.url))
+  } catch { return false }
+})()
+if(isMain) {
   try { console.log(JSON.stringify(room(...process.argv.slice(2)))) }
   catch (e) { console.error(e.message); process.exitCode=1 }
 }

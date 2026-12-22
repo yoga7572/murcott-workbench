@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, lstatSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { mkdirSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { TextDecoder } from 'node:util';
 import { pointerSafe } from './ledger-index.mjs';
 import { ident, ordered, tier3, verifyDevice, WIRE_VERSION } from './ledger-auth.mjs';
@@ -514,7 +514,15 @@ export function event(dir,project,task,id,viewer) {
   exact(arguments,5); return ledgerFor(project,verifyDevice).event(dir,task,id,viewer);
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+// Node 24 point releases without import.meta.main need a canonical path check.
+// Keep this local: the desktop stage copies this file without a CLI helper.
+const isMain = import.meta.main ?? (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch { return false; }
+})();
+if (isMain) {
   try {
     const [op, dir, project, ...rest] = process.argv.slice(2);
     const usage = 'usage: init DIR PROJECT OWNER | append DIR PROJECT ACTOR | ' +

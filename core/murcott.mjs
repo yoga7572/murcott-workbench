@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import http from 'node:http'
-import { lstatSync,readFileSync } from 'node:fs'
+import { lstatSync,readFileSync,realpathSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { join,resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { ENV_PREFIX,PRODUCT_COMMAND } from '../mods/workbench/product.mjs'
 
 export function request(socket,token,method,path,body) {
@@ -107,7 +107,14 @@ export async function main(args,env=process.env) {
   }
   return call('POST',base+'/events',{...common,...cmd})
 }
-if(process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
+// Node 24 point releases without import.meta.main need a canonical path check.
+const isMain=import.meta.main ?? (()=>{
+  if(!process.argv[1]) return false
+  try {
+    return realpathSync(process.argv[1])===realpathSync(fileURLToPath(import.meta.url))
+  } catch { return false }
+})()
+if(isMain) {
   try { const r=await main(process.argv.slice(2));process.stdout.write(typeof r==='string'?r:JSON.stringify(r)+'\n') }
   catch(err) { console.error(err.message);process.exitCode=1 }
 }

@@ -56,7 +56,7 @@ test('N4R1 list/window recompute project, session, visible counts, position and 
   assert.equal(around.truncatedBefore,true);assert.equal(around.truncatedAfter,false);
   assert.deepEqual(around.after.map(x=>x.id),[toDrift,id(c,seat,'env shown')]);
   assert.equal(around.after[1].masked,true);
-  assert.match(around.after[1].snippet,/已遮蔽/);
+  assert.match(around.after[1].snippet,/redacted/);
   assert.ok(!JSON.stringify(around).includes('unit-private'));
   assert.deepEqual(texts(getContext(c,seat,listed.sessions[0].latestId).before),['beta starts']);
   assert.equal(getContext(c,seat,id(c,owner,'private Claude')).status,'DENIED');

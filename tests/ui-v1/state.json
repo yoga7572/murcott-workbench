@@ -1,5 +1,6 @@
 {
   "protocol": 1,
+  "locale": "en",
   "project": {
     "id": "murcott",
     "name": "Murcott"

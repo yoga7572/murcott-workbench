@@ -98,7 +98,7 @@ test('I 按编号直达原件不受 50 条后续提及影响，搜索回报总�
   for(let i=0;i<50;i++) room('note',dir,P,'export','旁问 '+i+'：orig-run 还要再跑吗？','panel')
   const hit=event(dir,P,'export','orig-run','product')
   assert.deepEqual([hit.id,hit.actor,hit.kind,hit.text,hit.obsolete],['orig-run','developer','reply',text,false])
-  assert.equal(hit.seq,10)
+  assert.equal(hit.seq,11)
   assert.deepEqual(room('get',dir,P,'export','orig-run','product'),hit)
   const r=spawnSync(process.execPath,[cli,'get',dir,P,'export','orig-run','product'],{encoding:'utf8'})
   assert.equal(r.status,0,r.stderr); assert.deepEqual(JSON.parse(r.stdout),hit)

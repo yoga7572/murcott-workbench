@@ -55,3 +55,48 @@ Run node --test on Node 24 in the complete tree. Regression fixtures check
 the wire shape and both field mutations individually, append and reopen a
 signed temporary ledger, verify a tampered body is rejected at replay, and
 exercise the staged desktop CLI and panel with the new record.
+
+## BLOCKED before delivery (2026-12-22)
+
+`receipt` may omit `cand` when `work` is BLOCKED and the dispatch has delivered
+no candidate. DONE always names the candidate, and so does BLOCKED once there is
+one. The projected record has `cand: null`. The receipt closes the dispatch.
+Format and wire numbers are unchanged and every existing format-4 ledger reads
+as before. A build from before this change refuses a ledger that holds such a
+receipt, so do not go back to one after writing it.
+
+## Projection amendments (2026-12-22)
+
+These change what a viewer is shown, not the stored format. They replace the
+matching sentences in the v3 and v4 documents.
+
+- **Rulings.** A ruling binds every seat, so its text is always shown to a viewer
+  who may read the ruling. When it cites evidence concealed from that viewer,
+  only `ref`, `sig` and the attribution derived from the citation are removed.
+  A ruling without `ref` therefore means a withheld citation. The owner's words
+  are sent as written, so do not paste a reviewer's finding into one while
+  another review of that candidate is open. Judgments keep the v3 rule.
+- **Counterexamples.** A counterexample is obsolete only when its candidate is no
+  longer live (not delivered by a live development dispatch and not targeted by a
+  live review). Replacing or voiding the reviewer does not retire it. As a result
+  `obsoleteCurrentCounterexamples` stays in the brief but is normally empty.
+- **Blind review.** A viewer is blind on a candidate until all its live reviews of
+  it have receipts (v3). While it is blind anywhere, `hiddenCount` and
+  `redactedCount` are null, meaning withheld and not zero. On that candidate the
+  owner's judgment is absent and the development line's `verdict` is `HIDDEN`,
+  whether or not there is a judgment. Once another seat has been given a review of
+  the candidate, speech and counterexamples from every other seat are concealed
+  too, because a seat that is not blind can repeat a peer's finding. Speech from
+  before that, the owner's words, and candidates and receipts stay visible. All
+  of it returns when the viewer submits.
+
+## Credential shapes (2026-12-22)
+
+`mask` in `core/ledger-index.mjs` holds the only set of rules. Host search and the
+source index in `sources/` both use it. It covers labels in English and Chinese
+with half- or full-width colons, `DB_PWD=` style variables, `user:password@` in
+URLs, `--password VALUE` flags, cookie and authorization headers, JSON escaped
+inside JSON, and common provider prefixes. It is still a heuristic. Rebuild an
+existing source index after upgrading, because the old file keeps what it stored.
+The rules also refuse new event IDs that look like credentials. IDs already in a
+ledger are not checked again, so adding a rule cannot make a ledger unreadable.

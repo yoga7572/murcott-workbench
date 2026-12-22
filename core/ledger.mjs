@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, lstatSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { mkdirSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { TextDecoder } from 'node:util';
 import { pointerSafe } from './ledger-index.mjs';
 import { ident, ordered, tier3, verifyDevice, WIRE_VERSION } from './ledger-auth.mjs';
@@ -35,14 +35,13 @@ const schema = new Map(Object.entries({
   say: ['scope text'], reply: ['ref text'], rule: ['prev rev void ref text'],
   dispatch: ['rev line gen role job seat', 'target reuse'],
   candidate: ['rev gen job seat cand ref text'],
-  receipt: ['rev gen job seat cand work text'],
+  receipt: ['rev gen job seat work text', 'cand'], // cand is absent only when BLOCKED before delivery
   counter: ['cand ref text', 'rev gen job seat'], ask: ['ref text'],
   judge: ['rev gen job seat cand receipt ref verdict text'], ...fields
 }));
 const TUPLE = ['rev', 'gen', 'job', 'seat'];
 function validate(actor, c) {
   need(ident(actor) && obj(c) && schema.has(c.kind), 'invalid actor or command');
-  need(pointerSafe(c.id),'event id must be a non-secret pointer');
   const [req, opt] = schema.get(c.kind);
   const fields = ['id', 'task', 'kind', ...words(req)], extra = words(opt);
   if (tier3(c)) extra.push('sig');
@@ -102,7 +101,7 @@ function machine(projectId,owner,verify) {
         key(actor,old.event.assignment) === key(actor,b)) return;
     if (!live(t,b.job) || j.receipt) bad();
   }
-  function put(actor, c, assignment = null) {
+  function put(actor, c, assignment = null, stored = false) {
     if (assignment !== null) checkAssignment(actor,c,assignment);
     validate(actor, c);
     if (projectId === null)
@@ -112,6 +111,8 @@ function machine(projectId,owner,verify) {
       need(old.sig === sig, 'event id conflict');
       return false;
     }
+    // Admission only: credential shapes grow, and a stored ID must keep replaying.
+    need(stored || pointerSafe(c.id),'event id must be a non-secret pointer');
     let t = tasks.get(c.task);
     if (!t) {
       // lines: line -> { role, target, gen, job } (job = current dispatch)
@@ -185,7 +186,7 @@ function machine(projectId,owner,verify) {
         need(j.role === 'dev', 'a review seat cannot deliver a candidate');
         // A job has no ordering field for competing builds. A replacement
         // needs a fresh dispatch so arrival order cannot revoke a review.
-        need(!j.proposal, 'new dispatch required for replacement');
+        need(!j.proposal && !j.receipt, 'new dispatch required for replacement');
         need(!t.candidates.has(c.cand) || j.reuse === c.cand,
           'reused candidate (dispatch must explicitly reuse it)');
         j.proposal = c.cand; j.proposalId = c.id; t.candidates.add(c.cand);
@@ -194,7 +195,8 @@ function machine(projectId,owner,verify) {
       case 'receipt': {
         const j = job();
         need(actor === c.seat, 'wrong seat');
-        need(subject(j) === c.cand, 'candidate mismatch');
+        need((subject(j) ?? undefined) === c.cand, 'candidate mismatch');
+        need(c.cand || c.work === 'BLOCKED', 'a completed receipt names its candidate');
         need(!j.receipt, 'second receipt');
         j.receipt = c.id;
         break;
@@ -286,13 +288,13 @@ function machine(projectId,owner,verify) {
       const commission = reviewAt(actor, cand);
       const inherited = t.jobs.get(parent?.job);
       // A drive-by counter has a candidate but no commission: a development
-      // provenance is displayed when known; its validity follows the candidate.
+      // provenance is displayed when known.
       const bound = direct ?? (c.kind === 'counter' ? commission : null);
       const source = bound ?? (discussion ? commission : null) ??
         (c.kind === 'counter' ? delivered.get(c.cand) : inherited);
       const obsolete = c.kind === 'rule' ? c.rev !== t.rev
         : c.kind === 'judge' ? !active(direct) || direct.decision !== c.id
-        : c.kind === 'counter' && !bound ? !liveCandidates.has(c.cand)
+        : c.kind === 'counter' ? !liveCandidates.has(c.cand) // about the candidate, whoever reviews it now
         : bound ? !active(bound) : false;
       const meta = { cand, job: source?.job ?? null, line: source?.line ?? null,
         dispatchRevision: source?.rev ?? null, revision,
@@ -306,21 +308,29 @@ function machine(projectId,owner,verify) {
       const scoped = ['counter','receipt','candidate','dispatch','judge'].includes(c.kind);
       // Discussion has no authoritative candidate scope. A public ref is not
       // a license to publish a peer reviewer's free text while either is blind.
+      // Seats that are not blind can read a peer's finding and repeat it, so once
+      // a peer reviews a locked candidate, only the owner is still heard on it.
       const official = actor === owner && ['dispatch','rule','judge'].includes(c.kind);
-      const peer = viewer !== owner && actor !== viewer && !official && ownCommission &&
-        (scoped ? locked.has(cand) && ownCommission.has(cand)
-          : [...ownCommission.keys()].some(x => locked.has(x)));
+      const relayable = x => locked.has(x) && (ownCommission?.has(x) ||
+        actor !== owner && [...commissions].some(([seat,on]) => seat !== viewer && on.has(x)));
+      const peer = viewer !== owner && actor !== viewer && !official &&
+        (scoped && cand ? (c.kind === 'counter' ? relayable(cand) : locked.has(cand) && !!ownCommission?.has(cand))
+          : [...locked].some(relayable));
+      const undisclosed = c.kind === 'judge' && locked.has(cand);
       const denied = viewer !== owner && (administrative(c.kind) || t.access.get(viewer)?.get(c.id) === false);
       const quoted = taint.has(c.ref) || taint.has(c.receipt);
-      const keepFact = actor === owner && (c.kind === 'rule' || c.kind === 'judge');
       let command = structuredClone(c);
-      if (denied || peer || quoted) {
+      if (c.kind === 'rule' && quoted && !denied) {
+        // The text is the owner's own and binds every seat; only its pointer to
+        // concealed evidence goes. The rule itself therefore taints nothing.
+        delete command.ref; delete command.sig;
+        Object.assign(meta, {cand:null, job:null, line:null, dispatchRevision:null,
+          dispatchPredatesRule:false});
+      } else if (denied || peer || quoted || undisclosed) {
         taint.add(c.id);
-        if (!denied && keepFact) {
+        if (!denied && !undisclosed && c.kind === 'judge') {
           redacted.add(c.id);
           delete command.text; delete command.ref; delete command.receipt; delete command.sig;
-          if (!scoped) Object.assign(meta, {cand:null, job:null, line:null, dispatchRevision:null,
-            dispatchPredatesRule:false});
         } else hidden.add(c.id);
       }
       base.history.push({ seq, actor, command, ...meta, unsigned,
@@ -328,8 +338,9 @@ function machine(projectId,owner,verify) {
     }
     base.history = base.history.filter(e => !hidden.has(e.command.id));
     base.n2 = summary(base.history,devices.inventory,viewer === owner);
-    base.redactedCount = redacted.size;
-    base.hiddenCount = hidden.size + redacted.size;
+    // Before submission even a count or a verdict tells what others found.
+    base.redactedCount = locked.size ? null : redacted.size;
+    base.hiddenCount = locked.size ? null : hidden.size + redacted.size;
     const visible = new Map(base.history.map(e => [e.command.id,e]));
     const lines = [...t.lines].map(([line, L]) => {
       const j = t.jobs.get(L.job);
@@ -344,7 +355,7 @@ function machine(projectId,owner,verify) {
         revision:j.rev, dispatchPredatesRule:j.rev < t.rev, candidate:proposal,
         work:blind || (j.receipt && !report) ? 'HIDDEN' : report?.command.work ?? 'NO_RECEIPT',
         receipt, receiptPredatesRule:!!receipt && report.predatesRule,
-        verdict:L.role === 'dev' ? decision?.command.verdict ?? 'UNDECIDED' : null,
+        verdict:L.role === 'dev' ? locked.has(j.proposal) ? 'HIDDEN' : decision?.command.verdict ?? 'UNDECIDED' : null,
         decision:decision?.command.id ?? null, decisionPredatesRule:!!decision?.predatesRule };
     });
     const main = current.findLast(j => j.role === 'dev');
@@ -425,7 +436,7 @@ function withLedger(dir, project, verify, writable, fn) {
     let next = 1;
     for (const row of db.prepare('SELECT * FROM events ORDER BY seq').iterate()) {
       const c = JSON.parse(row.body);
-      need(row.seq === next++ && c.id === row.id && m.put(row.actor,snapshot(c),row.assignment === null ? null : JSON.parse(row.assignment)),
+      need(row.seq === next++ && c.id === row.id && m.put(row.actor,snapshot(c),row.assignment === null ? null : JSON.parse(row.assignment),true),
         'damaged history');
     }
     const result = fn(m, db);
@@ -503,7 +514,15 @@ export function event(dir,project,task,id,viewer) {
   exact(arguments,5); return ledgerFor(project,verifyDevice).event(dir,task,id,viewer);
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+// Node 24 point releases without import.meta.main need a canonical path check.
+// Keep this local: the desktop stage copies this file without a CLI helper.
+const isMain = import.meta.main ?? (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch { return false; }
+})();
+if (isMain) {
   try {
     const [op, dir, project, ...rest] = process.argv.slice(2);
     const usage = 'usage: init DIR PROJECT OWNER | append DIR PROJECT ACTOR | ' +

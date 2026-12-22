@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import http from 'node:http'
-import { readFileSync } from 'node:fs'
+import { lstatSync,readFileSync,realpathSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { ENV_PREFIX,PRODUCT_COMMAND } from '../mods/workbench/product.mjs'
 
 export function request(socket,token,method,path,body) {
@@ -30,6 +30,25 @@ export function request(socket,token,method,path,body) {
 }
 const idOK=s=>typeof s==='string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(s) && s!=='.' && s!=='..'
 const need=(v,msg)=>{if(!v)throw Error(msg)}
+// Do not pass the host token into Git, or let the checkout's config run a monitor.
+const git=(env,...args)=>execFileSync('git',['-c','core.fsmonitor=false',...args],{encoding:'utf8',
+  env:{PATH:env.PATH,HOME:env.HOME,GIT_CONFIG_NOSYSTEM:'1',GIT_OPTIONAL_LOCKS:'0'}})
+function head(env) {
+  const cand=git(env,'rev-parse','--verify','HEAD^{commit}').trim()
+  need(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(cand),'invalid Git HEAD')
+  return cand
+}
+// A DONE receipt vouches for one commit. Another commit is refused; uncommitted
+// changes are labeled (R19), so the evidence is never read as the clean commit's.
+function doneText(env,cand,output) {
+  const now=head(env)
+  need(now===cand,'receipt refused: this checkout is at '+now+', but the delivered candidate is '+cand+
+    '. Return to the candidate, or report --blocked and ask the owner for a new dispatch')
+  const link=join(git(env,'rev-parse','--show-toplevel').replace(/\n$/,''),'.meta')
+  const changed=git(env,'status','--porcelain=v1','-z','--untracked-files=all').split('\0').filter(x=>x &&
+    !(x==='?? .meta' && lstatSync(link).isSymbolicLink())) // the dispatcher's own link
+  return changed.length ? 'Uncommitted changes:\n'+changed.slice(0,10).join('\n')+'\n\n'+output : output
+}
 const usage=PRODUCT_COMMAND+' packet | get ID | search WORDS | original ID REF | original-search REF WORDS | candidate NOTE | receipt --done|--blocked (output on stdin) | counter TEXT | ask TEXT | say TEXT | reply ID TEXT | event (JSON stdin) | deliver ID (JSON stdin)'
 export async function main(args,env=process.env) {
   const val=k=>env[ENV_PREFIX+'_'+k]
@@ -71,24 +90,31 @@ export async function main(args,env=process.env) {
     need(c.job,'dispatch credential required')
     if(op==='candidate') {
       need(text.trim(),usage)
-      // Read HEAD from this worktree. Do not pass the host token into Git.
-      const cand=execFileSync('git',['rev-parse','--verify','HEAD^{commit}'],{encoding:'utf8',
-        env:{PATH:env.PATH,HOME:env.HOME,GIT_CONFIG_NOSYSTEM:'1',GIT_OPTIONAL_LOCKS:'0'}}).trim()
-      need(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(cand),'invalid Git HEAD')
+      const cand=head(env)
       cmd={kind:'candidate',...tuple,cand,ref:c.ref,text}
     } else {
-      need(c.cand,'no current candidate')
+      need(c.cand || op==='receipt' && tail[0]==='--blocked','no current candidate')
       if(op==='counter') { need(text.trim(),usage);cmd={kind:'counter',...tuple,cand:c.cand,ref:c.ref,text} }
       else {
         need(tail.length===1 && ['--done','--blocked'].includes(tail[0]),usage)
-        const output=stdin();need(output.trim(),'receipt requires evidence on stdin')
-        cmd={kind:'receipt',...tuple,cand:c.cand,work:tail[0]==='--done'?'DONE':'BLOCKED',text:output}
+        let output=stdin();need(output.trim(),'receipt requires evidence on stdin')
+        // A reviewer reads an export of its target commit, which has no Git checkout.
+        if(tail[0]==='--done' && (await get('/events/'+encodeURIComponent(c.ref))).event.command.role==='dev')
+          output=doneText(env,c.cand,output)
+        cmd={kind:'receipt',...tuple,...(c.cand?{cand:c.cand}:{}),work:tail[0]==='--done'?'DONE':'BLOCKED',text:output}
       }
     }
   }
   return call('POST',base+'/events',{...common,...cmd})
 }
-if(process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
+// Node 24 point releases without import.meta.main need a canonical path check.
+const isMain=import.meta.main ?? (()=>{
+  if(!process.argv[1]) return false
+  try {
+    return realpathSync(process.argv[1])===realpathSync(fileURLToPath(import.meta.url))
+  } catch { return false }
+})()
+if(isMain) {
   try { const r=await main(process.argv.slice(2));process.stdout.write(typeof r==='string'?r:JSON.stringify(r)+'\n') }
   catch(err) { console.error(err.message);process.exitCode=1 }
 }

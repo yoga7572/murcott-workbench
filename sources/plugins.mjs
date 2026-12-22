@@ -49,7 +49,7 @@ function material(ctx,s) {
   const raw=readSource(s.file),meta={...stamp(s),version:s.version??digest(raw)};
   if(s.binary===true) {need(s.area==='attachment','binary attachment required');
     const visibleOctets=raw.toString('latin1'),sensitive=mask(visibleOctets)!==visibleOctets;
-    return one('file',{...meta,loc:{file:s.file},raw,body:'',safe:sensitive?'[已遮蔽]':'',
+    return one('file',{...meta,loc:{file:s.file},raw,body:'',safe:sensitive?'[redacted]':'',
       indexMasked:sensitive,binary:true});}
   return one('file',{...stamp(s),loc:{file:s.file},raw,body:decode(raw)});
 }

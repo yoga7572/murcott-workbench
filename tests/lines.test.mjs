@@ -66,7 +66,7 @@ test('B 对已有否决结论的候选加派独审：否决仍是当前结论', 
   assert.equal(brief(s, owner).previousFailure, null);
 });
 
-test('C 连续更换两次独审席位后开发回执才到：回执有效，首位独审迟到的回执与反例记录为过期', t => {
+test('C 连续更换两次独审席位后开发回执才到：回执有效，首位独审迟到的回执记为过期，反例仍留在候选名下', t => {
   const { put, state, line, entry, d1 } = fixture(t);
   const r1 = rv('check', 1, 'gamma'), r2 = rv('check', 2, 'delta'), r3 = rv('check', 3, 'eps');
   put(rvDispatch(r1, 'check', 'c1')); put(rvDispatch(r2, 'check', 'c1')); put(rvDispatch(r3, 'check', 'c1'));
@@ -76,15 +76,15 @@ test('C 连续更换两次独审席位后开发回执才到：回执有效，首
   assert.equal(entry(s, 'rcpt-dev-1').obsolete, false);
   assert.deepEqual([line(s, 'check').job, line(s, 'check').seat, line(s, 'check').work],
     ['check-3', 'eps', 'NO_RECEIPT']);
-  // gamma's work arrives late: recorded, marked obsolete, changes nothing.
+  // gamma's work arrives late: its receipt is obsolete, its finding on c1 is not.
   assert.equal(put(counter(r1, 'c1', 'late-ex', 'rcpt-dev-1'), 'gamma').inserted, true);
   assert.equal(put(receipt(r1, 'c1'), 'gamma').inserted, true);
   const after = state();
   assert.deepEqual(facts(after), facts(s));
-  assert.equal(entry(after, 'late-ex').obsolete, true);
+  assert.equal(entry(after, 'late-ex').obsolete, false);
   assert.equal(entry(after, 'rcpt-check-1').obsolete, true);
   assert.equal(entry(after, 'late-ex').actor, 'gamma');
-  assert.deepEqual(brief(after, owner).counterexamples, []);
+  assert.deepEqual(brief(after, owner).reviewerCounterexamples.map(x => x.id), ['late-ex']);
   put(judge(d1, 'c1', 'ok', 'PASS', 'rcpt-dev-1'));
   assert.equal(state().verdict, 'PASS');
 });

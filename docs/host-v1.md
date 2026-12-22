@@ -165,7 +165,11 @@ anomaly is visible to the owner; anonymous callers do not invent actors in logs.
 `packet` format 1: original verbatim → full current rule/revision → literal R/AC
 → role/worktree/base and addressed message → candidate, open counters/questions
 → checks → separately labeled, rebuttable dispatcher's opinion → three retrieval
-commands. No chat dump. The request supplies trusted R/AC/worktree/base/checks/
+commands. A development packet follows its own line: the candidate this dispatch
+delivered or reuses, then the line's previous candidate under `Previous candidate` with
+the counterexamples the owner has not closed (flag done). Text written by a seat is shown as `[id] seat：` with every line
+quoted by `> `, so only the host opens a `## ` section; fetch the event for its
+exact bytes. No chat dump. The request supplies trusted R/AC/worktree/base/checks/
 opinion; original and ruling come from actual visible N2 evidence, not overrides
 from the dispatcher. Missing required dispatch original/ruling blocks the send;
 unrelated chat, concealed reviewers' reports, hidden items and closed flags are
@@ -201,7 +205,10 @@ In the isolated environment handed to exactly one seat, run the executable
 `core/murcott.mjs` (name it murcott in that terminal's launcher/PATH only).
 No global install. `packet`, `get EVENT_ID`, `search TERM`; `candidate NOTE` reads the
 current worktree's Git HEAD (no fetch/checkout); `receipt --done|--blocked`
-reads exact evidence text from stdin; `counter TEXT`, `ask TEXT`, `say TEXT`,
+reads exact evidence text from stdin. For a development dispatch, `--done` is
+refused when HEAD is not the delivered candidate, and starts the evidence with
+`Uncommitted changes` and the changed paths when the checkout is dirty. `--blocked`
+has no such check and needs no candidate, so a stuck seat can always report. `counter TEXT`, `ask TEXT`, `say TEXT`,
 `reply ANCHOR TEXT`. For a dispatch, `say` posts main-scope speech attributed
 to that dispatch; `reply` remains an anchored reply. Under a short discussion
 token, CLI `say` is only an alias for replying to its one anchor. Questions

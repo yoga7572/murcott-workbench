@@ -85,7 +85,7 @@ test('AC-29: N3 delivery, custom template, candidate then scoped locally verifie
     "if(!Object.entries(process.env).every(([k,v])=>process.platform==='darwin'&&k==='__CF_USER_TEXT_ENCODING'&&systemField.test(v)))process.exit(9);",
     "if(Object.keys(f).sort().join(',')!=='body,kind,op,product,project,version'||f.version!==1||f.kind!=='seat'||f.op!=='dispatch'||f.project!=='p')process.exit(10);",
     "if(Object.keys(f.body).sort().join(',')!=='packet,ref,seat,template'||s.includes('N8_PARENT_ONLY_SENTINEL'))process.exit(11);",
-    "const templates={dev:'local',reviewer:'independent local'};if(f.body.template!==templates[f.body.seat]||!f.body.packet.includes('本人原话'))process.exit(12);",
+    "const templates={dev:'local',reviewer:'independent local'};if(f.body.template!==templates[f.body.seat]||!f.body.packet.includes('original words'))process.exit(12);",
     "console.log(JSON.stringify({version:1,result:{acceptedBytes:Buffer.byteLength(f.body.packet),candidate:'synthetic'}}));"
   ].join('')
   const plugdir=join(p,'meta-harness','plugins');install(plugdir,'seat','inert-test-image','sample','demo')

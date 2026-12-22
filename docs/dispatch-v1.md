@@ -54,12 +54,15 @@ same line takes it over: `continueWriter` checks that it is still on its own bra
 does this only while the program of the earlier round is idle or gone. `prepareReview` exports the
 pinned commit as read-only files without `.git`; links and submodules are
 refused. It writes to a hidden draft, compares it with the commit and then renames
-it; `resume: true` replaces an unfinished one. `assertCapacity` counts the
-checkouts in the parent somebody can write in, so not the review exports, and not the
-place the same dispatch already holds.
+it; `resume: true` replaces an unfinished one. `assertCapacity(parent, max, roles, own)`
+counts the checkouts of developers in the parent, without `own`, the place the same dispatch
+already holds. `roles` maps a path to the role in the route the host recorded for it. That
+record decides, not what is in the folder. Only a folder without a record counts by its `.git`.
 
-`removeWriter` removes a clean checkout with `git worktree remove`, never forced, and
-keeps the branch. `removeReview` deletes a review export. The host calls the first only
+`removeWriter(tree, agreed)` removes a checkout with `git worktree remove`, never forced, and
+keeps the branch. It refuses while `unsaved(tree)` finds a change in no commit or a file
+marked `assume-unchanged` or `skip-worktree`, and while more than `agreed` files that Git
+ignores would go. `removeReview(tree)` deletes the folder of a review route. The host calls the first only
 when the owner presses *Release*, and the second by itself once the review is over.
 Nothing here deletes a branch.
 

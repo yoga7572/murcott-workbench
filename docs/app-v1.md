@@ -48,6 +48,7 @@ command line of the seat, so your own `~/.codex/config.toml` stays as it is:
   This also lets the commands of the agent reach the network. Whether a narrower setting is
   enough is not known.
 
+**Known, and left as it is in 0.1:** `-c` and `include_only` are the old way to write this.
 The keys and `-c key=value` are from the Codex configuration reference and
 `codex --help` of 0.179.0. That help calls `-c` deprecated, and the reference calls
 `include_only` legacy in favour of `filters`; both still work there. A `filters` table in
@@ -68,11 +69,26 @@ tests use a stand-in for `codex`.
   else the answer is `tree_in_use`. The earlier program stays open in its terminal.
 - **Review.** A reviewer gets a read-only export. It takes no place. The app deletes it
   when the receipt is in, or another reviewer took over, and the program is idle, at the
-  latest two minutes after.
-- **Release.** You can remove the checkout of a dispatch that has a verdict, when it is
-  clean and nobody works in it. The branch stays. Files that Git ignores, such as
-  installed dependencies, go with the folder. A program still open there loses its folder.
-  The next round of that line starts in a new checkout from the last candidate.
+  latest two minutes after. Which folder is a review copy is in the journal of the
+  dispatch. What the reviewer makes in it, a `.git` for example, changes nothing: it goes
+  too, and still takes no place.
+- **Release.** You can remove the checkout of a dispatch when nothing about it is left to
+  decide and nobody works in it. That is after a verdict, or when the seat reported it
+  blocked before it submitted a candidate. The branch stays, with every commit on it. A
+  program still open there loses its folder. The next round of that line starts in a new
+  checkout from the last candidate, or from `project.base` when there is none.
+
+Before a release the host looks at three things itself:
+
+| In the working copy | Answer |
+| --- | --- |
+| A change that is in no commit, or an untracked file | `tree_dirty` |
+| A file marked `assume-unchanged` or `skip-worktree`, changed or not. Git does not report changes of such a file, and any seat can set the mark. A sparse checkout has these marks too | `tree_marked`, with the number and the first name |
+| Files Git ignores, such as `.env` or installed dependencies | `ignored_files`, with their number `n` |
+
+The first two you have to clear up in the folder. For the third the page asks: it says how
+many files will be deleted, and goes on when you agree. The answer carries that number, so
+a file that came later is asked about again.
 
 ## The host's checks
 

@@ -168,7 +168,7 @@ The ledger and the checkouts stay in ROOT. To go on, repeat steps 1, 4, 5 and 6.
 | *Starting* for more than a minute | `"$HC" attach t1`. Claude Code may show a sign-in or a notice. The Core shows only what the program itself reports; without a report the host does not type |
 | *Waiting for your answer* | The same command. Answer there |
 | *The working copy was not created* | Git's own words follow |
-| *All … working copies are in use* | Settings, *Working copies*: release one that is decided and clean |
+| *All … working copies are in use* | Settings, *Working copies*: release one with nothing left to decide and nothing uncommitted. The page asks before it deletes files Git ignores |
 | The page asks for a code | The app was started again, or the code was used. Start it again and open the new `url` |
 | No words of the agent, only the terminal | `vendor` is not `anthropic`, or `CLAUDE_CONFIG_DIR` differs between the Core and the app |
 | *Host checks: Not run* | The card says why, most often uncommitted changes |

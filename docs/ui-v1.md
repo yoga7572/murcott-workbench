@@ -46,7 +46,7 @@ the language of those words.
 - Search `source`: `message`, `code`, `terminal`, `doc`, `wiki`.
 - `code` in an error is stable and translated; `core/refusals.mjs` lists them all.
   `detail` fills the gaps in the translation: `path`, `fix` (a shell command that repairs
-  it), `seat`, `used`, `max`, `why`. `error` is English, for logs, and shown only for a
+  it), `seat`, `used`, `max`, `why`, `n` (a number of files), `file`. `error` is English, for logs, and shown only for a
   code the client does not know.
 - `state.setup` lists what keeps work from starting, all at once: `{code, …detail}` with
   the same codes. `seat_env_unknown` is there too and blocks nothing.
@@ -138,7 +138,7 @@ first result. Errors are `{error, code, detail?}` with a non-2xx status.
 | `POST /ui/tasks/T/dispatch` | `{id, seat, role, target?, start?}` |
 | `POST /ui/dispatch/ID/open` | `{id}`: prepare the checkout and start the native CLI |
 | `POST /ui/dispatch/ID/send` | `{id}`: hand over the packet. Allowed only when idle |
-| `POST /ui/dispatch/ID/release` | `{id}`: remove the working copy, keep the branch. Only clean, with a verdict, and nobody working in it |
+| `POST /ui/dispatch/ID/release` | `{id, ignored?}`: remove the working copy, keep the branch. Only clean, with nothing left to decide, and nobody working in it. See below |
 | `POST /ui/tasks/T/counter` | `{id, cand, text, path?, line?}` |
 | `POST /ui/tasks/T/judge` | `{id, cand, verdict, text, seen, judged}` |
 | `POST /ui/tasks/T/check` | `{id, cand}`: run the dispatched commands now. Answers at once; the result is a card |
@@ -157,6 +157,11 @@ running terminal for this task. While the seat works, the message is `queued` an
 is idle, in order. It is never typed twice: an uncertain attempt is `unknown`.
 With no running terminal the message is only recorded (`none`). The same holds for
 words still queued when the terminal ends or the dispatch is replaced.
+
+`release` answers 409 `ignored_files` with `detail.n` when files that Git ignores would be
+deleted. Nothing was deleted then. Ask the owner, and send a new `id` with `ignored` set to
+that number. More files than that are refused again. `tree_dirty` and `tree_marked` cannot
+be agreed to ([app-v1](app-v1.md)).
 
 `open` and `send` are separate because a new checkout can make the CLI ask
 whether to trust the folder. The owner answers that in the real terminal.

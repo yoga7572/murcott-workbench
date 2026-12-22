@@ -307,10 +307,15 @@ function machine(projectId,owner,verify) {
       const scoped = ['counter','receipt','candidate','dispatch','judge'].includes(c.kind);
       // Discussion has no authoritative candidate scope. A public ref is not
       // a license to publish a peer reviewer's free text while either is blind.
+      // Seats that are not blind can read a peer's finding and repeat it, so once
+      // a peer reviews a locked candidate, only the owner is still heard on it.
       const official = actor === owner && ['dispatch','rule','judge'].includes(c.kind);
-      const peer = viewer !== owner && actor !== viewer && !official && ownCommission &&
-        (scoped && cand ? locked.has(cand) && ownCommission.has(cand)
-          : [...ownCommission.keys()].some(x => locked.has(x)));
+      const relayable = x => locked.has(x) && (ownCommission?.has(x) ||
+        actor !== owner && [...commissions].some(([seat,on]) => seat !== viewer && on.has(x)));
+      const peer = viewer !== owner && actor !== viewer && !official &&
+        (scoped && cand ? (c.kind === 'counter' ? relayable(cand) : locked.has(cand) && !!ownCommission?.has(cand))
+          : [...locked].some(relayable));
+      const undisclosed = c.kind === 'judge' && locked.has(cand);
       const denied = viewer !== owner && (administrative(c.kind) || t.access.get(viewer)?.get(c.id) === false);
       const quoted = taint.has(c.ref) || taint.has(c.receipt);
       let command = structuredClone(c);
@@ -320,9 +325,9 @@ function machine(projectId,owner,verify) {
         delete command.ref; delete command.sig;
         Object.assign(meta, {cand:null, job:null, line:null, dispatchRevision:null,
           dispatchPredatesRule:false});
-      } else if (denied || peer || quoted) {
+      } else if (denied || peer || quoted || undisclosed) {
         taint.add(c.id);
-        if (!denied && actor === owner && c.kind === 'judge') {
+        if (!denied && !undisclosed && c.kind === 'judge') {
           redacted.add(c.id);
           delete command.text; delete command.ref; delete command.receipt; delete command.sig;
         } else hidden.add(c.id);
@@ -332,8 +337,9 @@ function machine(projectId,owner,verify) {
     }
     base.history = base.history.filter(e => !hidden.has(e.command.id));
     base.n2 = summary(base.history,devices.inventory,viewer === owner);
-    base.redactedCount = redacted.size;
-    base.hiddenCount = hidden.size + redacted.size;
+    // Before submission even a count or a verdict tells what others found.
+    base.redactedCount = locked.size ? null : redacted.size;
+    base.hiddenCount = locked.size ? null : hidden.size + redacted.size;
     const visible = new Map(base.history.map(e => [e.command.id,e]));
     const lines = [...t.lines].map(([line, L]) => {
       const j = t.jobs.get(L.job);
@@ -348,7 +354,7 @@ function machine(projectId,owner,verify) {
         revision:j.rev, dispatchPredatesRule:j.rev < t.rev, candidate:proposal,
         work:blind || (j.receipt && !report) ? 'HIDDEN' : report?.command.work ?? 'NO_RECEIPT',
         receipt, receiptPredatesRule:!!receipt && report.predatesRule,
-        verdict:L.role === 'dev' ? decision?.command.verdict ?? 'UNDECIDED' : null,
+        verdict:L.role === 'dev' ? locked.has(j.proposal) ? 'HIDDEN' : decision?.command.verdict ?? 'UNDECIDED' : null,
         decision:decision?.command.id ?? null, decisionPredatesRule:!!decision?.predatesRule };
     });
     const main = current.findLast(j => j.role === 'dev');

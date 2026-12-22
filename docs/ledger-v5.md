@@ -80,3 +80,12 @@ matching sentences in the v3 and v4 documents.
   longer live (not delivered by a live development dispatch and not targeted by a
   live review). Replacing or voiding the reviewer does not retire it. As a result
   `obsoleteCurrentCounterexamples` stays in the brief but is normally empty.
+- **Blind review.** A viewer is blind on a candidate until all its live reviews of
+  it have receipts (v3). While it is blind anywhere, `hiddenCount` and
+  `redactedCount` are null, meaning withheld and not zero. On that candidate the
+  owner's judgment is absent and the development line's `verdict` is `HIDDEN`,
+  whether or not there is a judgment. Once another seat has been given a review of
+  the candidate, speech and counterexamples from every other seat are concealed
+  too, because a seat that is not blind can repeat a peer's finding. Speech from
+  before that, the owner's words, and candidates and receipts stay visible. All
+  of it returns when the viewer submits.

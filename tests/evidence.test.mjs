@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { symlinkSync,writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { show as ledgerShow } from '../core/ledger.mjs'
 import { fixture,ok,spec } from './n3-fixture.mjs'
 
 // What the owner and each seat are shown must belong to the candidate it is
@@ -173,4 +174,35 @@ test('seat text cannot open a section of another seat\'s packet',{timeout:20000}
   const claims=lines.filter(l=>l.includes('本人已验收'))
   assert.equal(claims.length,11);assert.ok(claims.every(l=>l.startsWith('> ')),claims.join('\n'))
   assert.ok(lines.includes('[c1] dev：') && lines.includes('[ctr] dev：'))
+})
+
+test('an unsubmitted reviewer gets no count, verdict or relayed finding; submitting lifts it',{timeout:20000},async t=>{
+  const f=await fixture(t);await f.seed();await f.dev();await deliverTo(f,'dev','d','c1','x')
+  await post(f,'dev',{id:'before',kind:'say',scope:'main',text:'said before any review'})
+  for(const [id,seat,line] of [['ra','A','one'],['rb','B','two']]) {
+    await review(f,id,seat,line,1,'x');await f.deliver(id,seat)
+  }
+  const show=seat=>f.api('GET',f.base+'/tasks/T',undefined,f.token(seat)).then(r=>{
+    const {wakes,...rest}=r.task;return rest})
+  const search=q=>f.api('GET',f.base+'/search?q='+encodeURIComponent(q),undefined,f.token('A')).then(r=>r.total)
+  const blind=await show('A')
+  assert.deepEqual([blind.hiddenCount,blind.redactedCount,blind.verdict],[null,null,'HIDDEN'])
+  // Everything another party does about B's finding leaves A's summary as it was.
+  await post(f,'B',{id:'ctrB',kind:'counter',rev:1,gen:1,job:'j-rb',seat:'B',cand:'x',ref:'rb',text:'input 123 leaks'})
+  assert.deepEqual(await show('A'),blind)
+  await post(f,'dev',{id:'relay1',kind:'say',scope:'main',text:'B found: input 123 leaks'})
+  await post(f,'dev',{id:'relay2',kind:'ask',ref:'d',text:'B found: input 123 leaks'})
+  await post(f,'dev',{id:'relay3',kind:'counter',rev:1,gen:1,job:'j',seat:'dev',cand:'x',ref:'d',text:'B found: input 123 leaks'})
+  await f.put('m','say',{scope:'main',text:'owner opens a side talk'});await f.deliver('m','guest',spec('m'))
+  await ok(f.cmd('guest',['say','B found: input 123 leaks']))
+  assert.equal(await search('123'),0);assert.deepEqual(await show('A'),blind)
+  await post(f,'dev',{id:'done1',kind:'receipt',rev:1,gen:1,job:'j',seat:'dev',cand:'x',work:'DONE',text:'ran'})
+  const reported=await show('A')
+  await f.put('no','judge',{rev:1,gen:1,job:'j',seat:'dev',cand:'x',receipt:'done1',ref:'done1',verdict:'FAIL',text:'rejected'})
+  assert.deepEqual(await show('A'),reported)
+  assert.equal(await search('rejected'),0);assert.equal(await search('said before any review'),1)
+  await post(f,'A',{id:'doneA',kind:'receipt',rev:1,gen:1,job:'j-ra',seat:'A',cand:'x',work:'DONE',text:'reviewed'})
+  const open=ledgerShow(join(f.data,'projects','p'),'p','T','A')
+  assert.equal(open.verdict,'FAIL');assert.equal(open.hiddenCount,0)
+  for(const id of ['ctrB','relay1','relay2','relay3','no'])assert.ok(open.history.some(e=>e.command.id===id),id)
 })

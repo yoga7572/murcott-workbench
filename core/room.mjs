@@ -90,6 +90,7 @@ export function demo(dir) {
   put('done1','receipt',{ ...build, work:'DONE', text:'完成导出，普通手机号只显示末四位。' },'developer')
   put('audit1','dispatch',{ rev:1, gen:1, job:'review-1', seat:'reviewer', line:'check', role:'review', target:'csv-v1' })
   put('ex1','counter',{ ...audit, ref:'done1', text:'输入 123，导出的 CSV 仍然显示 123。' },'reviewer')
+  put('audited1','receipt',{ ...audit, work:'DONE', text:'复核完成，发现一个反例。' },'reviewer')
   put('j1','judge',{ ...build, ref:'ex1', receipt:'done1', verdict:'FAIL', text:'短号码仍可见。用 123 和空值复验，确认不会泄露。' })
   put('ask1','ask',{ ref:'ex1', text:'历史导出文件是否也需要重新生成？' },'reviewer')
 }

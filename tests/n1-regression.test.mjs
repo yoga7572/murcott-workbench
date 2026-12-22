@@ -69,7 +69,7 @@ test('P1-2 fixed viewer on view, note, brief, direct get and CLI; no write on in
   const reply=room('note',...args,'hello','B')
   assert.ok(!reply.messages.some(e=>e.id==='ex1'))
   assert.equal(reply.messages.find(e=>e.text==='hello').actor,'B')
-  assert.ok(reply.brief.hiddenCount>0)
+  assert.equal(reply.brief.hiddenCount,null)
   const full=()=>show(...args,O),count=full().history.length
   const ledgerCLI=fileURLToPath(new URL('../core/ledger.mjs',import.meta.url))
   const roomCLI=fileURLToPath(new URL('../core/room.mjs',import.meta.url))
@@ -96,17 +96,19 @@ test('P1-3 speech, public-root question, multi-hop quotes and fact-only owner de
   h.msg('A','lobby','SENSITIVE-A');h.put('A','ask','ask',{ref:'build:d',text:'SENSITIVE-Q'})
   h.ex(a,'x');h.put('guest','quote','reply',{ref:'ask',text:'SENSITIVE-R'})
   h.put('guest','echo','reply',{ref:'quote',text:'SENSITIVE-E'})
-  h.judge(h.d,'x','fail','FAIL','ex')
+  const d2=h.assign('d2','dev2','side',1,'dev');h.build(d2,'y');h.submit(d2,'y')
+  h.judge(h.d,'x','fail','FAIL','ex');h.judge(d2,'y','failY','FAIL','ex')
   h.rule(2,[],'echo')
   h.put('guest','quote-owner','reply',{ref:'fail',text:'SENSITIVE-J'})
   const s=h.state('B')
   assert.ok(has(s,'before'))
-  for(const id of ['lobby','ask','ex','quote','echo','quote-owner'])assert.ok(!has(s,id),id)
-  const fail=byId(s,'fail'),v2=byId(s,'v2')
+  for(const id of ['lobby','ask','ex','quote','echo','fail','quote-owner'])assert.ok(!has(s,id),id)
+  const fail=byId(s,'failY'),v2=byId(s,'v2')
   assert.ok(fail.redacted);assert.ok(!('text' in fail.command));assert.ok(!('ref' in fail.command))
   assert.ok(!v2.redacted);assert.equal(v2.command.text,'scope 2');assert.ok(!('ref' in v2.command))
-  assert.equal(byId(s,'fail').command.verdict,'FAIL')
-  assert.equal(s.hiddenCount,7);assert.equal(s.redactedCount,1)
+  assert.equal(fail.command.verdict,'FAIL')
+  assert.equal(s.hiddenCount,null);assert.equal(s.redactedCount,null)
+  assert.deepEqual(s.lines.filter(l=>l.role==='dev').map(l=>[l.candidate,l.verdict]),[['x','HIDDEN'],['y','FAIL']])
   const b=brief(s,'B')
   assert.equal(b.currentRule.text,'scope 2');assert.equal(b.review.verdict,'FAIL')
   assert.equal(search(s,'B','SENSITIVE').total,0)
@@ -184,16 +186,14 @@ test('P2-4 declaring reuse alone neither revives x nor survives delivery of y',(
   assert.equal(h.summary().byOtherCandidate[0].otherCounterexamples[0].cand,'x')
   assert.deepEqual(h.summary().counterexamples,[])
 })
-test('P2-5 whole briefs differ on hidden omitted-tuple finding; do not reveal its body',()=>{
+test('P2-5 a hidden omitted-tuple finding leaves the whole brief of a blind reviewer unchanged',()=>{
   function take(withEx){
     const h=sample(),a=h.audit('a','A')
     if(withEx)h.ex(a,'x')
     h.audit('b','B','a',2)
     return h.summary('B')
   }
-  const a=take(true),b=take(false);assert.notDeepEqual(a,b)
-  assert.equal(a.hiddenCount,b.hiddenCount+1)
-  assert.ok(!JSON.stringify(a).includes('secret counter'))
+  assert.deepEqual(take(true),take(false))
 })
 test('search: positive integral limit, exact total at and above 51, zero never removes cap',()=>{
   const h=sample()
@@ -274,8 +274,9 @@ test('demo.py tab.new supplies a non-owner viewer through the panel to the real 
   await cx.done
   assert.equal(panel.status,'ready')
   assert.equal(panel.data.brief.viewer,'reviewer')
-  assert.equal(panel.data.brief.hiddenCount,1)
-  assert.ok(!panel.data.messages.some(m=>m.id==='peer-ex'))
+  // The demo reviewer has submitted, so it reads as a peer, not as the owner.
+  assert.equal(panel.data.brief.hiddenCount,0)
+  assert.ok(panel.data.messages.some(m=>m.id==='peer-ex'))
   assert.ok(panel.data.messages.some(m=>m.id==='ex1'))
   assert.ok(render().includes(panel.ui.acceptance(panel.ui.verdict.FAIL)))
   panel.input.set_value('demo note');panel.post(cx);await cx.done

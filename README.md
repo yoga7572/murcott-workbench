@@ -33,7 +33,7 @@ The example records completed work on a development line, an independent review 
   - An owner `rule` states what it voids: `"*"` for every dispatch, or a strictly ascending list of job identifiers (not dispatch event ids) (empty: none). Lines it does not void stay current; a judgment made before the current rule is flagged `decisionPredatesRule`.
   - A dev dispatch may `reuse` an existing candidate id; otherwise a candidate id cannot be delivered twice within a task. Reuse takes effect only on delivery of that same candidate.
   - Anyone may file a counterexample on a candidate. One filed by a seat commissioned for that candidate counts as a review finding, even without its optional tuple.
-  - A review seat cannot see peers’ findings or discussion on its candidate until its live assignments there have receipts. See the [v3 protocol](docs/ledger-v3.md) for attribution and redaction.
+  - A review seat cannot see peers’ findings or discussion on its candidate, how many records are withheld, or the owner’s verdict until its live assignments there have receipts. See the [v3 protocol](docs/ledger-v3.md) for attribution and redaction, as amended in [v5](docs/ledger-v5.md).
   - `get` returns one event by task and id (author, text, sequence number, obsolete flag), independent of search.
 - `core/room.mjs` retrieves the original request, current decision, candidate and exceptions. It supports discussion and targeted search.
 - `mods/workbench/` contains the Herdr panel source. It expects the two modules in the host’s `mods/workbench/` directory and a separately initialized local ledger in `workbench-data/`. The host is built separately.

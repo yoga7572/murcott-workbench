@@ -1,3 +1,4 @@
+import { STUCK } from './patience.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync,statSync,existsSync } from 'node:fs'
@@ -7,7 +8,7 @@ import { execFile } from 'node:child_process'
 import { startHost } from '../core/host.mjs'
 import { fixture,child,daemon,cli,ORIG,RULE,spec,ok,stream } from './n3-fixture.mjs'
 
-test('AC-9 explicit recipient, actual byte count, duplicate delivery and discussion lifetime',{timeout:20000},async t=>{
+test('AC-9 explicit recipient, actual byte count, duplicate delivery and discussion lifetime',{timeout:STUCK},async t=>{
   const f=await fixture(t);await f.seed()
   const ref='mention', body='@甲 请核对 café 🍇'
   await f.put(ref,'say',{scope:'main',text:body})
@@ -33,7 +34,7 @@ test('AC-9 explicit recipient, actual byte count, duplicate delivery and discuss
   f.tick(300000);await assert.rejects(f.api('GET',f.base+'/packet',undefined,seat),/403/)
 })
 
-test('AC-11 task packet from visible originals, N2 scope, CLI HEAD, direct questions and receipt',{timeout:20000},async t=>{
+test('AC-11 task packet from visible originals, N2 scope, CLI HEAD, direct questions and receipt',{timeout:STUCK},async t=>{
   const f=await fixture(t);await f.seed();await f.dev()
   await f.deliver('d','dev');const seat=f.token('dev')
   const packet=await ok(f.cmd('dev',['packet']))
@@ -64,7 +65,7 @@ test('AC-11 task packet from visible originals, N2 scope, CLI HEAD, direct quest
   await assert.rejects(f.api('POST',f.base+'/events',{id:'late',kind:'ask',task:'T',ref:'d',text:'late'},seat),/403/)
 })
 
-test('AC-17 concurrent cross-job, cross-project, forgery, repair after restart, expiry after re-dispatch',{timeout:20000},async t=>{
+test('AC-17 concurrent cross-job, cross-project, forgery, repair after restart, expiry after re-dispatch',{timeout:STUCK},async t=>{
   const f=await fixture(t);await f.seed();await f.dev();await f.deliver('d','dev')
   await f.put('d2','dispatch',{job:'j2',seat:'bob',line:'other',rev:1,gen:1,role:'dev'})
   const seat=f.token('dev'), sent={id:'c1',task:'T',kind:'candidate',rev:1,gen:1,job:'j',seat:'dev',cand:'x',ref:'d',text:'evidence'}
@@ -86,7 +87,7 @@ test('AC-17 concurrent cross-job, cross-project, forgery, repair after restart, 
   assert.ok(!JSON.stringify(anomalies).includes(seat))
 })
 
-test('single lease across processes, private socket, no anonymous/default launch, guarded unconnected adapters',{timeout:20000},async t=>{
+test('single lease across processes, private socket, no anonymous/default launch, guarded unconnected adapters',{timeout:STUCK},async t=>{
   const f=await fixture(t)
   assert.equal(statSync(f.socket).mode & 0o777,0o600)
   assert.equal(statSync(join(f.data,'host','owner-p.token')).mode & 0o777,0o600)
@@ -103,7 +104,7 @@ test('single lease across processes, private socket, no anonymous/default launch
     await assert.rejects(f.api(verb,path),/501/)
 })
 
-test('unknown handoff is not accepted or re-sent; missing adapter cannot report delivery',{timeout:20000},async t=>{
+test('unknown handoff is not accepted or re-sent; missing adapter cannot report delivery',{timeout:STUCK},async t=>{
   let count=0
   const f=await fixture(t,{adapters:{deliver:x=>{count++;return x.bytes.length-1}}})
   await f.seed();await f.dev()
@@ -115,7 +116,7 @@ test('unknown handoff is not accepted or re-sent; missing adapter cannot report 
   assert.deepEqual((await g.api('GET',g.base+'/tasks/T')).task.wakes,[])
 })
 
-test('two independent live lines can submit concurrently; BLOCKED also expires and never passes',{timeout:20000},async t=>{
+test('two independent live lines can submit concurrently; BLOCKED also expires and never passes',{timeout:STUCK},async t=>{
   const f=await fixture(t);await f.seed();await f.dev()
   await f.put('other-d','dispatch',{job:'j2',seat:'bob',line:'build2',rev:1,gen:1,role:'dev'})
   await Promise.all([f.deliver('d','dev'),f.deliver('other-d','bob')])
@@ -129,7 +130,7 @@ test('two independent live lines can submit concurrently; BLOCKED also expires a
   for(const [seat] of jobs) await assert.rejects(f.api('GET',f.base+'/packet',undefined,f.token(seat)),/403/)
 })
 
-test('pending destination ACK is neither delivered nor permission to wake twice',{timeout:20000},async t=>{
+test('pending destination ACK is neither delivered nor permission to wake twice',{timeout:STUCK},async t=>{
   let started,confirm,n
   const seen=new Promise(r=>{started=r})
   const f=await fixture(t,{adapters:{deliver:x=>{

@@ -1,3 +1,4 @@
+import { STUCK } from './patience.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture, ok, spec, stream } from './n3-fixture.mjs'
@@ -8,7 +9,7 @@ const query=(base,word,task)=>base+'/search?q='+encodeURIComponent(word)+(task?'
 const post=(f,token,c)=>f.api('POST',f.base+'/events',{task:'T',...c},token)
 const get=(f,id,token)=>f.api('GET',f.base+'/events/'+id,undefined,token)
 
-test('R29: real socket and CLI count visible matches before the cap, within and across tasks',{timeout:30000},async t=>{
+test('R29: real socket and CLI count visible matches before the cap, within and across tasks',{timeout:STUCK},async t=>{
   const f=await fixture(t);await f.seed();await f.dev();await f.deliver('d','dev')
   const token=f.token('dev'), term='核对', flag='--only=其中'
   for(let i=0;i<102;i++) await f.put('probe'+i,'say',{scope:'main',text:term+' '+flag+' '+i})
@@ -34,7 +35,7 @@ test('R29: real socket and CLI count visible matches before the cap, within and 
   assert.deepEqual(meta(await f.api('GET',query(f.base,term),undefined,f.token('talk'))),expected(0))
 })
 
-test('dispatch say is attributed; reply and short discussion stay anchored and distinct',{timeout:20000},async t=>{
+test('dispatch say is attributed; reply and short discussion stay anchored and distinct',{timeout:STUCK},async t=>{
   const f=await fixture(t);await f.seed();await f.dev();await f.deliver('d','dev')
   const token=f.token('dev'), speech=JSON.parse(await ok(f.cmd('dev',['say','并行状态'])))
   const reply=JSON.parse(await ok(f.cmd('dev',['reply','d','回答派单'])))
@@ -69,7 +70,7 @@ test('dispatch say is attributed; reply and short discussion stay anchored and d
   assert.equal((await get(f,speech.id)).event.obsolete,true)
 })
 
-test('N4 seam via authenticated socket and CLI: exact ID, visible anchor, no discussion or event fallback',{timeout:20000},async t=>{
+test('N4 seam via authenticated socket and CLI: exact ID, visible anchor, no discussion or event fallback',{timeout:STUCK},async t=>{
   const calls=[]
   const f=await fixture(t,{adapters:{
     sourceGet:x=>{
@@ -119,7 +120,7 @@ test('N4 seam via authenticated socket and CLI: exact ID, visible anchor, no dis
   await assert.rejects(no.api('GET',no.base+'/originals'+bound),/501/)
 })
 
-test('delayed original result is rechecked against current ACL before leaving socket',{timeout:20000},async t=>{
+test('delayed original result is rechecked against current ACL before leaving socket',{timeout:STUCK},async t=>{
   let inFlight,ack
   const started=new Promise(resolve=>{inFlight=resolve})
   const f=await fixture(t,{adapters:{sourceGet:x=>new Promise(resolve=>{

@@ -97,7 +97,7 @@ export function replacements(patch,binding) {
   }
   return patch.edits
 }
-export function manual({identity,project,privateRoot,git,lookup,candidate,check,receipt}) {
+export function manual({identity,project,privateRoot,git,lookup,candidate,check,receipt,ms=8000}) {
   owner(identity,project)
   need(realpathSync(privateRoot)===privateRoot&&lstatSync(privateRoot).isDirectory()&&
     (lstatSync(privateRoot).mode&0o077)===0,'PRIVATE_ROOT')
@@ -113,7 +113,7 @@ export function manual({identity,project,privateRoot,git,lookup,candidate,check,
   const cmd=(cwd,args)=>execFileSync(git,args,
     {cwd,env:{HOME:privateRoot,XDG_CONFIG_HOME:xdg,GIT_CONFIG_NOSYSTEM:'1',GIT_ATTR_NOSYSTEM:'1',GIT_TERMINAL_PROMPT:'0',
       GIT_AUTHOR_NAME:PRODUCT,GIT_COMMITTER_NAME:PRODUCT,GIT_AUTHOR_EMAIL:'local@invalid',GIT_COMMITTER_EMAIL:'local@invalid'},
-    timeout:8000,maxBuffer:2<<20,stdio:['ignore','pipe','ignore']}).toString('utf8').trim()
+    timeout:ms,maxBuffer:2<<20,stdio:['ignore','pipe','ignore']}).toString('utf8').trim()
   function binding(i,a) {
     owner(i,project);need(i.actor===identity.actor&&id(a),'OWNER_BINDING_REQUIRED')
     const b=lookup({identity:i,assignment:a});need(b&&b.project===project&&b.assignment===a&&id(b.task)&&

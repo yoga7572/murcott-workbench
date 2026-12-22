@@ -4,6 +4,7 @@ import net from 'node:net'
 import { mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,statSync,writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { coreSocket,hcExecutable } from '../core/terminal/herdr.mjs'
+import { handTimer,until } from './patience.mjs'
 import { temp } from './n7-fixture.mjs'
 
 const quote=s=>"'"+s.replaceAll("'","'\\''")+"'"
@@ -20,6 +21,8 @@ test('both hc bindings: short socket despite long input path, negotiated private
   const socket=join(sockDir,'c.sock'),log=join(input,'launches'),seen=[]
   assert.ok(Buffer.byteLength(socket)<104)
   assert.equal(statSync(sockDir).mode&0o077,0)
+  // The Core's deadline has a test of its own below. Here no time passes.
+  const time={after:handTimer().after,now:()=>0}
   const server=net.createServer(s=>{
     s.setEncoding('utf8');let buf=''
     s.on('error',()=>{})
@@ -32,7 +35,7 @@ test('both hc bindings: short socket despite long input path, negotiated private
   })
   await new Promise((yes,no)=>{server.once('error',no);server.listen(socket,yes)})
   try {
-    assert.deepEqual(await coreSocket(socket).call('server.status',{}),{method:'server.status',received:false})
+    assert.deepEqual(await coreSocket(socket,time).call('server.status',{}),{method:'server.status',received:false})
     assert.deepEqual(seen.splice(0),[
       {jsonrpc:'2.0',id:1,method:'hello',params:{}},{jsonrpc:'2.0',id:2,method:'server.status',params:{}}])
 
@@ -56,7 +59,7 @@ test('both hc bindings: short socket despite long input path, negotiated private
       return hc
     }
     const hc=executable('bridge')
-    const c=hcExecutable({hc,socket,home})
+    const c=hcExecutable({hc,socket,home,...time})
     assert.throws(()=>c.call('server.stop',{}))
     assert.deepEqual(await c.call('terminal.run',{env:{TOKEN:'sample-token'}}),{method:'terminal.run',received:true})
     assert.deepEqual(seen.splice(0),[
@@ -66,7 +69,7 @@ test('both hc bindings: short socket despite long input path, negotiated private
 
     for(const [mode,error] of [['mismatch','hc connect Core identity mismatch'],
       ['bad','invalid Core JSON'],['cut','hc connect closed before ACK']]){
-      const bad=hcExecutable({hc:executable(mode),socket,home})
+      const bad=hcExecutable({hc:executable(mode),socket,home,...time})
       await assert.rejects(bad.call('terminal.run',{env:{TOKEN:'sample-token'}}),
         e=>e.message===error && !e.message.includes('canary-secret'))
       assert.deepEqual(seen.splice(0),[{jsonrpc:'2.0',id:1,method:'hello',params:{}}])
@@ -77,4 +80,22 @@ test('both hc bindings: short socket despite long input path, negotiated private
     await assert.rejects(c.call('terminal.run',{}),/explicit owned Core socket required|Core unreachable/)
     assert.equal(readFileSync(log,'utf8'),before,'disconnected fixture must not spawn hc')
   } finally {if(server.listening)await new Promise(yes=>server.close(yes))}
+})
+
+test('a Core that does not answer is given up after its deadline, and only then',async t=>{
+  const dir=mkdtempSync(join(realpathSync('/tmp'),'n7d-'));t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const socket=join(dir,'c.sock'), open=new Set(), server=net.createServer(s=>{open.add(s);s.on('error',()=>{})})
+  await new Promise(yes=>server.listen(socket,yes));t.after(()=>{for(const s of open) s.destroy();server.close()})
+  for(const [method,params,ms] of [['terminal.get',{},15000],['terminal.send',{},75000],['terminal.wait',{timeout:2},7000]]) {
+    const time=handTimer();let over=false
+    const asked=coreSocket(socket,time).call(method,params).finally(()=>{over=true});asked.catch(()=>{})
+    assert.deepEqual(time.lengths(),[ms],method);await new Promise(r=>setImmediate(r));assert.equal(over,false)
+    time.ring(ms);await assert.rejects(asked,/Core deadline/);assert.deepEqual(time.lengths(),[])
+  }
+  // Both halves of a call through hc share one deadline.
+  const hc=join(dir,'hc');writeFileSync(hc,'#!/bin/sh\nexec /bin/sleep 1000\n',{mode:0o700})
+  let now=0;const time=handTimer(), was=open.size, call=hcExecutable({hc,socket,home:dir,after:time.after,now:()=>now})
+  const asked=call.call('terminal.get');asked.catch(()=>{});await until(()=>open.size>was)
+  assert.deepEqual(time.lengths(),[15000]);now=6000;[...open].at(-1).write(JSON.stringify({jsonrpc:'2.0',id:1,result:hello})+'\n')
+  await until(()=>time.lengths()[0]===9000);time.ring(9000);await assert.rejects(asked,/Core deadline/)
 })

@@ -4,6 +4,7 @@ import { execFile,execFileSync } from 'node:child_process'
 import { mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { until } from './patience.mjs'
 import { startApp } from '../core/app.mjs'
 
 export const seatCLI=fileURLToPath(new URL('../core/dispatch/bin/murcott',import.meta.url))
@@ -14,7 +15,7 @@ export function fakeTerminal() {
   const terminals=[], mode={}
   const find=h=>terminals.find(t=>t.address===h.address && t.label===h.label)
   const lost=()=>Object.assign(Error('unreachable'),{notSent:true})
-  return {terminals,mode,
+  return {terminals,mode,looks:0,
     async create(o) {
       if(mode.create==='refused') throw lost()
       const t={...o,address:'t'+(terminals.length+1),alive:true,exit:null,status:null,turn:0,typed:[]}
@@ -39,6 +40,7 @@ export function fakeTerminal() {
     async read(h) {return {text:'$ '+(find(h).typed.at(-1)??'')+'\ntoken=abcdef123456\n',complete:false}},
     async close(h) {find(h).alive=false},
     async list(label) {
+      this.looks++
       if(mode.down) throw lost()
       return terminals.filter(t=>!label || t.label===label).map(t=>({address:t.address,label:t.label}))
     }}
@@ -95,17 +97,17 @@ export async function signIn(app) {
 export async function boot(t,options={}) {
   const p=options.project ?? project(t,options), backend=options.backend ?? fakeTerminal()
   const homes=options.homes ?? {claude:join(p.root,'native','claude'),codex:join(p.root,'native','codex')}
-  const run=()=>startApp({root:p.data,web:p.web,backend,homes}) // never the real session files
+  const run=()=>startApp({root:p.data,web:p.web,backend,homes,...(options.after ? {after:options.after} : {})}) // never the real session files
   let app=await run(), ui=await signIn(app)
   t.after(()=>app.close())
   return {p,backend,homes,get app(){return app},get ui(){return ui},
     async restart() {await app.close();app=await run();ui=await signIn(app)}}
 }
 export const cardOf=async(x,id,task='T1')=>(await x.ui.get('/ui/tasks/'+task)).cards.find(c=>c.id===id)
-export async function until(f) {
-  for(let i=0;i<150;i++) {if(await f()) return;await new Promise(r=>setTimeout(r,60))}
-  throw Error('condition not reached: '+f)
-}
+export { until }
+// The host has looked at everything once more from beginning to end, so what it would do by
+// itself is done. Its look begins with a list of the terminals; the second one ends the first.
+export async function looked(x) {const from=x.backend.looks;await until(()=>x.backend.looks>=from+2,'the host looks again')}
 // Acts as the program in the newest terminal, through the real seat command.
 export function seat(term,args,input='') {
   return new Promise(yes=>{

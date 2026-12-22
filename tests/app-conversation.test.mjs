@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { zstdCompressSync } from 'node:zlib'
 import { openRecords } from '../core/ui/store.mjs'
 import { temp } from './n7-fixture.mjs'
-import { boot,cardOf,gitIn,seat,until,ASK } from './app-fixture.mjs'
+import { boot,cardOf,gitIn,seat,looked,until,ASK } from './app-fixture.mjs'
 
 // Synthetic session files. Field names follow Claude Code 2.1 and Codex 0.179; every text is made up.
 const sample=JSON.parse(readFileSync(new URL('./ui-v1/activity.json',import.meta.url),'utf8'))
@@ -60,21 +60,21 @@ test('one step: task, dispatch, terminal, and the packet once when the CLI is fi
   assert.equal((await ui.get('/ui/state')).tasks[0].needsMe,false)
   term.status='blocked';await until(async()=>(await cardOf(x,r.dispatch)).fault==='awaiting_answer')
   assert.equal((await ui.get('/ui/state')).tasks[0].needsMe,true);assert.equal((await x.activity()).state,'waiting')
-  await new Promise(r=>setTimeout(r,1300));assert.equal(term.typed.length,0,'nothing is typed into a question')
+  await looked(x);assert.equal(term.typed.length,0,'nothing is typed into a question')
   await handed(x);assert.match(term.typed[0],/^Task packet: "/)
   idle(x);await until(async()=>(await cardOf(x,r.dispatch)).stage==='ended')
-  await x.restart();await new Promise(r=>setTimeout(r,1300));assert.equal(term.typed.length,1)
+  await x.restart();await looked(x);assert.equal(term.typed.length,1)
   assert.deepEqual(await x.ui.post('/ui/start',{id:'T1',text:'Fix the entry\nin all four places',seat:'claude'}),r)
   assert.equal(x.backend.terminals.length,1)
 })
 test('a restart before the CLI is ready still hands the packet over, once',async t=>{
   const x=await started(t);x.term.status='blocked';await x.restart();assert.equal(x.term.typed.length,0)
-  await handed(x);await x.restart();idle(x);await new Promise(r=>setTimeout(r,1300));assert.equal(x.term.typed.length,1)
+  await handed(x);await x.restart();idle(x);await looked(x);assert.equal(x.term.typed.length,1)
 })
 test('an uncertain automatic hand-over is reported and never repeated',async t=>{
   const x=await started(t);x.backend.mode.send='ack-lost';x.term.status='idle'
   await until(async()=>(await cardOf(x,x.r.dispatch)).fault==='send_unknown')
-  x.backend.mode.send=null;await x.restart();await new Promise(r=>setTimeout(r,1300));assert.equal(x.term.typed.length,1)
+  x.backend.mode.send=null;await x.restart();await looked(x);assert.equal(x.term.typed.length,1)
 })
 test('a start whose terminal fails leaves a card that can be opened; the packet then goes out by itself',async t=>{
   const x=await boot(t);x.backend.mode.create='refused'
@@ -103,7 +103,7 @@ test('the owner\'s words are typed as written, in order, only when idle, and aft
   await say(x,'m1',many);await say(x,'m2','second')
   assert.deepEqual([await delivery(x,'m1'),term.typed.length],['queued',1])
   idle(x);await until(()=>term.typed.length===2);assert.equal(term.typed[1],'before the packet')
-  await new Promise(r=>setTimeout(r,1200));assert.equal(term.typed.length,2,'one at a time')
+  await looked(x);assert.equal(term.typed.length,2,'one at a time')
   const seen=frames.length;idle(x);await until(()=>term.typed.length===3);assert.equal(term.typed[2],many,'one paste, not one per line')
   await until(async()=>await delivery(x,'m1')==='sent' && frames.length>seen);assert.equal(await delivery(x,'m2'),'queued')
   idle(x);await until(()=>term.typed.length===4)
@@ -122,8 +122,8 @@ test('a side question never reaches a terminal; it stays in the record of the ta
   idle(x);await until(()=>term.typed.length===2);assert.equal(term.typed[1],'也要處理 Windows')
   await until(async()=>await delivery(x,'m1')==='sent')
   // Neither the next idle moment nor a restart brings one out.
-  idle(x);await new Promise(r=>setTimeout(r,1300));await say(x,'q4','閒下來也不打字',{mode:'aside'})
-  await x.restart();await new Promise(r=>setTimeout(r,1300));assert.equal(term.typed.length,2)
+  idle(x);await looked(x);await say(x,'q4','閒下來也不打字',{mode:'aside'})
+  await x.restart();await looked(x);assert.equal(term.typed.length,2)
   const cards=(await x.ui.get('/ui/tasks/T1')).cards.filter(c=>c.mode==='aside')
   assert.deepEqual(cards.map(c=>[c.id,c.to,c.text,c.delivery]),[['q1','claude','目前進度如何？','none'],['q2','claude','還要多久？','none'],
     ['q3',null,'誰有空看一下？','none'],['q4','claude','閒下來也不打字','none']])
@@ -147,7 +147,7 @@ test('queued words survive a restart; an attempt that was cut off is unknown and
   idle(x);await until(()=>x.term.typed.length===2)
   x.backend.mode.send='ack-lost';await say(x,'m2','doubtful');idle(x)
   await until(async()=>await delivery(x,'m2')==='unknown');x.backend.mode.send=null
-  await x.restart();idle(x);await new Promise(r=>setTimeout(r,1300))
+  await x.restart();idle(x);await looked(x)
   assert.equal(await delivery(x,'m2'),'unknown');assert.deepEqual(x.term.typed.slice(1),['later','doubtful'])
 })
 test('a host that stopped while typing does not know whether the words arrived',t=>{
@@ -225,9 +225,9 @@ test('a long conversation comes in pages that add up; a very long row does not s
 })
 test('an open page is told about new activity without asking, and not when nothing changed',async t=>{
   const x=await started(t);await handed(x);const f=claudeFile(x,x.term.cwd);f.say('one');await x.activity()
-  const frames=listen(t,x);await until(()=>frames.length===1);await new Promise(r=>setTimeout(r,2300));assert.equal(frames.length,1)
+  const frames=listen(t,x);await until(()=>frames.length===1);await looked(x);assert.equal(frames.length,1)
   f.say('two');await until(()=>frames.length===2)
-  await new Promise(r=>setTimeout(r,1300));assert.equal(frames.length,2)
+  await looked(x);assert.equal(frames.length,2)
 })
 test('Codex: finished actions take the place of the calls that announced them',async t=>{
   const x=await started(t,{seat:'codex'});await handed(x);const {cwd}=x.term, f=codexFile(x,cwd)

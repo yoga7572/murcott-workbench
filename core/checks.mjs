@@ -4,6 +4,7 @@ import { existsSync,mkdirSync,mkdtempSync,realpathSync,rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
+import { after as wait } from './after.mjs'
 import { branchTip,exportCommit,inspectCandidate } from './dispatch/workspace.mjs'
 import { note } from './ui/cards.mjs'
 import { isCommit } from './ui/diff.mjs'
@@ -19,23 +20,23 @@ function tailOf(buf,cut) {
 }
 // One command in its own process group. Both streams go through one pipe, so the
 // order, the length and the hash are those of what was really printed.
-function runOne(command,{cwd,env,seconds,signal}) {
+function runOne(command,{cwd,env,seconds,signal,after}) {
   return new Promise((yes,no)=>{
     const from=performance.now(), sum=createHash('sha256')
-    let bytes=0, kept=Buffer.alloc(0), timeout=false, ms=0
+    let bytes=0, kept=Buffer.alloc(0), timeout=false, ms=0, letGo=()=>{}
     const c=spawn('/bin/sh',['-c','exec /bin/sh -c "$1" 2>&1','sh',command],{cwd,env,detached:true,stdio:['ignore','pipe','ignore']})
     const stop=()=>{try {process.kill(-c.pid,'SIGKILL')} catch {}}
-    const timer=setTimeout(()=>{timeout=true;stop()},seconds*1000)
+    const cancel=after(seconds*1000,()=>{timeout=true;stop()})
     signal.addEventListener('abort',stop)
-    const over=()=>{clearTimeout(timer);signal.removeEventListener('abort',stop)}
+    const over=()=>{cancel();signal.removeEventListener('abort',stop)}
     c.stdout.on('data',d=>{bytes+=d.length;sum.update(d);kept=Buffer.concat([kept,d]).subarray(-KEPT)})
     c.on('error',e=>{over();no(e)})
     c.on('exit',()=>{
       ms=Math.round(performance.now()-from);over();stop() // whatever it left running in the background
-      setTimeout(()=>c.stdout.destroy(),1000).unref() // a program that left the group may still hold the pipe
+      letGo=after(1000,()=>c.stdout.destroy()) // a program that left the group may still hold the pipe
     })
-    c.on('close',(exit,sig)=>signal.aborted ? no(signal.reason) :
-      yes({command,exit,signal:sig,timeout,ms,tail:tailOf(kept,bytes>kept.length),bytes,sha256:sum.digest('hex')}))
+    c.on('close',(exit,sig)=>{letGo();signal.aborted ? no(signal.reason) :
+      yes({command,exit,signal:sig,timeout,ms,tail:tailOf(kept,bytes>kept.length),bytes,sha256:sum.digest('hex')})})
   })
 }
 function remove(root) {
@@ -45,7 +46,7 @@ function remove(root) {
 // Runs the commands one after the other in a fresh copy of the commit and removes
 // the copy. A failed command does not stop the next one. The programs get no
 // variable of this process: no seat credential, no login, an empty home.
-export async function runChecks({repo,commit,commands,path,seconds,signal,progress=()=>{}}) {
+export async function runChecks({repo,commit,commands,path,seconds,signal,after=wait,progress=()=>{}}) {
   const root=realpathSync(mkdtempSync(join(tmpdir(),'murcott-check-')))
   try {
     const cwd=join(root,'tree'), home=join(root,'home'), results=[]
@@ -54,7 +55,7 @@ export async function runChecks({repo,commit,commands,path,seconds,signal,progre
     const env={PATH:path,HOME:home,TMPDIR:tmpdir(),LANG:'en_US.UTF-8'}
     for(const command of commands) {
       signal.throwIfAborted();progress(results.length)
-      results.push(await runOne(command,{cwd,env,seconds,signal}))
+      results.push(await runOne(command,{cwd,env,seconds,signal,after}))
     }
     return results
   } finally {remove(root)}
@@ -63,7 +64,7 @@ export async function runChecks({repo,commit,commands,path,seconds,signal,progre
 // The host's own checks of delivered candidates, one at a time. The commands come
 // from the owner's dispatch in the ledger and from nowhere else; what happened goes
 // back into the ledger. Only the queue is kept here, so a stopped run starts over.
-export function createChecks({repo,ledger,fleet,path,auto,seconds,changed}) {
+export function createChecks({repo,ledger,fleet,path,auto,seconds,changed,after}) {
   const queue=new Map(), tried=new Set(), stop=new AbortController()
   let working=Promise.resolve()
   // Why this candidate cannot be checked, or null. The seat's word is enough to
@@ -85,7 +86,7 @@ export function createChecks({repo,ledger,fleet,path,auto,seconds,changed}) {
     let found
     try {
       const reason=obstacle(c,dispatch)
-      found=reason ? {reason} : {results:await runChecks({repo,commit:c.cand,commands:dispatch.checks,path,seconds,
+      found=reason ? {reason} : {results:await runChecks({repo,commit:c.cand,commands:dispatch.checks,path,seconds,after,
         signal:stop.signal,progress(n) {live.state='running';live.done=n;changed()}})}
     } catch {found={reason:'host_error'}}
     if(stop.signal.aborted) return

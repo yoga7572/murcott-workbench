@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync,lstatSync,realpathSync } from 'node:fs'
 import { resolve,join,basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { after as wait } from '../after.mjs'
 import { VERSION,PRODUCT,need,id,keys,dict,kinds,digest,request,answer,owner } from './protocol.mjs'
 
 const bridge=fileURLToPath(new URL('../../plugins/wasm-host.mjs',import.meta.url))
@@ -36,7 +37,7 @@ export function settings({project,identity,projectRoot,builtin={},user={}}) {
   // This is a per-project snapshot, never an authority or a writable global default.
   return out
 }
-export function plugins({project,identity,roots,projectRoot,approved,nativeSandbox,exception,ms=3000}) {
+export function plugins({project,identity,roots,projectRoot,approved,nativeSandbox,exception,ms=3000,after=wait}) {
   owner(identity,project);need(typeof exception==='function','ANOMALY_SINK_REQUIRED');need(Number.isSafeInteger(ms)&&ms>0&&ms<=30000)
   const registry=new Map()
   function install(level,name) {
@@ -71,11 +72,11 @@ export function plugins({project,identity,roots,projectRoot,approved,nativeSandb
     return new Promise((yes,no)=>{
       let done=false,n=0;const chunks=[]
       function fail(code) {
-        if(done)return;done=true;clearTimeout(timer)
+        if(done)return;done=true;cancel()
         try{child.kill('SIGKILL')}catch{}
         try{exception({project,plugin:name,code})}catch{return no(Error('ANOMALY_STORE'))};no(Error(code))
       }
-      const timer=setTimeout(()=>fail('PLUGIN_TIMEOUT'),ms)
+      const cancel=after(ms,()=>fail('PLUGIN_TIMEOUT'))
       child.on('error',()=>fail('PLUGIN_START'))
       child.stdin.on('error',()=>fail('PLUGIN_PIPE'))
       child.stdout.on('error',()=>fail('PLUGIN_PIPE'))
@@ -89,7 +90,7 @@ export function plugins({project,identity,roots,projectRoot,approved,nativeSandb
           const r=JSON.parse(s)
           need(keys(r,'version','result')&&r.version===VERSION)
           const v=answer(kind,op,r.result)
-          done=true;clearTimeout(timer);yes(v)
+          done=true;cancel();yes(v)
         }catch{fail('PLUGIN_PROTOCOL')}
       })
       child.stdin.end(entry.wasm?JSON.stringify({module:entry.bytes.toString('base64'),frame})+'\n':frame)

@@ -1,5 +1,6 @@
 import net from 'node:net'
 import { spawn } from 'node:child_process'
+import { after as wait } from '../after.mjs'
 import { accessSync, constants, lstatSync, realpathSync } from 'node:fs'
 import { basename,dirname,isAbsolute,join } from 'node:path'
 
@@ -37,17 +38,17 @@ const budget=(m,p)=>m==='terminal.wait' && Number.isFinite(p.timeout)?Math.ceil(
   m==='terminal.send'?75000:15000
 
 // One hello and at most one method, on the same connection or child pipe.
-function rpc(open,method,params,timeout,verifyHello=()=>{}) {
+function rpc(open,method,params,timeout,after,verifyHello=()=>{}) {
   return new Promise((yes,no)=>{
     let buf=Buffer.alloc(0),id=1,settled=false,pipe
     const finish=(err,v)=>{
       if(settled)return
-      settled=true;clearTimeout(timer)
+      settled=true;cancel()
       try{pipe?.close()}catch{err??=Error('Core connection cleanup failed')}
       if(err && id===1) unsent(err) // only the hello was written
       err?no(err):yes(v)
     }
-    const timer=setTimeout(()=>finish(Error('Core deadline')),timeout)
+    const cancel=after(timeout,()=>finish(Error('Core deadline')))
     const send=(i,m,p)=>{
       if(settled)return
       try{pipe.write(JSON.stringify({jsonrpc:'2.0',id:i,method:m,params:p})+'\n')}
@@ -75,7 +76,7 @@ function rpc(open,method,params,timeout,verifyHello=()=>{}) {
   })
 }
 
-function wire(socket,method,params,timeout) {
+function wire(socket,method,params,timeout,after) {
   socketIdentity(socket)
   return rpc((ready,data,fail)=>{
     const s=net.createConnection({path:socket})
@@ -83,18 +84,18 @@ function wire(socket,method,params,timeout) {
     s.on('error',()=>fail(Error('Core unreachable')))
     s.on('close',()=>fail(Error('Core closed before ACK')))
     return {write:v=>s.write(v),close:()=>s.destroy()}
-  },method,params,timeout)
+  },method,params,timeout,after)
 }
 
-export function coreSocket(socket) {
+export function coreSocket(socket,{after=wait}={}) {
   socketIdentity(socket)
   return {call(method,params={}) {
     check(methods.has(method),'unsupported Core method')
-    return wire(socket,method,params,budget(method,params))
+    return wire(socket,method,params,budget(method,params),after)
   }}
 }
 
-export function hcExecutable({hc,socket,home}) {
+export function hcExecutable({hc,socket,home,after=wait,now=()=>performance.now()}) {
   socketIdentity(socket)
   let executable
   try {
@@ -110,13 +111,13 @@ export function hcExecutable({hc,socket,home}) {
     return connect(method,params)
   }}
   async function connect(method,params) {
-    const limit=budget(method,params),deadline=performance.now()+limit
+    const limit=budget(method,params),deadline=now()+limit
     const bound=socketIdentity(socket)
-    const expected=await wire(socket,'hello',{},limit) // never spawn if the designated endpoint is unavailable
+    const expected=await wire(socket,'hello',{},limit,after) // never spawn if the designated endpoint is unavailable
     check(typeof expected.core?.id==='string' && expected.core.id.length &&
       Number.isSafeInteger(expected.generation),'missing Core identity')
     check(socketIdentity(socket)===bound,'Core socket changed before connect')
-    const remaining=Math.floor(deadline-performance.now())
+    const remaining=Math.floor(deadline-now())
     check(remaining>0,'Core deadline')
     return rpc((ready,data,fail)=>{
       const p=spawn(executable,['connect'],{cwd:home,shell:false,stdio:['pipe','pipe','ignore'],
@@ -134,7 +135,7 @@ export function hcExecutable({hc,socket,home}) {
         // Only this connect child, never the existing Core or its terminals.
         if(p.pid && p.exitCode===null && p.signalCode===null)p.kill('SIGKILL')
       }}
-    },method,params,remaining,seen=>{
+    },method,params,remaining,after,seen=>{
       check(seen.core?.id===expected.core.id && seen.generation===expected.generation &&
         socketIdentity(socket)===bound,'hc connect Core identity mismatch')
     })

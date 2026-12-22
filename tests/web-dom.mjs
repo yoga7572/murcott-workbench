@@ -1,6 +1,7 @@
 // Just enough of a browser to run the real page under node:test. No layout: a test
 // sets the width itself. Only what web/ uses is here, and nothing parses markup but
 // web/index.html.
+import {STUCK} from "./patience.mjs";
 import {readFileSync} from "node:fs";
 
 const text = 3, element = 1, dash = k => "data-" + k.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
@@ -104,16 +105,19 @@ export async function openPage(answer, width = 1440) {
   define("EventSource", class { static CLOSED = 2; close() {} });
   // The page's own clocks must not keep the test process alive.
   define("setInterval", () => 0); define("setTimeout", (...a) => { const t = later(...a); t.unref(); return t; });
-  define("fetch", async url => { const v = answer(String(url)), s = JSON.stringify(v ?? {}); return {ok: v !== undefined, status: v === undefined ? 404 : 200, json: async () => JSON.parse(s), text: async () => s}; });
+  let written = null;
+  define("fetch", async (url, o) => {
+    if (o?.method === "POST" && written) { const r = await written(String(url), JSON.parse(o.body)); return {ok: r.status < 300, status: r.status, json: async () => r.body}; }
+    const v = answer(String(url)), s = JSON.stringify(v ?? {}); return {ok: v !== undefined, status: v === undefined ? 404 : 200, json: async () => JSON.parse(s), text: async () => s}; });
   let reply; define("self", {postMessage: data => reply({data: structuredClone(data)})});
   await import("../web/diff-worker.mjs");
   define("Worker", class { constructor() { reply = m => this.onmessage(m); } postMessage(m) { queueMicrotask(() => self.onmessage({data: structuredClone(m)})); } terminate() {} });
   await import("../web/app.js");
-  const settle = async (ok, why = String(ok)) => { for (let i = 0; i < 400; i++) { if (ok()) return; await new Promise(r => later(r, 5)); } throw Error("not reached: " + why); };
+  const settle = async (ok, why = String(ok)) => { for (const end = performance.now() + STUCK;;) { if (ok()) return; if (performance.now() > end) throw Error("not reached: " + why); await new Promise(r => later(r, 5)); } };
   // Hidden is what the page hides itself, by attribute or by leaving it out.
   const shown = n => { for (; n && n !== root; n = n.parentNode) if (n.hidden) return false; return true; };
   const find = k => root.querySelectorAll("[data-key]").filter(n => n.dataset.key === k);
-  return {root, settle, shown, find, resize(w) { innerWidth = w; for (const f of queries) f(); },
+  return {root, settle, post(f) { written = f; }, shown, find, resize(w) { innerWidth = w; for (const f of queries) f(); },
     async click(n) { if (!n || n.disabled) throw Error("nothing to click"); n.onclick?.({currentTarget: n, preventDefault() {}, stopPropagation() {}}); await new Promise(r => later(r, 20)); },
     mains: () => root.querySelectorAll(".btn.go").filter(n => shown(n) && !n.disabled && !root.querySelector("#editor").querySelectorAll(".btn").includes(n))};
 }

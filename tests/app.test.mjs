@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fixture } from './n3-fixture.mjs'
 import { openSessions } from '../core/ui/session.mjs'
-import { boot,call,gitIn,project,seat,ASK,DONE } from './app-fixture.mjs'
+import { boot,call,gitIn,project,seat,until,ASK,DONE } from './app-fixture.mjs'
 
 const sample=n=>JSON.parse(readFileSync(new URL('./ui-v1/'+n+'.json',import.meta.url),'utf8'))
 const shape=o=>Object.keys(o).sort()
@@ -61,10 +61,6 @@ async function opened(x,id='d1',body={seat:'claude',role:'dev'}) {
   return term
 }
 const card=async(x,id)=>(await x.ui.get('/ui/tasks/T1')).cards.find(c=>c.id===id)
-async function until(f) {
-  for(let i=0;i<100;i++) {if(await f()) return;await new Promise(r=>setTimeout(r,60))}
-  assert.fail('condition not reached: '+f)
-}
 async function delivered(x,id,change) {
   const term=await opened(x,id);await x.ui.post('/ui/dispatch/'+id+'/send',{id:id+'-send'})
   const git=gitIn(term.cwd,x.p.home);change(term.cwd);git('add','-A');git('commit','-qm','work '+id)

@@ -1,3 +1,4 @@
+import { handTimer,STUCK } from './patience.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync,mkdirSync,rmSync,realpathSync,writeFileSync,readFileSync,symlinkSync,existsSync,appendFileSync,chmodSync,linkSync } from 'node:fs'
@@ -25,7 +26,7 @@ function setup(t,mode='verified') {
   const b={project:'p',task:'T',assignment:'a',seat:'external',requestedModel:'test-model',base,
     checks:['contents'],sources:{'sample.txt':'before\n'},tests:{'expected.txt':'after\n'},spec:'Replace the sample.',
     counterexamples:'Changed only trailing whitespace does not pass.'}
-  const done=[],args={identity,project:'p',privateRoot:root,git,
+  const done=[],args={identity,project:'p',privateRoot:root,git,ms:STUCK,
     lookup:x=>x.assignment==='a'?b:null,candidate:x=>done.push(['candidate',x]),
     receipt:x=>done.push(['receipt',x])}
   if(mode!=='offline')args.check=x=>{
@@ -35,7 +36,7 @@ function setup(t,mode='verified') {
       outcome:passed?'passed':'failed',evidence:'local-file-compare'}
   }
   const m=manual(args),dir=fileURLToPath(new URL('../plugins',import.meta.url)),
-    host=plugins({exception:()=>{},project:'p',identity,roots:{builtin:dir}})
+    host=plugins({after:handTimer().after,exception:()=>{},project:'p',identity,roots:{builtin:dir}})
   host.install('builtin','manual')
   const channel=manualChannel(host,m)
   const patch={version:1,project:'p',assignment:'a',base,edits:[{path:'sample.txt',before:digest('before\n'),after:'after\n'}]}

@@ -22,6 +22,8 @@ Use Node.js 24 with its built-in SQLite module. The command line needs no depend
 )
 ```
 
+The tests do not judge by the clock: deadlines of the product are rung by hand in them. One limit ends a test that hangs, 300 seconds, or `MURCOTT_TEST_STUCK_SECONDS`.
+
 Every command after `demo` names the project the caller expects (`demo` here). A ledger records its project and format version when it is created and refuses a different project or an unknown or older format. All reads require an explicit viewing seat as the final argument. Use `product` only when the host has bound the caller to that owner. Pass an empty TERM for an unfiltered view.
 
 The example records completed work on a development line, an independent review line on the same candidate, and a failed review. A short phone number still appears in the export. Adding a discussion note leaves that finding intact. The example removes its temporary directory on exit, including when a command fails.

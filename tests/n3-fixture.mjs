@@ -1,3 +1,4 @@
+import { STUCK } from './patience.mjs'
 import assert from 'node:assert/strict'
 import './own-home.mjs'
 import http from 'node:http'
@@ -18,7 +19,7 @@ export const spec=(message='source')=>({message,requirements:['R18 保留本人�
   worktree:'fixture-tree',base:'a'.repeat(40),checks:['node --test'],opinion:'可推翻：我猜不用看源码。'})
 export function child(file,args,env,input='',cwd) {
   return new Promise(resolve=>{
-    const p=execFile(process.execPath,[file,...args],{env,cwd,timeout:8000},(error,out,err)=>resolve({code:error?.code??0,out,err}))
+    const p=execFile(process.execPath,[file,...args],{env,cwd,timeout:STUCK},(error,out,err)=>resolve({code:error?.code??0,out,err}))
     p.stdin.on('error',()=>{});p.stdin.end(input)
   })
 }
@@ -71,7 +72,7 @@ export function stream(socket,token,path,last) {
         waiter?.()
       })
       const through=id=>new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>{waiter=null;reject(Error('missing SSE fence: '+id))},4000)
+        const timer=setTimeout(()=>{waiter=null;reject(Error('missing SSE fence: '+id))},STUCK)
         waiter=()=>{if(frames.some(e=>e.command.id===id)) {clearTimeout(timer);waiter=null;resolve([...frames])}}
         waiter()
       })

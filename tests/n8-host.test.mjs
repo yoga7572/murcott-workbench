@@ -1,3 +1,4 @@
+import { handTimer } from './patience.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -31,7 +32,7 @@ function install(dir,kind,bytes,exe='image.wasm',name=kind) {
   writeFileSync(join(path,exe),bytes)
 }
 test('six versioned interfaces run as separate synthetic subprocesses, malformed requests rejected',async t=>{
-  const dir=temp(t),host=plugins({exception:()=>{},project:'p',identity,roots:{builtin:dir}})
+  const dir=temp(t),host=plugins({after:handTimer().after,exception:()=>{},project:'p',identity,roots:{builtin:dir}})
   const examples=[
     ['seat','dispatch',{seat:'s',ref:'r',packet:'abc',template:'review'},{acceptedBytes:3,candidate:'c'}],
     ['handoff','export',{assignment:'a',artifact:'pack'},{artifact:'pack'}],
@@ -48,9 +49,9 @@ test('six versioned interfaces run as separate synthetic subprocesses, malformed
   assert.deepEqual(await host.call('handoff','handoff','import',{assignment:'a',artifact:'pack'}),{artifact:'pack'})
 })
 test('project exact-image approval, changed bytes re-prompt; crash/timeout confined and sanitized',async t=>{
-  const p=join(temp(t),'p'),dir=join(p,'meta-harness','plugins'),faults=[],approvals=new Set()
+  const p=join(temp(t),'p'),dir=join(p,'meta-harness','plugins'),faults=[],approvals=new Set(),time=handTimer()
   mkdirSync(dir,{recursive:true})
-  const host=plugins({project:'p',identity,projectRoot:p,roots:{project:dir},ms:1000,
+  const host=plugins({project:'p',identity,projectRoot:p,roots:{project:dir},ms:1000,after:time.after,
     approved:x=>approvals.has(x.hash),exception:x=>faults.push(x)})
   install(dir,'notify',wasm({seen:true}))
   assert.throws(()=>host.install('project','notify'),/CONFIRM/)
@@ -62,7 +63,8 @@ test('project exact-image approval, changed bytes re-prompt; crash/timeout confi
   approvals.add(approve.install('builtin','notify'));host.install('project','notify')
   await assert.rejects(host.call('notify','notify','notice',{ref:'z'}),/PLUGIN_EXIT/)
   install(dir,'notify',wasm({seen:true},'wait'));approvals.add(approve.install('builtin','notify'));host.install('project','notify')
-  await assert.rejects(host.call('notify','notify','notice',{ref:'z'}),/PLUGIN_TIMEOUT/)
+  const slow=host.call('notify','notify','notice',{ref:'z'});slow.catch(()=>{})
+  assert.equal(time.ring(1000),1);await assert.rejects(slow,/PLUGIN_TIMEOUT/)
   assert.deepEqual(faults.map(x=>Object.keys(x).sort()),[['code','plugin','project'],['code','plugin','project']])
   install(dir,'notify',wasm({seen:true}));approvals.add(approve.install('builtin','notify'));host.install('project','notify')
   assert.deepEqual(await host.call('notify','notify','notice',{ref:'z'}),{seen:true})
@@ -91,7 +93,7 @@ test('AC-29: N3 delivery, custom template, candidate then scoped locally verifie
   const plugdir=join(p,'meta-harness','plugins');install(plugdir,'seat','inert-test-image','sample','demo')
   const faults=[],order=[],evidencePath=join(dir,'verification fixture.txt')
   writeFileSync(evidencePath,'synthetic candidate\n')
-  const host=plugins({exception:x=>faults.push(x.code),project:'p',identity,projectRoot:p,roots:{project:plugdir},approved:()=>true,
+  const host=plugins({after:handTimer().after,exception:x=>faults.push(x.code),project:'p',identity,projectRoot:p,roots:{project:plugdir},approved:()=>true,
     // Actual broker input must be empty on every platform. Test runs only this
     // fixed program; no manifest-derived process or shell command is used.
     nativeSandbox:({env,stdio})=>{

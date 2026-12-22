@@ -2,6 +2,7 @@ import test from "node:test";
 import {REFUSALS} from "../core/refusals.mjs";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
+import {worked} from "./patience.mjs";
 import {language, shortSHA, verdictAction, diffAnchor, chatShortcut, can, counterReview, newCounters, diffPage, placeNote, share, ROOM, links, gate, coalescer} from "../web/model.mjs";
 import {timeline, toolCounts, mergeItems, elapsed, lasted, age} from "../web/timeline.mjs";
 import {blocks, inline, safeLink, gist} from "../web/markdown.mjs";
@@ -176,9 +177,9 @@ test("Markdown becomes plain data; markup and unsafe links stay text",()=>{
   assert.deepEqual(list.map(b=>b.t),["list","pre","table"]);
   assert.equal(list[0].items.length,2);assert.equal(list[0].items[0].kids[1].t,"list");assert.equal(list[1].v,"**x**");
   assert.equal(gist("## Found **it**\n\nmore"),"Found it");
-  const start = Date.now();
+  const spent = worked();
   for (const s of ["*","_","`","[","![","> ","- ","~~","| ","#"]) blocks(s.repeat(8000));
-  assert.ok(Date.now()-start<3000,"hostile text is read in bounded time: "+(Date.now()-start));
+  assert.ok(spent()<3000,"hostile text is read in bounded time: "+spent());
 });
 
 const paint = (lang,text) => { const open=[lang]; return text.split("\n").map(t=>markLine(open,t).map(([a,b,k])=>k+":"+t.slice(a,b))); };
@@ -211,9 +212,9 @@ test("removed and added lines are read as two files, also when a hunk starts ins
 });
 test("a very long or hostile line costs little",()=>{
   assert.deepEqual(markLine(["js"],"1 ".repeat(5000)),[]);
-  const start = performance.now();
+  const spent = worked();
   for (const lang of ["js","css","html","python","shell","markdown","json"]) for (const s of ["/","[","`","<a ","'","${","/*",'"\\']) markLine([lang],s.repeat(Math.floor(2000/s.length)));
-  assert.ok(performance.now()-start<2000);
+  assert.ok(spent()<2000);
 });
 test("a counterexample is placed on its page of lines, or known to have no place",()=>{
   const lines = Array.from({length:250},(_,i)=>({k:"+",o:null,n:i+1,t:"x"})), files = [{path:"a",hunks:[]},{path:"b",hunks:[{header:"@@",lines},{header:"@@",lines:[{k:"-",o:900,n:null,t:"y"},{k:" ",o:901,n:900,t:"z"}]}]}];

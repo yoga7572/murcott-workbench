@@ -1,9 +1,10 @@
+import { STUCK } from './patience.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { fixture,stream,spec } from './n3-fixture.mjs'
 
-test('live and replay share current N2 rights, not historical ACL or former blind-review visibility',{timeout:20000},async t=>{
+test('live and replay share current N2 rights, not historical ACL or former blind-review visibility',{timeout:STUCK},async t=>{
   const f=await fixture(t);await f.seed();await f.dev('d','j','A');await f.deliver('d','A')
   const A=f.token('A'), endpoint=f.base+'/stream'
   const post=(seat,c)=>f.api('POST',f.base+'/events',{task:'T',...c},seat)
@@ -51,7 +52,7 @@ test('live and replay share current N2 rights, not historical ACL or former blin
   await assert.rejects(stream(f.socket,RA,endpoint+'?after='+cursor),/403/)
 })
 
-test('discussion grant removal blocks reconnect, denied while body is in flight cannot append',{timeout:20000},async t=>{
+test('discussion grant removal blocks reconnect, denied while body is in flight cannot append',{timeout:STUCK},async t=>{
   const f=await fixture(t);await f.seed();await f.deliver('source','Z',spec('source'))
   const token=f.token('Z')
   const old=await stream(f.socket,token,f.base+'/stream');await old.through('source')
@@ -68,7 +69,7 @@ test('discussion grant removal blocks reconnect, denied while body is in flight 
   await assert.rejects(stream(f.socket,token,f.base+'/stream?after=1'),/403/)
   await assert.rejects(f.api('GET',f.base+'/events/slow'),/404/)
 })
-test('no identity on any route, injected integrations get only server-bound authority',{timeout:20000},async t=>{
+test('no identity on any route, injected integrations get only server-bound authority',{timeout:STUCK},async t=>{
   let received
   const f=await fixture(t,{adapters:{seats:x=>{received=x;return ['synthetic']}}})
   await f.seed();await f.deliver('source','Z',spec('source'))

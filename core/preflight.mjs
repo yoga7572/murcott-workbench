@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { accessSync,constants,lstatSync,realpathSync,statSync } from 'node:fs'
 import { basename,delimiter,isAbsolute,join } from 'node:path'
 import { ENV_PREFIX as E } from '../mods/workbench/product.mjs'
+import { after as wait } from './after.mjs'
 import { quoted,refusal } from './refusals.mjs'
 
 // What must be true before work can be handed over. Each problem is found here, before
@@ -41,7 +42,7 @@ export function cliProblem(seat) {
 // under those same settings, without a model and without a session. It prints names only.
 const NEED=['PROJECT','SOCKET','TASK','TOKEN'].map(k=>E+'_'+k)
 const SAME=['-c','--config','-p','--profile','--enable','--disable']
-export async function envProblem(seat,{ms=15000}={}) {
+export async function envProblem(seat,{ms=15000,after=wait}={}) {
   const p=programOf(seat);if(!p?.file || !/^codex(?:$|[-.])/.test(basename(p.name))) return null
   const rest=seat.command.slice(p.index+1), same=[]
   for(let i=0;i<rest.length;i++) {
@@ -51,8 +52,10 @@ export async function envProblem(seat,{ms=15000}={}) {
   const [file,...args]=[...seat.command.slice(0,p.index+1),'sandbox',...same,'--','/bin/sh','-c',
     'echo asked; echo '+NEED.map(n=>'${'+n+':+'+n+'}').join(' ')]
   const out=await new Promise(yes=>{
-    const c=execFile(file,args,{cwd:'/',timeout:ms,killSignal:'SIGKILL',maxBuffer:65536,
-      env:{...process.env,PATH:seat.path,...Object.fromEntries(NEED.map(n=>[n,'probe']))}},(e,out)=>yes(e ? null : out))
+    const c=execFile(file,args,{cwd:'/',maxBuffer:65536,
+      env:{...process.env,PATH:seat.path,...Object.fromEntries(NEED.map(n=>[n,'probe']))}},(e,out)=>{cancel();yes(e ? null : out)})
+    // What it started may still hold the pipes, so nothing is waited for.
+    const cancel=after(ms,()=>{c.kill('SIGKILL');c.stdout?.destroy();c.stderr?.destroy();yes(null)})
     c.stdin?.end()
   })
   const seen=out?.split(/\s+/);if(!seen?.includes('asked')) return {code:'seat_env_unknown',detail:{seat:seat.name}}

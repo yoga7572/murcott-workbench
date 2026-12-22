@@ -216,9 +216,44 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     if(ref) {records.putOut(b.id,id,ref);relay(ref).catch(()=>{})}
     return {task:id}
   }
+  // A program was started for this dispatch, or is being started, and is not known to be gone.
+  // An uncertain hand-over into a terminal that sits idle holds nobody up.
+  const atWork=ref=>{
+    const s=fleet.status(ref)
+    return busy.has(ref) || s.phase!=='none' && s.alive!==false && !(s.phase==='unsure' && s.idle===true)
+  }
+  // The round that a new development dispatch would push aside: at work, or delivered and not judged.
+  function holder(t) {
+    const j=[...t.jobs.values()].findLast(j=>j.dispatch.role==='dev' && t.live.has(j.dispatch.job))
+    const is=why=>({why,ref:j.dispatch.id,seat:j.dispatch.seat,gen:j.dispatch.gen,cand:j.candidate?.cand??null})
+    if(!j || settled(j)) return null
+    return j.receipt ? is('undecided') : atWork(j.dispatch.id) ? is('in_progress') : null
+  }
+  function vacant(t) {
+    const h=holder(t);if(!h) return
+    const detail={seat:seats.get(h.seat)?.name??h.seat,n:h.gen}
+    refuse(h.why!=='in_progress',409,'in_progress',h.seat+' is still at work on round '+h.gen,detail)
+    refuse(false,409,'undecided','round '+h.gen+' waits for a verdict',detail)
+  }
+  // What naming a seat in this task would do now. The page shows it and asks for exactly that.
+  function mentions(t) {
+    const h=holder(t), next=Math.max(0,...rounds(t,'dev').map(c=>c.gen))+1
+    return config.seats.map(s=>{
+      const can=(does,more={})=>({seat:s.id,does,gen:h?.gen??next,target:null,by:h?.seat??null,why:null,...more})
+      if(!h) return can('dev')
+      const ear=listener(t,s.id)
+      if(h.why==='in_progress') return s.id!==h.seat ? can(null,{why:'in_progress'}) : ear===h.ref ? can('say') : can(null,{why:'starting'})
+      if(s.id===h.seat) return ear===h.ref ? can('say') : can(null,{why:'gone'})
+      if(seats.get(h.seat)?.vendor===s.vendor || !seats.has(h.seat)) return can(null,{why:'same_vendor'})
+      const review=[...t.jobs.values()].findLast(j=>j.dispatch.role==='review' && j.dispatch.seat===s.id && j.dispatch.target===h.cand && t.live.has(j.dispatch.job))
+      if(review && !review.receipt && atWork(review.dispatch.id)) return ear===review.dispatch.id ? can('say',{target:h.cand}) : can(null,{why:'starting'})
+      return can('review',{target:h.cand})
+    })
+  }
   function createDispatchEvent(id,b) {
-    const t=task(id), seat=seats.get(b.seat)
+    const t=task(id), seat=seats.get(b.seat), said=b.id+'.say', earlier=t.view.history.find(e=>e.command.id===said)?.command
     refuse(seat,400,'bad_request','unknown seat')
+    refuse(given(b.text,words),400,'bad_request','text must be text')
     refuse(['dev','review'].includes(b.role),400,'bad_request','role must be dev or review')
     refuse(t.view.revision>0,409,'no_rule','the task has no acceptance rule yet')
     const same=t.view.history.find(e=>e.command.id===b.id)?.command
@@ -226,6 +261,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
       refuse(same.kind==='dispatch' && same.seat===b.seat && same.role===b.role,409,'id_conflict','this id is already used for something else')
       return {dispatch:b.id}
     }
+    refuse(!earlier || earlier.text===b.text,409,'id_conflict','this id is already used for something else')
     let line='dev', target={}
     if(b.role==='review') {
       const c=t.proposals.get(b.target)
@@ -236,8 +272,11 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
       // One line per reviewer: replacing one never retires another's findings.
       line='review-'+hash(b.seat+' '+b.target).slice(0,12);target={target:b.target}
     } else refuse(b.target===undefined || b.target===null,400,'bad_request','a dev dispatch has no target')
-    if(b.role==='dev' && !heldBy(t,line)) room()
+    if(b.role==='dev') {vacant(t);if(!heldBy(t,line)) room()}
     const gen=(t.view.lines.find(l=>l.line===line)?.generation??0)+1
+    // The words and the work they start are one write: nothing between them waits, and a
+    // repeated request with the same id adds only what is missing.
+    if(b.text) {records.putSaid(said,b.seat);append(said,id,'say',{scope:'main',text:b.text})}
     append(b.id,id,'dispatch',{rev:t.view.revision,line,gen,role:b.role,job:line+'.'+gen,seat:b.seat,
       checks:config.project.checks,...target})
     return {dispatch:b.id}
@@ -355,7 +394,9 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     return r
   }
   function packetSpec(t,c,tree) {
-    const asked=t.view.history.find(e=>e.command.kind==='say' && e.actor===ledger.owner).command
+    // The words this dispatch was started with; without any, the request that opened the task.
+    const own=t.view.history.filter(e=>e.command.kind==='say' && e.actor===ledger.owner).map(e=>e.command)
+    const asked=own.find(m=>m.id===c.id+'.say') ?? own[0]
     return {message:asked.id,requirements:[t.title],
       acceptance:[t.acceptance ?? '(not recorded; follow the current ruling)'],worktree:tree.cwd,base:tree.base,
       checks:c.checks??config.project.checks,opinion:''}
@@ -387,6 +428,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     refuse(given(b.start,v=>typeof v==='boolean'),400,'bad_request','start must be true or false')
     const t=task(id), seat=seats.get(b.seat), known=t.view.history.some(e=>e.command.id===b.id)
     if(seat && !known) {
+      if(b.role==='dev') vacant(t)
       const held=b.role==='dev' && heldBy(t,'dev')
       if(b.start) await ready(seat,b.role==='dev' && !held)
       else {const p=parentProblem(config.worktrees.parent) ?? cliProblem(seat);if(p) throw p}
@@ -402,7 +444,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
   async function start(b) {
     refuse(seats.has(b.seat),400,'bad_request','unknown seat')
     if(!ledger.tasks().includes(b.id)) {await ready(seats.get(b.seat));room()}
-    const {seat,...rest}=b, {task:id}=createTask(rest)
+    const {seat,...rest}=b, {task:id}=createTask(rest);records.putSaid(id,seat)
     return {task:id,...await begin(id,{id:b.id+'.dispatch',seat,role:'dev',start:true})}
   }
   const wait=ref=>busy.has(ref) || later.get(ref)>clock()
@@ -534,8 +576,9 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     if(get && path==='/ui/docs') return reply(res,200,docs(q.get('path')))
     if(m=match(get,/^\/ui\/tasks\/([^/]+)$/,path)) {
       const t=task(decodeURIComponent(m[1]))
-      return reply(res,200,{task:{id:t.id,title:t.title,acceptance:t.acceptance},
-        composer:{to:[...seats.keys()],modes:['main','aside']},cards:t.cards})
+      return reply(res,200,{task:{id:t.id,title:t.title,acceptance:t.acceptance,
+        devices:t.view.n2.devices.filter(d=>d.active).length},
+        composer:{to:[...seats.keys()],modes:['main','aside'],at:mentions(t)},cards:t.cards})
     }
     if(m=match(get,/^\/ui\/tasks\/([^/]+)\/diff$/,path))
       return reply(res,200,candidateDiff(decodeURIComponent(m[1]),q.get('cand')))
@@ -557,7 +600,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
       if(path==='/ui/tasks') return run(['title','text','acceptance'],createTask)
       if(m=/^\/ui\/tasks\/([^/]+)\/(say|dispatch|counter|judge|check)$/.exec(path)) {
         const id=decodeURIComponent(m[1]), [allowed,work]={
-          say:[['text','to','mode'],say], dispatch:[['seat','role','target','start'],begin],
+          say:[['text','to','mode'],say], dispatch:[['seat','role','target','start','text'],begin],
           counter:[['cand','text','path','line'],counter], judge:[['cand','verdict','text','seen','judged'],judge], check:[['cand'],check]}[m[2]]
         return run(allowed,b=>work(id,b))
       }

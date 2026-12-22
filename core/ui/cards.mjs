@@ -63,6 +63,15 @@ export function projectTask(view,x) {
     // Words that never reach the seat do not answer its question.
     if(c.kind==='say' && c.scope!=='aside' && e.actor===view.viewer) {const to=x.to(c.id);if(to) last[to]=e.seq}
   })
+  // The dispatch that an owner's message started, and how far those words got: they travel in the packet.
+  const byRef=new Map([...jobs.values()].map(j=>[j.dispatch.id,j]))
+  const begun=id=>byRef.get(id.replace(/\.say$/,'')) ?? byRef.get(id+'.dispatch') ?? null
+  const carried=j=>{
+    const {phase}=x.terminal(j.dispatch)
+    return j.receipt || phase==='sent' ? 'sent' : phase==='unsure' ? 'unknown' : live.has(j.dispatch.job) ? 'queued' : 'none'
+  }
+  // Signed by an enrolled device, and by which one. Null where nobody recorded it.
+  const signed=e=>({unsigned:e.unsigned??null,device:e.unsigned===false ? e.command.sig?.device??null : null})
   // The newest round of each line. The terminal of any other is one of an earlier round.
   const newest=new Map([...jobs.values()].map(j=>[j.dispatch.line,j.dispatch.job]))
   const accepted=[...jobs.values()].some(j=>j.judge?.verdict==='PASS' && live.has(j.dispatch.job))
@@ -73,22 +82,24 @@ export function projectTask(view,x) {
   for(const e of view.history) {
     const c=e.command, card={id:c.id,type:c.kind,at:x.at(c.id),by:who(e.actor)}
     const j=jobs.get(c.job)
-    if(c.kind==='say' || c.kind==='reply')
+    if(c.kind==='say' || c.kind==='reply') {
+      const b=c.kind==='say' && e.actor===view.viewer ? begun(c.id) : null
       cards.push({...card,type:'message',text:c.text,to:x.to(c.id),mode:c.scope??'main',
-        delivery:x.delivery(c.id)})
-    else if(c.kind==='rule') cards.push({...card,rev:c.rev,text:c.text})
+        delivery:b ? carried(b) : x.delivery(c.id),dispatch:b?.dispatch.id??null})
+    }
+    else if(c.kind==='rule') cards.push({...card,rev:c.rev,text:c.text,...signed(e)})
     else if(c.kind==='dispatch') {
       const t=x.terminal(c);if(t.auto) auto.add(c.id)
       const s=dispatchState({receipt:j.receipt,live:live.has(c.job)},t)
       if(live.has(c.job) && x.releasable(c,settled(j))) s.actions=[...s.actions,'release']
       // A seat waits for the owner when its program shows a question, also after its
       // receipt, or when it stopped without one.
-      cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,earlier:newest.get(c.line)!==c.job,...s,waiting:t.phase!=='none' && t.alive===true && t.status==='blocked' ? 'answer' :
+      cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,target:c.target??null,earlier:newest.get(c.line)!==c.job,...s,waiting:t.phase!=='none' && t.alive===true && t.status==='blocked' ? 'answer' :
         s.stage==='ended' ? 'stopped' : null,checks:c.role==='dev' ? c.checks??[] : []})
     }
     else if(c.kind==='candidate') {
       const current=live.has(c.job), verdict=j.judge?.verdict??null, stats=x.stats(c), busy=x.checking(c.id)
-      cards.push({...card,cand:c.cand,base:stats.base,seat:c.seat,files:stats.files,adds:stats.adds,dels:stats.dels,
+      cards.push({...card,cand:c.cand,gen:c.gen,dispatch:j.dispatch.id,base:stats.base,seat:c.seat,files:stats.files,adds:stats.adds,dels:stats.dels,
         ...(({dirty,note})=>({dirty,note}))(note(c.text)),
         receipt:j.receipt ? {work:j.receipt.work,text:j.receipt.text} : null, checks:hostChecks(j,busy),
         counters:view.history.filter(h=>h.command.kind==='counter' && h.command.cand===c.cand).map(h=>h.command.id),
@@ -107,7 +118,7 @@ export function projectTask(view,x) {
     else if(c.kind==='ask')
       cards.push({...card,type:'question',text:c.text,
         open:!e.obsolete && !closed.has(c.id) && !(last[e.actor]>e.seq),actions:[]})
-    else if(c.kind==='judge') cards.push({...card,cand:c.cand,verdict:c.verdict,unsigned:e.unsigned,text:c.text})
+    else if(c.kind==='judge') cards.push({...card,cand:c.cand,verdict:c.verdict,...signed(e),text:c.text})
     else if(typeof c.text==='string') cards.push({...card,text:c.text})
   }
   return {cards,jobs,live,proposals,openCounters,...needs(taskStage(cards,auto),cards)}

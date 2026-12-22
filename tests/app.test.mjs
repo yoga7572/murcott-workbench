@@ -26,7 +26,7 @@ test('sign in once, then read state and task in the frozen shape',async t=>{
   assert.deepEqual(shape(state.seats[0]),shape(want.seats[0]));assert.deepEqual(shape(state.tasks[0]),shape(want.tasks[0]))
   assert.deepEqual(state.tasks,[{id:'T1',title:'入口無聲失敗',stage:'todo',needsMe:false}])
   const v=await ui.get('/ui/tasks/T1'), like=sample('task')
-  assert.deepEqual(shape(v),shape(like));assert.deepEqual(v.task,{id:'T1',title:'入口無聲失敗',acceptance:DONE})
+  assert.deepEqual(shape(v),shape(like));assert.deepEqual(v.task,{id:'T1',title:'入口無聲失敗',acceptance:DONE,devices:0})
   assert.deepEqual(v.cards.map(c=>[c.type,c.by,c.text]),[['message','owner',ASK],['rule','owner',DONE]])
   for(const c of v.cards) assert.deepEqual(shape(c),shape(like.cards.find(x=>x.type===c.type)))
   assert.match(v.cards[0].at,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/)

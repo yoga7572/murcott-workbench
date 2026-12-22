@@ -3,7 +3,8 @@
   "task": {
     "id": "T1",
     "title": "入口無聲失敗",
-    "acceptance": "四個入口都有連結路徑測試"
+    "acceptance": "四個入口都有連結路徑測試",
+    "devices": 0
   },
   "composer": {
     "to": [
@@ -13,6 +14,24 @@
     "modes": [
       "main",
       "aside"
+    ],
+    "at": [
+      {
+        "seat": "claude",
+        "does": "say",
+        "gen": 1,
+        "target": null,
+        "by": "claude",
+        "why": null
+      },
+      {
+        "seat": "codex",
+        "does": "say",
+        "gen": 1,
+        "target": "6be4131000000000000000000000000000000000",
+        "by": "claude",
+        "why": null
+      }
     ]
   },
   "cards": [
@@ -24,7 +43,8 @@
       "text": "從符號連結啟動時什麼都不做，還回報成功。先修這個。",
       "to": null,
       "mode": "main",
-      "delivery": "none"
+      "delivery": "none",
+      "dispatch": null
     },
     {
       "id": "r1",
@@ -32,7 +52,9 @@
       "at": "2026-12-22T11:21:00.000+08:00",
       "by": "owner",
       "rev": 1,
-      "text": "四個入口都要修，兩種暫存目錄都要過。"
+      "text": "四個入口都要修，兩種暫存目錄都要過。",
+      "unsigned": true,
+      "device": null
     },
     {
       "id": "d1",
@@ -49,7 +71,8 @@
       "waiting": null,
       "checks": [
         "node --test"
-      ]
+      ],
+      "target": null
     },
     {
       "id": "cand1",
@@ -86,7 +109,9 @@
         "PASS",
         "FAIL",
         "check"
-      ]
+      ],
+      "gen": 1,
+      "dispatch": "d1"
     },
     {
       "id": "check1",
@@ -130,13 +155,14 @@
       "by": "owner",
       "seat": "codex",
       "role": "review",
-      "gen": 2,
+      "gen": 1,
       "earlier": false,
       "stage": "sent",
       "fault": "awaiting_answer",
       "actions": [],
       "waiting": "answer",
-      "checks": []
+      "checks": [],
+      "target": "6be4131000000000000000000000000000000000"
     }
   ]
 }

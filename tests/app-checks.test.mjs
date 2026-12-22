@@ -160,6 +160,7 @@ test('a run cut short by a stopped host starts over; a candidate that is gone sa
   await x.restart();assert.deepEqual(await checksOf(x,cand),[]);assert.equal(left().includes(old[0]),false);letGo()
   await settled(x,cand);assert.equal((await checksOf(x,cand)).length,1);assert.deepEqual(left(),[])
   // A name that is no commit of this repository, put in by hand with the seat's credential.
+  await x.ui.post('/ui/tasks/T1/judge',{id:'j1',cand,verdict:'FAIL',text:'again',seen:[],judged:null})
   await x.ui.post('/ui/tasks/T1/dispatch',{id:'d2',seat:'claude',role:'dev'});await x.ui.post('/ui/dispatch/d2/open',{id:'o2'})
   const term=x.backend.terminals.at(-1)
   assert.equal((await asSeat(term,{id:'e1',task:'T1',kind:'candidate',ref:'d2',job:'dev.2',rev:1,gen:2,seat:'claude',cand:'nowhere',text:'x'})).status,200)

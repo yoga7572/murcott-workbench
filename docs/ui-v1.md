@@ -63,7 +63,7 @@ the language of those words.
 | Route | Returns |
 | --- | --- |
 | `GET /ui/state` | `state.json`: project, seats, tasks, the three queues, terminal backend |
-| `GET /ui/tasks/T` | `task.json`: the task's cards in order, and `composer` |
+| `GET /ui/tasks/T` | `task.json`: the task (`devices`: how many enrolled devices can sign), its cards in order, and `composer` |
 | `GET /ui/tasks/T/diff?cand=SHA` | `diff.json`: files, hunks, numbered lines |
 | `GET /ui/tasks/T/terminal?dispatch=ID` | `terminal.json`: recent output, read-only |
 | `GET /ui/tasks/T/activity?dispatch=ID&after=CURSOR` | `activity.json`: what the agent said and did |
@@ -79,15 +79,17 @@ their order. A fact the host cannot establish is `null`. The client shows its ow
 
 - `message`: `text`, `to`, `mode` (`main` or `aside`), `delivery`
   (`none`, `queued`, `sent`, `unknown`). A bubble. Only people and seats produce it.
-- `rule`: `rev`, `text`.
-- `dispatch`: `seat`, `role`, `gen`, `earlier` (a newer round of the same line exists, so
+  `dispatch` is the dispatch these words started, or null; `delivery` is then that of its packet.
+- `rule`: `rev`, `text`, `unsigned`, `device` (the enrolled device that signed, or null).
+- `judge`: `cand`, `verdict`, `text`, `unsigned`, `device`.
+- `dispatch`: `seat`, `role`, `gen`, `target` (the reviewed commit, or null), `earlier` (a newer round of the same line exists, so
   its terminal is marked *Earlier round*), `stage`, `fault`, `actions`, `waiting` (`answer`,
   `stopped` or null) and `checks` (the commands the host runs after its report, empty for
   a review). `stage` is one
   of `pending`, `opened`, `sent`, `ended`, `received`, `fault`, `replaced`,
   `unknown`. `ended` means the turn is over without a receipt. After a restart the
   host finds running programs again by looking only; it is `unknown` until then.
-- `candidate`: `cand`, `base`, `seat`, `files`, `adds`, `dels`, `dirty`, `note`,
+- `candidate`: `cand`, `base`, `seat`, `gen`, `dispatch`, `files`, `adds`, `dels`, `dirty`, `note`,
   `receipt` (`{work, text}` or null: what the seat says), `checks` (below: what the
   host found), `counters`, `verdict`, `judged` (the ID of the
   latest judgment, or null), `actions`.
@@ -108,6 +110,22 @@ dispatch, `done` counts the finished ones and `ref` is the last `check` card or 
 a seat's report never changes it. Clients show both, each under its own name.
 
 `actions` lists only what the owner can do now. Clients never guess.
+
+## Naming a seat
+
+`composer.at` has one entry per seat: what naming it in this task does now.
+`{seat, does, gen, target, by, why}`. `does` is
+
+- `dev`: a new development round, number `gen`. No round is at work or undecided.
+- `review`: an independent review of `target`, the candidate of round `gen` that waits.
+- `say`: the seat's terminal for this task runs. The words go there and no round starts.
+- `null`: it cannot be chosen. `why` is `in_progress` (`by` works on round `gen`), `starting`
+  (its terminal is not ready), `gone` (it made round `gen` and its terminal is closed) or
+  `same_vendor` (as `by`, so its review is not independent).
+
+`dev` and `review` are sent as `dispatch` with `text`, `say` as `say`. Words with no
+seat chosen in the menu are sent as `say` with `to: null`, or as `POST /ui/tasks`. A client
+never reads a name out of the text.
 
 ## Activity
 
@@ -140,7 +158,7 @@ first result. Errors are `{error, code, detail?}` with a non-2xx status.
 | `POST /ui/tasks` | `{id, text, title?, acceptance?}` |
 | `POST /ui/tasks/T/say` | `{id, text, to, mode}` |
 | `POST /ui/pair` | `{}`: a sign-in link for another device |
-| `POST /ui/tasks/T/dispatch` | `{id, seat, role, target?, start?}` |
+| `POST /ui/tasks/T/dispatch` | `{id, seat, role, target?, start?, text?}` |
 | `POST /ui/dispatch/ID/open` | `{id}`: prepare the checkout and start the native CLI |
 | `POST /ui/dispatch/ID/send` | `{id}`: hand over the packet. Allowed only when idle |
 | `POST /ui/dispatch/ID/release` | `{id, ignored?}`: move the working copy to the recycle area, keep the branch. Only clean, with nothing left to decide, and nobody working in it. See below |
@@ -152,6 +170,11 @@ first result. Errors are `{error, code, detail?}` with a non-2xx status.
 `start` (always on for `/ui/start`) opens the terminal and hands over the packet by
 itself, once, when the CLI is first idle. If the CLI asks something first, the
 dispatch waits with `fault: awaiting_answer` and continues after the answer.
+`dispatch` with `text` records the owner's words and the dispatch in one step; the message has
+the ID `<id>.say`, and the packet carries those words. Without `text` it carries the words the task
+was created with. A `dev` dispatch is refused with 409 `in_progress` while another round
+is at work, and 409 `undecided` while a candidate waits for a verdict. `detail` has `seat` and `n`,
+the round.
 A missing `title` is the first line of `text`; missing `acceptance` is `text`.
 
 `say` with `mode` `aside` is a side question. It is stored in the ledger, shown and

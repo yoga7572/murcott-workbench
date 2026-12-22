@@ -23,22 +23,31 @@ async function deliver(x,term) {
   assert.equal((await seat(term,['candidate','n'])).code,0);assert.equal((await seat(term,['receipt','--done'],'ok\n')).code,0)
   return git('rev-parse','HEAD')
 }
+// A reviewer may ask again for the same changes; a development round at work cannot be pushed aside.
+async function reviewing(x) {
+  await make(x.ui);const dev=await ready(x);await x.ui.post('/ui/dispatch/d1/send',{id:'s'})
+  const target=await deliver(x,dev), again=id=>dispatch(x,id??'r2',{seat:'codex',role:'review',target})
+  await again('r1');await x.ui.post('/ui/dispatch/r1/open',{id:'r1-o'})
+  const term=x.backend.terminals.at(-1);term.status='idle'
+  await until(async()=>(await cardOf(x,'r1')).actions.includes('send'))
+  return {term,again}
+}
 const gate=()=>{let release;const hold=new Promise(r=>{release=r});return {hold,release}}
 
 test('a dispatch replaced while the backend is answering gets no packet',async t=>{
-  const x=await boot(t);await make(x.ui);const term=await ready(x), g=gate()
+  const x=await boot(t), {term,again}=await reviewing(x), g=gate()
   x.backend.mode.hold=g.hold
-  const sending=x.ui.post('/ui/dispatch/d1/send',{id:'s'}).then(()=>null,e=>e)
-  await new Promise(r=>setTimeout(r,100));await dispatch(x,'d2',{seat:'codex'})
+  const sending=x.ui.post('/ui/dispatch/r1/send',{id:'s1'}).then(()=>null,e=>e)
+  await new Promise(r=>setTimeout(r,100));await again()
   x.backend.mode.hold=null;g.release()
   assert.equal((await sending)?.code,'replaced');assert.equal(term.typed.length,0)
-  assert.equal((await cardOf(x,'d1')).stage,'replaced')
+  assert.equal((await cardOf(x,'r1')).stage,'replaced')
 })
 test('a queued message is not typed into a dispatch that was replaced meanwhile',async t=>{
-  const x=await boot(t);await make(x.ui);const term=await ready(x), g=gate()
+  const x=await boot(t), {term,again}=await reviewing(x), g=gate()
   x.backend.mode.hold=g.hold
-  await x.ui.post('/ui/tasks/T1/say',{id:'m1',text:'wait',to:'claude',mode:'main'})
-  await dispatch(x,'d2',{seat:'codex'});x.backend.mode.hold=null;g.release()
+  await x.ui.post('/ui/tasks/T1/say',{id:'m1',text:'wait',to:'codex',mode:'main'})
+  await again();x.backend.mode.hold=null;g.release()
   await until(async()=>(await cardOf(x,'m1')).delivery==='none');assert.equal(term.typed.length,0)
 })
 test('after a restart a sent dispatch is watched again; nothing is opened or typed',async t=>{

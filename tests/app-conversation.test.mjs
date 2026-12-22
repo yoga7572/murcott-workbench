@@ -54,7 +54,7 @@ test('one step: task, dispatch, terminal, and the packet once when the CLI is fi
   const x=await started(t,{text:'Fix the entry\nin all four places'}), {r,term,ui}=x
   assert.deepEqual(r,{protocol:1,task:'T1',dispatch:'T1.dispatch'})
   const v=await ui.get('/ui/tasks/T1')
-  assert.deepEqual(v.task,{id:'T1',title:'Fix the entry',acceptance:'Fix the entry\nin all four places'})
+  assert.deepEqual(v.task,{id:'T1',title:'Fix the entry',acceptance:'Fix the entry\nin all four places',devices:0})
   assert.equal(x.backend.terminals.length,1);assert.equal(term.typed.length,0)
   let c=await cardOf(x,r.dispatch);assert.deepEqual([c.stage,c.fault,c.actions],['opened','not_ready',[]])
   assert.equal((await ui.get('/ui/state')).tasks[0].needsMe,false)

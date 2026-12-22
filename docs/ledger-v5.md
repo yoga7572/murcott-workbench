@@ -82,7 +82,9 @@ button) and exactly one of:
   `bytes` and `sha256` cover the whole output, stdout and stderr in the order they
   were printed. `tail` is its end, at most 4000 characters, without terminal control
   codes and with known credential shapes masked.
-- `reason`: why nothing ran. `dirty` (uncommitted content), `unreadable` (the host
+- `reason`: why nothing ran. `dirty` (uncommitted content), `not_head` (the
+  candidate is not the commit the checkout stands at; a host from before this reason
+  refuses to read a ledger that has it), `unreadable` (the host
   could not look at the checkout), `commit_missing`, `host_error`.
 
 A candidate may be checked again; the last event of its dispatch counts and the

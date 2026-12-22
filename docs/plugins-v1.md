@@ -194,7 +194,7 @@ tests/n8-manual.test.mjs builds disposable Git repos and verifies actual
 commit parent, refusal before mutation (including an executable hook whose
 marker must remain absent), and local-check evidence. tests/n8-tmpdir.test.mjs
 runs the three suites again with a long space-containing TMPDIR; the N3
-fixture owns a short Unix socket directory independent of TMPDIR. The native
+fixture has a home of its own, and in it a short Unix socket directory, independent of TMPDIR. The native
 fixture verifies the launcher supplied exactly env:{}; the child accepts
 only Darwin's optional runtime-added numeric __CF_USER_TEXT_ENCODING, not
 an arbitrary inherited key, token or host field. No production device, account,

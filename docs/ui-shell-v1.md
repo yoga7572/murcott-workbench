@@ -24,7 +24,8 @@ icon keeps its MIT notice in `THIRD_PARTY.md`.
 ## Desktop
 
 1. **Left, 250px.** Search, New task (both with a shortcut). *Needs you* with a
-   count, listing the items themselves. *Agents*: avatar, name, last line of
+   count, listing the items themselves. Every seat that waits has a row, and choosing it
+   opens that dispatch. *Agents*: avatar, name, last line of
    activity, age, a small moving mark while working. *Project*: tasks with stage
    mark and age. Settings at the bottom.
 2. **Centre.** A tab per open task. The transcript is a 720px column: the
@@ -56,6 +57,9 @@ icon keeps its MIT notice in `THIRD_PARTY.md`.
    never makes the host's part say passed. When a check failed, Return is the main
    button. A result of an earlier commit or an earlier run says so.
    In a narrow window the panel lies on top, so it closes when the changes open.
+   Before work is handed over the page lists the commands the host will run after the
+   report. A line at the top says what is missing, with the command that repairs it.
+   Settings lists who holds a working copy, with *Release* where it is possible.
 6. **Bottom line, 26px.** Connection, terminal backend, running agents. Later:
    account usage. Nothing is shown that is not measured.
 

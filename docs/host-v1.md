@@ -24,7 +24,7 @@ directory), then:
 
 ```sh
 export MURCOTT_PROJECT=demo MURCOTT_TASK=T
-export MURCOTT_SOCKET="$MURCOTT_DATA/host/murcott.sock"
+export MURCOTT_SOCKET="…"   # the `socket` that `serve` printed
 export MURCOTT_TOKEN="$(cat "$MURCOTT_DATA/host/owner-demo.token")"
 murcott() { node core/murcott.mjs "$@"; }
 printf '%s\n' '{"kind":"say","id":"source","task":"T","scope":"main","text":"原话：请核对同一份源码。"}' | murcott event
@@ -55,7 +55,11 @@ listener is *not* part of the automated socket fixture.
 ## Files, authority, delivery
 
 The private root, host and projects directories must belong to this Unix user
-with no group/other access. The socket is mode 0600. Private owner session
+with no group/other access. The socket is mode 0600. It is not in
+the data directory, whose path may be longer than the about 103 bytes a system allows,
+but in `~/.murcott/run`, under a name made from a hash of the data directory. Where the
+home path is itself too long it is in `/tmp/murcott-UID`. Both must be 0700 and owned by
+this user. Private owner session
 files are mode 0600, rotated on start and removed on clean stop. Give seats
 only a specific seat environment, not the owner session, raw DB, root, socket
 bootstrap privileges or access to the trusted launcher's files. Same-UID

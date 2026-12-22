@@ -8,7 +8,10 @@ checked:
   written. Everything that needs a live Herdr Core or a real Claude Code is in this
   group. Correct this page the first time you do it.
 
-You need Node 24, Git, a Claude Code that is signed in, and the Herdr Core binary.
+You need Node 24, Git with your `user.name` and `user.email`, a Claude Code that is signed
+in, and the Herdr Core binary. Without the two Git settings the commits of this page and of
+the agent fail. See them with `git config --global --get-regexp '^user\.'`, and set them
+with `git config --global user.name "…"` and `git config --global user.email "…"`.
 Use an ordinary Terminal window. Do not start from inside a Claude Code or Codex
 session: the Core hands its environment to every program it starts.
 
@@ -68,8 +71,11 @@ EOF
   your account and without a sandbox. Read *The host's checks* in
   [app-v1](app-v1.md) before you point this at a real project, or set `auto` to false.
 - Keep `"vendor": "anthropic"`: with it the page finds what Claude Code says.
-- ROOT must be a path without symbolic links, and a short one: a Unix socket path has
-  about 100 characters. The one above fits.
+- ROOT must be a path without symbolic links. Its length does not matter to the app, whose
+  socket is in `~/.murcott/run`. The socket of the Core is in ROOT on this page, and a
+  Unix socket path has about 100 characters. The one above fits.
+- For a Codex seat copy the one in [app.example.json](app.example.json), with its options:
+  without them it may work and never report.
 
 Your own project later: change `repo`, `base`, `meta` and `checks`, and start the app
 again. Another `id` starts another ledger in the same ROOT.
@@ -101,7 +107,7 @@ node core/app.mjs "$M" 4327
 Leave this window open. (On this Mac QQ already listens on 4310.) It prints one line:
 
 ```json
-{"socket":"…/Murcott/host/murcott.sock","url":"http://127.0.0.1:4327/#code=…"}
+{"socket":"…/.murcott/run/0123456789abcdef.sock","url":"http://127.0.0.1:4327/#code=…"}
 ```
 
 The app needs no variable of its own. Its `PATH` is what the agent gets, and
@@ -155,10 +161,14 @@ The ledger and the checkouts stay in ROOT. To go on, repeat steps 1, 4, 5 and 6.
 | --- | --- |
 | `app.json: …` and the app ends | The message names the field. [app-v1](app-v1.md) lists them |
 | `EADDRINUSE` **[run]** | Another program has the port, perhaps an app that still runs: `lsof -nP -iTCP:4327 -sTCP:LISTEN`. Take another number |
+| `data directory already locked` | Another app still runs on the same ROOT. Go to its window, or end it there with Ctrl+C. `lsof "$M/host/"*` shows its number. The lock ends with the program, so there is no file to delete |
+| `private directory required: …` | Other users can open that folder. Run the `chmod 700` in the message |
+| A line at the top of the page | Something is missing before work can start. It says what, and *Copy command* gives the repair |
 | *Herdr · not reachable*, *Terminal did not open* **[run]** | The Core is not running or listens elsewhere. `ls -l "$M/core.sock"`, then step 4. Then press *Open terminal* on the row; the task is not lost |
 | *Starting* for more than a minute | `"$HC" attach t1`. Claude Code may show a sign-in or a notice. The Core shows only what the program itself reports; without a report the host does not type |
 | *Waiting for your answer* | The same command. Answer there |
-| *The working copy was not created* | `base` is not a branch or commit of `repo`, or `repo` has no commit |
+| *The working copy was not created* | Git's own words follow |
+| *All … working copies are in use* | Settings, *Working copies*: release one that is decided and clean |
 | The page asks for a code | The app was started again, or the code was used. Start it again and open the new `url` |
 | No words of the agent, only the terminal | `vendor` is not `anthropic`, or `CLAUDE_CONFIG_DIR` differs between the Core and the app |
 | *Host checks: Not run* | The card says why, most often uncommitted changes |

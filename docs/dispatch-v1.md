@@ -48,12 +48,20 @@ a program is about to start, because a new credential retires the previous one.
 `prepareWriter` adds a linked worktree on a new branch at an exact commit, links
 `.meta`, and makes Git ignore that link through the clone's own `info/exclude`
 when the repository does not. `resume: true` finishes the same plan after an
-interruption. One dispatch may write in a checkout. `prepareReview` exports the
+interruption. One dispatch may write in a checkout. The next round of the
+same line takes it over: `continueWriter` checks that it is still on its own branch, and
+`claimWriter(tree, key, after)` hands it on from `after` and from nobody else. The host
+does this only while the program of the earlier round is idle or gone. `prepareReview` exports the
 pinned commit as read-only files without `.git`; links and submodules are
 refused. It writes to a hidden draft, compares it with the commit and then renames
 it; `resume: true` replaces an unfinished one. `assertCapacity` counts the
-directories in the parent, except the place the same dispatch already holds.
-Nothing here deletes a branch or a finished checkout.
+checkouts in the parent somebody can write in, so not the review exports, and not the
+place the same dispatch already holds.
+
+`removeWriter` removes a clean checkout with `git worktree remove`, never forced, and
+keeps the branch. `removeReview` deletes a review export. The host calls the first only
+when the owner presses *Release*, and the second by itself once the review is over.
+Nothing here deletes a branch.
 
 `exportCommit` writes the exact files of a commit into a new directory for the host's
 checks ([app-v1](app-v1.md)). It ignores the commit's own `.gitattributes`, which could

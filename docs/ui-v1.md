@@ -38,10 +38,21 @@ the language of those words.
 
 - Seat `state`: `idle`, `working`, `received`, `fault`, `unknown`.
 - Task `stage`: `todo`, `working`, `deciding`, `returned`, `accepted`.
-- Queue item `kind`: `candidate`, `question`, `delivery`, `denied`, `flag`.
+- Queue item `kind`: `candidate`, `question`, `answer`, `stopped`, `delivery`,
+  `denied`, `flag`. `answer`: the program of a dispatch shows a question in its terminal.
+  `stopped`: its turn ended without a receipt. Every seat that waits has an item of its
+  own in `decide`, whatever else its task waits for; `ref` is the dispatch.
   `text` is quoted user text or `null`.
 - Search `source`: `message`, `code`, `terminal`, `doc`, `wiki`.
-- `code` in an error is stable and translated. `error` is English, for logs.
+- `code` in an error is stable and translated; `core/refusals.mjs` lists them all.
+  `detail` fills the gaps in the translation: `path`, `fix` (a shell command that repairs
+  it), `seat`, `used`, `max`, `why`. `error` is English, for logs, and shown only for a
+  code the client does not know.
+- `state.setup` lists what keeps work from starting, all at once: `{code, …detail}` with
+  the same codes. `seat_env_unknown` is there too and blocks nothing.
+- `state.worktrees` is `{used, max, held}`. `held` names the task, dispatch and seat of
+  each working copy, and whether it can be released now.
+- `state.project.checks` is `{commands, auto}`: what the host will run after a report.
 
 ## Reads
 
@@ -59,12 +70,15 @@ the language of those words.
 ## Cards
 
 Every card has `id`, `type`, `at` and `by`. Unknown types render as plain text
-from `text`. A fact the host cannot establish is `null`. The client shows its own word for unknown.
+from `text`. `at` has milliseconds, so that a card and a reply of the same second keep
+their order. A fact the host cannot establish is `null`. The client shows its own word for unknown.
 
 - `message`: `text`, `to`, `mode` (`main` or `aside`), `delivery`
   (`none`, `queued`, `sent`, `unknown`). A bubble. Only people and seats produce it.
 - `rule`: `rev`, `text`.
-- `dispatch`: `seat`, `role`, `gen`, `stage`, `fault`, `actions`. `stage` is one
+- `dispatch`: `seat`, `role`, `gen`, `stage`, `fault`, `actions`, `waiting` (`answer`,
+  `stopped` or null) and `checks` (the commands the host runs after its report, empty for
+  a review). `stage` is one
   of `pending`, `opened`, `sent`, `ended`, `received`, `fault`, `replaced`,
   `unknown`. `ended` means the turn is over without a receipt. After a restart the
   host finds running programs again by looking only; it is `unknown` until then.
@@ -74,7 +88,7 @@ from `text`. A fact the host cannot establish is `null`. The client shows its ow
   latest judgment, or null), `actions`.
 - `check`: the host's own run of the dispatched commands on one commit. `by` is
   `host`. `cand`, `seat`, `state` (`passed`, `failed`, `skipped`), `reason` (only when
-  skipped: `dirty`, `unreadable`, `commit_missing`, `host_error`), `start` (`auto` or
+  skipped: `dirty`, `not_head`, `unreadable`, `commit_missing`, `host_error`), `start` (`auto` or
   `owner`), `results`, `stale` (`replaced`: a newer dispatch took over, so this is
   about an earlier commit; `rerun`: the same commit was checked again; or null).
   `results` lists `command`, `exit`, `signal`, `timeout`, `ms`, `bytes`, `sha256` and
@@ -112,7 +126,7 @@ Known secrets are masked and long output is cut. An item sent again with the sam
 ## Writes
 
 Every write carries `id`, a client-made unique ID. Repeating an ID returns the
-first result. Errors are `{error, code}` with a non-2xx status.
+first result. Errors are `{error, code, detail?}` with a non-2xx status.
 
 | Route | Body |
 | --- | --- |
@@ -124,6 +138,7 @@ first result. Errors are `{error, code}` with a non-2xx status.
 | `POST /ui/tasks/T/dispatch` | `{id, seat, role, target?, start?}` |
 | `POST /ui/dispatch/ID/open` | `{id}`: prepare the checkout and start the native CLI |
 | `POST /ui/dispatch/ID/send` | `{id}`: hand over the packet. Allowed only when idle |
+| `POST /ui/dispatch/ID/release` | `{id}`: remove the working copy, keep the branch. Only clean, with a verdict, and nobody working in it |
 | `POST /ui/tasks/T/counter` | `{id, cand, text, path?, line?}` |
 | `POST /ui/tasks/T/judge` | `{id, cand, verdict, text, seen, judged}` |
 | `POST /ui/tasks/T/check` | `{id, cand}`: run the dispatched commands now. Answers at once; the result is a card |

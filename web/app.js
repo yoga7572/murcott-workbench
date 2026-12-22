@@ -8,7 +8,8 @@ const $ = id => document.getElementById(id);
 const dict = {en, "zh-Hans":hans, "zh-Hant":hant};
 let saved;
 try { saved = localStorage.getItem("murcott.language"); } catch {}
-let lang = language(saved, navigator.languages || [navigator.language]);
+let locale = saved || "en";
+let lang = language(locale, navigator.languages || [navigator.language]);
 const tr = key => Object.hasOwn(dict[lang], key) ? dict[lang][key] : dict[lang].unknown;
 const f = x => fact(x,tr);
 const num = n => typeof n === "number" ? new Intl.NumberFormat(lang).format(n) : tr("unknown");
@@ -134,6 +135,7 @@ const refresh = coalescer(async () => {
     if (e !== epoch) return;
     if (d && d.task?.id !== t || df && df.cand !== c?.cand || tm && tm.dispatch !== dp?.id) throw new Error("identity");
     if (cand !== (c?.cand || "")) { fileIndex = fileOffset = 0; cursors = [[0,-1]]; }
+    if (!savingLocale) useLocale(s.locale ?? locale);
     state = s; task = t; detail = d; cand = c?.cand || ""; dispatch = dp?.id || "";
     if(sliceSeq===sliceAt || !df)diff = df; else sliceDiff(); terminal = tm; results = rs; docs = dc; error = ""; last = Date.now(); stopRetry(); retryDelay = 1000; events();
   } catch (err) { if (e !== epoch) return; if (err.status === 401) requireLogin("session"); else { error = "readError"; retryRead(); } }
@@ -167,6 +169,7 @@ function rail() {
 }
 function paint() {
   document.documentElement.lang = lang;
+  $("language").lastElementChild.textContent = tr("system");
   $("skip").textContent = tr("skip"); $("language").setAttribute("aria-label",tr("language"));
   $("rail").setAttribute("aria-label",tr("navigate")); $("mobile").setAttribute("aria-label",tr("navigate"));
   paintStatus();
@@ -451,9 +454,20 @@ $("form").onsubmit=async ev=>{
 };
 $("cancel").onclick=()=>dismiss();
 $("editor").addEventListener("cancel",ev=>{ev.preventDefault();dismiss();});
-for(const [i,l] of locales.entries()){const option=el("option",["English","简体中文","繁體中文"][i]);option.value=l;$("language").append(option);}
-$("language").value=lang; $("language").onchange=()=>{
-  lang=$("language").value;try{localStorage.setItem("murcott.language",lang);}catch{}paint();
+let savingLocale=false;
+function useLocale(next){
+  if(next===locale)return;
+  locale=next;lang=language(locale,navigator.languages||[navigator.language]);$("language").value=locale;
+  try{localStorage.setItem("murcott.language",locale);}catch{}
+}
+for(const [i,l] of [...locales,"system"].entries()){const option=el("option",["English","简体中文","繁體中文"][i]);option.value=l;$("language").append(option);}
+$("language").value=locale; $("language").onchange=async()=>{
+  const before=locale;useLocale($("language").value);paint();
+  if(!auth)return;
+  savingLocale=true;
+  try{await writes.write("settings:"+locale,"/ui/settings",{locale},api);}
+  catch{useLocale(before);error="writeError";}
+  finally{savingLocale=false;paint();}
 };
 window.addEventListener("offline",()=>{stopRetry();epoch++;dropStream();loading=false;paint();refreshReview();});
 window.addEventListener("online",()=>{invalidate();});

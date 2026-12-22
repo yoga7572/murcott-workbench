@@ -111,6 +111,7 @@ export default {
   "code": "程式碼",
   "doc": "文件",
   "wiki": "知識庫",
+  "system": "跟隨系統",
   "language": "語言",
   "detail": "詳細資料",
   "notes": "新增反例",

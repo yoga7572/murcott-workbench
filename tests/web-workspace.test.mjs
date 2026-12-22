@@ -14,11 +14,13 @@ test("all language files have every key and nonempty product copy",() => {
   assert.equal(hant.keepCounters,"驗收，保留反例");
   assert.equal(hans.keepCounters,"验收，保留反例");
 });
-test("saved language wins; unsupported locales fall through, scripts precede geography",()=>{
-  assert.equal(language("en",["zh-TW"]),"en");
-  assert.equal(language(null,["de","zh-TW"]),"zh-Hant");
-  assert.equal(language("x",["zh-Hans-TW"]),"zh-Hans");
-  assert.equal(language(null,["de-DE"]),"en");
+test("English until the owner chooses; only system follows the device",()=>{
+  assert.equal(language(null,["zh-TW"]),"en");
+  assert.equal(language("x",["zh-TW"]),"en");
+  assert.equal(language("zh-Hans",["en"]),"zh-Hans");
+  assert.equal(language("system",["de","zh-TW"]),"zh-Hant");
+  assert.equal(language("system",["zh-Hans-TW"]),"zh-Hans");
+  assert.equal(language("system",["de-DE"]),"en");
 });
 test("receipt and acceptance remain different; server prose remains literal",()=>{
   const tr=k=>en[k]??en.unknown;

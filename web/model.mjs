@@ -1,6 +1,9 @@
 export const locales = ["en", "zh-Hans", "zh-Hant"];
-export function language(saved, preferred = []) {
-  if (locales.includes(saved)) return saved;
+// One product-wide setting, English until the owner changes it. Only "system"
+// looks at the device.
+export function language(setting, preferred = []) {
+  if (locales.includes(setting)) return setting;
+  if (setting !== "system") return "en";
   for (const tag of preferred) {
     try {
       const loc = new Intl.Locale(tag).maximize();

@@ -111,6 +111,7 @@ export default {
   "code": "Code",
   "doc": "Document",
   "wiki": "Wiki",
+  "system": "System language",
   "language": "Language",
   "detail": "Details",
   "notes": "Add a counterexample",

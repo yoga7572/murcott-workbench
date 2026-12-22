@@ -1,0 +1,54 @@
+# Interface shell v1
+
+The page is a place to work with agents. Conversation comes first; the audit
+trail supports it. The layout, density and quiet monochrome look follow Orca
+(MIT, `reference/orca/docs/STYLEGUIDE.md`). Murcott keeps its own name, mark and
+its evidence step. Do not copy Orca's name, logo or mascots. Any copied code or
+icon keeps its MIT notice in `THIRD_PARTY.md`.
+
+## Look
+
+- Dark and light, following the device, with a device-local override.
+- Dark: canvas `#0a0a0a`, raised `#171717`, side `#2a2a2a`, current row `#353535`,
+  text `#f0f0f0`, secondary `#acacac`, line `rgb(255 255 255 / .07)`.
+- Light: canvas `#fff`, side `#f5f5f5`, current row `#eaeaea`, text `#0a0a0a`,
+  secondary `#696969`, line `#e5e5e5`.
+- Colour marks state only: orange needs you, yellow works, green passed, red
+  failed, blue unread. The one main button in a view is text-on-background inverted.
+- 13px reading text and rows, 12px secondary, 11px captions. Rows are 28-32px on
+  a pointer device, 44px on touch. Radius 10, 8, 6. No card inside a card.
+- Icons are inline SVG at 16px with a text label or an accessible name.
+
+## Desktop
+
+1. **Left, 250px.** Search, New task (both with a shortcut). *Needs you* with a
+   count, listing the items themselves. *Agents*: avatar, name, last line of
+   activity, age, a small moving mark while working. *Project*: tasks with stage
+   mark and age. Settings at the bottom.
+2. **Centre.** A tab per open task. The transcript is a 720px column: the
+   owner's words in a quiet bubble on the right; the agent's words as plain text
+   under its avatar with "Working 27s"; each tool call is one line with an icon
+   and result mark, opened by a click; consecutive calls fold into "Ran 5
+   commands". Dispatch, receipt, candidate, counterexample and verdict are
+   one-line events in the same stream, in time order. Only a candidate that waits
+   for the owner is a card, with its two actions.
+3. **Composer**, always at the bottom of the column. Agent picker inside it.
+   With no task open it says what will happen: writing and sending starts a new
+   task with that agent. Stop is absent until the host can do it.
+4. **Chat / Terminal** switch at the top right of the centre, for the same dispatch.
+5. **Right, 330px, can be closed.** Tabs: Review (diff, counterexamples,
+   verdict), Task (acceptance, dispatches, details), Docs. A diff can take the
+   centre when more width is needed.
+6. **Bottom line, 26px.** Connection, terminal backend, running agents. Later:
+   account usage. Nothing is shown that is not measured.
+
+## Phone
+
+Four places: Needs you, Agents, Tasks, Settings. A task opens as the same
+transcript with the composer at the bottom, and Review as a full page. A verdict
+is possible only with the counterexamples on screen.
+
+## States
+
+Every view has: nothing yet, loading, offline with the last data, and failed.
+The first screen without tasks is the composer, not an empty table.

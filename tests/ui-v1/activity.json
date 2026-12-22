@@ -1,0 +1,45 @@
+{
+  "protocol": 1,
+  "dispatch": "d1",
+  "seat": "claude",
+  "source": "session",
+  "state": "working",
+  "cursor": "c4",
+  "more": false,
+  "items": [
+    {
+      "id": "a1",
+      "at": "2026-12-22T11:21:04+08:00",
+      "kind": "text",
+      "by": "seat",
+      "text": "四個入口都中。啟動路徑和真實路徑比對不相等，先看 `core/murcott.mjs`。"
+    },
+    {
+      "id": "a2",
+      "at": "2026-12-22T11:21:09+08:00",
+      "kind": "tool",
+      "name": "Read",
+      "title": "core/murcott.mjs",
+      "status": "ok",
+      "detail": null
+    },
+    {
+      "id": "a3",
+      "at": "2026-12-22T11:22:31+08:00",
+      "kind": "tool",
+      "name": "Bash",
+      "title": "node --test tests/entry.test.mjs",
+      "status": "error",
+      "detail": "tests 4\npass 3\nfail 1"
+    },
+    {
+      "id": "a4",
+      "at": "2026-12-22T11:23:02+08:00",
+      "kind": "tool",
+      "name": "Edit",
+      "title": "core/murcott.mjs",
+      "status": "running",
+      "detail": null
+    }
+  ]
+}

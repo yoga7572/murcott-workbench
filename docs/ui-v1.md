@@ -51,6 +51,7 @@ the language of those words.
 | `GET /ui/tasks/T` | `task.json`: the task's cards in order, and `composer` |
 | `GET /ui/tasks/T/diff?cand=SHA` | `diff.json`: files, hunks, numbered lines |
 | `GET /ui/tasks/T/terminal?dispatch=ID` | `terminal.json`: recent output, read-only |
+| `GET /ui/tasks/T/activity?dispatch=ID&after=CURSOR` | `activity.json`: what the agent said and did |
 | `GET /ui/search?q=TEXT&scope=project` | `search.json`: hits, `total`, `shown`, `truncated` |
 | `GET /ui/docs` and `GET /ui/docs?path=P` | `docs.json`: the project's meta files, read-only |
 | `GET /ui/events` | SSE. Each message is `{"rev":N}`. Refetch what is on screen |
@@ -61,7 +62,7 @@ Every card has `id`, `type`, `at` and `by`. Unknown types render as plain text
 from `text`. A fact the host cannot establish is `null`. The client shows its own word for unknown.
 
 - `message`: `text`, `to`, `mode` (`main` or `aside`), `delivery`
-  (`none`, `sent`, `failed`). A bubble. Only people and seats produce it.
+  (`none`, `queued`, `sent`, `unknown`). A bubble. Only people and seats produce it.
 - `rule`: `rev`, `text`.
 - `dispatch`: `seat`, `role`, `gen`, `stage`, `fault`, `actions`. `stage` is one
   of `pending`, `opened`, `sent`, `ended`, `received`, `fault`, `replaced`,
@@ -74,6 +75,25 @@ from `text`. A fact the host cannot establish is `null`. The client shows its ow
 
 `actions` lists only what the owner can do now. Clients never guess.
 
+## Activity
+
+The conversation of one dispatch, read from the session file that the native CLI
+writes on this machine. Murcott adds no protocol between the owner and the CLI,
+and the file is never changed. Only a session whose working directory is this
+dispatch's own checkout is read.
+
+`{dispatch, seat, source, state, cursor, more, items}`. `source` is `session`, or
+`none` when no session file was found; the client then offers the terminal.
+`state` is `working`, `idle`, `waiting` (the CLI shows a question), `finished` or
+`unknown`. `after` returns only what came later. Each item has `id`, `at` and `kind`:
+
+- `text`: `by` (`owner` or `seat`), `text` in Markdown.
+- `tool`: `name`, `title` (one line: the command, or the file), `status`
+  (`running`, `ok`, `error`), `detail` (short output or `null`).
+
+Known secrets are masked and long output is cut. An item sent again with the same
+`id` replaces the earlier one. Private reasoning is not shown.
+
 ## Writes
 
 Every write carries `id`, a client-made unique ID. Repeating an ID returns the
@@ -82,13 +102,25 @@ first result. Errors are `{error, code}` with a non-2xx status.
 | Route | Body |
 | --- | --- |
 | `POST /ui/settings` | `{id, locale}` |
-| `POST /ui/tasks` | `{id, title, text, acceptance}` |
+| `POST /ui/start` | `{id, text, seat, title?, acceptance?}`: create the task, dispatch it and start the CLI in one step |
+| `POST /ui/tasks` | `{id, text, title?, acceptance?}` |
 | `POST /ui/tasks/T/say` | `{id, text, to, mode}` |
-| `POST /ui/tasks/T/dispatch` | `{id, seat, role, target?}` |
+| `POST /ui/pair` | `{}`: a sign-in link for another device |
+| `POST /ui/tasks/T/dispatch` | `{id, seat, role, target?, start?}` |
 | `POST /ui/dispatch/ID/open` | `{id}`: prepare the checkout and start the native CLI |
 | `POST /ui/dispatch/ID/send` | `{id}`: hand over the packet. Allowed only when idle |
 | `POST /ui/tasks/T/counter` | `{id, cand, text, path?, line?}` |
 | `POST /ui/tasks/T/judge` | `{id, cand, verdict, text, seen}` |
+
+`start` (always on for `/ui/start`) opens the terminal and hands over the packet by
+itself, once, when the CLI is first idle. If the CLI asks something first, the
+dispatch waits with `fault: awaiting_answer` and continues after the answer.
+A missing `title` is the first line of `text`; missing `acceptance` is `text`.
+
+`say` with `to` types exactly the owner's words into that seat's running terminal
+for this task. While the seat works, the message is `queued` and is typed when it
+is idle, in order. It is never typed twice: an uncertain attempt is `unknown`.
+With no running terminal the message is only recorded (`none`).
 
 `open` and `send` are separate because a new checkout can make the CLI ask
 whether to trust the folder. The owner answers that in the real terminal.

@@ -55,6 +55,11 @@ it; `resume: true` replaces an unfinished one. `assertCapacity` counts the
 directories in the parent, except the place the same dispatch already holds.
 Nothing here deletes a branch or a finished checkout.
 
+`exportCommit` writes the exact files of a commit into a new directory for the host's
+checks ([app-v1](app-v1.md)). It ignores the commit's own `.gitattributes`, which could
+leave files out of an archive, and refuses nothing: links stay links and submodules are
+empty directories.
+
 `bin/murcott candidate` reads HEAD and the working state and posts that commit
 with a machine-readable `N7` line. It is the seat's own statement. Show the diff
 of the commit, not of the checkout.

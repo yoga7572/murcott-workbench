@@ -1,6 +1,7 @@
 import { hash,keyOK,keys } from '../host-store.mjs'
 import { ordered } from '../ledger-auth.mjs'
 import { assertCapacity,git,prepareReview,prepareWriter } from '../dispatch/workspace.mjs'
+import { createChecks } from '../checks.mjs'
 import { counterText,projectTask } from './cards.mjs'
 import { sessionKind } from './activity.mjs'
 import { diff,isCommit,mergeBase,stats } from './diff.mjs'
@@ -28,7 +29,8 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
   const cache=new Map(), pending=new Map(), busy=new Set(), streams=new Set(), later=new Map()
   let rev=clock(), origin=null, reachable=false, timer=null, beat=0, closed=false
 
-  const changed=()=>{rev++;for(const res of streams) res.write('data: '+JSON.stringify({rev})+'\n\n')}
+  const changed=()=>{if(closed) return;rev++;for(const res of streams) res.write('data: '+JSON.stringify({rev})+'\n\n')}
+  const checks=createChecks({repo,ledger,fleet,...config.checks,changed})
   function once(key,make) {
     if(!cache.has(key)) {if(cache.size>=64) cache.delete(cache.keys().next().value);cache.set(key,make())}
     return cache.get(key)
@@ -43,6 +45,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     const baseOf=c=>fleet.route(refs.get(c.job))?.origin ??
       (isCommit(repo,c.cand) ? once('base '+c.cand,()=>mergeBase(repo,head(),c.cand)) : null)
     const p=projectTask(view,{to:records.said,at:id=>localTime(records.time(id)),
+      checking:checks.state,
       terminal:c=>({...fleet.status(c.id),auto:records.handover(c.id)}),
       delivery:id=>DELIVERY[records.out(id)]??'none',
       stats(c) {
@@ -182,7 +185,8 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     } else refuse(b.target===undefined || b.target===null,400,'bad_request','a dev dispatch has no target')
     assertCapacity(config.worktrees.parent,config.worktrees.max)
     const gen=(t.view.lines.find(l=>l.line===line)?.generation??0)+1
-    append(b.id,id,'dispatch',{rev:t.view.revision,line,gen,role:b.role,job:line+'.'+gen,seat:b.seat,...target})
+    append(b.id,id,'dispatch',{rev:t.view.revision,line,gen,role:b.role,job:line+'.'+gen,seat:b.seat,
+      checks:config.project.checks,...target})
     return {dispatch:b.id}
   }
   function dispatched(ref) {
@@ -220,7 +224,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     const asked=t.view.history.find(e=>e.command.kind==='say' && e.actor===ledger.owner).command
     return {message:asked.id,requirements:[t.title],
       acceptance:[t.acceptance ?? '(not recorded; follow the current ruling)'],worktree:tree.cwd,base:tree.base,
-      checks:config.project.checks,opinion:''}
+      checks:c.checks??config.project.checks,opinion:''}
   }
   async function exclusive(ref,work) {
     refuse(!busy.has(ref),409,'busy','this dispatch is being handled')
@@ -305,6 +309,15 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     refuse((b.path??null)===null || words(b.path,512) && !/\s/.test(b.path),400,'bad_request','invalid path')
     refuse((b.line??null)===null || b.path && Number.isSafeInteger(b.line) && b.line>0,400,'bad_request','invalid line')
     append(b.id,id,'counter',{cand:b.cand,ref:c.id,text:counterText(b.text,b.path,b.line)})
+    return {task:id}
+  }
+  function check(id,b) {
+    const t=task(id), c=t.proposals.get(b.cand), j=c && t.jobs.get(c.job)
+    refuse(c,404,'not_found','no such candidate in this task')
+    refuse(t.live.has(c.job),409,'replaced','a newer dispatch replaced this candidate')
+    refuse(j.receipt,409,'no_receipt','the candidate has no receipt yet')
+    refuse(j.dispatch.checks,409,'no_checks','the dispatch names no commands')
+    refuse(checks.add(c,j.dispatch,'owner'),409,'busy','the checks of this candidate are already running')
     return {task:id}
   }
   // No await between reading the open counterexamples and appending the verdict.
@@ -397,10 +410,10 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
       if(path==='/ui/settings') return run(['locale'],settings)
       if(path==='/ui/start') return run(['text','seat','title','acceptance'],start)
       if(path==='/ui/tasks') return run(['title','text','acceptance'],createTask)
-      if(m=/^\/ui\/tasks\/([^/]+)\/(say|dispatch|counter|judge)$/.exec(path)) {
+      if(m=/^\/ui\/tasks\/([^/]+)\/(say|dispatch|counter|judge|check)$/.exec(path)) {
         const id=decodeURIComponent(m[1]), [allowed,work]={
           say:[['text','to','mode'],say], dispatch:[['seat','role','target','start'],begin],
-          counter:[['cand','text','path','line'],counter], judge:[['cand','verdict','text','seen','judged'],judge]}[m[2]]
+          counter:[['cand','text','path','line'],counter], judge:[['cand','verdict','text','seen','judged'],judge], check:[['cand'],check]}[m[2]]
         return run(allowed,b=>work(id,b))
       }
       if(m=/^\/ui\/dispatch\/([^/]+)\/(open|send)$/.exec(path)) {
@@ -439,6 +452,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
     // A terminal can be talked to after its receipt, so every known one is watched until it ends.
     for(const id of ledger.tasks()) for(const e of ledger.view(id).history) if(e.command.kind==='dispatch')
       try {news=await fleet.poll(e.command.id) || news} catch {}
+    if(!closed) for(const id of ledger.tasks()) checks.scan(ledger.view(id))
     if(streams.size) news=await activity.poll() || news
     if(closed) return
     if(news) changed()
@@ -456,5 +470,6 @@ export function createSurface({config,ledger,socket,fleet,backend,records,activi
       }
       await loop()
     },
-    close() {if(closed) return;closed=true;clearTimeout(timer);for(const res of streams) res.end();records.close()}}
+    close() {if(closed) return;closed=true;clearTimeout(timer);for(const res of streams) res.end()
+      return checks.close().finally(()=>records.close())}}
 }

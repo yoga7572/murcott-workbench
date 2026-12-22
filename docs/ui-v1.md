@@ -69,10 +69,24 @@ from `text`. A fact the host cannot establish is `null`. The client shows its ow
   `unknown`. `ended` means the turn is over without a receipt. After a restart the
   host finds running programs again by looking only; it is `unknown` until then.
 - `candidate`: `cand`, `base`, `seat`, `files`, `adds`, `dels`, `dirty`, `note`,
-  `receipt` (`{work, text}` or null), `counters`, `verdict`, `judged` (the ID of the
+  `receipt` (`{work, text}` or null: what the seat says), `checks` (below: what the
+  host found), `counters`, `verdict`, `judged` (the ID of the
   latest judgment, or null), `actions`.
+- `check`: the host's own run of the dispatched commands on one commit. `by` is
+  `host`. `cand`, `seat`, `state` (`passed`, `failed`, `skipped`), `reason` (only when
+  skipped: `dirty`, `unreadable`, `commit_missing`, `host_error`), `start` (`auto` or
+  `owner`), `results`, `stale` (`replaced`: a newer dispatch took over, so this is
+  about an earlier commit; `rerun`: the same commit was checked again; or null).
+  `results` lists `command`, `exit`, `signal`, `timeout`, `ms`, `bytes`, `sha256` and
+  `tail` as in [ledger-v5](ledger-v5.md). `tail` is plain text, never markup.
 - `counter`: `cand`, `text`, `path`, `line`, `open`.
 - `question`: `text`, `open`, `actions`.
+
+A candidate's `checks` is `{state, done, ref, commands}`. `commands` are those of the
+dispatch, `done` counts the finished ones and `ref` is the last `check` card or null.
+`state` is `undeclared` (the dispatch names no commands), `none` (not run), `queued`,
+`running`, `passed`, `failed` or `skipped`. Only `passed` may be shown as passed, and
+a seat's report never changes it. Clients show both, each under its own name.
 
 `actions` lists only what the owner can do now. Clients never guess.
 
@@ -112,6 +126,7 @@ first result. Errors are `{error, code}` with a non-2xx status.
 | `POST /ui/dispatch/ID/send` | `{id}`: hand over the packet. Allowed only when idle |
 | `POST /ui/tasks/T/counter` | `{id, cand, text, path?, line?}` |
 | `POST /ui/tasks/T/judge` | `{id, cand, verdict, text, seen, judged}` |
+| `POST /ui/tasks/T/check` | `{id, cand}`: run the dispatched commands now. Answers at once; the result is a card |
 
 `start` (always on for `/ui/start`) opens the terminal and hands over the packet by
 itself, once, when the CLI is first idle. If the CLI asks something first, the

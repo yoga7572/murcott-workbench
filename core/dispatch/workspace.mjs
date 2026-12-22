@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process'
+import { execFile,execFileSync } from 'node:child_process'
 import { appendFileSync, chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
+import { promisify } from 'node:util'
 
 const ok = (v,m) => { if (!v) throw Error(m) }
 const hash = s => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(s)
@@ -16,13 +17,36 @@ export function privateDir(p) {
   ok(st.uid===process.getuid() && !(st.mode & 0o077),'private directory required')
   return p
 }
+// A trusted local repository, no shell, inherited Git credentials, lazy fetch or hooks.
+const gitCall=(cwd,args)=>[['--no-replace-objects','-c','core.hooksPath=/dev/null',
+  '-c','core.fsmonitor=false','-c','protocol.allow=never','-C',cwd,...args],{
+  env:{PATH:'/usr/bin:/bin',LC_ALL:'C',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',
+    GIT_OPTIONAL_LOCKS:'0',GIT_NO_LAZY_FETCH:'1',GIT_TERMINAL_PROMPT:'0'},
+  timeout:30000,maxBuffer:16*1024*1024}]
 export function git(cwd,args) {
-  // A trusted local repository, no shell, inherited Git credentials, lazy fetch or hooks.
-  return execFileSync('git',['--no-replace-objects','-c','core.hooksPath=/dev/null',
-    '-c','core.fsmonitor=false','-c','protocol.allow=never','-C',cwd,...args],{
-    env:{PATH:'/usr/bin:/bin',LC_ALL:'C',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',
-      GIT_OPTIONAL_LOCKS:'0',GIT_NO_LAZY_FETCH:'1',GIT_TERMINAL_PROMPT:'0'},
-    stdio:['ignore','pipe','pipe'],timeout:30000,maxBuffer:16*1024*1024})
+  const [argv,options]=gitCall(cwd,args)
+  return execFileSync('git',argv,{...options,stdio:['ignore','pipe','pipe']})
+}
+const run=promisify(execFile)
+// The files of one commit, exactly, in the new directory `dir`. A .gitattributes in
+// the commit could leave files out of an archive (export-ignore) or rewrite them. Only
+// info/attributes outranks it, so the archive is made in an empty repository that
+// borrows the objects and has its own; the real repository is only read.
+export async function exportCommit(repo,commit,dir) {
+  ok(hash(commit),'exact commit required')
+  const objects=word(repo,'rev-parse','--path-format=absolute','--git-path','objects')
+  const format=word(repo,'rev-parse','--show-object-format')
+  const bare=dir+'.git', tar=dir+'.tar', limit=o=>({...o,timeout:120000})
+  try {
+    git('/',['init','-q','--bare','--template=','--object-format='+format,bare])
+    for(const d of ['objects/info','info']) mkdirSync(join(bare,d),{recursive:true})
+    writeFileSync(join(bare,'objects/info/alternates'),objects+'\n')
+    writeFileSync(join(bare,'info/attributes'),'* -export-ignore -export-subst -text -eol -ident -filter -working-tree-encoding\n')
+    const [argv,options]=gitCall(bare,['archive','--format=tar','--output='+tar,commit])
+    await run('git',argv,limit(options))
+    mkdirSync(dir,{mode:0o700})
+    await run('tar',['-xf',tar,'-C',dir],limit({env:options.env}))
+  } finally {for(const p of [tar,bare]) rmSync(p,{recursive:true,force:true})}
 }
 const word=(d,...args)=>git(d,args).toString('utf8').trim()
 const head=d=>word(d,'rev-parse','--verify','HEAD^{commit}')

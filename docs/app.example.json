@@ -9,6 +9,7 @@
   },
   "worktrees": { "parent": "/absolute/private/dir/for/worktrees", "max": 5 },
   "terminal": { "backend": "herdr", "socket": "/absolute/path/to/core.sock" },
+  "checks": { "auto": true, "seconds": 600 },
   "seats": [
     { "id": "claude", "name": "Claude Code", "vendor": "anthropic", "command": ["/absolute/path/to/claude"] },
     { "id": "codex", "name": "Codex", "vendor": "openai", "command": ["/absolute/path/to/codex"] }

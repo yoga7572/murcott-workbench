@@ -65,6 +65,40 @@ Format and wire numbers are unchanged and every existing format-4 ledger reads
 as before. A build from before this change refuses a ledger that holds such a
 receipt, so do not go back to one after writing it.
 
+## Host checks (2026-12-22)
+
+A `dispatch` may carry `checks`: 1 to 64 shell commands, in the owner's words. The
+app writes them from `project.checks` when the owner dispatches. They are the only
+commands the host ever runs for a candidate of that dispatch.
+
+`check` records what the host found on one candidate. Fields besides id, task and
+kind: `rev`, `gen`, `job`, `seat`, `cand` (the tuple of the development dispatch),
+`ref` (the candidate event), `start` (`auto`, or `owner` when the owner pressed the
+button) and exactly one of:
+
+- `results`: one entry per dispatched command, all of them, in their order. The
+  ledger refuses any other command. Each entry is exactly `{command, exit, signal,
+  timeout, ms, bytes, sha256, tail}`. `exit` is null when a signal ended it.
+  `bytes` and `sha256` cover the whole output, stdout and stderr in the order they
+  were printed. `tail` is its end, at most 4000 characters, without terminal control
+  codes and with known credential shapes masked.
+- `reason`: why nothing ran. `dirty` (uncommitted content), `unreadable` (the host
+  could not look at the checkout), `commit_missing`, `host_error`.
+
+A candidate may be checked again; the last event of its dispatch counts and the
+others stay. A replaced dispatch keeps its results, for its own commit.
+
+**Authority.** Tier 1: evidence, not a decision. Only the owner's identity may write
+it, and in the app only the host process has that identity; a seat's credential is
+refused. It has no `sig`, and `unsigned` is null: no device confirms what a program
+printed, and a check accepts nothing. No seat is shown the event. Its `tail` is
+output of the candidate's own code under the owner's name, and there it could pass
+for the owner's words.
+
+Format and wire numbers are unchanged and every existing format-4 ledger reads as
+before. A build from before this change refuses a ledger that holds `checks` or a
+`check`, so do not go back to one after the first new dispatch.
+
 ## Projection amendments (2026-12-22)
 
 These change what a viewer is shown, not the stored format. They replace the

@@ -33,7 +33,7 @@ const words = s => (s ? s.split(' ') : []);
 // strictly ascending list of job identifiers (possibly empty: none).
 const schema = new Map(Object.entries({
   say: ['scope text'], reply: ['ref text'], rule: ['prev rev void ref text'],
-  dispatch: ['rev line gen role job seat', 'target reuse'],
+  dispatch: ['rev line gen role job seat', 'target reuse checks'], // checks: commands the host may run
   candidate: ['rev gen job seat cand ref text'],
   receipt: ['rev gen job seat work text', 'cand'], // cand is absent only when BLOCKED before delivery
   counter: ['cand ref text', 'rev gen job seat'], ask: ['ref text'],
@@ -227,6 +227,17 @@ function machine(projectId,owner,verify) {
         need(c.verdict !== 'PASS' || ref(c.receipt).work === 'DONE',
           'cannot pass blocked work');
         j.decision = c.id; j.decisionSeq = seq;
+        break;
+      }
+      case 'check': {
+        // What the host found on this commit. It may only report the commands
+        // of the owner's own dispatch, in that order and all of them.
+        owned();
+        const j = job();
+        need(j.role === 'dev' && j.proposal === c.cand && j.proposalId === c.ref, 'candidate mismatch');
+        need(Object.hasOwn(c, 'results') !== Object.hasOwn(c, 'reason'), 'a check has results or a reason');
+        need(!c.results || c.results.length === j.checks?.length &&
+          c.results.every((r, i) => r.command === j.checks[i]), 'check differs from the dispatched commands');
         break;
       }
       // say/reply/ask carry evidence only, never an implicit rule or judgment.

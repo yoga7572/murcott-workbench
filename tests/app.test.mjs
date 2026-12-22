@@ -104,7 +104,7 @@ test('request to verdict: dispatch, trust pause, packet, candidate, diff, return
   assert.deepEqual((({cand,base,seat,files,adds,dels,dirty,note,receipt,verdict,actions})=>
     ({cand,base,seat,files,adds,dels,dirty,note,receipt,verdict,actions}))(k),
     {cand,base:p.base,seat:'claude',files:4,adds:3,dels:2,dirty:false,note:'改為比對真實路徑',
-      receipt:{work:'DONE',text:'tests 4 pass 4 fail 0\n'},verdict:null,actions:['counter','PASS','FAIL']})
+      receipt:{work:'DONE',text:'tests 4 pass 4 fail 0\n'},verdict:null,actions:['counter','PASS','FAIL','check']})
   for(const key of shape(sample('task').cards.find(c=>c.type==='candidate'))) assert.ok(Object.hasOwn(k,key),key)
   let s=await ui.get('/ui/state')
   assert.deepEqual(s.queues.decide,[{task:'T1',ref:k.id,kind:'candidate',text:null}]);assert.equal(s.tasks[0].stage,'deciding')
@@ -172,7 +172,7 @@ test('an unknown send is reported and never repeated; dispatching again still wo
 test('every write is refused from another origin, without a session, or with a reused id',async t=>{
   const x=await boot(t), {app,ui}=x;await task(ui)
   const paths=['/ui/tasks','/ui/tasks/T1/say','/ui/tasks/T1/dispatch','/ui/dispatch/d1/open','/ui/dispatch/d1/send',
-    '/ui/tasks/T1/counter','/ui/tasks/T1/judge','/ui/settings','/ui/start']
+    '/ui/tasks/T1/counter','/ui/tasks/T1/judge','/ui/tasks/T1/check','/ui/settings','/ui/start']
   for(const path of [...paths,'/ui/login']) for(const Origin of ['http://evil.example','null',app.origin.replace('127.0.0.1','localhost')]) {
     const r=await ui.raw('POST',path,{body:{id:'z',code:'x'},headers:{Origin}})
     assert.equal(r.status,403,path);assert.equal(r.json.code,'bad_origin')

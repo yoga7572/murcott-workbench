@@ -10,7 +10,7 @@ function place(text) {
   const m=PLACE.exec(text)
   return m ? {text:text.slice(0,m.index),path:m[1],line:m[2]?Number(m[2]):null} : {text,path:null,line:null}
 }
-function note(text) {
+export function note(text) {
   const m=N7.exec(text)
   if(!m) return {note:text,dirty:null}
   let dirty=null
@@ -37,6 +37,14 @@ export function dispatchState(ledger,t) {
   return is(t.ended ? 'ended' : 'sent',waiting)
 }
 
+// What the host itself found on a candidate. Never derived from a receipt.
+const outcome=c=>c.reason ? 'skipped' : c.results.every(r=>r.exit===0 && !r.timeout) ? 'passed' : 'failed'
+function hostChecks(j,busy) {
+  const commands=j.dispatch.checks??[], c=j.check
+  const is=(state,done)=>({state,done,ref:c?.id??null,commands})
+  return busy ? is(busy.state,busy.done) : c ? is(outcome(c),c.results?.length??0) : is(commands.length ? 'none' : 'undeclared',0)
+}
+
 export function projectTask(view,x) {
   const who=a=>a===view.viewer ? 'owner' : a
   const closed=new Set(view.n2.flags.filter(f=>f.status==='done').map(f=>f.ref))
@@ -44,11 +52,12 @@ export function projectTask(view,x) {
   const jobs=new Map(), proposals=new Map(), last={}
   view.history.forEach(e=>{
     const c=e.command
-    if(c.kind==='dispatch') jobs.set(c.job,{dispatch:c,candidate:null,receipt:null,judge:null})
+    if(c.kind==='dispatch') jobs.set(c.job,{dispatch:c,candidate:null,receipt:null,judge:null,check:null})
     const j=jobs.get(c.job)
     if(c.kind==='candidate') {j.candidate=c;proposals.set(c.cand,c)}
     if(c.kind==='receipt') j.receipt=c
     if(c.kind==='judge') j.judge={...c,unsigned:e.unsigned}
+    if(c.kind==='check') j.check=c
     // Words that never reach the seat do not answer its question.
     if(c.kind==='say' && c.scope!=='aside' && e.actor===view.viewer) {const to=x.to(c.id);if(to) last[to]=e.seq}
   })
@@ -69,16 +78,20 @@ export function projectTask(view,x) {
       cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,...dispatchState({receipt:j.receipt,live:live.has(c.job)},t)})
     }
     else if(c.kind==='candidate') {
-      const current=live.has(c.job), verdict=j.judge?.verdict??null, stats=x.stats(c)
+      const current=live.has(c.job), verdict=j.judge?.verdict??null, stats=x.stats(c), busy=x.checking(c.id)
       cards.push({...card,cand:c.cand,base:stats.base,seat:c.seat,files:stats.files,adds:stats.adds,dels:stats.dels,
         ...(({dirty,note})=>({dirty,note}))(note(c.text)),
-        receipt:j.receipt ? {work:j.receipt.work,text:j.receipt.text} : null,
+        receipt:j.receipt ? {work:j.receipt.work,text:j.receipt.text} : null, checks:hostChecks(j,busy),
         counters:view.history.filter(h=>h.command.kind==='counter' && h.command.cand===c.cand).map(h=>h.command.id),
         verdict,judged:j.judge?.id??null,unsigned:j.judge?.unsigned??null,
         actions:!current ? [] : ['counter',
           ...(j.receipt?.work==='DONE' && verdict!=='PASS' ? ['PASS'] : []),
-          ...(j.receipt && verdict!=='FAIL' ? ['FAIL'] : [])]})
+          ...(j.receipt && verdict!=='FAIL' ? ['FAIL'] : []),
+          ...(j.receipt && j.dispatch.checks && !busy ? ['check'] : [])]})
     }
+    else if(c.kind==='check')
+      cards.push({...card,by:'host',cand:c.cand,seat:c.seat,state:outcome(c),reason:c.reason??null,start:c.start,results:c.results??[],
+        stale:!live.has(c.job) ? 'replaced' : j.check.id!==c.id ? 'rerun' : null})
     // A receipt with a candidate is shown on that candidate. Others stand alone.
     else if(c.kind==='receipt') {if(!j.candidate) cards.push({...card,seat:c.seat,work:c.work,text:c.text})}
     else if(c.kind==='counter') cards.push({...card,cand:c.cand,...place(c.text),open:counterOpen(c)})

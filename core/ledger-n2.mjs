@@ -4,7 +4,8 @@ export const fields = {
   comment:['ref repo commit path lineNo text', 'rev gen job seat'],
   mandate:['ref trigger actions lines seats maxSeconds maxRounds maxUnits stop expiresAt'],
   revoke:['ref'], device:['op deviceId','publicKey'], flag:['ref status'],
-  grant:['ref grantee'], ungrant:['ref grantee']
+  grant:['ref grantee'], ungrant:['ref grantee'],
+  check:['rev gen job seat cand ref start','results reason']
 };
 const need = (ok, msg) => { if (!ok) throw Error(msg); };
 const positive = x => Number.isSafeInteger(x) && x > 0;
@@ -14,6 +15,15 @@ const actionKinds = new Set(['dispatch-review','run-check','advance-task']);
 const nonempty = x => typeof x === 'string' && x.trim().length > 0;
 const list = (xs, valid) => Array.isArray(xs) && xs.length > 0 &&
   Array.from(xs).every((x,i) => valid(x) && (i === 0 || xs[i-1] < x));
+
+const commands = v => Array.isArray(v) && v.length > 0 && v.length <= 64 &&
+  Array.from(v).every(s => nonempty(s) && s.length <= 32768);
+const whole = x => Number.isSafeInteger(x) && x >= 0;
+const RESULT = 'bytes,command,exit,ms,sha256,signal,tail,timeout';
+const ran = r => r !== null && typeof r === 'object' && Object.keys(r).sort().join() === RESULT &&
+  nonempty(r.command) && (r.exit === null || whole(r.exit)) && (r.signal === null || /^SIG[A-Z0-9]+$/.test(r.signal)) &&
+  typeof r.timeout === 'boolean' && whole(r.ms) && whole(r.bytes) &&
+  typeof r.tail === 'string' && r.tail.length <= 4000 && /^[a-f0-9]{64}$/.test(r.sha256);
 
 // Return true for fields handled here, false for baseline scalar validation.
 export function checkField(c,k) {
@@ -34,6 +44,10 @@ export function checkField(c,k) {
     case 'stop': need(nonempty(v) && v.length <= 2048,'stop condition required'); break;
     case 'publicKey': need(publicKeyOK(v),'expected raw Ed25519 public key in base64url'); break;
     case 'status': need(v === 'open' || v === 'done','flag status'); break;
+    case 'checks': need(commands(v),'expected 1 to 64 commands'); break;
+    case 'results': need(Array.isArray(v) && v.length > 0 && Array.from(v).every(ran),'invalid check results'); break;
+    case 'reason': need(['dirty','unreadable','commit_missing','host_error'].includes(v),'check reason'); break;
+    case 'start': need(v === 'auto' || v === 'owner','check start'); break;
     default: return false;
   }
   return true;
@@ -102,7 +116,9 @@ export function applyPolicy(t,c,actor,owner,ref) {
     }
   }
 }
-export const administrative = kind => ['device','mandate','revoke','flag','grant','ungrant'].includes(kind);
+// `check` carries output of the candidate's own code under the owner's name, so
+// no seat is shown it: there it could pass for the owner's words.
+export const administrative = kind => ['device','mandate','revoke','flag','grant','ungrant','check'].includes(kind);
 export function summary(history,inventory,isOwner) {
   // Only filtered records feed summaries. Never expose a hidden id or derived
   // grant/mandate to another reviewer through an unfiltered secondary map.

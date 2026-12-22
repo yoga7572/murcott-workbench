@@ -47,7 +47,8 @@ export function gitIn(cwd,home) {
     stdio:['ignore','pipe','pipe'],env:{PATH:'/usr/bin:/bin',HOME:home,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',
       GIT_AUTHOR_NAME:'F',GIT_COMMITTER_NAME:'F',GIT_AUTHOR_EMAIL:'f@example.invalid',GIT_COMMITTER_EMAIL:'f@example.invalid'}}).trim()
 }
-export function project(t,{max=5,terminal={backend:'herdr',socket:'/nonexistent/core.sock'},command=[process.execPath]}={}) {
+export function project(t,{max=5,terminal={backend:'herdr',socket:'/nonexistent/core.sock'},command=[process.execPath],
+  commands=['node --test'],checks={auto:false}}={}) {
   const root=realpathSync(mkdtempSync('/tmp/ma-'))
   t.after(()=>{execFileSync('chmod',['-R','u+w',root]);rmSync(root,{recursive:true,force:true})})
   const p=Object.fromEntries(['repo','meta','trees','web','home','data'].map(n=>[n,join(root,n)]))
@@ -61,15 +62,15 @@ export function project(t,{max=5,terminal={backend:'herdr',socket:'/nonexistent/
   writeFileSync(join(p.web,'index.html'),'<!doctype html><title>W</title>')
   const seat=(id,vendor)=>({id,name:id.toUpperCase(),vendor,command})
   writeFileSync(join(p.data,'app.json'),JSON.stringify({
-    project:{id:'demo',name:'Demo',repo:p.repo,base:'main',meta:p.meta,checks:['node --test']},
-    worktrees:{parent:p.trees,max},terminal,
+    project:{id:'demo',name:'Demo',repo:p.repo,base:'main',meta:p.meta,checks:commands},
+    worktrees:{parent:p.trees,max},terminal,...(checks ? {checks} : {}),
     seats:[seat('claude','anthropic'),seat('claude2','anthropic'),seat('codex','openai')]}))
   return {root,...p,git,base:git('rev-parse','HEAD')}
 }
-export function call(origin,method,path,{body,cookie,headers={}}={}) {
+export function call(origin,method,path,{body,cookie,headers={},socketPath}={}) {
   const u=new URL(origin)
   return new Promise((yes,no)=>{
-    const req=http.request({host:u.hostname,port:u.port,method,path,agent:false,headers:{
+    const req=http.request({...(socketPath ? {socketPath} : {host:u.hostname,port:u.port}),method,path,agent:false,headers:{
       ...(cookie ? {Cookie:cookie} : {}),
       ...(method==='POST' ? {Origin:origin,'Content-Type':'application/json'} : {}),...headers}},res=>{
       const chunks=[];res.on('data',c=>chunks.push(c));res.on('error',no)

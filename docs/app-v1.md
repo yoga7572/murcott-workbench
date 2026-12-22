@@ -14,13 +14,46 @@ CLI already has.
 - `project`: `id`, `name`, `repo` (the main checkout), `base` (branch or commit
   new work starts from, default `HEAD`), `meta` (project notes, linked as
   `.meta` in each checkout and shown by `/ui/docs`), `checks` (commands every
-  packet asks for), `owner` (ledger name, default `owner`).
+  packet asks for and the host runs itself, 1 to 64), `owner` (ledger name, default `owner`).
 - `worktrees`: `parent` (private, default `ROOT/worktrees`) and `max` (default
   5). Every directory in `parent` counts. When it is full, dispatch answers
   `worktree_limit`. The app never removes a checkout.
 - `terminal`: `backend` names a file in `core/terminal/`; `socket` is its endpoint.
 - `seats`: `id`, `name`, `vendor`, `command` (argv, absolute executable) and an
   optional `path`. The default PATH is the one the app was started with.
+- `checks` (optional): `auto` (default true) and `seconds` per command (default 600).
+
+## The host's checks
+
+When a seat reports done, the host runs the commands of that dispatch itself and
+records a `check` ([ledger-v5](ledger-v5.md)). The commands are copied from
+`project.checks` into the dispatch when you hand the work over, so editing `app.json`
+changes later dispatches only. Nothing a seat sends becomes a command.
+
+- **Where.** A fresh copy of the commit, made with `git archive` in the temporary
+  directory of the app and removed afterwards. It has no `.git` and no ignored files,
+  so a check that needs dependencies installs them first, as an earlier command. The
+  commands share the copy and run in order; one that fails does not stop the next.
+- **With what.** `/bin/sh`, no input, and four variables: `PATH` of the app, an empty
+  `HOME`, `TMPDIR` and `LANG`. No seat credential and no variable of the app. Tools
+  that need files from your home, such as rustup, do not find them.
+- **Limits.** Each command has `checks.seconds`. Then it is killed with everything it
+  started. One candidate is checked at a time.
+- **Not run.** A candidate with uncommitted content, by the seat's own word or by
+  what the host sees in the checkout, is recorded as `skipped` with the reason.
+- **Restart.** A run that a stopped host cut short is not recorded and starts over. A
+  host that was killed can leave a `murcott-check-` directory, and a command still
+  running in it.
+
+**Why it starts by itself.** Handing work over is your explicit action, and the commands
+are part of what you hand over: running them carries that dispatch out. It decides
+nothing, accepts nothing and reaches nobody. A mandate is for steps no dispatch asked
+for. With `"checks": {"auto": false}` nothing runs until you press *Run checks*.
+
+**What it is not.** This is no sandbox. The commands execute the candidate's code under
+your account, without the permission prompts of the seat's CLI, and that code can read
+your files by their full path. The candidate can also change its own tests: a pass
+says these commands ended with 0 on this commit, so look at the changes too.
 
 ## A Herdr Core for the seats
 
@@ -73,7 +106,7 @@ after it was typed is `unknown`.
   `same_seat`, `same_vendor`, `worktree_limit`, `checkout_failed`, `busy`,
   `replaced`, `already_received`, `seat_missing`, `open_failed`, `not_open`,
   `not_idle`, `not_sent`, `already_sent`, `send_unknown`,
-  `terminal_unreachable`, `commit_missing`, `stale`, `no_receipt`,
+  `terminal_unreachable`, `commit_missing`, `stale`, `no_receipt`, `no_checks`,
   `blocked_work`, `signature_required`, `invalid_dispatch`, `rejected`.
 - Terminal `state`: `live`, `finished`, `unknown`.
 - Extra card types: `judge` (`cand`, `verdict`, `unsigned`, `text`) and

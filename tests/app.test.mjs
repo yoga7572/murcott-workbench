@@ -123,10 +123,10 @@ test('request to verdict: dispatch, trust pause, packet, candidate, diff, return
 
   await ui.post('/ui/tasks/T1/counter',{id:'x1',cand,text:'預設暫存目錄下仍有失敗',path:'entry.mjs',line:2})
   const x1=await card(x,'x1');assert.deepEqual([x1.text,x1.path,x1.line,x1.open],['預設暫存目錄下仍有失敗','entry.mjs',2,true])
-  await assert.rejects(ui.post('/ui/tasks/T1/judge',{id:'j0',cand,verdict:'PASS',text:'',seen:[]}),{status:409,code:'stale'})
+  await assert.rejects(ui.post('/ui/tasks/T1/judge',{id:'j0',cand,verdict:'PASS',text:'',seen:[],judged:null}),{status:409,code:'stale'})
   assert.equal((await ui.get('/ui/tasks/T1')).cards.find(c=>c.type==='candidate').verdict,null)
-  await assert.rejects(ui.post('/ui/tasks/T1/judge',{id:'j0',cand,verdict:'FAIL',text:' ',seen:['x1']}),{status:400})
-  assert.equal((await ui.post('/ui/tasks/T1/judge',{id:'j1',cand,verdict:'FAIL',text:'第二行還是錯的',seen:['x1']})).unsigned,true)
+  await assert.rejects(ui.post('/ui/tasks/T1/judge',{id:'j0',cand,verdict:'FAIL',text:' ',seen:['x1'],judged:null}),{status:400})
+  assert.equal((await ui.post('/ui/tasks/T1/judge',{id:'j1',cand,verdict:'FAIL',text:'第二行還是錯的',seen:['x1'],judged:null})).unsigned,true)
   s=await ui.get('/ui/state');assert.equal(s.tasks[0].stage,'returned');assert.deepEqual(s.queues.decide,[])
 
   const redo=await delivered(x,'d2',cwd=>{
@@ -135,7 +135,7 @@ test('request to verdict: dispatch, trust pause, packet, candidate, diff, return
   })
   assert.ok(readFileSync(JSON.parse(/Task packet: ("[^"]+")/.exec(redo.term.typed[0])[1]),'utf8').includes('第二行還是錯的'))
   const whole=await ui.get('/ui/tasks/T1/diff?cand='+redo.cand);assert.equal(whole.base,p.base,'whole change, not the last round')
-  await ui.post('/ui/tasks/T1/judge',{id:'j2',cand:redo.cand,verdict:'PASS',text:'',seen:[]})
+  await ui.post('/ui/tasks/T1/judge',{id:'j2',cand:redo.cand,verdict:'PASS',text:'',seen:[],judged:null})
   s=await ui.get('/ui/state');assert.deepEqual(s.tasks[0],{id:'T1',title:'入口無聲失敗',stage:'accepted',needsMe:false})
   assert.equal(p.git('rev-parse','main'),p.base,'accepting merges nothing')
 })
@@ -172,13 +172,13 @@ test('an unknown send is reported and never repeated; dispatching again still wo
 test('every write is refused from another origin, without a session, or with a reused id',async t=>{
   const x=await boot(t), {app,ui}=x;await task(ui)
   const paths=['/ui/tasks','/ui/tasks/T1/say','/ui/tasks/T1/dispatch','/ui/dispatch/d1/open','/ui/dispatch/d1/send',
-    '/ui/tasks/T1/counter','/ui/tasks/T1/judge','/ui/settings']
+    '/ui/tasks/T1/counter','/ui/tasks/T1/judge','/ui/settings','/ui/start']
   for(const path of [...paths,'/ui/login']) for(const Origin of ['http://evil.example','null',app.origin.replace('127.0.0.1','localhost')]) {
     const r=await ui.raw('POST',path,{body:{id:'z',code:'x'},headers:{Origin}})
     assert.equal(r.status,403,path);assert.equal(r.json.code,'bad_origin')
   }
   for(const path of paths) assert.equal((await call(app.origin,'POST',path,{body:{id:'z'}})).status,401)
-  for(const path of ['/ui/state','/ui/tasks/T1','/ui/tasks/T1/diff?cand=x','/ui/tasks/T1/terminal?dispatch=d1','/ui/search?q=x',
+  for(const path of ['/ui/state','/ui/tasks/T1','/ui/tasks/T1/diff?cand=x','/ui/tasks/T1/terminal?dispatch=d1','/ui/tasks/T1/activity?dispatch=d1','/ui/search?q=x',
     '/ui/docs','/ui/events']) assert.equal((await call(app.origin,'GET',path)).status,401,path)
   assert.equal((await ui.raw('POST','/ui/tasks',{body:'{}',headers:{'Content-Type':'text/plain'}})).status,415)
   assert.equal((await ui.raw('GET','/ui/state',{headers:{Host:'evil.example'}})).status,421)
@@ -193,7 +193,7 @@ test('every write is refused from another origin, without a session, or with a r
   assert.deepEqual(await Promise.all([ui.post('/ui/tasks/T1/dispatch',d),ui.post('/ui/tasks/T1/dispatch',d)]),
     Array(2).fill({protocol:1,dispatch:'d1'}))
   assert.equal((await ui.get('/ui/tasks/T1')).cards.filter(c=>c.type==='dispatch').length,1)
-  for(const body of [{id:'bad id',title:'t',text:'t',acceptance:'a'},{id:'n',title:'t',text:'t'},{id:'n',title:'t',text:'t',acceptance:'a',actor:'x'}])
+  for(const body of [{id:'bad id',title:'t',text:'t',acceptance:'a'},{id:'n',title:'t'},{id:'n',title:'t',text:'t',acceptance:' '},{id:'n',title:'t',text:'t',acceptance:'a',actor:'x'}])
     assert.equal((await ui.raw('POST','/ui/tasks',{body})).status,400)
   assert.equal((await ui.raw('GET','/ui/tasks/none')).status,404)
 })
@@ -208,26 +208,29 @@ test('review: never the author or the same vendor; findings survive another revi
   assert.equal(readFileSync(join(term.cwd,'entry.mjs'),'utf8'),'one\nTWO\nthree\n')
   assert.equal((await seat(term,['counter','輸入 123 仍失敗'])).code,0)
   const k=(await x.ui.get('/ui/tasks/T1')).cards.find(c=>c.type==='candidate');assert.equal(k.counters.length,1)
-  await assert.rejects(x.ui.post('/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'ok',seen:[]}),{code:'stale'})
+  await assert.rejects(x.ui.post('/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'ok',seen:[],judged:null}),{code:'stale'})
   await ask('q4','codex')
   assert.equal((await x.ui.get('/ui/tasks/T1')).cards.find(c=>c.id===k.counters[0]).open,true)
-  await assert.rejects(x.ui.post('/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'ok',seen:[]}),{code:'stale'})
-  await x.ui.post('/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'ok',seen:k.counters})
+  await assert.rejects(x.ui.post('/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'ok',seen:[],judged:null}),{code:'stale'})
+  await x.ui.post('/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'ok',seen:k.counters,judged:null})
 })
 
-test('restart rebuilds the cards; terminal facts are unknown until the owner opens again',async t=>{
+test('restart rebuilds the cards and finds running programs again without starting or typing anything',async t=>{
   const x=await boot(t);await task(x.ui);const {cand}=await delivered(x,'d1',edit)
-  await x.ui.post('/ui/tasks/T1/judge',{id:'j1',cand,verdict:'FAIL',text:'重做',seen:[]})
+  await x.ui.post('/ui/tasks/T1/judge',{id:'j1',cand,verdict:'FAIL',text:'重做',seen:[],judged:null})
   const term=await opened(x,'d2'), before=(await x.ui.get('/ui/tasks/T1')).cards, old=x.ui.cookie
   await x.restart()
   assert.equal((await call(x.app.origin,'GET','/ui/state',{cookie:old})).status,401)
   const after=(await x.ui.get('/ui/tasks/T1')).cards, rest=l=>l.filter(c=>c.id!=='d2')
   assert.deepEqual(rest(after),rest(before))
-  assert.deepEqual((({stage,actions})=>({stage,actions}))(after.find(c=>c.id==='d2')),{stage:'unknown',actions:['open']})
-  await x.ui.post('/ui/dispatch/d2/open',{id:'o2'})
+  assert.deepEqual((({stage,actions})=>({stage,actions}))(after.find(c=>c.id==='d2')),{stage:'opened',actions:['send']})
   assert.equal(x.backend.terminals.length,2,'reattached, no second program');assert.deepEqual((await card(x,'d2')).actions,['send'])
   await x.ui.post('/ui/dispatch/d2/send',{id:'s2'});assert.equal(term.typed.length,1)
-  await x.restart();assert.equal((await card(x,'d2')).stage,'unknown');assert.deepEqual((await card(x,'d2')).actions,[])
+  await x.restart();assert.equal((await card(x,'d2')).stage,'sent')
+  term.turn++;term.status='done';await until(async()=>(await card(x,'d2')).stage==='ended')
+  x.backend.mode.down=true;await x.restart();assert.deepEqual([(await card(x,'d2')).stage,(await card(x,'d2')).fault],['unknown','terminal_unreachable'])
+  x.backend.mode.down=false;await until(async()=>(await card(x,'d2')).stage==='ended')
+  assert.equal(x.backend.terminals.length,2);assert.equal(term.typed.length,1)
   assert.equal((await seat(term,['say','我還在'])).code,0,'the seat credential outlives the host')
 })
 
@@ -297,9 +300,9 @@ test('the host answers in codes: no interface text in any language but the data 
   await seat(term,['receipt','--done'],'ok\n');const cand=git('rev-parse','HEAD')
   await go('POST','/ui/tasks/T1/counter',{id:'c',cand,text:'still fails',path:'entry.mjs',line:1})
   await go('GET','/ui/state');await go('GET','/ui/tasks/T1/diff?cand='+cand);await go('GET','/ui/tasks/T1/diff?cand=none')
-  await go('POST','/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'',seen:[]})
-  await go('POST','/ui/tasks/T1/judge',{id:'j',cand,verdict:'FAIL',text:'',seen:['c']})
-  await go('POST','/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'',seen:['c']})
+  await go('POST','/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'',seen:[],judged:null})
+  await go('POST','/ui/tasks/T1/judge',{id:'j',cand,verdict:'FAIL',text:'',seen:['c'],judged:null})
+  await go('POST','/ui/tasks/T1/judge',{id:'j',cand,verdict:'PASS',text:'',seen:['c'],judged:null})
   for(const path of ['/ui/state','/ui/tasks/T1','/ui/tasks/T9','/ui/docs','/ui/docs?path=no','/ui/search?q=entry','/ui/search?scope=all&q=x','/ui/none'])
     await go('GET',path)
   await go('POST','/ui/tasks/T1/dispatch',{id:'d1',seat:'nobody',role:'dev'});await go('POST','/ui/tasks',{id:'?'})

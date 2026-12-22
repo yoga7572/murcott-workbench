@@ -1,5 +1,5 @@
-import { existsSync,mkdirSync,readFileSync,renameSync,unlinkSync,writeFileSync } from 'node:fs'
-import { isAbsolute,join } from 'node:path'
+import { closeSync,existsSync,fsyncSync,mkdirSync,openSync,readFileSync,renameSync,unlinkSync,writeFileSync } from 'node:fs'
+import { dirname,isAbsolute,join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { ENV_PREFIX as E,PRODUCT_COMMAND as CLI } from '../../mods/workbench/product.mjs'
@@ -22,6 +22,9 @@ export function briefing(role,path) {
       'then pipe the real output of your checks into '+CLI+' receipt --done.')
 }
 
+// A created, renamed or removed name survives a power loss only once its directory is synced.
+function syncDirectory(path) {const fd=openSync(path,'r');try {fsyncSync(fd)} finally {closeSync(fd)}}
+
 // One project's dispatches. A dispatch is opened (native CLI started in its own
 // checkout) and later sent (packet handed over), each at most once. The journal
 // directory of a dispatch is what survives a restart:
@@ -29,7 +32,7 @@ export function briefing(role,path) {
 //   terminal.json  the label of the launch, then the address the backend gave
 //   sending        exists from just before typing; left behind means "unsure"
 //   sent.json      positive acknowledgment
-export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
+export function createDispatch({terminal,spool,bindWriter=claimWriter,syncDir=syncDirectory}) {
   privateDir(spool)
   const attempts=new Map()
   const file=(a,name)=>join(a.dir,name)
@@ -37,7 +40,7 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
   function save(a,name,value) {
     const tmp=file(a,name+'.'+randomUUID())
     writeFileSync(tmp,Buffer.isBuffer(value)?value:JSON.stringify(value)+'\n',{flag:'wx',mode:0o600,flush:true})
-    renameSync(tmp,file(a,name))
+    renameSync(tmp,file(a,name));syncDir(a.dir)
   }
   function at(ref) {
     need(ident(ref),'dispatch reference required')
@@ -61,7 +64,7 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
     need([r.project,r.task,r.seat,r.line,r.job].every(ident) && r.ref===ref &&
       [r.rev,r.gen].every(n=>Number.isSafeInteger(n) && n>0) &&
       ['dev','review'].includes(r.tree?.role) && safePath(r.tree.cwd),'invalid dispatch route')
-    mkdirSync(a.dir,{recursive:true,mode:0o700})
+    mkdirSync(a.dir,{recursive:true,mode:0o700});syncDir(dirname(a.dir))
     if(r.tree.role==='dev') bindWriter(r.tree,ref)
     save(a,'route.json',r);a.route=r
   }
@@ -103,8 +106,9 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
       fail('open_failed','the terminal did not start: '+e.message)
     }
   }
-  // accepted: called once the packet is durably filed and the backend acknowledged it.
-  async function send(ref,bytes) {
+  // still() throws when the assignment ended meanwhile. It runs after the last
+  // wait before the point of no return, so no newer dispatch can slip between.
+  async function send(ref,bytes,still=()=>{}) {
     const a=at(ref), now=phase(a)
     if(now==='sent' || now==='unsure') fail('already_sent','packet already sent, or its outcome is unknown; it is never sent twice')
     if(now!=='opened' || !a.seen) fail('not_open','open the terminal first')
@@ -114,23 +118,40 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter}) {
     const path=file(a,'packet.md')
     save(a,'packet.md',bytes)
     need(readFileSync(path).equals(bytes),'packet readback mismatch')
-    writeFileSync(file(a,'sending'),'',{flag:'wx',mode:0o600,flush:true})
+    still()
+    writeFileSync(file(a,'sending'),'',{flag:'wx',mode:0o600,flush:true});syncDir(a.dir)
     let ack
     try {ack=await terminal.send(a.terminal.handle,briefing(a.route.tree.role,path))}
     catch(e) {
       if(e.notSent===true) {
-        unlinkSync(file(a,'sending'));a.fault='not_sent'
+        unlinkSync(file(a,'sending'));syncDir(a.dir);a.fault='not_sent'
         fail('not_sent','nothing was sent; safe to retry: '+e.message)
       }
       fail('send_unknown','the outcome of the send is unknown; it will not be repeated',false)
     }
     a.sent={turn:ack.turn,bytes:bytes.length,sha256:digest(bytes)};save(a,'sent.json',a.sent);a.fault=null
+    await look(a).catch(()=>{}) // it was idle a moment ago; show what it does now
     return bytes.length
   }
-  return {register,open,send,status,
+  // Types the owner's words. begin() records the attempt after the last wait; the
+  // caller keeps the outcome, and this only tells a sure "no" (notSent) from a doubt.
+  async function say(ref,text,begin) {
+    const a=at(ref);if(!a.terminal?.handle) fail('not_open','open the terminal first')
+    const f=await look(a)
+    if(f.alive!==true || f.idle!==true) fail('not_idle','the terminal is not idle; nothing was typed')
+    begin()
+    const ack=await terminal.send(a.terminal.handle,text)
+    await look(a).catch(()=>{})
+    return ack
+  }
+  return {register,open,send,say,status,
     route:ref=>at(ref).route,
+    // The exact line send() types for this dispatch.
+    opening:ref=>{const a=at(ref);return a.route && briefing(a.route.tree.role,file(a,'packet.md'))},
+    blame:(ref,code)=>{at(ref).fault=code},
+    // Also takes up a known terminal again after a restart. Only ever looks.
     async poll(ref) {
-      const a=at(ref);if(!a.seen || !a.terminal?.handle) return false
+      const a=at(ref);if(!a.terminal?.handle || a.facts?.alive===false) return false
       const was=JSON.stringify(status(ref));await look(a)
       return JSON.stringify(status(ref))!==was
     },

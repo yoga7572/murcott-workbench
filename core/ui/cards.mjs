@@ -32,7 +32,7 @@ export function dispatchState(ledger,t) {
   if(t.alive===null) return is('unknown','terminal_unreachable',reopen)
   const waiting=t.status==='blocked' ? 'awaiting_answer' : null
   if(t.phase==='opened')
-    return is('opened',t.fault ?? waiting ?? (t.idle===true ? null : 'not_ready'),t.idle===true ? ['send'] : [])
+    return is('opened',t.fault ?? waiting ?? (t.idle===true ? null : 'not_ready'),t.idle===true && !(t.auto && !t.fault) ? ['send'] : [])
   if(t.status==='error') return is('fault','terminal_error')
   return is(t.ended ? 'ended' : 'sent',waiting)
 }
@@ -55,23 +55,25 @@ export function projectTask(view,x) {
   const counterOpen=c=>!closed.has(c.id) && !accepted
   const openCounters=cand=>view.history.filter(e=>e.command.kind==='counter' && e.command.cand===cand &&
     counterOpen(e.command)).map(e=>e.command.id)
-  const cards=[]
+  const cards=[], auto=new Set()
   for(const e of view.history) {
     const c=e.command, card={id:c.id,type:c.kind,at:x.at(c.id),by:who(e.actor)}
     const j=jobs.get(c.job)
     if(c.kind==='say' || c.kind==='reply')
-      cards.push({...card,type:'message',text:c.text,to:x.to(c.id),mode:c.scope??'main',delivery:'none'})
+      cards.push({...card,type:'message',text:c.text,to:x.to(c.id),mode:c.scope??'main',
+        delivery:x.delivery(c.id)})
     else if(c.kind==='rule') cards.push({...card,rev:c.rev,text:c.text})
-    else if(c.kind==='dispatch')
-      cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,
-        ...dispatchState({receipt:j.receipt,live:live.has(c.job)},x.terminal(c))})
+    else if(c.kind==='dispatch') {
+      const t=x.terminal(c);if(t.auto) auto.add(c.id)
+      cards.push({...card,seat:c.seat,role:c.role,gen:c.gen,...dispatchState({receipt:j.receipt,live:live.has(c.job)},t)})
+    }
     else if(c.kind==='candidate') {
       const current=live.has(c.job), verdict=j.judge?.verdict??null, stats=x.stats(c)
       cards.push({...card,cand:c.cand,base:stats.base,seat:c.seat,files:stats.files,adds:stats.adds,dels:stats.dels,
         ...(({dirty,note})=>({dirty,note}))(note(c.text)),
         receipt:j.receipt ? {work:j.receipt.work,text:j.receipt.text} : null,
         counters:view.history.filter(h=>h.command.kind==='counter' && h.command.cand===c.cand).map(h=>h.command.id),
-        verdict,unsigned:j.judge?.unsigned??null,
+        verdict,judged:j.judge?.id??null,unsigned:j.judge?.unsigned??null,
         actions:!current ? [] : ['counter',
           ...(j.receipt?.work==='DONE' && verdict!=='PASS' ? ['PASS'] : []),
           ...(j.receipt && verdict!=='FAIL' ? ['FAIL'] : [])]})
@@ -85,10 +87,10 @@ export function projectTask(view,x) {
     else if(c.kind==='judge') cards.push({...card,cand:c.cand,verdict:c.verdict,unsigned:e.unsigned,text:c.text})
     else if(typeof c.text==='string') cards.push({...card,text:c.text})
   }
-  return {cards,jobs,live,proposals,openCounters,...taskStage(cards)}
+  return {cards,jobs,live,proposals,openCounters,...taskStage(cards,auto)}
 }
 
-function taskStage(cards) {
+function taskStage(cards,auto) {
   const is=(stage,needsMe)=>({stage,needsMe})
   const dispatches=cards.filter(c=>c.type==='dispatch' && c.stage!=='replaced')
   const candidate=cards.findLast(c=>c.type==='candidate' && c.actions.length)
@@ -99,5 +101,7 @@ function taskStage(cards) {
   const dev=dispatches.findLast(d=>d.role==='dev')
   if(!dev) return is('todo',false)
   if(dev.stage==='received') return is('deciding',true) // blocked before any candidate
-  return is('working',dispatches.some(d=>d.stage==='fault') || dev.stage!=='sent' || dev.fault!==null)
+  // Nothing to do for the owner while the host itself waits for the CLI to be ready.
+  const starting=auto.has(dev.id) && dev.stage==='opened' && [null,'not_ready'].includes(dev.fault)
+  return is('working',dispatches.some(d=>d.stage==='fault') || !starting && (dev.stage!=='sent' || dev.fault!==null))
 }

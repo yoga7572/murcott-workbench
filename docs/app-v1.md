@@ -41,9 +41,27 @@ node core/app.mjs "$M" 4310       # terminal.socket in app.json is "$M/core.sock
 ## What survives
 
 A restart signs every browser out and prints a new code. Cards come back from
-the ledger. A dispatch without a receipt shows `unknown`; `open` reattaches a
-program that is still running, or starts a new one if the packet was never sent.
-A seat's own credential keeps working.
+the ledger. The host looks up each program it started and shows its state again;
+it starts nothing and types nothing twice. A packet or a message that was still
+waiting goes out when the program is idle. One that was being typed when the host
+stopped is `unknown`. A seat's own credential keeps working.
+
+## The conversation
+
+`/ui/tasks/T/activity` reads what the CLIs write for themselves: Claude Code
+(vendor `anthropic`) under `$CLAUDE_CONFIG_DIR/projects`, default `~/.claude`, and
+Codex (vendor `openai`) under `$CODEX_HOME/sessions`, default `~/.codex`. The
+variables are those of the app, so start the Core with the same ones. A file
+belongs to a dispatch when its session began in that dispatch's checkout after the
+checkout was made. Finding it takes the first lines of other Codex sessions of
+those days, for their directory only. Subagents, sessions a seat starts without a
+terminal, reasoning and compaction summaries are left out. The formats are internal
+to the CLIs: rows this version does not know are skipped, and the terminal remains. Codex
+files that were compressed later (`.jsonl.zst`) are read too.
+
+A program is reported idle ten seconds after its start at the earliest, because the
+Core cannot confirm an earlier send. A message whose program did not start working
+after it was typed is `unknown`.
 
 ## Codes the client translates
 

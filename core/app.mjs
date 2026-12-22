@@ -8,6 +8,7 @@ import { createDispatch } from './dispatch/dispatch.mjs'
 import { openRecords } from './ui/store.mjs'
 import { openSessions } from './ui/session.mjs'
 import { createSurface } from './ui/surface.mjs'
+import { createActivity,sessionHomes } from './ui/activity.mjs'
 
 const WEB=fileURLToPath(new URL('../web',import.meta.url))
 const need=(ok,why)=>{if(!ok) throw Error('app.json: '+why)}
@@ -46,7 +47,7 @@ export function loadConfig(root) {
     terminal:{backend:t.backend,socket:t.socket},seats}
 }
 
-export async function startApp({root,port=0,web=WEB,clock=Date.now,backend}) {
+export async function startApp({root,port=0,web=WEB,clock=Date.now,backend,homes=sessionHomes()}) {
   mkdirSync(root,{recursive:true,mode:0o700})
   root=realpathSync(root)
   const config=loadConfig(root), id=config.project.id
@@ -61,7 +62,7 @@ export async function startApp({root,port=0,web=WEB,clock=Date.now,backend}) {
       mkdirSync(spool,{recursive:true,mode:0o700})
       records=openRecords(ledger.dir)
       surface=createSurface({config,ledger,socket,backend,records,sessions,web,clock,
-        fleet:createDispatch({terminal:backend,spool})})
+        activity:createActivity({homes,clock}),fleet:createDispatch({terminal:backend,spool})})
       return surface.handle
     }})
   const origin='http://127.0.0.1:'+host.address.port

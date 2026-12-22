@@ -7,6 +7,10 @@ const methods=new Set(['hello','server.status','terminal.list','terminal.run','t
 const errorKinds=new Set(['blocked','cancelled','config','denied','finished','invalid_params',
   'invalid_template','machine_unknown','name_taken','needs_target','needs_update','not_found',
   'spawn_failed','status_mismatch','unavailable','unsupported_generation'])
+// After typing, the Core still waits for its own files, and answers "unavailable"
+// when that fails; "cancelled" does not say how far it got. Every other kind is
+// decided before the first byte is written or the program is started.
+const doubtful=new Set(['unavailable','cancelled'])
 const check=(v,m)=>{if(!v) throw Error(m)}
 // notSent: the Core positively had no part in the request, so repeating it is safe.
 const unsent=e=>Object.assign(e,{notSent:true})
@@ -18,11 +22,13 @@ function socketIdentity(p) {
   } catch {}
   throw unsent(Error('explicit owned Core socket required'))
 }
-function result(row,id) {
+function result(row,id,method) {
   check(row?.jsonrpc==='2.0' && row.id===id,'invalid Core reply')
   if(row.error) {
     const k=row.error.data?.kind
-    throw errorKinds.has(k) ? unsent(Object.assign(Error(k),{kind:k})) : Error('Core refused RPC')
+    if(!errorKinds.has(k)) throw Error('Core refused RPC')
+    const e=Object.assign(Error(k),{kind:k})
+    throw ['terminal.send','terminal.run'].includes(method) && doubtful.has(k) ? e : unsent(e)
   }
   check(row.result && typeof row.result==='object' && !Array.isArray(row.result),'missing Core result')
   return row.result
@@ -57,7 +63,7 @@ function rpc(open,method,params,timeout,verifyHello=()=>{}) {
           try{row=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(line))}
           catch{throw Error('invalid Core JSON')}
           if(row?.jsonrpc==='2.0' && row.id===undefined && typeof row.method==='string')continue
-          const v=result(row,id)
+          const v=result(row,id,id===1 ? 'hello' : method)
           if(id===1)verifyHello(v)
           if(id===1 && method!=='hello'){id=2;send(id,method,params)}
           else {finish(null,v);return}
@@ -139,6 +145,7 @@ function canonical(p) {
   try {return join(realpathSync(dirname(p)),basename(p))} catch {throw unsent(Error('explicit owned Core socket required'))}
 }
 const LABEL='murcott_dispatch'
+const STARTUP=10000 // the Core's own settling time
 // Reads only the visible screen: asking for history can scroll a full-screen
 // program under the hands of the person using it.
 // The socket is looked up on every call, so the host may start before the Core.
@@ -148,9 +155,12 @@ export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)
   // A dialog at startup is reported on a child record before the program itself reports.
   const word=t=>t.reported!==true ? null : t.status?.state ??
     (Object.values(t.records??{}).some(r=>r.state==='blocked') ? 'blocked' : null)
+  // The Core answers a send to a program that is still drawing its first screen, or
+  // that it lost and is restarting, with an error that proves nothing. Not idle, then.
+  const settled=t=>Date.now()-t.created_ms>=STARTUP && !(t.pid===null && t.reason)
   const facts=t=>({alive:t.state==='live',exit:t.exit_code??null,
     foreground:t.foreground ? {name:t.foreground.name,argv:t.foreground.argv,cwd:t.foreground.cwd} : null,
-    idle:word(t)===null ? null : ['idle','done'].includes(word(t)),
+    idle:word(t)===null ? null : ['idle','done'].includes(word(t)) && settled(t),
     turn:t.reported===true && Number.isSafeInteger(t.turn) ? t.turn : null,
     status:word(t)})
   const gone={alive:false,exit:null,foreground:null,idle:null,turn:null,status:null}
@@ -170,12 +180,13 @@ export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)
       return handle(t)
     },
     // Types one line and submits it. The Core waits for a person's unfinished
-    // draft and refuses a program that is showing a dialog.
+    // draft and refuses a program that is showing a dialog. It pastes the text in
+    // one piece, so a line break inside it does not submit.
     async send(h,text) {
       const now=await inspect(h)
       if(now.alive!==true || now.idle!==true) throw unsent(Error('not_idle'))
       const r=await core.call('terminal.send',{terminal:h.address,text,force:false,wait:false,
-        ...(now.status==='idle' ? {if:'idle'} : {})}) // the Core has no guard for "done"
+        ...(now.status==='idle' ? {if:'idle'} : {})}) // the Core has no guard for "done": work that starts in between gets the text too
       check(Number.isSafeInteger(r.turn),'ambiguous send acknowledgment')
       return {turn:r.turn,started:r.started??null}
     },

@@ -10,7 +10,11 @@ export function openRecords(dir) {
     CREATE TABLE IF NOT EXISTS said(id TEXT PRIMARY KEY, seat TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS times(id TEXT PRIMARY KEY, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS writes(id TEXT PRIMARY KEY, digest TEXT NOT NULL, result TEXT NOT NULL);`)
+    CREATE TABLE IF NOT EXISTS handover(ref TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+      task TEXT NOT NULL, ref TEXT NOT NULL, state TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS writes(id TEXT PRIMARY KEY, digest TEXT NOT NULL, result TEXT NOT NULL);
+    UPDATE outbox SET state='unknown' WHERE state='sending';`) // the last run stopped while typing
   const sql=Object.fromEntries(Object.entries({
     putTask:'INSERT INTO tasks VALUES (?,?,?) ON CONFLICT(task) DO NOTHING',
     task:'SELECT title,acceptance FROM tasks WHERE task=?',
@@ -20,6 +24,16 @@ export function openRecords(dir) {
     time:'SELECT at FROM times WHERE id=?',
     putSetting:'INSERT INTO settings VALUES (?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value',
     setting:'SELECT value FROM settings WHERE name=?',
+    putHandover:'INSERT INTO handover VALUES (?) ON CONFLICT(ref) DO NOTHING',
+    handover:'SELECT 1 FROM handover WHERE ref=?',
+    handovers:'SELECT ref FROM handover',
+    endHandover:'DELETE FROM handover WHERE ref=?',
+    putOut:"INSERT INTO outbox(id,task,ref,state) VALUES (?,?,?,'queued') ON CONFLICT(id) DO NOTHING",
+    out:'SELECT state FROM outbox WHERE id=?',
+    nextOut:"SELECT id,task FROM outbox WHERE ref=? AND state='queued' ORDER BY seq LIMIT 1",
+    waiting:"SELECT DISTINCT ref FROM outbox WHERE state='queued'",
+    setOut:'UPDATE outbox SET state=? WHERE id=?',
+    dropOut:"UPDATE outbox SET state='none' WHERE ref=? AND state='queued'",
     putWrite:'INSERT INTO writes VALUES (?,?,?)',
     write:'SELECT digest,result FROM writes WHERE id=?'
   }).map(([k,s])=>[k,db.prepare(s)]))
@@ -32,6 +46,18 @@ export function openRecords(dir) {
     time:id=>sql.time.get(id)?.at??null,
     putSetting:(name,value)=>{sql.putSetting.run(name,value)},
     setting:name=>sql.setting.get(name)?.value??null,
+    // A dispatch whose packet the host still has to hand over by itself.
+    putHandover:ref=>{sql.putHandover.run(ref)},
+    handover:ref=>!!sql.handover.get(ref),
+    handovers:()=>sql.handovers.all().map(r=>r.ref),
+    endHandover:ref=>{sql.endHandover.run(ref)},
+    // The owner's words on their way into a terminal: queued, sending, sent, unknown, none.
+    putOut:(id,task,ref)=>{sql.putOut.run(id,task,ref)},
+    out:id=>sql.out.get(id)?.state??null,
+    nextOut:ref=>sql.nextOut.get(ref)??null,
+    waiting:()=>sql.waiting.all().map(r=>r.ref),
+    setOut:(id,state)=>{sql.setOut.run(state,id)},
+    dropOut:ref=>sql.dropOut.run(ref).changes>0,
     putWrite:(id,digest,result)=>{sql.putWrite.run(id,digest,JSON.stringify(result))},
     write(id) {const w=sql.write.get(id);return w ? {digest:w.digest,result:JSON.parse(w.result)} : null},
     close:()=>db.close()

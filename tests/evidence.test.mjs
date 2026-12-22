@@ -96,3 +96,23 @@ test('each development line receives its own candidate, not the latest one of th
   assert.equal(context.cand,'x')
   assert.ok(text.includes('candidate note x') && !text.includes('candidate note y'),text)
 })
+
+test('a ruling that cites concealed work still reaches blind reviewers, without the citation',{timeout:20000},async t=>{
+  const f=await fixture(t);await f.seed();await f.dev();await deliverTo(f,'dev','d','c1','x')
+  for(const [id,seat,line] of [['ra','A','one'],['rb','B','two']]) {
+    await review(f,id,seat,line,1,'x');await f.deliver(id,seat)
+  }
+  await post(f,'B',{id:'askB',kind:'ask',ref:'rb',text:'B-ONLY question'})
+  await post(f,'B',{id:'ctrB',kind:'counter',rev:1,gen:1,job:'j-rb',seat:'B',cand:'x',ref:'rb',text:'B-ONLY finding'})
+  await f.put('r2','rule',{prev:1,rev:2,void:[],ref:'askB',text:'r2 text for everyone'})
+  await f.put('r3','rule',{prev:2,rev:3,void:[],ref:'ctrB',text:'r3 text for everyone'})
+  const {text}=await packet(f,'A')
+  assert.ok(text.includes('v3') && text.includes('r3 text for everyone') && !text.includes('B-ONLY'))
+  const seen=(await f.api('GET',f.base+'/events/r2',undefined,f.token('A'))).event
+  assert.equal(seen.command.text,'r2 text for everyone')
+  assert.ok(!JSON.stringify(seen).includes('askB') && !JSON.stringify(seen).includes('j-rb'))
+  await ok(f.cmd('A',['counter','A has one too']));await ok(f.cmd('A',['receipt','--done'],'reviewed\n'))
+  await f.put('rc','dispatch',{rev:3,gen:1,job:'j-rc',seat:'C',line:'three',role:'review',target:'x'})
+  await f.deliver('rc','C')
+  assert.ok(!(await packet(f,'C')).text.includes('B-ONLY'))
+})

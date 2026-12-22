@@ -312,15 +312,18 @@ function machine(projectId,owner,verify) {
           : [...ownCommission.keys()].some(x => locked.has(x)));
       const denied = viewer !== owner && (administrative(c.kind) || t.access.get(viewer)?.get(c.id) === false);
       const quoted = taint.has(c.ref) || taint.has(c.receipt);
-      const keepFact = actor === owner && (c.kind === 'rule' || c.kind === 'judge');
       let command = structuredClone(c);
-      if (denied || peer || quoted) {
+      if (c.kind === 'rule' && quoted && !denied) {
+        // The text is the owner's own and binds every seat; only its pointer to
+        // concealed evidence goes. The rule itself therefore taints nothing.
+        delete command.ref; delete command.sig;
+        Object.assign(meta, {cand:null, job:null, line:null, dispatchRevision:null,
+          dispatchPredatesRule:false});
+      } else if (denied || peer || quoted) {
         taint.add(c.id);
-        if (!denied && keepFact) {
+        if (!denied && actor === owner && c.kind === 'judge') {
           redacted.add(c.id);
           delete command.text; delete command.ref; delete command.receipt; delete command.sig;
-          if (!scoped) Object.assign(meta, {cand:null, job:null, line:null, dispatchRevision:null,
-            dispatchPredatesRule:false});
         } else hidden.add(c.id);
       }
       base.history.push({ seq, actor, command, ...meta, unsigned,

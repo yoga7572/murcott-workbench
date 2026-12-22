@@ -55,3 +55,15 @@ Run node --test on Node 24 in the complete tree. Regression fixtures check
 the wire shape and both field mutations individually, append and reopen a
 signed temporary ledger, verify a tampered body is rejected at replay, and
 exercise the staged desktop CLI and panel with the new record.
+
+## Projection amendments (2026-12-22)
+
+These change what a viewer is shown, not the stored format. They replace the
+matching sentences in the v3 and v4 documents.
+
+- **Rulings.** A ruling binds every seat, so its text is always shown to a viewer
+  who may read the ruling. When it cites evidence concealed from that viewer,
+  only `ref`, `sig` and the attribution derived from the citation are removed.
+  A ruling without `ref` therefore means a withheld citation. The owner's words
+  are sent as written, so do not paste a reviewer's finding into one while
+  another review of that candidate is open. Judgments keep the v3 rule.

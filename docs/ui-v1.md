@@ -19,8 +19,19 @@ The mod uses the Unix socket through a small Node bridge.
 
 The host sends codes, never interface text. Clients translate them. Text typed
 by a person or a seat is sent as written and never translated. Interface files:
-`en`, `zh-Hans`, `zh-Hant`, with the same keys. A saved choice wins, then the
-system language, then `en`. Dates and numbers use the chosen language.
+`en`, `zh-Hans`, `zh-Hant`, with the same keys. Dates and numbers use the
+chosen language.
+
+The language is one setting for the whole product, stored by the host. It is
+`en` until the owner picks `en`, `zh-Hans`, `zh-Hant` or `system`. `/ui/state`
+returns it as `locale`, and `POST /ui/settings {id, locale}` changes it. The
+host then sends an SSE update, so the desktop and the phone switch together.
+Each client keeps the last value for screens shown before sign-in.
+
+Agents never see this setting. It is not in the ledger, a packet, a seat's
+environment or a native CLI's configuration. Text that Murcott writes to a seat
+is fixed English. The owner's words are sent as written, and a seat answers in
+the language of those words.
 
 - Seat `state`: `idle`, `working`, `received`, `fault`, `unknown`.
 - Task `stage`: `todo`, `working`, `deciding`, `returned`, `accepted`.
@@ -67,6 +78,7 @@ first result. Errors are `{error, code}` with a non-2xx status.
 
 | Route | Body |
 | --- | --- |
+| `POST /ui/settings` | `{id, locale}` |
 | `POST /ui/tasks` | `{id, title, text, acceptance}` |
 | `POST /ui/tasks/T/say` | `{id, text, to, mode}` |
 | `POST /ui/tasks/T/dispatch` | `{id, seat, role, target?}` |

@@ -47,7 +47,7 @@ function doneText(env,cand,output) {
   const link=join(git(env,'rev-parse','--show-toplevel').replace(/\n$/,''),'.meta')
   const changed=git(env,'status','--porcelain=v1','-z','--untracked-files=all').split('\0').filter(x=>x &&
     !(x==='?? .meta' && lstatSync(link).isSymbolicLink())) // the dispatcher's own link
-  return changed.length ? '含未提交内容：\n'+changed.slice(0,10).join('\n')+'\n\n'+output : output
+  return changed.length ? 'Uncommitted changes:\n'+changed.slice(0,10).join('\n')+'\n\n'+output : output
 }
 const usage=PRODUCT_COMMAND+' packet | get ID | search WORDS | original ID REF | original-search REF WORDS | candidate NOTE | receipt --done|--blocked (output on stdin) | counter TEXT | ask TEXT | say TEXT | reply ID TEXT | event (JSON stdin) | deliver ID (JSON stdin)'
 export async function main(args,env=process.env) {

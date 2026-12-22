@@ -85,7 +85,7 @@ function mkRow(c,s,reg,slot,r) {
   const id=origin+'@'+tag, flat=mask(r.body), structured=mask(r.safe??r.body);
   // If flattening and structured/context redaction disagree, never keep a
   // fragment the other pass suppressed (e.g. a PEM split across CLI blocks).
-  const text=flat!==r.body && structured!==flat && r.safe!==undefined ? '[已遮蔽]' : structured;
+  const text=flat!==r.body && structured!==flat && r.safe!==undefined ? '[redacted]' : structured;
   const meta={author:r.author??null,at:r.at??null,version:r.version??null,machine:s.machine,
     location:{source:s.key,...(s.file?{file:s.file}:{}),...r.loc}};
   const clean=safeFields(meta);
@@ -192,7 +192,7 @@ function lookup(db,inspect,id,direct) {
 export function get(c,p,id,{scope='project',plugins=builtins}={}) {
   return read(c,p,scope,plugins,(db,inspect)=>{
     const x=lookup(db,inspect,id,true);if(x.status!=='OK') return x;
-    return {status:'OK',...display(c,x),...(x.a.binary && !x.a.masked?{bytes:Buffer.from(x.r.raw)}:{text:x.a.binary?'[已遮蔽]':x.a.text})};
+    return {status:'OK',...display(c,x),...(x.a.binary && !x.a.masked?{bytes:Buffer.from(x.r.raw)}:{text:x.a.binary?'[redacted]':x.a.text})};
   });
 }
 function cmp(a,b,key='id') {

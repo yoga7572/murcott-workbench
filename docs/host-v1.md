@@ -166,7 +166,7 @@ anomaly is visible to the owner; anonymous callers do not invent actors in logs.
 → role/worktree/base and addressed message → candidate, open counters/questions
 → checks → separately labeled, rebuttable dispatcher's opinion → three retrieval
 commands. A development packet follows its own line: the candidate this dispatch
-delivered or reuses, then the line's previous candidate under `上一代候选` with
+delivered or reuses, then the line's previous candidate under `Previous candidate` with
 the counterexamples the owner has not closed (flag done). Text written by a seat is shown as `[id] seat：` with every line
 quoted by `> `, so only the host opens a `## ` section; fetch the event for its
 exact bytes. No chat dump. The request supplies trusted R/AC/worktree/base/checks/
@@ -200,7 +200,7 @@ No global install. `packet`, `get EVENT_ID`, `search TERM`; `candidate NOTE` rea
 current worktree's Git HEAD (no fetch/checkout); `receipt --done|--blocked`
 reads exact evidence text from stdin. For a development dispatch, `--done` is
 refused when HEAD is not the delivered candidate, and starts the evidence with
-`含未提交内容` and the changed paths when the checkout is dirty. `--blocked`
+`Uncommitted changes` and the changed paths when the checkout is dirty. `--blocked`
 has no such check and needs no candidate, so a stuck seat can always report. `counter TEXT`, `ask TEXT`, `say TEXT`,
 `reply ANCHOR TEXT`. For a dispatch, `say` posts main-scope speech attributed
 to that dispatch; `reply` remains an anchored reply. Under a short discussion

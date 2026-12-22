@@ -41,10 +41,10 @@ test('AC-11 task packet from visible originals, N2 scope, CLI HEAD, direct quest
   assert.equal(packet,bytes.toString());assert.deepEqual(bytes,f.calls.get('dev')[0].bytes)
   assert.ok(packet.includes(ORIG));assert.ok(packet.includes(RULE))
   assert.ok(!packet.includes('Do not preload'));assert.ok(packet.indexOf(ORIG)<packet.indexOf(RULE))
-  const titles=['本人原话','现行裁决全文与版本','对应的 R 与 AC 原文','你的角色、工作树、基准提交',
-    '当前候选与未结反例、问题','必跑的验证命令','派单者意见（可推翻）','怎么取回更多']
+  const titles=['Owner\'s original words','Current ruling','Requirements and acceptance criteria','Your role, checkout and base',
+    'Candidate, open counterexamples and questions','Required checks','Dispatcher\'s opinion (open to challenge)','How to read more']
   assert.deepEqual([...packet.matchAll(/^## (.+)$/gm)].map(m=>m[1]),titles)
-  assert.ok(packet.indexOf('我猜不用看源码')>packet.indexOf('## 派单者意见（可推翻）'))
+  assert.ok(packet.indexOf('我猜不用看源码')>packet.indexOf('## Dispatcher\'s opinion (open to challenge)'))
   assert.equal(JSON.parse(await ok(f.cmd('dev',['get','source']))).event.command.text,ORIG)
   assert.equal(JSON.parse(await ok(f.cmd('dev',['search','Keep these']))).hits[0].id,'source')
   await ok(f.cmd('dev',['ask','请本人澄清 R18']))

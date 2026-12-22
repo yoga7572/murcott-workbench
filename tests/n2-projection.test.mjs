@@ -122,7 +122,7 @@ test('search masks credential-like fragments, retains pointer, never searches ra
   const s=view([...prefix,E(c)]);
   for(const term of secrets) assert.equal(search(s,O,term).total,0);
   const r=search(s,O,'hint').messages[0];
-  assert.equal(r.id,c.id); assert.equal(r.indexMasked,true); assert.match(r.text,/已遮蔽/);
+  assert.equal(r.id,c.id); assert.equal(r.indexMasked,true); assert.match(r.text,/redacted/);
   for(const term of secrets) assert.ok(!JSON.stringify(r).includes(term));
   assert.equal(hit(s,c.id).command.text,c.text);
   assert.throws(()=>view([...prefix,E({...c,id:secrets[1]})]),/non-secret pointer/);

@@ -126,7 +126,7 @@ viewer snapshots after ACL/commission changes.
 No persistent text index. Each query sanitizes the current viewer's filtered
 records before matching or producing snippets, excluding proofs and public keys.
 PEM private key blocks, Bearer credentials, common API/secret assignments,
-common provider token shapes and JWT-like fragments are replaced with [已遮蔽].
+common provider token shapes and JWT-like fragments are replaced with [redacted].
 Only the safe representation participates in counts; a masked match retains its
 original id and indexMasked:true. This is heuristic: unknown token forms can be
 missed and benign strings can match. Do not place secrets in identifiers.

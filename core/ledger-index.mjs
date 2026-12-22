@@ -1,7 +1,7 @@
 // The one set of credential shapes, used by the ledger's search projection and by
 // the source index. Heuristics, not a promise to identify every secret. No raw
 // secondary index or query cache is persisted here.
-export const MASK = '[已遮蔽]';
+export const MASK = '[redacted]';
 const names = 'key|token|secret|passw(?:or)?d|passphrase|pwd|cookie|authorization';
 const cjk = '密码|密碼|口令|密钥|密鑰|金钥|金鑰|令牌|权杖|權杖';
 export const secretField = name => new RegExp(names+'|'+cjk+'|^sig$','i').test(name);

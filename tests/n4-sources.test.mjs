@@ -68,7 +68,7 @@ test('AC-15: each CLI record, realpath boundaries, inherited turns, partial line
     assert.equal(search(c,own,q).total,0,q);
   for(const q of ['in-worktree','turn-one','turn-three']) {const h=find(c,bot,q);assert.ok(get(c,bot,h.id).text.includes(q));}
   const h=find(c,bot,'in-claude'), got=get(c,bot,h.id);
-  assert.equal(got.masked,true);assert.match(got.text,/已遮蔽/);assert.ok(!got.text.includes(value));
+  assert.equal(got.masked,true);assert.match(got.text,/redacted/);assert.ok(!got.text.includes(value));
   assert.equal(got.location.file,a);assert.deepEqual([got.location.line,got.location.offset],[1,0]);
   assert.equal(got.at,Date.parse(stamp)); assert.equal(got.version,'u');
   const bytes=readFileSync(join(c.dir,'index.sqlite'));for(const key of [value,value2,'sibling-secret','outside-turn'])

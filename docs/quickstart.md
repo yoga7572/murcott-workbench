@@ -21,8 +21,8 @@ Run every block of this page from the top directory of the Murcott checkout.
 
 ```sh
 M="$HOME/Library/Application Support/Murcott"     # ROOT: ledger, journals, checkouts
-P="$HOME/Desktop/library/murcott-try"             # a small project to try it on
-HC="$HOME/Documents/Codex/2026-12-21/agent-workbench/work/bin/herdr-core"
+P="$HOME/murcott-try"                             # a small project to try it on
+HC="/path/to/herdr-core"                          # https://github.com/herdrdev/herdr-core
 node --version                                    # v24 or newer
 command -v claude                                 # must print a path, not an alias
 ls -l "$HC"

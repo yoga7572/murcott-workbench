@@ -2,6 +2,19 @@
 
 Murcott is a lightweight workbench for people and coding agents to discuss a change, inspect the same candidate and keep delivery separate from acceptance.
 
+One agent writes a change, another reviews the same commit, and both work from your original words instead of each other's summaries. A local ledger keeps the request, the rulings, the candidates, the counterexamples and the receipts. The browser page shows them beside the conversation.
+
+## Status
+
+Early and built in the open since 21 December 2026, by one person working with coding agents.
+
+- Works in tests: the ledger, blind review lines, dispatch, search, the browser page, and the host's own checks on a delivered commit.
+- Tried once with a real Claude Code: it delivered a candidate. Sending that candidate back for rework, and a receipt from Codex, did not complete.
+- Not done: signed-in routing between devices. Only macOS has been used.
+- The host runs your check commands under your account, without a sandbox. Read [the quickstart](docs/quickstart.md) before pointing it at a real project.
+
+Terminals come from [herdr-core](https://github.com/herdrdev/herdr-core), a separate project that you install yourself.
+
 ## Run locally
 
 Use Node.js 24 with its built-in SQLite module. The command line needs no dependency install. This example creates an isolated local ledger with synthetic CSV export data.
@@ -47,3 +60,7 @@ To use the browser workbench with a real agent, follow the [quickstart](docs/qui
 For a review, share the repository, exact commit, file and symbol, decision reference and test result. Readers can inspect the same revision with `git show <commit>:<path>`. Keep personal chat, credentials and runtime databases outside version control.
 
 The ledger trusts the caller to bind identity and protect access to the files. A terminal status or a chat message cannot establish authorization. The local panel posts discussion only. Authenticated cross-device routing is still under development. The trusted panel host must supply `project` and `viewer` props; missing bindings disable reads and notes. The isolated demo explicitly opens project `demo` as `reviewer`, not as the owner. Panel labels support `locale` values `zh-CN` (default), `zh-TW`, and `en`.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Third-party notices are in [THIRD_PARTY.md](THIRD_PARTY.md).

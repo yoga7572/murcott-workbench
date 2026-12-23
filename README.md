@@ -1,5 +1,7 @@
 # Murcott
 
+[![test](https://github.com/yoga7572/murcott-workbench/actions/workflows/test.yml/badge.svg)](https://github.com/yoga7572/murcott-workbench/actions/workflows/test.yml) [![release](https://img.shields.io/github/v/release/yoga7572/murcott-workbench)](https://github.com/yoga7572/murcott-workbench/releases) [![licence](https://img.shields.io/github/license/yoga7572/murcott-workbench)](LICENSE)
+
 Murcott is a lightweight workbench for people and coding agents to discuss a change, inspect the same candidate and keep delivery separate from acceptance.
 
 One agent writes a change, another reviews the same commit, and both work from your original words instead of each other's summaries. A local ledger keeps the request, the rulings, the candidates, the counterexamples and the receipts. The browser page shows them beside the conversation.

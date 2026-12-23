@@ -40,7 +40,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
   let rev=clock(), origin=null, reachable=false, timer=null, beat=0, closed=false
 
   const changed=()=>{if(closed) return;rev++;for(const res of streams) res.write('data: '+JSON.stringify({rev})+'\n\n')}
-  const checks=createChecks({repo,ledger,fleet,released:recycle.released,...config.checks,changed,after})
+  const checks=createChecks({repo,ledger,fleet,released:recycle.released,releasedByOlder:recycle.releasedByOlder,...config.checks,changed,after})
   function once(key,make) {
     if(!cache.has(key)) {if(cache.size>=64) cache.delete(cache.keys().next().value);cache.set(key,make())}
     return cache.get(key)

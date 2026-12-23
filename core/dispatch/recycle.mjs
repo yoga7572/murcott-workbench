@@ -41,6 +41,8 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
     if(folderId(p)!==bound.get(p)) throw Error('recycle directory changed: '+p)
   }
   const safeRoot=()=>{try {ensure(dir);ensure(registry);return true} catch {return false}}
+  // Reading a past release needs the registry alone, so a replaced recycle folder does not hide it.
+  const readable=()=>{try {ensure(registry);return true} catch {return false}}
   const receipt=id=>join(registry,createHash('sha256').update(id).digest('hex'))
   const read=id=>{
     ensure(registry)
@@ -56,6 +58,7 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
   }
   const copyKey=(tree,id=stableId(tree.identity)??tree.identity??null)=>'copy:'+JSON.stringify([tree.repo,tree.cwd,tree.branch,id])
   function releasedCopy(tree) {
+    if(!readable()) return false
     const key=copyKey(tree), raw=copyKey(tree,tree.identity??null)
     if(read(key) || (key!==raw && read(raw))) return true
     if(tree.role!=='dev' || !stableId(tree.identity)) return false
@@ -63,17 +66,17 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
     // original copy key even after empty; require its separate completion receipt.
     if(!older) {
       older=new Map()
-      for(const e of readdirSync(registry,{withFileTypes:true})) if(e.isFile() && /^[a-f0-9]{64}$/.test(e.name)) {
+      for(const e of readdirSync(registry,{withFileTypes:true})) if(e.isFile() && /^[a-f0-9]{64}$/.test(e.name)) try {
         const row=JSON.parse(readFileSync(join(registry,e.name),'utf8')), k=row?.item?.copyKey
         if(typeof k!=='string' || !k.startsWith('copy:')) continue
         const [repo,cwd,branch,id]=JSON.parse(k.slice(5)), done=read(k)
         if(!stableId(id) || !done?.id || receipt('box:'+done.id)!==join(registry,e.name)) continue
         older.set(copyKey({repo,cwd,branch,identity:id}),k)
-      }
+      } catch {} // An unrelated damaged receipt is not evidence for any copy.
     }
     return older.has(key) && !!read(older.get(key))
   }
-  const released=(tree,ref,commit=null)=>!!ref && !!read('ref:'+ref)?.some(r=>(commit===null || commit===r.commit) &&
+  const released=(tree,ref,commit=null)=>!!ref && readable() && !!read('ref:'+ref)?.some(r=>(commit===null || commit===r.commit) &&
     r.cwd===tree.cwd && r.role===tree.role && r.branch===tree.branch && (r.identity==null && tree.identity==null || sameId(r.identity,tree.identity)))
   function finish(id,item) {
     if(!item.ref) return
@@ -166,20 +169,26 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
     }
     return sizes.get(id)
   }
-  function legacy() {
+  function legacyRows() {
     const out=[];if(!safeRoot()) return out
     for(const e of readdirSync(dir,{withFileTypes:true})) if(e.isDirectory()) try {
       if(read('box:'+e.name)) continue
       const box=boxOf(e.name), file=join(box,RECORD)
       if(!lstatSync(file).isFile()) continue
-      const {name,role}=JSON.parse(readFileSync(file,'utf8'))
+      const item=JSON.parse(readFileSync(file,'utf8')), {name,role,from,task}=item
       if(!['dev','review'].includes(role) || !name || basename(name)!==name || ['.','..'].includes(name)) continue
       const path=join(box,name)
-      if(lstatSync(path).isDirectory()) out.push({id:e.name,role,path,...LEGACY})
+      if(lstatSync(path).isDirectory()) out.push({entry:{id:e.name,role,path,...LEGACY,
+        ...(typeof from==='string' && from ? {from} : {}),...(typeof task==='string' && task ? {task} : {})},item})
     } catch {}
-    return out.sort((a,b)=>a.id.localeCompare(b.id))
+    return out
   }
-  return {dir,take,released,releasedCopy,legacy,
+  const legacy=()=>legacyRows().map(r=>r.entry).sort((a,b)=>a.id.localeCompare(b.id))
+  // Unregistered boxes can explain a skip, never authorize a check or a removal.
+  const releasedByOlder=(tree,ref)=>tree.role==='dev' && legacyRows().some(({item:i})=>
+    i.role==='dev' && !Object.hasOwn(i,'repo') && !Object.hasOwn(i,'copyKey') && i.ref===ref && i.from===tree.cwd &&
+    i.branch===tree.branch && i.name===basename(tree.cwd))
+  return {dir,take,released,releasedCopy,legacy,releasedByOlder,
     // `path` is where the folder is now.
     list:()=>items().map(({repo,name,...item})=>{
       const path=join(boxOf(item.id),name)
@@ -189,6 +198,7 @@ export function openRecycle(dir,{clock=Date.now,changed=()=>{},rename=renameSync
     other:path=>{ensure(dir);return statSync(path).dev!==statSync(dir).dev},
     // Deletes the named items and says which could not go. One that is gone already is no error.
     async empty(ids) {
+      if(!safeRoot()) return [...new Set(ids)].map(id=>({id,why:'recycle directory changed'}))
       const known=new Set(items().map(i=>i.id)), left=[]
       for(const id of new Set(ids)) if(known.has(id)) try {
         const box=boxOf(id), key='box:'+id

@@ -65,7 +65,7 @@ export async function runChecks({repo,commit,commands,path,seconds,signal,after=
 // The host's own checks of delivered candidates, one at a time. The commands come
 // from the owner's dispatch in the ledger and from nowhere else; what happened goes
 // back into the ledger. A separate observation is keyed by the exact check event.
-export function createChecks({repo,ledger,fleet,released=()=>false,path,auto,seconds,changed,after}) {
+export function createChecks({repo,ledger,fleet,released=()=>false,releasedByOlder=()=>false,path,auto,seconds,changed,after}) {
   const queue=new Map(), tried=new Set(), stop=new AbortController()
   const dir=join(ledger.dir,'check-observations')
   const key=id=>join(dir,createHash('sha256').update(id).digest('hex'))
@@ -84,6 +84,7 @@ export function createChecks({repo,ledger,fleet,released=()=>false,path,auto,sec
     try {
       // A released checkout was clean, and its branch still says where it stood.
       const gone=released(tree,dispatch.id,c.cand), here=!gone && existsSync(tree.cwd)
+      if(!here && !gone && releasedByOlder(tree,dispatch.id)) return 'released_by_older'
       if(!here && (!gone || said!==false)) return 'unreadable'
       if(here && tree.identity && !sameId(folderId(tree.cwd),tree.identity)) return 'unreadable'
       const now=here ? inspectCandidate(tree) : {commit:branchTip(tree),dirty:false}

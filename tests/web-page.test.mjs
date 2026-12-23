@@ -175,6 +175,17 @@ test("the recycle area names each folder with its source, time, size and place, 
   host.state.recycle.items = []; await reload(); assert.equal(button(""), undefined); assert.match($(".settings").textContent, /Recycle area.*Empty/);
   host.state.recycle.items = [item]; S.view = "task"; page.post(null); await reload();
 });
+test("legacy-only recycle entries name their source and offer no empty action", async () => {
+  const before = host.state.recycle, view = S.view;
+  try {
+    host.state.recycle = {days: 7, items: [], legacy: [{role: "dev", path: "/box/saved", from: "/trees/source", task: "T1"}]};
+    S.view = "settings"; await reload();
+    const section = all(".sheet").find(n => n.textContent.includes("/box/saved")); assert.ok(section);
+    assert.ok(section.textContent.includes("/trees/source")); assert.ok(section.textContent.includes(host.state.tasks[0].title));
+    assert.ok(section.textContent.includes("Left by an older version; not deleted automatically"));
+    assert.doesNotMatch(section.textContent, /Empty/); assert.equal(section.querySelector("button"), null);
+  } finally { host.state.recycle = before; S.view = view; await reload(); }
+});
 test("the terminal of an earlier round says so, in the chat and over the terminal", async () => {
   const c = card("d1"), tags = () => all(".tag").map(n => n.textContent); assert.deepEqual(tags(), []);
   c.earlier = true; await reload(); assert.ok(tags().length && tags().every(w => w === "Earlier round"));

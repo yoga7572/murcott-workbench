@@ -60,7 +60,7 @@ function copies() {
 let emptying = null;
 function recycled() {
   const r = S.state?.recycle; if (!r) return null;
-  const items = list(r.items), k = key("recycle"), b = busy(k), ids = items.map(x => x.id);
+  const items = list(r.items), legacy = list(r.legacy), k = key("recycle"), b = busy(k), ids = items.map(x => x.id);
   const go = items => { emptying = null; inlineWrite(k, "/ui/recycle/empty", {items}); };
   const ask = emptying && !b?.busy && !b?.retry ? box("div", "confirm", el("p", count("emptyAsk", emptying.length)),
     box("div", "actions", btn("yes-" + k, count("emptyYes", emptying.length), () => go(emptying), {cls: "small", off: !canWrite()}),
@@ -69,7 +69,7 @@ function recycled() {
   return box("section", "sheet",
     setting(tr("recycle"), tr("recycleNote", {n: num(r.days)}), ask || !items.length && !b ? null :
       btn(k, tr(b?.busy ? "busy" : b?.retry ? "retry" : "emptyRecycle"), () => { if (b?.retry) go(ids); else { emptying = ids; paint(); } }, {cls: "small", off: !canWrite() || !!b?.busy}),
-      items.length ? null : el("span", tr("recycleEmpty"), "small"), inlineIssue(k), ask),
+      items.length || legacy.length ? null : el("span", tr("recycleEmpty"), "small"), inlineIssue(k), ask),
     ...items.map(x => {
       const path = el("code", x.path), row = box("div", "setting", avatar(x.seat), box("div", "two", el("h2", taskRow(x.task)?.title ?? tr("task")),
         el("p", strings(seatName(x.seat), tr(x.role), tr("round", {n: num(x.gen)}), space(x.bytes)), "sub"),
@@ -77,7 +77,11 @@ function recycled() {
         btn("copy-" + x.id, tr("copyPath"), ev => copyText(x.path, ev.currentTarget, path), {cls: "small", i: "copy"}),
         box("p", "where small", el("span", tr("isAt")), path), box("p", "where small", el("span", tr("wasAt")), el("code", x.from)));
       row.dataset.key = "recycled-" + x.id; return row;
-    }));
+    }),
+    ...legacy.map(x => box("div", "setting", box("div", "two",
+      el("h2", tr("recycleLegacy")), x.task ? el("p", taskRow(x.task)?.title || x.task, "sub") : null,
+      box("p", "where small", el("span", tr("isAt")), el("code", x.path)),
+      x.from ? box("p", "where small", el("span", tr("wasAt")), el("code", x.from)) : null))));
 }
 export function settingsPage() {
   const waiting = writes.pending("settings"), field = S.pair && el("code", S.pair.url, "url");

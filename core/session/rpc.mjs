@@ -21,6 +21,7 @@ function capabilities(c) {
       && typeof v.shown === 'boolean' && nat(v.seq))
 }
 const subscribe = p => keys(p,['sessionId','cursor','capabilities']) && sid(p.sessionId) && opt(p.cursor,pos) && opt(p.capabilities,capabilities)
+const item = p => keys(p,['sessionId','itemId']) && sid(p.sessionId) && typeof p.itemId === 'string' && p.itemId.length > 0 && p.itemId.length <= 4096
 const hold = p => keys(p,['sessionId','holderId']) && sid(p.sessionId) && text(p.holderId)
 const catalog = p => keys(p,['agent','sessionId','worktree','waitForListing','savedOnly','relist','selectedModel'])
   && schema(P.StructuredAgent)(p.agent) && opt(p.sessionId,sid) && opt(p.worktree,text) && opt(p.selectedModel,text)
@@ -43,10 +44,11 @@ export function registerSessionRpc(host,sessions) {
     if (!valid(p)) throw new RpcError('invalid_argument','Invalid session parameters')
     try { return run(p,...args) } catch (err) {
       if (['agent_session_ownership_unknown','agent_session_identity_required'].includes(err?.code)) throw new RpcError(err.code,err.code)
+      if (err?.code === 'transcript_gone') throw new RpcError('invalid_argument',err.message)
       throw err
     }
   }
-  for (const [name,valid] of Object.entries({history,options:schema(P.OptionsParams),modelCatalog:catalog,send:schema(P.SendParams),
+  for (const [name,valid] of Object.entries({history,options:schema(P.OptionsParams),modelCatalog:catalog,send:schema(P.SendParams),item,
     handoffStatus:schema(P.OptionsParams)}))
     host.method('agentSession.'+name,checked(valid,p => sessions[name](p)))
   // What the original host answers too: watching a chat holds nothing, its CLI runs without a viewer.

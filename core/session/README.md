@@ -7,20 +7,30 @@
 | 席位證據 | 顯示 |
 |---|---|
 | UserPromptSubmit（本人或已配對發件匣） | driver 拆貼上標籤後的 user 訊息、running 回合；房間引文原樣。房間 operationId＝dedupeKey，本層 clientMessageId＝clientOperationId；兩者用畫面自己的 submission key 消除回顯。 |
-| 相符 Stop／延續 Stop | 有最後一句才寫 assistant；原回合 completed，補答另列；內部延續提示不是人的新訊息。StopFailure 中斷相符回合，不補寫回覆。 |
+| 相符 Stop／延續 Stop | 有最後一句才寫 assistant；原回合 completed，補答另列；內部延續提示不是人的新訊息。StopFailure 中斷相符回合，不補寫回覆，另加一列 status 說 CLI 回報的原因。 |
 | PermissionRequest／解除 | 工具名、要做的事（指令原樣；說明寫成一般文字；其他欄位逐行寫「欄位：內容」，不印 JSON）與按鈕（允許、本次會話都允許、拒絕、改到終端回答；「本次會話」只在 CLI 建議了加規則時才有）。按過的列寫所按的選項與本人；改到終端回答的列帶 `terminalTabId`（席位 ID），畫面據此給一顆切到那個分頁的按鈕；在終端答的寫「已在終端處理」，不說是准是拒；退出或失去席位則 cancelled，不稱准許。 |
-| 非許可 blocked／解除；結束、終端消失或替換 | 狀態文字列／刪除通知；未獲 Stop 的 running 回合為 unverifiable，無結束時間。 |
+| 非許可 blocked／解除；結束、終端消失或替換 | 狀態文字列／刪除通知；未獲 Stop 的 running 回合為 unverifiable，無結束時間，並加一列 status 說這一回合沒有做完。 |
 | PreToolUse | `tool-call` 列，`running`，輸入為截過的結構。 |
 | PostToolUse | 同列 `completed`；Bash 依序呈現 stdout、stderr（需要時以換行分隔），Read 取 file.content，其他或格式不符則顯示 JSON。沒有結果欄就不造輸出。 |
 | PostToolUseFailure | 同列 `failed`，有 error 才顯示；明確中斷才加 `endedAs:interrupted`。 |
-| 子代理本身、一般通知、無匹配／重複 hook | 不造工具、回覆或回合；只呈現驅動器的現況。working 僅 busy、permission 為真。 |
+| SubagentStart／SubagentStop 與子代理自己的工具 | 一列子代理：名稱、類型、狀態、最後一次工具、結束時的回報（`helpers.mjs`）。 |
+| 一般通知、無匹配／重複 hook | 不造工具、回覆或回合；只呈現驅動器的現況。working 僅 busy、permission 為真。 |
 
 **工具列。** 同一席位及非空白 tool_use_id 決定 itemId；原 ID 不改寫、原樣放入 callId。提示先配同席／CLI／prompt_id 的回合，否則用進行中的回合，最後才用整串。agent_id 放在列的 agentId，不假造父代理。只有結束也能獨立成列；缺合法識別改用該事件編號、不放 callId，不猜兩個檔是否同一次呼叫。相符結束修訂原列，sequence 不變；重送不加版。回合結束、終端消失或換席仍無結果時，列改為 `failed + endedAs:unverifiable`，不宣稱工具真的失敗或成功；若補到有編號的真正結果，可再修訂。舊讀者可能只顯示「失敗」。
 
-輸入、輸出各自入席位庫前限制 16 KiB／六層／每陣列 20 項／每字串 2,000 碼點，error 另限 4,096 碼點。截過的列標 shortened；輸出 head 是實際留下的原文前綴，byteLength 與 digest 對應完整原文，truncated 只表示顯示的輸出確有缺字。尾段不從終端或紀錄檔補讀；例如 stdout 已截掉時，後面的 stderr 不能假裝緊接在 head 裡。這不是脫敏或全文取回機制。先前版本的 observed 事件不回補；漏了 hook 也不能憑空推導工具。首次顯示依收件先後；事後才抵達的獨立結果不倒插到已顯示的訊息前。
+輸入、輸出各自入席位庫前限制 16 KiB／六層／每陣列 20 項／每字串 2,000 碼點，error 另限 4,096 碼點。截過的列標 shortened；輸出 head 是實際留下的原文前綴，byteLength 與 digest 對應完整原文，truncated 只表示顯示的輸出確有缺字。hook 截過的部分由 CLI 的對話檔補上（見下段），對話檔讀不到時維持截過的樣子；例如 stdout 已截掉時，後面的 stderr 不能假裝緊接在 head 裡。這不是脫敏機制。先前版本的 observed 事件不回補；漏了 hook 也不能憑空推導工具。首次顯示依收件先後；事後才抵達的獨立結果不倒插到已顯示的訊息前。
+
+**CLI 自己的對話檔。** 只讀本視窗席位的那一個檔：路徑取自該席位的 hook 事件，檔名須等於該次對話的識別，不接受頁面給的路徑，不列資料夾，只開唯讀（`transcript.mjs`）。認不得的行跳過並計數，有跳過就在聊天裡用一句話說明數量與 CLI 版本。兩個用處：
+
+- bot 的聊天：`said.mjs` 把回合中間說的話與工具全文合進同一份紀錄。hook 與對話檔誰先到不一定，兩邊互等最多 2 秒；等不到就照 hook 的內容顯示。列上只放前 16 KiB，記下在檔內的位置，`agentSession.item` 再回去讀整筆；檔案已不在時明確拒絕。
+- 專案分頁切到聊天：`native-chat.mjs` 的 `nativeChat.readSession`／`subscribe` 直接給畫面解好的對話，檔案有增加就補送。目前只認得 Claude 的格式，其他 CLI 明確拒絕。
+
+**圖片與檔案。** `attachments.mjs` 收 `clipboard.*` 與 `agentSessionAttachment.*` 的上傳，存到狀態夾的 `agent-session-attachments/`。送出時 bot 的聊天在訊息前加 `@"路徑"`，這是 CLI 原生的引用寫法，原句會原樣回報，所以收據對得上。只交出本主機自己收下的檔。
+
+**聊天能力。** `abilities.mjs` 只列已安裝的 CLI 並只宣稱做得到的事；主機不能從畫面新建這種會話，`createSupport` 回不支援並附原因，兩個沒有來源的訂閱明確拒絕。
 
 **CLI 不在了的會話。** 選用的 `chatOf(id)` 回 `{live(),reopen()}`，表示這個會話的 CLI 可以由主機重開（bot 自己的聊天）；其他會話回 null，維持原樣：沒有席位就拒絕讀寫、訂閱收到 end。可重開的會話在席位沒了之後照樣能讀、訂閱不中斷，未完的回合記為 unverifiable。這時送話：先驗 fence 與內容，再 `reopen()`，同一個操作只入列一次；重開期間同一操作再來，等同一次重開並拿到同一張回條。重開失敗回 `agent_session_owner_restart_failed`，什麼都不留，可用原文再送。主機讓新的 CLI 接續原來的對話；`SessionStart` 說它是新開的（`startup`、`clear`）而上面已有回合時，加一列 status 說明 CLI 不記得先前內容，接續成功不加任何列。因為換許可模式而重開時，主機呼叫 `renewed({sessionId,seatId,mode})`，加一列 status 寫明改成哪個模式，每個席位只寫一次。舊席位上還沒有結果的訊息，由舊席位的發件匣補上結果。
 
-**讀寫。** 資料庫世代不隨 CLI 重開；每會話的變更序號遞增，列以首次位置排序、修訂不移位。保留最近 512 次變更供游標追補，不刪歷史列。無游標送 snapshot；有效游標送 batch（可為空），過舊、超前或跨世代以 reset＋尾頁重建。fence 是正整數，會話綁定、主機重開及 CLI SessionStart 時更新。send 先驗指紋、重放固定回條，再驗席位與 fence；跨庫先記意圖，只用驅動器排純文字，不確定不補送。queued/sending → pending，取得終端 turn → accepted，failed/cancelled → rejected（從聊天頁送的附 `rejection:{kind:'notDelivered'}`，畫面寫「沒有送達，請再送一次」），unknown 保留。停止、回答許可、回答提問、變更許可模式各走 `answers.mjs`；變更模型、附件、技能一律正式拒絕並說原因。從聊天送的斜線指令沒有回合可對，那句話與一列說明留在聊天裡。options 僅顯示已知模型；modelCatalog 回 unknown。
+**讀寫。** 資料庫世代不隨 CLI 重開；每會話的變更序號遞增，列以首次位置排序、修訂不移位。保留最近 512 次變更供游標追補，不刪歷史列。無游標送 snapshot；有效游標送 batch（可為空），過舊、超前或跨世代以 reset＋尾頁重建。fence 是正整數，會話綁定、主機重開及 CLI SessionStart 時更新。send 先驗指紋、重放固定回條，再驗席位與 fence；跨庫先記意圖，只用驅動器排純文字，不確定不補送。queued/sending → pending，取得終端 turn → accepted，failed/cancelled → rejected（從聊天頁送的附 `rejection:{kind:'notDelivered'}`，畫面寫「沒有送達，請再送一次」），unknown 保留。停止、回答許可、回答提問、變更許可模式各走 `answers.mjs`；變更模型、技能一律正式拒絕並說原因。從聊天送的斜線指令沒有回合可對，那句話與一列說明留在聊天裡。options 僅顯示已知模型；modelCatalog 回 unknown。
 
-**未提供。** 只註冊上述讀寫、subscribeStatus、四項回答（`respondToApproval`、`respondToQuestion`、`cancel`、`setOption`）、一項拒絕（`setTargetSelection`），以及三個固定答案：hold 回 `{held:true}`、release 回 `{released:true}`（原主機也不因此做事），handoffStatus 對認得的會話回 owner `native`、idle，不認得就拒絕。排隊編輯、搜尋、指令、單列、重繞、命名、睡眠、重啟、用量、工具等皆未註冊，對應控制不可用；主機須自己處理未知方法（此基準預設 unary 回 null）。不宣告未實作的能力、不讀私人紀錄、不替本人決定許可。未記入 hook 表的短暫終端狀態，停機期間無法還原；只補可證明的事件及現在。只驗證了供應的畫面資料函式與假終端，沒有驗證實際按鈕、傳輸框大小或 macOS。
+**未提供。** 只註冊上述讀寫、item、subscribeStatus、四項回答（`respondToApproval`、`respondToQuestion`、`cancel`、`setOption`）、一項拒絕（`setTargetSelection`），以及三個固定答案：hold 回 `{held:true}`、release 回 `{released:true}`（原主機也不因此做事），handoffStatus 對認得的會話回 owner `native`、idle，不認得就拒絕。排隊編輯、搜尋、指令、重繞、命名、睡眠、重啟、用量、工具等皆未註冊，對應控制不可用；主機須自己處理未知方法（此基準預設 unary 回 null）。不宣告未實作的能力、不讀本視窗席位以外的對話檔、不替本人決定許可。未記入 hook 表的短暫終端狀態，停機期間無法還原；只補可證明的事件及現在。只驗證了供應的畫面資料函式與假終端，沒有驗證實際按鈕、傳輸框大小或 macOS。

@@ -4,6 +4,7 @@ import { stat } from 'node:fs/promises'
 import { basename, isAbsolute } from 'node:path'
 import { homedir } from 'node:os'
 import { RpcError } from '../rpc/host.mjs'
+import { fitGroups, orderTabs, placeTab, splitGroup } from './groups.mjs'
 import { fitLayout, leaves, splitLeaf } from './layout.mjs'
 
 // How many closed panes a workspace remembers, for the page to know them by.
@@ -20,10 +21,12 @@ export async function localCwd(id) {
   const path = id.slice(id.indexOf('::') >= 0 ? id.indexOf('::') + 2 : 0)
   return isAbsolute(path) && (await stat(path).catch(() => null))?.isDirectory() ? path : homedir()
 }
-// A local default palette, not a claim about the user's desktop theme.
-const names = 'background foreground cursor cursorAccent selectionBackground selectionForeground black red green yellow blue magenta cyan white brightBlack brightRed brightGreen brightYellow brightBlue brightMagenta brightCyan brightWhite'.split(' ')
-const values = '#171819 #dbdce0 #dbdce0 #171819 #405170 #ffffff #222222 #d66b6b #75bb91 #d9b873 #729be5 #b28dd4 #69b6bb #d0d0d0 #666666 #ff9292 #95dfb2 #fadc95 #a4c5ff #d5b6fa #92dbdd #ffffff'.split(' ')
-const terminalTheme = { mode: 'dark', theme: Object.fromEntries(names.map((k,i) => [k, values[i]])) }
+// How many closed tabs of a workspace can be opened again.
+const REMEMBERED = 10
+// How a terminal that no tab leads to is named to the page.
+const STRAY = 'stray:'
+// A title the person gave: one line, and nothing when it is only blanks.
+const given = title => typeof title === 'string' && title.replace(/\p{Cc}+/gu, ' ').trim().slice(0, 512) || null
 
 export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids = randomUUID, clock = Date.now, agents = null,
   nameOf = () => null }) {
@@ -33,7 +36,12 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
   // Panes whose program is being ended. The page takes a pane away as it asks for this and saves its
   // layout at once; if the answer to that still named the pane, the page would draw it again, dead.
   const closing = new Set()
+  // Terminals that run and are not in the book yet: whoever empties the workspace waits for them.
+  const starting = new Map()
+  // Workspaces whose folder is being taken away: nothing new is started there meanwhile.
+  const leaving = new Set()
   db.exec('CREATE TABLE IF NOT EXISTS pane_books (worktree TEXT PRIMARY KEY, state TEXT NOT NULL)')
+  db.exec('CREATE TABLE IF NOT EXISTS pane_view (id INTEGER PRIMARY KEY CHECK (id=1), colors TEXT NOT NULL)')
   const load = key => {
     const row = db.prepare('SELECT state FROM pane_books WHERE worktree=?').get(key)
     return row ? JSON.parse(row.state) : { key, epoch: 'empty:0', version: 0, group: null, active: null, panes: [] }
@@ -43,6 +51,15 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     const agentStatus = agents?.status(p.parent, { tabId: p.parent, leafId: p.leaf, terminal: p.public, worktreeId: b.key })
     return agentStatus ? { agentStatus } : {}
   }
+  const chatIds = b => (b.chats ?? []).map(c => chatTab(c.sessionId))
+  const tabIds = b => [...new Set(b.panes.map(p => p.parent))]
+  const grouped = b => fitGroups(b, chatIds(b), tabIds(b))
+  const pinned = (b, id) => !!(b.props?.[id]?.isPinned || chatOf(b, id)?.pinned)
+  // What the person picked for a tab, as the page wants it: a word that is absent is a thing not set.
+  const looks = (b, id) => {
+    const { color, isPinned, viewMode } = b.props?.[id] ?? {}
+    return { ...(color ? { color } : {}), ...(isPinned ? { isPinned: true } : {}), ...(viewMode ? { viewMode } : {}) }
+  }
   function project(b, { associations = true } = {}) {
     if (closing.size) {
       b = { ...b, panes: b.panes.map(p => ({ ...p })) }
@@ -51,17 +68,17 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     // The person's own title first; then the workspace's name as it is now, where the host knows one.
     const name = nameOf(b.key)
     const chats = (b.chats ?? []).map(c => ({ type: 'agent-session', id: chatTab(c.sessionId), title: name || c.title,
-      sessionId: c.sessionId, agent: c.agent, isActive: chatTab(c.sessionId) === b.active, ...(c.pinned ? { isPinned: true } : {}) }))
+      sessionId: c.sessionId, agent: c.agent, isActive: chatTab(c.sessionId) === b.active, ...looks(b, chatTab(c.sessionId)), ...(c.pinned ? { isPinned: true } : {}) }))
     const tabs = [...chats, ...b.panes.map(p => ({ type: 'terminal', id: p.parent + '::' + p.leaf, parentTabId: p.parent, leafId: p.leaf,
-      title: p.custom || name || p.title, customTitle: p.custom, ptyId: p.pty, incarnationId: p.inc, terminalTheme: structuredClone(terminalTheme),
+      title: p.custom || name || p.title, customTitle: p.custom, ptyId: p.pty, incarnationId: p.inc, ...looks(b, p.parent),
       parentLayout: structuredClone(p.layout), isActive: p.parent === b.active && p.leaf === p.layout.activeLeafId, status: 'ready', terminal: p.public,
       ...(p.agent ? { launchAgent: p.agent, ...working(b, p) } : {}) }))]
-    const selected = tabs.find(t => t.isActive)
+    const selected = tabs.find(t => t.isActive), { groups, tree, group } = grouped(b)
     const out = { worktree: b.key, publicationEpoch: b.epoch, snapshotVersion: b.version,
-      activeGroupId: selected ? b.group : null, activeTabId: selected?.id ?? null, activeTabType: selected?.type ?? null, tabs }
+      activeGroupId: selected ? group : null, activeTabId: selected?.id ?? null, activeTabType: selected?.type ?? null, tabs }
     if (tabs.length) {
-      out.tabGroups = [{ id: b.group, activeTabId: b.active, tabOrder: [...chats.map(c => c.id), ...new Set(b.panes.map(p => p.parent))] }]
-      out.tabGroupLayout = { type: 'leaf', groupId: b.group }
+      out.tabGroups = groups.map(g => ({ id: g.id, activeTabId: g.active, tabOrder: g.tabs }))
+      out.tabGroupLayout = tree
     }
     // A pane that is only missing here is one the page thinks was lost, and it puts it back, dead. These
     // are the ones that were closed.
@@ -79,6 +96,10 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       b = load(key)
       changed = edit(b)
       if (changed) {
+        // Whatever was said about a tab goes with it.
+        const there = new Set([...chatIds(b), ...tabIds(b)])
+        if (b.props) b.props = Object.fromEntries(Object.entries(b.props).filter(([id]) => there.has(id)))
+        if (b.groups) Object.assign(b, grouped(b))
         ++b.version
         b.epoch = 'pane:' + clock().toString(36) + ':' + b.version + ':' + ids()
         db.prepare('INSERT OR REPLACE INTO pane_books(worktree,state) VALUES (?,?)').run(key, JSON.stringify(b))
@@ -138,6 +159,8 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     }
     throw fault('terminal_handle_stale')
   }
+  // The tab a request names, by its own id or by the id of one of its rows.
+  const tabOf = (b, tabId) => chatOf(b, tabId) ? tabId : pick(b, tabId)?.parent
   const pick = (b, tabId, leafId) => b.panes.find(p =>
     (p.parent === tabId || p.parent + '::' + p.leaf === tabId) && (!leafId || leafId === p.leaf))
   const watch = (key, fn) => {
@@ -150,20 +173,181 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     return () => watchers.delete(w)
   }
   // Ends these panes' programs. Those that did end leave the book even when another one would not.
-  async function closePanes(key, panes) {
+  async function closePanes(key, panes, also = () => {}) {
     for (const p of panes) closing.add(p.public)
     const results = await Promise.allSettled(panes.map(async p => terminals.kill(p.handle)))
     for (const p of panes) closing.delete(p.public)
     const ended = panes.filter((_, i) => results[i].status === 'fulfilled')
     // One that would not end is shown again, so that is a change too.
-    const b = change(key, b => remove(b, x => ended.some(p => p.public === x.public)) || ended.length < panes.length)
+    const b = change(key, b => {
+      if (ended.length === panes.length) also(b)
+      return remove(b, x => ended.some(p => p.public === x.public)) || ended.length < panes.length
+    })
     // Only the pane the agent runs in is its seat; a shell split off beside it is not.
     for (const p of ended) if (p.agent) void agents?.left(p.parent)
     const failed = results.find(r => r.status === 'rejected')
     if (failed) throw failed.reason
     return b
   }
-  async function createOne(params, { chat, start } = {}) {
+  const plainTitle = key => basename(key.split('::').at(-1)) || 'Terminal'
+  // While `make` runs, the workspace has a terminal on its way.
+  function begun(key, make) {
+    if (leaving.has(key)) throw new RpcError('workspace_leaving', 'This workspace is being removed, so nothing new is started in it.')
+    const under = starting.get(key) ?? new Set(), made = make()
+    starting.set(key, under.add(made))
+    const over = () => { under.delete(made); if (!under.size) starting.delete(key) }
+    made.then(over, over)
+    return made
+  }
+  // Terminals the backend still runs for a workspace of this book that no tab leads to: a stop that
+  // failed, a host that went away in between. Null while one is starting, which looks just the same.
+  async function strays(keys) {
+    const known = new Map(books().map(b => [b.key, new Set(b.panes.map(p => p.handle))]))
+    const all = await terminals.list()
+    return all.filter(t => { const key = t.labels?.worktree
+      return t.alive !== false && known.has(key) && (!keys || keys.has(key)) && !starting.has(key) && !known.get(key).has(t.handle) && !inBook(t.handle) })
+  }
+  const inBook = handle => books().some(b => b.panes.some(p => p.handle === handle))
+  // Ends everything that runs for these workspaces, also what no tab shows. When one will not end this
+  // fails and says so, so that nothing is taken away from under a program.
+  async function empty(keys) {
+    let ended = 0
+    const failed = []
+    for (const key of keys) {
+      while (starting.has(key)) await Promise.allSettled(starting.get(key))
+      const { panes } = load(key)
+      if (panes.length) await closePanes(key, panes).then(() => { ended += panes.length }, e => { ended += panes.length - load(key).panes.length; failed.push(e) })
+    }
+    for (const t of await strays(new Set(keys))) await Promise.resolve(terminals.kill(t.handle)).then(() => { ended++ }, e => failed.push(e))
+    if (failed.length) throw new RpcError('terminals_not_stopped', `A terminal in this workspace could not be stopped (${failed[0]?.message ?? failed[0]}), so nothing was removed.`)
+    return ended
+  }
+  // What it takes to open a closed tab again. A bot's or a member's seat is not kept: its chat starts it.
+  async function remember(key, b, p) {
+    if (p.agent && key.startsWith('folder:')) return
+    const here = p.agent ? null : (await Promise.resolve(terminals.inspect?.(p.handle)).catch(() => null))?.foreground?.cwd
+    const { groups } = grouped(b), group = groups.find(g => g.tabs.includes(p.parent))
+    return { cwd: typeof here === 'string' && isAbsolute(here) ? here : p.cwd, title: p.custom, props: b.props?.[p.parent],
+      group: group.id, index: group.tabs.indexOf(p.parent), ...(p.agent ? { agent: p.agent, seat: p.parent } : {}) }
+  }
+  async function closeShown(key, panes) {
+    const now = load(key), whole = panes.length === now.panes.filter(p => p.parent === panes[0].parent).length
+    const kept = whole ? await remember(key, now, panes.find(p => p.agent) ?? panes.find(p => p.leaf === p.layout.activeLeafId) ?? panes[0]) : null
+    return closePanes(key, panes, b => { if (kept) b.closed = [...(b.closed ?? []), kept].slice(-REMEMBERED) })
+  }
+  async function reopen({ worktree }) {
+    const key = worktreeId(worktree)
+    let last
+    change(key, b => { last = b.closed?.at(-1); if (last) b.closed = b.closed.slice(0, -1); return !!last })
+    if (!last) return { reopened: false }
+    const there = (await stat(last.cwd).catch(() => null))?.isDirectory()
+    try {
+      const { tab, frameSeq } = await begun(key, () => createOne({ worktree, title: last.title, ...(last.agent ? { agent: last.agent } : {}) }, {
+        ...(there ? { cwd: last.cwd } : {}), ...(last.seat ? { start: { after: last.seat } } : {}),
+        then: (b, parent) => {
+          if (last.props) b.props = { ...b.props, [parent]: last.props }
+          const now = grouped(b)
+          Object.assign(b, placeTab(now, parent, now.groups.find(g => g.id === last.group)?.id ?? now.group, last.index))
+        } }))
+      return { reopened: true, tabId: tab.parentTabId, frameSeq }
+    } catch (e) { change(key, b => { b.closed = [...(b.closed ?? []), last].slice(-REMEMBERED); return true }); throw e }
+  }
+  function move({ worktree, tabId, targetGroupId, kind, tabOrder, index, splitDirection }) {
+    const b = change(worktreeId(worktree), b => {
+      const id = tabOf(b, tabId), now = grouped(b)
+      if (!id) throw fault('tab_not_found')
+      const target = now.groups.find(g => g.id === targetGroupId)
+      if (kind === 'reorder') {
+        // The page may know the group by a name of its own; the tab says which one is meant.
+        const own = now.groups.find(g => g.tabs.includes(id)), order = Array.isArray(tabOrder) ? tabOrder.map(x => tabOf(b, x)).filter(Boolean) : []
+        if ((target && target !== own) || !order.includes(id)) throw fault('invalid_tab_order')
+        Object.assign(b, orderTabs(now, own.id, order))
+      } else if (!target) throw fault('target_group_not_found')
+      else if (kind === 'move-to-group') { Object.assign(b, placeTab(now, id, target.id, index)); b.active = id }
+      else if (kind === 'split' && ['left', 'right', 'up', 'down'].includes(splitDirection)) {
+        const split = splitGroup(now, id, target.id, splitDirection, ids())
+        if (!split) throw new RpcError('invalid_tab_move', 'This is the only tab of its group, so there is nothing to split it from.')
+        Object.assign(b, split); b.active = id
+      } else throw fault('invalid_tab_move')
+      return true
+    })
+    return { moved: true, frameSeq: b.version }
+  }
+  // One pane of a split tab becomes a tab of its own. The page names the new tab. The answer is a
+  // refusal rather than an error where the page then puts the pane back.
+  function movePane({ worktree, sourceTabId, targetTabId, leafId, targetGroupId, index }) {
+    let no = null, moved
+    const b = change(worktreeId(worktree), b => {
+      const p = pick(b, sourceTabId, leafId), refuse = why => { no = why; return false }
+      if (!p) return refuse('not_held')
+      if (typeof targetTabId !== 'string' || !targetTabId || targetTabId.includes(':')) return refuse('invalid_request')
+      if (tabOf(b, targetTabId)) return refuse('target_tab_exists')
+      if (!b.panes.some(x => x !== p && x.parent === p.parent)) return refuse('last_pane')
+      // The seat of an agent goes by the id of its tab (core/agent/service.mjs).
+      if (p.agent) return refuse('agent_pane')
+      const source = p.parent, now = grouped(b), home = now.groups.find(g => g.id === targetGroupId) ?? now.groups.find(g => g.tabs.includes(source))
+      b.panes = b.panes.filter(x => x !== p)
+      b.panes.splice(b.panes.findLastIndex(x => x.parent === source) + 1, 0, p)
+      p.parent = targetTabId
+      p.layout = { root: { type: 'leaf', leafId: p.leaf }, activeLeafId: p.leaf, expandedLeafId: null }
+      arrange(b, targetTabId); arrange(b, source)
+      const after = home.tabs.indexOf(source)
+      Object.assign(b, placeTab(now, targetTabId, home.id, index ?? (after < 0 ? undefined : after + 1)))
+      b.active = targetTabId
+      moved = p
+      return true
+    })
+    return no ? { status: 'refused', reason: no } : { status: 'moved', ptyId: moved.pty, frameSeq: b.version }
+  }
+  function describe({ worktree, tabId, color, isPinned, viewMode, customTitle }) {
+    const b = change(worktreeId(worktree), b => {
+      const id = tabOf(b, tabId), chat = chatOf(b, tabId)
+      if (!id) throw fault('tab_not_found')
+      if (chat && customTitle !== undefined) throw new RpcError('invalid_argument', 'A chat goes by the name of its bot. Rename the bot instead.')
+      if (chat?.pinned && isPinned === false) throw new RpcError('invalid_argument', 'The chat of a bot stays pinned.')
+      const props = { ...b.props?.[id], ...(color !== undefined ? { color } : {}), ...(isPinned !== undefined ? { isPinned } : {}),
+        ...(viewMode !== undefined ? { viewMode } : {}) }
+      const before = JSON.stringify([b.props?.[id] ?? {}, b.panes.map(p => p.custom)])
+      if (customTitle !== undefined) entitle(b, id, customTitle)
+      if (before === JSON.stringify([props, b.panes.map(p => p.custom)])) return false
+      const turned = !!props.isPinned !== !!b.props?.[id]?.isPinned
+      b.props = { ...b.props, [id]: props }
+      // As the page draws it: the pinned ones stand first, and one that changes sides goes to the border.
+      if (turned) {
+        const now = grouped(b), home = now.groups.find(g => g.tabs.includes(id)), others = home.tabs.filter(x => x !== id)
+        Object.assign(b, orderTabs(now, home.id, [...others.filter(x => pinned(b, x)), id, ...others.filter(x => !pinned(b, x))]))
+      }
+      return true
+    })
+    return { updated: true, frameSeq: b.version }
+  }
+  // A tab has one name, however many panes it has. Without the person's own it goes by the workspace again.
+  const entitle = (b, parent, title) => { for (const p of b.panes) if (p.parent === parent) Object.assign(p, { custom: given(title), title: plainTitle(b.key) }) }
+  function rename(terminal, title) {
+    const { worktree, parent } = lookup(terminal)
+    change(worktree, b => { const was = JSON.stringify(b.panes); entitle(b, parent, title); return was !== JSON.stringify(b.panes) })
+    return { rename: { handle: terminal, tabId: parent, title: given(title) } }
+  }
+  // The page saw a terminal end and wants its pane gone. Only what is really over goes.
+  async function settleEnded({ worktree, tabId, terminal }) {
+    const key = worktreeId(worktree), p = load(key).panes.find(p => terminal ? p.public === terminal : p.parent === tabId)
+    if (!p) throw fault('tab_not_found')
+    if ((await terminals.inspect(p.handle))?.alive === true) {
+      return { closed: false, refused: true, refusalReason: 'live-host-pty', snapshotRepublished: true }
+    }
+    const b = change(key, b => remove(b, x => x.public === p.public))
+    if (p.agent) void agents?.left(p.parent)
+    return { closed: true, publicationEpoch: b.epoch, snapshotVersion: b.version, frameSeq: b.version }
+  }
+  // Every running terminal of the person's workspaces, whether or not a tab leads to it.
+  async function inventory(key) {
+    const rows = books().filter(b => !key || b.key === key).flatMap(b => b.panes.map(p => ({ handle: p.handle, terminal: p.public, ptyId: p.pty,
+      incarnationId: p.inc, worktree: b.key, parent: p.parent, leaf: p.leaf, cwd: p.cwd, title: p.custom || nameOf(b.key) || p.title, agent: p.agent ?? null })))
+    const lost = (await strays(key ? new Set([key]) : null)).map(t => ({ handle: t.handle, terminal: STRAY + t.handle, ptyId: null, incarnationId: null,
+      worktree: t.labels.worktree, parent: t.labels.parentTabId ?? '', leaf: t.labels.leafId ?? '', cwd: t.cwd, title: null, agent: null, stray: true }))
+    return [...rows, ...lost]
+  }
+  async function createOne(params, { chat, start, cwd: at, then } = {}) {
     const key = worktreeId(params.worktree)
     // A wish, not an address. Before the page has the host's group it makes one of its own, keeps it, and
     // names it here; it then puts the new tab there itself. As in the original host, a group this book does
@@ -178,14 +362,14 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     }
     if (agent && (typeof agent !== 'string' || (params.launchAgent || agent) !== agent ||
         typeof (params.agentPrompt ?? '') !== 'string')) throw fault('unsupported_terminal_launch')
-    const cwd = await resolveCwd(key), parent = ids(), leaf = ids()
+    const cwd = at ?? await resolveCwd(key), parent = ids(), leaf = ids()
     const create = ({ labels, ...launch } = {}) => terminals.create({ cwd, cols: 80, rows: 24, ...launch,
       labels: { worktree: key, parentTabId: parent, leafId: leaf, ...labels } })
     const { handle } = await (agent ? agents.launch({ ...start, id: parent, agent, prompt: params.agentPrompt }, create) : create())
     if (typeof handle !== 'string' || !handle) throw fault('invalid_terminal_handle')
     const pty = key + '@@' + ids(), inc = ids()
     const p = { parent, leaf, pty, inc, handle, ...(agent ? { agent } : {}), public: 'term_' + ids(), cwd,
-      title: params.title?.trim() || basename(key.split('::').at(-1)) || 'Terminal', custom: params.title?.trim() || null,
+      title: plainTitle(key), custom: given(params.title),
       layout: { root: { type: 'leaf', leafId: leaf }, activeLeafId: leaf, expandedLeafId: null, ptyIdsByLeafId: { [leaf]: pty } } }
     const b = change(key, b => {
       b.group ??= ids()
@@ -193,7 +377,15 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       const after = pick(b, params.afterTabId)
       b.panes.splice(after ? b.panes.findLastIndex(p => p.parent === after.parent) + 1
         : chatOf(b, params.afterTabId) ? 0 : b.panes.length, 0, p)
+      if (b.groups) {
+        const now = grouped(b), home = now.groups.find(g => g.id === params.targetGroupId) ??
+          now.groups.find(g => g.tabs.includes(tabOf(b, params.afterTabId))) ?? now.groups.find(g => g.id === now.group)
+        const at = home.tabs.indexOf(tabOf(b, params.afterTabId)), was = home.active
+        Object.assign(b, placeTab(now, parent, home.id, at < 0 ? undefined : at + 1))
+        if (b.active && params.select === false) b.groups.find(g => g.id === home.id).active = was
+      }
       if (!b.active || params.select !== false) b.active = parent
+      then?.(b, parent)
       return true
     })
     return { tab: project(b).tabs.find(t => t.parentTabId === parent),
@@ -235,6 +427,9 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     return { split: { handle: p.public, tabId: p.parent, paneRuntimeId: -1, leafId: leaf }, frameSeq: b.version }
   }
   try {
+    const colors = db.prepare('SELECT colors FROM pane_view').get()
+    // Before the first terminal of this run: a bot can be started before the page has said anything.
+    if (colors) await terminals.setDisplay?.(JSON.parse(colors.colors))
     const live = new Set((await terminals.list()).filter(t => t.alive !== false).map(t => t.handle))
     for (const b of books()) change(b.key, current => remove(current, p => !live.has(p.handle)))
     // A tab with an agent is a seat of the same id. When the seat's state changes, so has the workspace.
@@ -246,22 +441,40 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
 
   return {
     lookup, clock,
+    agentState: r => agents?.status(r.parent, { tabId: r.parent, leafId: r.leaf, terminal: r.terminal, worktreeId: r.worktree })?.state ?? null,
     list: ({ worktree }) => project(load(worktreeId(worktree))),
     subscribe: ({ worktree }, fn) => watch(worktreeId(worktree), fn),
     subscribeAll: fn => watch(undefined, fn),
     listAll: () => ({ snapshots: books().map(b => project(b)) }),
-    split: splitPane,
+    split: async params => { const { worktree } = lookup(params.terminal); return begun(worktree, () => splitPane(params)) },
+    inventory, move, movePane, rename, reopen, settleEnded, setProps: describe,
+    // True when the terminals really have these colours now.
+    async setColors(colors) {
+      if (!terminals.setDisplay || await terminals.setDisplay(colors) !== true) return false
+      db.prepare('INSERT OR REPLACE INTO pane_view(id,colors) VALUES (1,?)').run(JSON.stringify(colors))
+      return true
+    },
+    stopAll: ({ worktree }) => empty([worktreeId(worktree)]),
+    // For whoever takes folders away: everything that runs for them is ended, and nothing new starts until
+    // `release` is called. `of`: a workspace's id, or { repoId } for all workspaces of a project.
+    async vacate(of) {
+      const keys = typeof of === 'string' ? [of] : [...new Set([...books().map(b => b.key), ...starting.keys()])].filter(key => key.startsWith(of.repoId + '::'))
+      for (const key of keys) leaving.add(key)
+      const release = () => { for (const key of keys) leaving.delete(key) }
+      try { await empty(keys) } catch (e) { release(); throw e }
+      return { release, forget: () => { for (const key of keys) if (load(key).closed) change(key, b => { delete b.closed; return true }) } }
+    },
     // Opening a workspace that has no tab, the page asks for its first terminal from two places at
     // once (seen in the real window: two identical calls 10 ms apart). A backend that takes a moment
     // to start a shell would give it two tabs, so the second caller gets the first one's tab.
     // `chat` is the host's own second argument, never part of a request: the chat's tab and the
     // terminal it speaks through appear in one change, so the page never draws one without the other.
     // `start`: which seat this one takes over from and what the person picked (core/agent/service.mjs).
-    createTerminal(params, extra) {
+    async createTerminal(params, extra) {
       const key = worktreeId(params.worktree)
       const first = !params.agent && !params.title && !params.afterTabId && !load(key).panes.length
-      if (!first) return createOne(params, extra)
-      if (!opening.has(key)) opening.set(key, createOne(params, extra).finally(() => opening.delete(key)))
+      if (!first) return begun(key, () => createOne(params, extra))
+      if (!opening.has(key)) opening.set(key, begun(key, () => createOne(params, extra)).finally(() => opening.delete(key)))
       return opening.get(key)
     },
     showChat: ({ worktree, ...chat }) => { change(worktreeId(worktree), b => putChat(b, chat)) },
@@ -309,13 +522,19 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       const chat = chatOf(now, tabId), p = pick(now, tabId, leafId)
       if (!chat && !p) throw fault('tab_not_found')
       const b = chat ? dropChat(key, tabId)
-        : await closePanes(key, leafId || tabId !== p.parent ? [p] : panes.filter(x => x.parent === p.parent))
+        : await closeShown(key, leafId || tabId !== p.parent ? [p] : panes.filter(x => x.parent === p.parent))
       return { closed: true, publicationEpoch: b.epoch, snapshotVersion: b.version, frameSeq: b.version }
     },
     async closeTerminal(terminal) {
-      const { worktree } = lookup(terminal)
-      await closePanes(worktree, load(worktree).panes.filter(p => p.public === terminal))
-      return { close: { handle: terminal, closed: true } }
+      if (terminal?.startsWith?.(STRAY)) {
+        const stray = (await strays()).find(t => STRAY + t.handle === terminal)
+        if (!stray) throw fault('terminal_handle_stale')
+        await terminals.kill(stray.handle)
+        return { close: { handle: terminal, closed: true, ptyKilled: true } }
+      }
+      const { worktree, parent } = lookup(terminal)
+      await closeShown(worktree, load(worktree).panes.filter(p => p.public === terminal))
+      return { close: { handle: terminal, tabId: parent, closed: true, ptyKilled: true } }
     },
     close() { watchers.clear(); db.close() }
   }

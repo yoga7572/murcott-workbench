@@ -150,10 +150,27 @@ const SH={argv:['/bin/sh'],cols:80,rows:24}
 // Marks are typed in two halves, so that the echo of the command never matches.
 const say=(v,text)=>v.type(`printf 'EN%s\\n' "D:${text}:"\r`)
 
+test('colours: new views open with them, the shown ones hear of a change once, and one still opening gets the last',{timeout:STUCK},async t=>{
+  const terminals=fake(t),light={fg:'#2e3434',bg:'#ffffff',cursor:'#2e3434'},dark={fg:'#ffffff',bg:'#282c34'}
+  const facts=c=>`<5:${Buffer.from(JSON.stringify(c)).toString('hex')}>`
+  assert.equal(terminals.setDisplay(light),true)
+  const v=watch(await terminals.attach('t1@1',SIZE),{draws:false})
+  await v.sees(';');assert.deepEqual(JSON.parse(/ (\{.*\});/.exec(v.text)[1]).display,light)
+  v.text='';const late=terminals.attach('t1@2',SIZE)
+  terminals.setDisplay(dark);terminals.setDisplay({...dark});v.type('|done')
+  await v.sees('|done');assert.equal(v.text,facts(dark)+'|done')
+  const w=watch(await late,{draws:false});await w.sees(facts(dark))
+})
+
 test('real Core: create, type, resize, let go, come back to the same shell, kill',{skip:!core,timeout:STUCK},async t=>{
   const {root,terminals:start}=real(t),terminals=start()
+  terminals.setDisplay({fg:'#2e3434',bg:'#ffffff'})
   const {handle}=await terminals.create({...SH,cwd:root,env:{MT_GIVEN:'given'},labels:{room:'r1'}})
   let v=watch(await terminals.attach(handle,SIZE))
+  // The answer to "what is your background" comes back as typed bytes; `cat -v` shows them.
+  const asks=()=>v.type("stty -icanon -echo;printf '\\033]11;?\\007';dd bs=1 count=24 2>/dev/null | cat -v;stty sane\r")
+  asks();await v.sees('rgb:ffff/ffff/ffff')
+  terminals.setDisplay({fg:'#ffffff',bg:'#282c34'});asks();await v.sees('rgb:2828/2c2c/3434')
   v.type('echo hi\n');await v.sees('\nhi\r\n')
   say(v,'$MT_GIVEN $PWD');await v.sees(`END:given ${root}:`)
   v.stream.resize(132,43);say(v,'$(stty size)');await v.sees('END:43 132:')
@@ -164,6 +181,9 @@ test('real Core: create, type, resize, let go, come back to the same shell, kill
   const later=start();assert.deepEqual(await later.list(),[{handle,cwd:root,labels:{room:'r1'},alive:true}])
   v=watch(await later.attach(handle,{...SIZE,cols:132,rows:43}))
   await v.sees('END:43 132:') // the repaint has what was on the screen
+  await later.print(handle,'\x1b[H\x1b[2J\x1b[3J');v.type('\r');v.stream.detach();await v.ends()
+  v=watch(await later.attach(handle,{...SIZE,cols:132,rows:43}));say(v,'$kept again');await v.sees('END:before again:')
+  assert.ok(!v.text.includes('43 132'),'what was cleared does not come back')
   say(v,'$kept');await v.sees('END:before:')
   const [address,created]=handle.split('@'),stranger=address+'@'+(Number(created)+1)
   await assert.rejects(later.attach(stranger,SIZE),{kind:'replaced'})

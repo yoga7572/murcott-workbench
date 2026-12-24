@@ -2,9 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { openTabBook } from '../core/pane/tabs.mjs'
 import { Op, decodeFrame, encodeFrame, jsonFrame, readObject } from '../core/pane/frames.mjs'
+import { REFUSED_TERMINAL_METHODS } from '../core/pane/unbuilt.mjs'
 import { backend } from './pane-fixtures/backend.mjs'
 import { mount } from './pane-fixtures/host.mjs'
-import tape from './pane-fixtures/wire.json' with { type:'json' }
+import recorded from './pane-fixtures/wire.json' with { type:'json' }
+
+// The recording host painted its tabs in a palette of its own. Here the page's colours are the only ones.
+const tape=JSON.parse(JSON.stringify(recorded,(k,v)=>k === 'terminalTheme' ? undefined : v))
 
 function shape(actual, recorded, path = '') {
   if (recorded === null) return assert.equal(actual,null,path)
@@ -75,7 +79,10 @@ test('existing-worktree tape calls use recorded IDs and typed observations; unav
 
 test('all named methods/streams; unary send/resize routes to viewer; no stream fallback releases, explicit close kills', async t => {
   const {h,terminals}=await setup(t)
-  assert.deepEqual([...h.methods.keys()].sort(),['session.tabs.list','session.tabs.createTerminal','session.tabs.activate','session.tabs.updatePaneLayout','session.tabs.close','terminal.resolvePane','terminal.recoverPane','terminal.close','terminal.split','session.tabs.listAll','terminal.send','terminal.updateViewport','terminal.inspectProcess','terminal.setViewerColors','worktree.activate'].sort())
+  assert.deepEqual([...h.methods.keys()].filter(m=>!REFUSED_TERMINAL_METHODS.includes(m)).sort(),['session.tabs.list','session.tabs.createTerminal','session.tabs.activate','session.tabs.updatePaneLayout','session.tabs.close',
+    'session.tabs.closeLifecycle','session.tabs.move','session.tabs.movePaneToNewTab','session.tabs.setTabProps','session.tabs.reopenClosed','session.tabs.listAll',
+    'terminal.resolvePane','terminal.recoverPane','terminal.close','terminal.split','terminal.send','terminal.updateViewport','terminal.inspectProcess','terminal.setViewerColors',
+    'terminal.rename','terminal.focus','terminal.list','terminal.show','terminal.isRunningAgent','terminal.agentStatus','terminal.stop','terminal.stopExact','terminal.clearBuffer','terminal.resetInputModes','worktree.activate'].sort())
   assert.deepEqual([...h.streams.keys()].sort(),['terminal.multiplex','session.tabs.subscribeAll','session.tabs.subscribe'].sort())
   const {tab}=await h.call('session.tabs.createTerminal',tape[502].params)
   const p={terminal:tab.terminal,client:{type:'desktop',id:'x'}}

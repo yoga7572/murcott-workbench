@@ -6,6 +6,8 @@ import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layou
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
+import { translate } from '@/i18n/i18n'
+import { reportHostActionFailure } from './host-action-failure'
 import { setWebRuntimeTabProps } from './web-runtime-tab-properties'
 
 // Push remote names to their owner so CLI, phones and other desktops agree (#29975).
@@ -29,9 +31,9 @@ export function renameWebRuntimeTerminal(
       unwrapRuntimeRpcResult(response)
     })
     .catch((error) => {
-      console.warn(
-        '[web-runtime-session] failed to rename terminal:',
-        error instanceof Error ? error.message : String(error)
+      reportHostActionFailure(
+        translate('runtime.hostAction.renameFailed', 'The tab was not renamed.'),
+        error
       )
     })
   return true

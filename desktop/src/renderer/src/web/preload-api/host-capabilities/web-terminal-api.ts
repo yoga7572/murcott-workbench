@@ -8,6 +8,11 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
+import {
+  hostTerminalManagement,
+  killHostTerminal,
+  listHostTerminalSessions
+} from './web-terminal-sessions'
 
 export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
   return {
@@ -25,7 +30,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     clearBuffer: () => {},
     // Likewise terminal.resetInputModes.
     resetInputModes: () => {},
-    kill: () => Promise.resolve(),
+    kill: killHostTerminal,
     sleepAdmitted: () => Promise.resolve({ admitted: true, terminalHandle: null }),
     killFenced: () => Promise.resolve({ outcome: 'refused', reason: 'unsupported' }),
     ackColdRestore: () => {},
@@ -62,7 +67,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     reopenNewerDaemonTerminals: () => Promise.resolve({ reopened: false }),
     getCwd: () => Promise.resolve('~'),
     getSize: () => Promise.resolve(null),
-    listSessions: () => Promise.resolve([]),
+    listSessions: listHostTerminalSessions,
     getAuthoritativeBufferSnapshotCapabilities: (ids) =>
       Promise.resolve(ids.map((id) => ({ id, authoritative: false }))),
     hasPty: () => Promise.resolve(null),
@@ -117,9 +122,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     reportRendererSerializerReady: () => Promise.resolve(),
     management: {
       asyncIoHealth: () => Promise.resolve({ state: 'unsupported' as const }),
-      listSessions: () => Promise.resolve({ sessions: [], degraded: false }),
-      killAll: () => Promise.resolve({ killedCount: 0, remainingCount: 0, killedSessionIds: [] }),
-      killOne: () => Promise.resolve({ success: false }),
+      ...hostTerminalManagement,
       restart: () => Promise.resolve({ success: false, reason: 'failed' }),
       // Why: web clients can't inspect the host daemon's pid record; 'unknown' keeps the banner hidden.
       macTccAttribution: () =>

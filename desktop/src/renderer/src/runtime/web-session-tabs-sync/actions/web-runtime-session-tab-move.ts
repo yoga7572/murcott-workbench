@@ -6,6 +6,8 @@ import type {
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { translate } from '@/i18n/i18n'
+import { reportHostActionFailure } from '../../hosted-terminals/actions/host-action-failure'
 import {
   clearWebSessionReorderIntent,
   recordWebSessionReorderIntent
@@ -109,9 +111,9 @@ export async function moveWebRuntimeSessionTab(
     if (args.kind === 'reorder') {
       clearWebSessionReorderIntent(intentOwner, args.worktreeId, args.targetGroupId)
     }
-    console.warn(
-      '[web-runtime-session] failed to move tab:',
-      error instanceof Error ? error.message : String(error)
+    reportHostActionFailure(
+      translate('runtime.hostAction.moveFailed', 'The tab was not moved.'),
+      error
     )
     return false
   }

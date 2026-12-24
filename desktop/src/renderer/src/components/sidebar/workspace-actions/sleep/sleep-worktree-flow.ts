@@ -21,6 +21,10 @@ export async function runSleepWorktree(worktreeId: string): Promise<WorkspaceSle
 
 function describeSleepFailure(error: unknown): string {
   const detail = error instanceof Error ? error.message : String(error)
+  // A host that says it cannot do this gives the reason itself; trying again would not help.
+  if (detail.startsWith('Murcott cannot do this yet')) {
+    return detail
+  }
   // Check twin ambiguity before terminal errors because its message also contains terminal_.
   if (detail.includes('ambiguous_terminal_owner')) {
     return translate(

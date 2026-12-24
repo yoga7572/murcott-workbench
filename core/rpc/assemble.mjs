@@ -26,7 +26,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // Bots and group chat rooms: who exists, what was said, and a folder for each. Kept in the state
   // folder, so without one they stay absent. A bot here is a name and a kind of CLI; nothing is
   // started for it until it is spoken to in a room (further down, once the terminals are known).
-  let bots = null, rooms = null, chatting = false, projects = null, fileCapabilities = []
+  let tabs = null, bots = null, rooms = null, chatting = false, projects = null, fileCapabilities = []
   if (!demo && stateDir) {
     const { createBots } = await import('../bots/registry.mjs')
     bots = createBots({ db: file('bots.sqlite'), homesRoot: path.join(path.resolve(stateDir), 'bots'),
@@ -41,7 +41,9 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // of a bot or a room is a workspace too: its files can be read and written, and git stays inside it.
   if (!demo) {
     const { registerRepoRpc } = await import('../repo/rpc.mjs')
-    projects = registerRepoRpc(host, { db: file('repo.sqlite'), events, folderOf: id => bots?.homes.pathOf(id) ?? null })
+    projects = registerRepoRpc(host, { db: file('repo.sqlite'), events, folderOf: id => bots?.homes.pathOf(id) ?? null,
+      // The terminals come further down; without a backend nothing runs that would have to end.
+      vacate: async of => tabs ? tabs.vacate(of) : { release() {}, forget() {} } })
     fileCapabilities = [...(await import('../repo/write.mjs')).FILE_CAPABILITIES, ...(await import('../repo/actions.mjs')).GIT_CAPABILITIES]
     closing.push(() => projects.close())
     // Finder, the person's editor, and the app a file belongs to: the files are on this computer.
@@ -56,7 +58,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
 
   // Terminals: MURCOTT_TERMINALS=echo is the in-process stand-in for looking at the panes;
   // MURCOTT_TERM (the murcott-term executable) with MURCOTT_CORE_SOCKET is the real backend.
-  let terminals = null, agents = null, tabs = null, unavailable = null
+  let terminals = null, agents = null, unavailable = null
   if (env.MURCOTT_TERMINALS === 'echo') {
     terminals = (await import('../pane/echo-terminals.mjs')).createEchoTerminals()
   } else if (env.MURCOTT_TERM && (env.MURCOTT_CORE_SOCKET || env.MURCOTT_CORE_BIN)) {
@@ -84,6 +86,9 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     if (env.MURCOTT_TRACE) tabs = { ...tabs, ...traced({ createTerminal: tabs.createTerminal }, env.MURCOTT_TRACE) }
     registerPaneRpc(host, { tabs, terminals })
     closing.push(() => tabs.close())
+  } else if (!demo) {
+    const { registerNoTerminals } = await import('../pane/unbuilt.mjs')
+    registerNoTerminals((name, answer) => host.method(name, answer), unavailable?.message)
   }
 
   // Pictures and files put into a chat, and a CLI tab read as a chat from the file its CLI writes.
@@ -189,7 +194,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // host that says it keeps bots). Only what is really here is named. A bot can be chatted with only
   // where its CLI can be started and what that CLI reports can be read back, so the two the page asks
   // for before it offers an agent for a new bot, and lists bots at the side, come with the terminal backend.
-  const capabilities = [...fileCapabilities, ...(bots ? ['bots.create.v1', 'bots.groups.v1',
+  const capabilities = [...fileCapabilities, ...(tabs ? ['session-tabs.move-pane-to-new-tab.v1'] : []), ...(bots ? ['bots.create.v1', 'bots.groups.v1',
     ...(chatting ? ['agent-session.structured.v1', 'agent-session.item-detail.v1', 'agent-session.attachments.v1', 'bots.mobile.v1', ...SESSION_CAPABILITIES] : [])] : [])]
   // First of all: nothing the person asked git for may land after the window has gone.
   const stopGit = async () => { await projects?.stopGit() }

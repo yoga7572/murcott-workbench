@@ -128,8 +128,28 @@ function lockedRefusal(reason) {
     'Run git worktree unlock <worktree-path> from its repository, then retry deletion.')
 }
 
-/** Answers what `worktree.rm` replies. The branch always stays. */
-export async function removeWorktree(git, repo, target, { force = false, requireMissingCheckout = false } = {}) {
+// What `git worktree remove` would refuse without force, asked beforehand: the programs that run in the
+// folder are ended before it goes, and that must not happen for a removal that is then refused.
+async function refuseUnclean(git, target) {
+  const ask = async args => {
+    const answer = await git(target, args, { timeout: WRITE_TIMEOUT })
+    if (answer.code !== 0) throw removalRefusal(target, gitReason(answer))
+    return answer.stdout
+  }
+  // Git's own rule: a submodule counts once it was checked out here, not when it is only named.
+  const inner = [...(await ask(['ls-files', '--stage', '-z'])).matchAll(/(?:^|\0)160000 [^\t]*\t([^\0]+)/g)].map(m => path.join(target, m[1], '.git'))
+  const kept = path.resolve(target, (await ask(['rev-parse', '--git-path', 'modules'])).trim())
+  for (const place of [kept, ...inner]) {
+    if (await present(place)) throw removalRefusal(target, 'working trees containing submodules cannot be moved or removed')
+  }
+  if ((await ask(['-c', 'status.showUntrackedFiles=normal', 'status', '--porcelain', '--ignore-submodules=none'])).trim()) {
+    throw removalRefusal(target, 'contains modified or untracked files')
+  }
+}
+
+/** `vacate` is called once nothing speaks against the removal any more, just before it; when it fails, nothing is removed.
+ *  Answers what `worktree.rm` replies. The branch always stays. */
+export async function removeWorktree(git, repo, target, { force = false, requireMissingCheckout = false, vacate = async () => {} } = {}) {
   const rows = await listGitWorktrees(git, repo.path)
   const row = rows.find(entry => entry.path === target)
   if (row?.isMainWorktree || target === repo.path) {
@@ -137,6 +157,7 @@ export async function removeWorktree(git, repo, target, { force = false, require
   }
   const there = await present(target)
   if (!row) {
+    await vacate()
     return { removed: true, branchDeleted: false, ...(there
       ? { warning: `${target} is no longer a Git worktree, so its folder was left on disk.` } : {}) }
   }
@@ -149,6 +170,8 @@ export async function removeWorktree(git, repo, target, { force = false, require
   // Commits made without a branch are held by nothing once the worktree is gone; the page then shows how to get them back.
   const unsaved = !row.branch && /[1-9a-f]/.test(row.head) &&
     !(await git(repo.path, ['for-each-ref', '--count=1', '--contains', row.head])).stdout.trim()
+  if (!force && there) await refuseUnclean(git, target)
+  await vacate()
   // The setting matters: with untracked files hidden, git would take the worktree for clean and delete them.
   const answer = await git(repo.path, ['-c', 'status.showUntrackedFiles=normal', 'worktree', 'remove',
     ...(force ? ['--force'] : []), target], { timeout: WRITE_TIMEOUT })

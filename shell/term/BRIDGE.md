@@ -13,12 +13,13 @@ opened, never used twice.
 
 | kind | name | direction | payload |
 |---|---|---|---|
-| 16 | OPEN | host → bridge | `{"terminal":"t7","created_ms":N,"cols":80,"rows":24,"history":1000}` |
+| 16 | OPEN | host → bridge | `{"terminal":"t7","created_ms":N,"cols":80,"rows":24,"history":1000,"display":{"fg":"#2e3434","bg":"#ffffff","cursor":"#2e3434"}}`; `display` may be left out |
 | 17 | OPENED | bridge → host | `{}`; only now may the host send more than CLOSE |
 | 18 | REFUSED | bridge → host | `{"kind":"not_found","message":"..."}`; the channel is over |
 | 0 | DATA | both | terminal bytes: output to the host, typing to the program |
 | 6 | AUTOMATIC_INPUT | host → bridge | replies the view's emulator made itself |
 | 3 | RESIZE | host → bridge | cols u16 LE, rows u16 LE |
+| 5 | FACTS | host → bridge | `{"fg":...,"bg":...,"cursor":...}`: the view's colors are these from now on |
 | 1 | CREDIT | host → bridge | u32 LE: that many more bytes of output are drawn |
 | 2 | CLOSE | host → bridge | empty: let go, the program keeps running |
 | 2 | CLOSE | bridge → host | `{"reason":...}`; the channel is over |
@@ -28,6 +29,10 @@ by now, the answer is REFUSED `replaced` and that terminal is not touched.
 `kind` is the Core's own word (`not_found`, `finished`, ...) or `unreachable`,
 `disconnected`, `timeout`, `protocol`, `invalid`. Every OPEN ends in exactly one
 REFUSED or CLOSE from the bridge.
+
+**Colors.** `#rrggbb`, each may be left out. The Core answers a program that asks
+for them (OSC 10, 11, 12) with the last ones it was given, and tells a program that
+subscribed to changes. A terminal nobody has given colors to is dark.
 
 **Why a stream closed.** `detached`: the host let go. `ended`: the program is
 over, with `exit_code` and `signal` (either may be null) and the Core's word in

@@ -12,6 +12,10 @@ import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import { waitForLayoutFrame } from '../../browser/creation/web-runtime-browser-frame-drawn-create'
+import { translate } from '@/i18n/i18n'
+import { reportHostActionFailure } from '../../hosted-terminals/actions/host-action-failure'
+import { refreshWebRuntimeSessionTabsSnapshot } from '../inventory/web-runtime-session-snapshot'
+import { recordWebSessionFocusIntent } from '../navigation/web-session-focus-intent'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -26,23 +30,18 @@ import {
 } from '@/store/terminals/tabs/presentation/tab-change-through-layout-owner'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
-/** 'unsupported': no server frames draw the workspace, or its server predates the method; the window's stack applies. */
+/** 'unsupported': the workspace has no server, or its server predates the method; the window's stack applies. */
 export type ServerClosedTabReopen = 'reopened' | 'none' | 'unsupported'
 
 export async function reopenServerClosedTab(
   environmentId: string,
   worktreeId: string
 ): Promise<ServerClosedTabReopen> {
-  if (
-    !serverLayoutApplyRoute(environmentId, worktreeId) ||
-    !isWebRuntimeSessionActive(environmentId)
-  ) {
+  if (!isWebRuntimeSessionActive(environmentId)) {
     return 'unsupported'
   }
-  const call = captureRuntimeEnvironmentCall(
-    environmentId,
-    captureWebSessionIntentOwner(environmentId).pairingRevision
-  )
+  const intentOwner = captureWebSessionIntentOwner(environmentId)
+  const call = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
   let result: unknown
   try {
     result = unwrapRuntimeRpcResult(
@@ -56,7 +55,10 @@ export async function reopenServerClosedTab(
     if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
       return 'unsupported'
     }
-    console.warn('[closed-tab-reopen] server reopen failed:', error)
+    reportHostActionFailure(
+      translate('runtime.hostAction.reopenFailed', 'The closed tab was not opened again.'),
+      error
+    )
     return 'none'
   }
   const clientTab = clientBrowserTabOf(result)
@@ -66,6 +68,14 @@ export async function reopenServerClosedTab(
   }
   if (!isReopened(result)) {
     return 'none'
+  }
+  if (!serverLayoutApplyRoute(environmentId, worktreeId)) {
+    // No frames draw this workspace: the host's tab list does, and the new tab is the one to show.
+    recordWebSessionFocusIntent(intentOwner, worktreeId, result.tabId)
+    await refreshWebRuntimeSessionTabsSnapshot(environmentId, worktreeId, {
+      acceptCurrentSnapshot: true
+    })
+    return 'reopened'
   }
   await waitForLayoutFrame(result.frameSeq, environmentId)
   // Focus is this window's own: show the tab the server's frame just drew.

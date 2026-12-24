@@ -33,7 +33,6 @@ import { TerminalFontSizeSetting } from './TerminalFontSizeSetting'
 import { TerminalAdvancedTypographyControls } from './TerminalAdvancedTypographyControls'
 import { TerminalThemeCatalogSection } from '../themes/TerminalThemeSections'
 import { ServerTerminalThemeSection } from '../themes/ServerTerminalThemeSection'
-import { ClaudeCodeThemeSyncSetting } from '../themes/ClaudeCodeThemeSyncSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
@@ -302,10 +301,6 @@ export function TerminalAppearanceSection({
               : 'dark'
           )
         : null}
-
-      {showDesktopThemeImports ? (
-        <ClaudeCodeThemeSyncSetting settings={settings} updateSettings={updateSettings} />
-      ) : null}
 
       {showDesktopThemeImports ? (
         <>

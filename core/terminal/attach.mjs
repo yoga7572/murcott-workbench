@@ -5,8 +5,9 @@ import { spawn } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { basename,dirname,isAbsolute,join } from 'node:path'
 import { coreSocket,open } from './herdr.mjs'
+import { printTo } from './tty.mjs'
 
-const DATA=0,CREDIT=1,CLOSE=2,RESIZE=3,AUTOMATIC=6,OPEN=16,OPENED=17,REFUSED=18
+const DATA=0,CREDIT=1,CLOSE=2,RESIZE=3,FACTS=5,AUTOMATIC=6,OPEN=16,OPENED=17,REFUSED=18
 const HEADER=9,MAX_PAYLOAD=16<<20,PIECE=64<<10
 const check=(v,m)=>{if(!v) throw Error(m)}
 const cells=n=>Number.isInteger(n) && n>0 && n<=65535
@@ -64,6 +65,8 @@ function view(send) {
     detach() {if(!over && !letGo) {letGo=true;waiting=[];send(CLOSE,Buffer.alloc(0))}}
   }
   return {
+    // Not part of what a view is given: the colours are the same for all of them.
+    display(colors) {if(!over && !letGo) send(FACTS,Buffer.from(JSON.stringify(colors)))},
     data(bytes) {if(!letGo) {waiting.push(bytes);flush()}},
     close(why) {over??=letGo && why.reason==='lost' ? {reason:'detached'} : why;flush()},
     stream
@@ -93,7 +96,10 @@ function startBridge(executable,socket) {
     const s=streams.get(channel)
     if(!s) return
     if(kind===DATA) handled(s,()=>s.view.data(payload))
-    else if(kind===OPENED) s.opened(s.view.stream)
+    else if(kind===OPENED) {
+      if(s.changed) s.view.display(s.changed)
+      s.open=true;s.opened(s.view.stream)
+    }
     else if(kind===REFUSED) {
       const {kind:why,message}=JSON.parse(payload)
       drop(channel);s.refused(Object.assign(Error(message),{kind:why}))
@@ -115,6 +121,8 @@ function startBridge(executable,socket) {
   hold()
   return {
     get gone() {return gone},
+    // One still opening is told when it has opened.
+    display(colors) {for(const s of streams.values()) {if(s.open) s.view.display(colors);else s.changed=colors}},
     open(request) {
       const channel=++last,send=(kind,payload)=>{if(!gone) child.stdin.write(frame(channel,kind,payload))}
       return new Promise((opened,refused)=>{
@@ -136,12 +144,12 @@ export const personsOwn=env=>Object.fromEntries(
 export function openTerminals({socket,bridge,base={}}) {
   check(isAbsolute(socket) && isAbsolute(bridge),'absolute socket and bridge paths required')
   const call=async(method,params)=>coreSocket(join(realpathSync(dirname(socket)),basename(socket))).call(method,params)
-  let current=null
+  let current=null,display=null // the colours the page draws in, once it has said so
 
   async function attach(handle,{cols,rows,history=0}) {
     const {address,created}=parse(handle)
     check(cells(cols) && cells(rows),'a terminal needs 1 to 65535 columns and rows')
-    const request={terminal:address,created_ms:created,cols,rows,history}
+    const request={terminal:address,created_ms:created,cols,rows,history,...(display ? {display} : {})}
     const reused=current && !current.gone
     if(!reused) current=startBridge(bridge,socket)
     try {return await current.open(request)}
@@ -153,15 +161,27 @@ export function openTerminals({socket,bridge,base={}}) {
   }
 
   return {attach,
+    // `{fg,bg,cursor}` as #rrggbb. New terminals start with them; those that are shown hear of a change
+    // at once, the others when they are shown again. True when this backend can use them.
+    setDisplay(colors) {
+      if(JSON.stringify(colors)!==JSON.stringify(display)) {display={...colors};if(current && !current.gone) current.display(display)}
+      return true
+    },
     async create({cwd,argv=[process.env.SHELL || '/bin/zsh','-l'],env={},cols,rows,labels={}}) {
       check(isAbsolute(cwd),'the working directory must be an absolute path')
       // The Core takes a bare word as the name of one of its templates first.
       check(argv[0]?.includes('/'),'the program must be given as a path')
       check(cells(cols) && cells(rows),'a terminal needs 1 to 65535 columns and rows')
-      const t=await call('terminal.run',{argv,cwd,env:{...base,...env},labels,size:{cols,rows},no_parent:true,no_notify:true,wait:false,keep:false})
+      const t=await call('terminal.run',{argv,cwd,env:{...base,...env},labels,size:{cols,rows},...(display ? {display} : {}),no_parent:true,no_notify:true,wait:false,keep:false})
       check(!t.template,'unexpected terminal launch')
       parse(handleOf(t))
       return {handle:handleOf(t)}
+    },
+    // Puts bytes on the terminal's screen as if a program there had written them.
+    async print(handle,bytes) {
+      const {address,created}=parse(handle),t=await call('terminal.get',{terminal:address})
+      check(t.created_ms===created && t.state==='live' && Number.isSafeInteger(t.pid),'the terminal is over')
+      await printTo(t.pid,bytes)
     },
     // The adapter's own reading of a record. It also compares a label it puts on its
     // terminals; here address and creation time are the whole identity.

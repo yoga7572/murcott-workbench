@@ -1,25 +1,30 @@
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { translate } from '@/i18n/i18n'
+import { reportHostActionFailure } from './host-action-failure'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 
 // Clear host buffer or snapshot replay undoes local terminal.clear().
 export function clearWebRuntimeTerminalBuffer(ptyId: string | null | undefined): boolean {
-  return callWebRuntimeTerminalAction(ptyId, 'terminal.clearBuffer', 'clear terminal buffer')
+  return callWebRuntimeTerminalAction(ptyId, 'terminal.clearBuffer', () =>
+    translate(
+      'runtime.hostAction.clearFailed',
+      'The terminal was cleared only in this window; its text will come back.'
+    )
+  )
 }
 
 // Reset host modes or its next snapshot rearms them.
 export function resetWebRuntimeTerminalInputModes(ptyId: string | null | undefined): boolean {
-  return callWebRuntimeTerminalAction(
-    ptyId,
-    'terminal.resetInputModes',
-    'reset terminal input modes'
+  return callWebRuntimeTerminalAction(ptyId, 'terminal.resetInputModes', () =>
+    translate('runtime.hostAction.resetFailed', 'The terminal was reset only in this window.')
   )
 }
 
 function callWebRuntimeTerminalAction(
   ptyId: string | null | undefined,
   method: 'terminal.clearBuffer' | 'terminal.resetInputModes',
-  action: string
+  failure: () => string
 ): boolean {
   if (!ptyId) {
     return false
@@ -40,10 +45,7 @@ function callWebRuntimeTerminalAction(
       unwrapRuntimeRpcResult(response)
     })
     .catch((error) => {
-      console.warn(
-        `[web-runtime-session] failed to ${action}:`,
-        error instanceof Error ? error.message : String(error)
-      )
+      reportHostActionFailure(failure(), error)
     })
   return true
 }

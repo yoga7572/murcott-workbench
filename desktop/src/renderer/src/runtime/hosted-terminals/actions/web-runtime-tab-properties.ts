@@ -7,6 +7,8 @@ import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
 } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { translate } from '@/i18n/i18n'
+import { reportHostActionFailure } from './host-action-failure'
 import {
   captureRuntimeEnvironmentCall,
   isWebRuntimeSessionActive
@@ -55,9 +57,11 @@ export function setWebRuntimeTabProps(args: {
       unwrapRuntimeRpcResult(response as RuntimeRpcResponse<{ updated: true }>)
     })
     .catch((error) => {
-      console.warn(
-        '[web-runtime-session] failed to set tab props:',
-        error instanceof Error ? error.message : String(error)
+      reportHostActionFailure(
+        args.customTitle !== undefined
+          ? translate('runtime.hostAction.renameFailed', 'The tab was not renamed.')
+          : translate('runtime.hostAction.tabPropsFailed', 'The tab was not changed.'),
+        error
       )
     })
   return true

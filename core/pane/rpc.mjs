@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import { createPaneStreams, viewportOK } from './streams.mjs'
+import { RpcError } from '../rpc/host.mjs'
+import { viewerColors } from './colors.mjs'
 import { fault, worktreeId } from './tabs.mjs'
+import { cannot, registerUnbuiltTerminal } from './unbuilt.mjs'
 
 // Is something running in the terminal besides its own shell? 'children', 'no-children', or null when
 // the backend does not say enough. It only sees who holds the keyboard: a job sent to the background
@@ -17,6 +20,12 @@ function runningWork(agent, fact) {
   return basename(own) === basename(now).replace(/^-/, '') ? 'no-children' : 'children'
 }
 
+// Everything a program may have left switched on, off again: held-back drawing, keyboard protocols, the
+// other screen (the cursor is saved first, or leaving it would move the cursor), mouse and focus reports,
+// a hidden or reshaped cursor, colours. What the shell itself switches on at each prompt is left alone.
+const GROUND = '\x1b[?2026l\x1b[<99u\x1b[=0u\x1b7\x1b[?1049l\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1016l' +
+  '\x1b[?1005l\x1b[?1015l\x1b[?1004l\x1b[?25h\x1b[0 q\x1b[<99u\x1b[=0u\x1b[>4m\x1b[0m\x1b7'
+
 // Each registered host owns its connection registry; streamId is never
 // used across connections. Unary calls use the public handle + viewer id.
 export function registerPaneRpc(host, { tabs, terminals }) {
@@ -24,7 +33,8 @@ export function registerPaneRpc(host, { tabs, terminals }) {
   let observations = 0
   const method = (name, fn) => host.method(name, (p = {}, ctx) => fn(p, ctx))
   for (const [name, op] of [['list','list'], ['listAll','listAll'], ['createTerminal','createTerminal'], ['activate','activate'],
-    ['updatePaneLayout','updatePaneLayout'], ['close','closeTab']]) {
+    ['updatePaneLayout','updatePaneLayout'], ['close','closeTab'], ['closeLifecycle','settleEnded'], ['move','move'],
+    ['movePaneToNewTab','movePane'], ['setTabProps','setProps'], ['reopenClosed','reopen']]) {
     method('session.tabs.' + name, p => tabs[op](p))
   }
   method('worktree.activate', ({ worktree }) => {
@@ -68,27 +78,99 @@ export function registerPaneRpc(host, { tabs, terminals }) {
         ? { foregroundProcessEvidence: { ...evidence, ptyId: p.terminal } } : {})
     } }
   })
-  // No owner-colour interface in terminals v0. Do not acknowledge an unapplied palette.
-  method('terminal.setViewerColors', () => ({ applied: false }))
+  // `applied` only when the terminals really have them: the page asks again after a "no".
+  method('terminal.setViewerColors', async p => {
+    const colors = viewerColors(p)
+    return { applied: colors ? await tabs.setColors(colors) : false }
+  })
+  method('terminal.rename', p => tabs.rename(p.terminal, p.title))
+  method('terminal.focus', ({ terminal }) => {
+    const r = tabs.lookup(terminal)
+    tabs.activate({ worktree: r.worktree, tabId: r.parent, leafId: r.leaf })
+    // The tab is chosen; which workspace this window shows is the window's own.
+    return { focus: { handle: terminal, tabId: r.parent, worktreeId: r.worktree, navigated: false } }
+  })
+  // What the page may know about one terminal. `connected` is what the backend says now, not the tab.
+  const row = ({ terminal, worktree, parent, leaf, ptyId, incarnationId, title, stray }, alive) => ({ handle: terminal, ptyId,
+    incarnationId, ...(stray ? { orphaned: true } : {}), worktreeId: worktree, worktreePath: worktree.slice(worktree.indexOf('::') < 0 ? 0 : worktree.indexOf('::') + 2),
+    branch: '', tabId: parent, leafId: leaf, title, connected: alive, writable: alive, lastOutputAt: null, executionHostId: 'local',
+    verdict: alive ? 'live' : 'exited' })
+  // `strays: true`: also those that no tab leads to. The page's other readers take every row for a tab.
+  method('terminal.list', async p => {
+    let all = await tabs.inventory(p.worktree ? worktreeId(p.worktree) : null)
+    if (p.strays !== true) all = all.filter(t => !t.stray)
+    if (Array.isArray(p.handles)) all = all.filter(t => p.handles.includes(t.terminal))
+    const alive = new Map((await terminals.list()).map(t => [t.handle, t.alive !== false]))
+    const shown = Number.isSafeInteger(p.limit) && p.limit > 0 ? all.slice(0, p.limit) : all
+    return { terminals: shown.map(t => ({ ...row(t, alive.get(t.handle) === true), ...(p.strays === true ? { cwd: t.cwd, agent: t.agent } : {}),
+      ...(p.includePreview === false ? {} : { preview: '' }) })),
+      totalCount: all.length, truncated: shown.length < all.length, hostScope: { hostIds: ['local'], omittedHostIds: [] } }
+  })
+  method('terminal.show', async p => {
+    const r = tabs.lookup(p.terminal), [found] = (await tabs.inventory(r.worktree)).filter(t => t.terminal === p.terminal)
+    const alive = (await terminals.inspect(r.handle))?.alive === true
+    return { terminal: { ...row(found ?? { ...r, title: null }, alive), preview: '', paneRuntimeId: -1, rendererGraphEpoch: 1 } }
+  })
+  method('terminal.isRunningAgent', async p => {
+    const r = tabs.lookup(p.terminal)
+    return { isRunningAgent: !!r.agent && (await terminals.inspect(r.handle))?.alive === true }
+  })
+  method('terminal.agentStatus', async p => {
+    const r = tabs.lookup(p.terminal), running = !!r.agent && (await terminals.inspect(r.handle))?.alive === true
+    const state = running ? tabs.agentState(r) : null
+    return { agentStatus: { handle: p.terminal, isRunningAgent: running,
+      status: { working: 'working', waiting: 'permission', blocked: 'permission', done: 'idle' }[state] ?? null } }
+  })
+  method('terminal.stop', async p => ({ stopped: await tabs.stopAll(p) }))
+  method('terminal.stopExact', async p => {
+    // Asked for by putting a workspace to sleep: its text and its agents would have to come back.
+    if (p.keepHistory === true) throw cannot('put a terminal to sleep')
+    const wanted = new Set(p.expectedPtyIds ?? []), here = (await tabs.inventory(worktreeId(p.worktree))).filter(t => !t.stray)
+    const named = here.filter(t => wanted.has(t.ptyId) || wanted.has(t.terminal))
+    if (named.length !== wanted.size) throw new RpcError('exact_terminal_stop_mismatch', 'The terminals of this workspace have changed, so none was stopped.')
+    for (const t of named) await tabs.closeTerminal(t.terminal)
+    return { stopped: named.length, stoppedPtyIds: [...wanted], livePtyIds: [...wanted], postStopVerified: true }
+  })
+  const idleShell = (r, fact) => runningWork(r.agent, fact) === 'no-children'
+  // The page has cleared its own copy. What the backend keeps would come back with the next window.
+  method('terminal.clearBuffer', async p => {
+    const r = tabs.lookup(p.terminal), fact = await terminals.inspect(r.handle)
+    if (fact?.alive !== true) throw fault('no_connected_pty')
+    if (!terminals.print) throw cannot('clear the text a terminal keeps')
+    // At a prompt everything goes, and the shell is asked to draw its line again (Ctrl-L keeps what was
+    // typed). With a program in front only what scrolled away goes: its screen is its own.
+    const idle = idleShell(r, fact)
+    await terminals.print(r.handle, (idle ? '\x1b[H\x1b[2J' : '') + '\x1b[3J')
+    if (idle) await type(r, p.terminal, Buffer.from('\x0c'))
+    return { clear: { handle: p.terminal, cleared: true } }
+  })
+  // A program that died left the terminal in its modes (mouse, focus reports, another screen).
+  method('terminal.resetInputModes', async p => {
+    const r = tabs.lookup(p.terminal)
+    if (!terminals.print) throw cannot('reset the modes of a terminal')
+    await terminals.print(r.handle, GROUND)
+    return { reset: { handle: p.terminal, reset: true } }
+  })
+  registerUnbuiltTerminal(method)
+  async function type(r, terminal, bytes, client, viewport) {
+    const c = [...connections].find(c => c.has(terminal, client))
+    if (c) return c.write(terminal, bytes, client)
+    // Fallback when the screen has no active multiplex subscription. Attach
+    // without history, drain only this attachment and always release it.
+    const io = await terminals.attach(r.handle, { ...(viewportOK(viewport) ? viewport : { cols:80, rows:24 }), history:false })
+    try {
+      io.onData(b => io.consumed(b.byteLength))
+      await io.write(bytes)
+      return true
+    } finally { await io.detach() }
+  }
   const matching = p => [...connections].filter(c => c.has(p.terminal, p.client?.id))
   method('terminal.send', async p => {
     const r = tabs.lookup(p.terminal)
     if ((p.text != null && typeof p.text !== 'string') || (!p.text && p.enter !== true) ||
         (p.inputKind && p.inputKind !== 'driving')) throw fault('unsupported_terminal_input')
     const bytes = Buffer.from((p.text ?? '') + (p.enter === true ? '\r' : ''))
-    const [c] = matching(p)
-    let accepted = false
-    if (c) accepted = await c.write(p.terminal, bytes, p.client?.id)
-    else {
-      // Fallback when the screen has no active multiplex subscription. Attach
-      // without history, drain only this attachment and always release it.
-      const io = await terminals.attach(r.handle, { ...(viewportOK(p.viewport) ? p.viewport : { cols:80, rows:24 }), history:false })
-      try {
-        io.onData(b => io.consumed(b.byteLength))
-        await io.write(bytes)
-        accepted = true
-      } finally { await io.detach() }
-    }
+    const accepted = await type(r, p.terminal, bytes, p.client?.id, p.viewport)
     return { send: { handle: p.terminal, accepted, bytesWritten: accepted ? bytes.length : 0 } }
   })
   method('terminal.updateViewport', async p => {

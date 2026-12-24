@@ -67,7 +67,10 @@ const wireRepo = ({ settings, ...row }) => ({ ...row, kind: 'git', externalWorkt
  * `limits` ({ commitTimeout, searchTimeout, in ms, folder: { files, time } }) is for tests.
  */
 export function registerRepoRpc(host, { db, events, home = os.homedir(), clock = Date.now, ids = randomUUID,
-  git = createGit(), workspaces = () => ({}), limits = {}, folderOf = () => null, trash = createTrash() }) {
+  git = createGit(), workspaces = () => ({}), limits = {}, folderOf = () => null, trash = createTrash(),
+  // Ends what runs in a workspace (its id) or in all of a project ({ repoId }) before that is taken away.
+  // While it is held nothing new starts there. It throws when something would not end.
+  vacate = async () => ({ release() {}, forget() {} }) }) {
   const store = openRepoStore(db)
   const reposChanged = () => events.emit({ type: 'reposChanged' })
   const worktreesChanged = (repoId, more) => events.emit({ type: 'worktreesChanged', repoId, ...more })
@@ -181,8 +184,12 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     if (created) reposChanged()
     return { repo: wireRepo(repo) }
   })
-  host.method('repo.rm', p => {
-    if (store.removeRepo(findRepo(p?.repo).id)) reposChanged()
+  host.method('repo.rm', async p => {
+    const { id } = findRepo(p?.repo), held = await vacate({ repoId: id })
+    try {
+      if (store.removeRepo(id)) reposChanged()
+      held.forget()
+    } finally { held.release() }
     return { removed: true }
   })
   host.method('repo.update', p => {
@@ -335,11 +342,15 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     if (folderId(p.worktree)) { await findFolder(p.worktree); throw noWorktree() }
     if (!repo) throw gone()
     if (p.approvedNestedWorktrees) throw new RpcError('unsupported', 'Deleting nested workspaces together is not supported yet. Delete the inner one first.')
-    const result = await removeWorktree(git, repo, named.path,
-      { force: p.force === true, requireMissingCheckout: p.requireMissingCheckout === true })
-    store.removeMeta(repo.id, named.path)
-    worktreesChanged(repo.id)
-    return result
+    let held
+    try {
+      const result = await removeWorktree(git, repo, named.path, { force: p.force === true, requireMissingCheckout: p.requireMissingCheckout === true,
+        vacate: async () => { held = await vacate(repo.id + '::' + named.path) } })
+      store.removeMeta(repo.id, named.path)
+      worktreesChanged(repo.id)
+      held?.forget()
+      return result
+    } finally { held?.release() }
   })
 
   const status = inRepository((git, root, p, { signal }) => readStatus(git, root, p, signal),

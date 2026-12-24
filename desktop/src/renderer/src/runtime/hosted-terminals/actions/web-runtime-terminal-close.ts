@@ -1,3 +1,6 @@
+import { translate } from '@/i18n/i18n'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { reportHostActionFailure } from './host-action-failure'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeTerminalClose } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
@@ -37,10 +40,13 @@ export function closeWebRuntimeTerminal(
       if (worktreeId) {
         redrawServerLayoutWorkspace(environmentId, worktreeId)
       }
-      console.warn(
-        '[web-runtime-session] failed to close terminal pane:',
-        error instanceof Error ? error.message : String(error)
-      )
+      // Already over is what was asked for; anything else still runs behind a pane that is gone.
+      if (!hasRuntimeRpcErrorCode(error, 'terminal_handle_stale')) {
+        reportHostActionFailure(
+          translate('runtime.hostAction.closeFailed', 'The terminal was not closed.'),
+          error
+        )
+      }
     })
   return true
 }

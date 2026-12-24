@@ -8,6 +8,8 @@ import { useAppStore } from '../../../store/index'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { translate } from '@/i18n/i18n'
+import { reportHostActionFailure } from './host-action-failure'
 import {
   captureRuntimeEnvironmentCall,
   isWebRuntimeSessionActive
@@ -75,8 +77,24 @@ export async function moveWebRuntimeLeafToNewTab(
   ) {
     return 'moved'
   }
-  console.warn('[web-runtime-session] host did not move the pane', answer)
+  // The pane goes back to where it was; without a word that looks like a drag that slipped.
+  reportHostActionFailure(
+    translate('terminal.paneMove.failed', "Couldn't move the pane to a new tab."),
+    response.ok ? describePaneMoveRefusal(answer) : response.error.message
+  )
   return 'refused'
+}
+
+function describePaneMoveRefusal(answer: unknown): string {
+  const reason =
+    typeof answer === 'object' && answer !== null && 'reason' in answer ? answer.reason : null
+  if (reason === 'agent_pane') {
+    return translate(
+      'runtime.hostAction.paneMoveAgent',
+      'An agent runs in this pane, and it stays in the tab it was started in.'
+    )
+  }
+  return typeof reason === 'string' ? reason : ''
 }
 
 /** Whether the host holds the moved pane in its new tab; null when the host cannot be asked. */

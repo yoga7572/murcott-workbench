@@ -130,6 +130,16 @@ pub struct Display {
 }
 
 impl Display {
+    /// What is missing or not a color stays unsaid; the Core then keeps what it has.
+    pub(crate) fn from_json(from: &Value) -> Display {
+        let color = |key: &str| {
+            let hex = from[key].as_str()?;
+            let digits = hex.strip_prefix('#')?;
+            (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())).then(|| hex.to_owned())
+        };
+        Display { fg: color("fg"), bg: color("bg"), cursor: color("cursor"), cell: None }
+    }
+
     pub(crate) fn to_json(&self) -> Value {
         let mut out = Map::new();
         for (key, color) in [("fg", &self.fg), ("bg", &self.bg), ("cursor", &self.cursor)] {
@@ -203,4 +213,18 @@ pub struct Event {
     pub kind: String,
     pub terminal: Option<String>,
     pub data: Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_colors_are_taken_from_the_host() {
+        let given = json!({"fg": "#2e3434", "bg": "#ffffff", "cursor": "red", "cell": [8, 16]});
+        assert_eq!(Display::from_json(&given).to_json(), json!({"fg": "#2e3434", "bg": "#ffffff"}));
+        assert_eq!(Display::from_json(&json!({"bg": "#fff", "fg": 3})).to_json(), json!({}));
+        assert_eq!(Display::from_json(&Value::Null).to_json(), json!({}));
+    }
 }

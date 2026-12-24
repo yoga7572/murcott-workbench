@@ -129,6 +129,7 @@ impl Bridge {
         let options = AttachOptions {
             history: request["history"].as_u64().map_or(0, |n| n.try_into().unwrap_or(u32::MAX)),
             created_ms: Some(created_ms),
+            display: Display::from_json(&request["display"]),
             ..AttachOptions::new(cells("cols")?, cells("rows")?)
         };
         let core = self.core()?;
@@ -174,6 +175,11 @@ impl Bridge {
                 let drawn = drawn.min(before);
                 view.undrawn.fetch_sub(drawn, Ordering::Relaxed);
                 view.input.consumed(drawn);
+            }
+            (wire::FACTS, facts) => {
+                if let Ok(facts) = serde_json::from_slice(facts) {
+                    let _ = view.input.display(&Display::from_json(&facts));
+                }
             }
             (wire::CLOSE, _) => view.input.detach(),
             _ => {}

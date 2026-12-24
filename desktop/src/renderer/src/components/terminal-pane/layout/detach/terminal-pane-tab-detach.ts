@@ -14,6 +14,7 @@ import {
 } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import {
   moveWebRuntimeLeafToNewTab,
+  resolvePaneMoveHost,
   settleHostPaneMove
 } from '@/runtime/hosted-terminals/actions/web-runtime-leaf-move'
 import { resolveHostTabDropTarget } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move'
@@ -147,7 +148,8 @@ async function moveLeafToNewTab(
   }
 
   const livePtyId = args.livePtyId ?? persistedPtyId ?? null
-  const paneMoveHost = null
+  // Null when this window makes the move itself; a tab the host holds is the host's to move.
+  const paneMoveHost = await resolvePaneMoveHost(args.worktreeId)
   args.persistLayoutSnapshot()
   const request: TerminalLeafMoveRequest = {
     worktreeId: args.worktreeId,

@@ -2,6 +2,9 @@ import { botRefKey, botHostTarget } from '@/lib/bot-hosts'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
+import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRequests, useAccessRequests } from '@/lib/bot-access-requests'
 import type { Bot } from '../../../../shared/bot-types'
@@ -33,6 +36,13 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { agentStatusEntryFromSessionSummary, useBotSessionFeedState } from './bot-feed-home-status'
 
+/** A host whose chats speak through a terminal in the bot's own folder, and which sends no status for the
+ *  chat itself, says there that the chat waits. */
+const selectHomeTerminalWaits = (state: AppState, bot: Bot): boolean =>
+  selectLiveAgentStatusEntriesForWorktree(state, folderWorkspaceKey(bot.folderWorkspaceId)).some(
+    (entry) => entry.state === 'blocked' || entry.state === 'waiting'
+  )
+
 export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
 
@@ -60,7 +70,10 @@ export function useBotNow(bot: Bot | null): BotNowView {
     bot?.chatSessionId ?? null,
     !ownedHere && storeChatState === null
   )
-  const chatState = storeChatState ?? feedChatState
+  const homeTerminalWaits = useAppStore(
+    (state) => bot !== null && selectHomeTerminalWaits(state, bot)
+  )
+  const chatState = storeChatState ?? feedChatState ?? (homeTerminalWaits ? 'waiting' : null)
   const { chats } = useBotChatTree(bot)
   const waitingChats = useMemo(() => botWaitingChats(chats), [chats])
   const entries = useBotConnectorEntries(bot)
@@ -108,6 +121,9 @@ export function readBotNow(bot: Bot, view: AppStateView): BotNowView {
       .getSnapshot()
       .get(bot.chatSessionId)
     chatState = summary ? agentStatusEntryFromSessionSummary(summary).state : null
+  }
+  if (!chatState && selectHomeTerminalWaits(view.getState(), bot)) {
+    chatState = 'waiting'
   }
   return botNowForReader(
     {

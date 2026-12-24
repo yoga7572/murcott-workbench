@@ -10,6 +10,9 @@ const MODES = { ask: 'default', 'accept-edits': 'acceptEdits', auto: 'auto', 'fu
 
 // The same modes as the CLI's hooks name them. One the page has no name for is shown as the CLI says it.
 export const pickOf = mode => Object.entries(MODES).find(([, cli]) => cli === mode)?.[0] ?? mode
+// By the names the composer's menu has for them; null: the person's own settings.
+const NAMES = { ask: 'Ask for approval', 'accept-edits': 'Accept edits', auto: 'Approve for me', 'full-access': 'Full access' }
+export const modeName = mode => mode ? NAMES[mode] ?? mode : '你自己的設定'
 export const isPermissionPick = mode => Object.hasOwn(MODES, mode)
 
 // { args, settings }: arguments, and members to add to the settings file the CLI is given anyway.

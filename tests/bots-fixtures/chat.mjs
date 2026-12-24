@@ -12,7 +12,7 @@ export async function chatWorld(t) {
   t.after(async () => { for (const f of clean) await f() })
   const f = fixture({ after: fn => clean.push(fn) }), live = new Map(), started = []
   let last = 0
-  const x = { ...f, live, started, installed: { claude: '/opt/claude' }, bots: null, book: null, agents: null, chats: null, timer: null,
+  const x = { ...f, live, started, installed: { claude: '/opt/claude' }, renewed: [], bots: null, book: null, agents: null, chats: null, timer: null,
     async start() {
       x.bots = f.open(); x.timer = handTimer()
       const name = key => key.startsWith('folder:') ? x.bots.homes.nameOf(key.slice(7)) : null
@@ -33,7 +33,8 @@ export async function chatWorld(t) {
         async kill(handle) { live.delete(handle) }
       }
       x.book = await openTabBook({ path: join(f.dir, 'pane.db'), terminals, agents: x.agents, resolveCwd: async key => path(key), nameOf: name })
-      x.chats = createBotChats({ bots: x.bots, book: x.book, driver: x.agents.seats, rescan: () => x.agents.refresh() })
+      x.chats = createBotChats({ bots: x.bots, book: x.book, driver: x.agents.seats, rescan: () => x.agents.refresh(),
+        renewed: e => x.renewed.push(e) })
     },
     stop() { x.book.close(); x.agents.close(); f.close() },
     async restart() { x.stop(); await x.start() },

@@ -56,3 +56,18 @@ test('the host tells waiting requests that it is there, and that it has left', a
   const { x } = await world(t), file = join(x.dir, 'agent', 'spool', 'host.pid')
   assert.equal(existsSync(file), true); x.agents.close(); assert.equal(existsSync(file), false)
 })
+test('the old terminal leaves its tab and is named as closed, so the page does not put it back; the chat is told once', async t => {
+  const { x, bot, sessionId, hook, mode } = await world(t), seat = x.chats.seatOf(sessionId), told = x.renewed
+  const terminals = () => x.tabs(bot).filter(t => t.type === 'terminal').map(t => t.parentTabId)
+  await hook('SessionStart'); await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'p' }); await hook('Stop', { prompt_id: 'p' })
+  await mode().change('accept-edits')
+  const next = x.chats.seatOf(sessionId)
+  assert.deepEqual(terminals(), [next]); assert.notEqual(next, seat)
+  assert.deepEqual(x.book.list(x.where(bot)).retiredTerminalSurfaces.map(r => r.parentTabId), [seat])
+  assert.deepEqual(told, [{ sessionId, seatId: next, mode: 'accept-edits' }])
+  // Picked in the middle of a turn: said when it is done, not before.
+  await hook('SessionStart'); await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'q' })
+  await mode().change('own'); assert.equal(told.length, 1)
+  await hook('Stop', { prompt_id: 'q' }); await until(() => told.length === 2)
+  assert.deepEqual(told[1], { sessionId, seatId: x.chats.seatOf(sessionId), mode: null }); assert.equal(terminals().length, 1)
+})

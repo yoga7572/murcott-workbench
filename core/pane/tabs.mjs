@@ -6,6 +6,8 @@ import { homedir } from 'node:os'
 import { RpcError } from '../rpc/host.mjs'
 import { fitLayout, leaves, splitLeaf } from './layout.mjs'
 
+// How many closed panes a workspace remembers, for the page to know them by.
+const RETIRED = 64
 // The page reads the code: only an RpcError's code and message leave the host.
 export function fault(code) { return new RpcError(code, code) }
 export function worktreeId(selector) {
@@ -61,6 +63,9 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       out.tabGroups = [{ id: b.group, activeTabId: b.active, tabOrder: [...chats.map(c => c.id), ...new Set(b.panes.map(p => p.parent))] }]
       out.tabGroupLayout = { type: 'leaf', groupId: b.group }
     }
+    // A pane that is only missing here is one the page thinks was lost, and it puts it back, dead. These
+    // are the ones that were closed.
+    if (b.retired?.length) out.retiredTerminalSurfaces = structuredClone(b.retired)
     if (associations && tabs.length) out.clientHostedPagesUnreconciled = false
     if (associations) out.agentSenderAssociations = {
       principals: [], peerFingerprint: '', associations: b.panes.map(p => ({ identity: p.public, paneKey: p.parent + ':' + p.leaf, worktreeId: b.key })),
@@ -95,9 +100,11 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
   function remove(b, predicate) {
     const panes = b.panes.filter(p => !predicate(p))
     if (panes.length === b.panes.length) return false
-    const gone = b.panes.filter(predicate).map(p => p.parent)
+    const gone = b.panes.filter(predicate)
     b.panes = panes
-    for (const parent of new Set(gone)) if (panes.some(p => p.parent === parent)) arrange(b, parent)
+    b.retired = [...(b.retired ?? []), ...gone.map(p => ({ parentTabId: p.parent, leafId: p.leaf, ptyId: p.pty,
+      terminal: p.public, incarnationId: p.inc }))].slice(-RETIRED)
+    for (const parent of new Set(gone.map(p => p.parent))) if (panes.some(p => p.parent === parent)) arrange(b, parent)
     settle(b)
     return true
   }

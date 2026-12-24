@@ -10,7 +10,8 @@ const refuse = sentence => { throw new RpcError('invalid_argument', sentence) }
 // own folder running its CLI. `book` is the tab book and `driver` the seat driver; both are null on a
 // host without a terminal backend, where no chat can be opened. `rescan` looks again for the CLIs that
 // are installed: the host remembers what it found when it started, and the person may have added one.
-export function createBotChats({ bots, book, driver, rescan = async () => {} }) {
+// `renewed({ sessionId, seatId, mode })`: a CLI was ended and started again for another permission mode.
+export function createBotChats({ bots, book, driver, rescan = async () => {}, renewed = () => {} }) {
   const opening = new Map()
   const workspace = bot => 'folder:' + bot.folderWorkspaceId
 
@@ -79,7 +80,11 @@ export function createBotChats({ bots, book, driver, rescan = async () => {} }) 
       if (found && !found.includes(bot.agent)) refuse(`The ${bot.agent} CLI could not be started again just now, so its permissions were not changed. Try again.`)
       if (!standing(worktree, seatId) || !quiet(seatId)) return
       await book.closeTab({ worktree, tabId: seatId })
-      await chats.open({ botId: bot.id })
+      const mode = bots.list().find(b => b.id === bot.id)?.permissionMode ?? null
+      const { sessionId } = await chats.open({ botId: bot.id })
+      // The new CLI runs whether or not this can be written down.
+      try { renewed({ sessionId, seatId: bots.chats.seatOf(sessionId), mode }) }
+      catch (e) { console.error('murcott bots: ' + String(e?.message ?? e)) }
     })().finally(() => renewals.delete(bot.id))
     renewals.set(bot.id, done)
     return done

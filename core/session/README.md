@@ -8,7 +8,7 @@
 |---|---|
 | UserPromptSubmit（本人或已配對發件匣） | driver 拆貼上標籤後的 user 訊息、running 回合；房間引文原樣。房間 operationId＝dedupeKey，本層 clientMessageId＝clientOperationId；兩者用畫面自己的 submission key 消除回顯。 |
 | 相符 Stop／延續 Stop | 有最後一句才寫 assistant；原回合 completed，補答另列；內部延續提示不是人的新訊息。StopFailure 中斷相符回合，不補寫回覆。 |
-| PermissionRequest／解除 | 工具名、參數摘要與按鈕（允許、本次會話都允許、拒絕、改到終端回答；「本次會話」只在 CLI 建議了加規則時才有）。按過的列寫所按的選項與本人；在終端答的寫「已在終端處理」，不說是准是拒；退出或失去席位則 cancelled，不稱准許。 |
+| PermissionRequest／解除 | 工具名、要做的事（指令原樣；說明寫成一般文字；其他欄位逐行寫「欄位：內容」，不印 JSON）與按鈕（允許、本次會話都允許、拒絕、改到終端回答；「本次會話」只在 CLI 建議了加規則時才有）。按過的列寫所按的選項與本人；改到終端回答的列帶 `terminalTabId`（席位 ID），畫面據此給一顆切到那個分頁的按鈕；在終端答的寫「已在終端處理」，不說是准是拒；退出或失去席位則 cancelled，不稱准許。 |
 | 非許可 blocked／解除；結束、終端消失或替換 | 狀態文字列／刪除通知；未獲 Stop 的 running 回合為 unverifiable，無結束時間。 |
 | PreToolUse | `tool-call` 列，`running`，輸入為截過的結構。 |
 | PostToolUse | 同列 `completed`；Bash 依序呈現 stdout、stderr（需要時以換行分隔），Read 取 file.content，其他或格式不符則顯示 JSON。沒有結果欄就不造輸出。 |
@@ -19,7 +19,7 @@
 
 輸入、輸出各自入席位庫前限制 16 KiB／六層／每陣列 20 項／每字串 2,000 碼點，error 另限 4,096 碼點。截過的列標 shortened；輸出 head 是實際留下的原文前綴，byteLength 與 digest 對應完整原文，truncated 只表示顯示的輸出確有缺字。尾段不從終端或紀錄檔補讀；例如 stdout 已截掉時，後面的 stderr 不能假裝緊接在 head 裡。這不是脫敏或全文取回機制。先前版本的 observed 事件不回補；漏了 hook 也不能憑空推導工具。首次顯示依收件先後；事後才抵達的獨立結果不倒插到已顯示的訊息前。
 
-**CLI 不在了的會話。** 選用的 `chatOf(id)` 回 `{live(),reopen()}`，表示這個會話的 CLI 可以由主機重開（bot 自己的聊天）；其他會話回 null，維持原樣：沒有席位就拒絕讀寫、訂閱收到 end。可重開的會話在席位沒了之後照樣能讀、訂閱不中斷，未完的回合記為 unverifiable。這時送話：先驗 fence 與內容，再 `reopen()`，同一個操作只入列一次；重開期間同一操作再來，等同一次重開並拿到同一張回條。重開失敗回 `agent_session_owner_restart_failed`，什麼都不留，可用原文再送。主機讓新的 CLI 接續原來的對話；`SessionStart` 說它是新開的（`startup`、`clear`）而上面已有回合時，加一列 status 說明 CLI 不記得先前內容，接續成功不加任何列。舊席位上還沒有結果的訊息，由舊席位的發件匣補上結果。
+**CLI 不在了的會話。** 選用的 `chatOf(id)` 回 `{live(),reopen()}`，表示這個會話的 CLI 可以由主機重開（bot 自己的聊天）；其他會話回 null，維持原樣：沒有席位就拒絕讀寫、訂閱收到 end。可重開的會話在席位沒了之後照樣能讀、訂閱不中斷，未完的回合記為 unverifiable。這時送話：先驗 fence 與內容，再 `reopen()`，同一個操作只入列一次；重開期間同一操作再來，等同一次重開並拿到同一張回條。重開失敗回 `agent_session_owner_restart_failed`，什麼都不留，可用原文再送。主機讓新的 CLI 接續原來的對話；`SessionStart` 說它是新開的（`startup`、`clear`）而上面已有回合時，加一列 status 說明 CLI 不記得先前內容，接續成功不加任何列。因為換許可模式而重開時，主機呼叫 `renewed({sessionId,seatId,mode})`，加一列 status 寫明改成哪個模式，每個席位只寫一次。舊席位上還沒有結果的訊息，由舊席位的發件匣補上結果。
 
 **讀寫。** 資料庫世代不隨 CLI 重開；每會話的變更序號遞增，列以首次位置排序、修訂不移位。保留最近 512 次變更供游標追補，不刪歷史列。無游標送 snapshot；有效游標送 batch（可為空），過舊、超前或跨世代以 reset＋尾頁重建。fence 是正整數，會話綁定、主機重開及 CLI SessionStart 時更新。send 先驗指紋、重放固定回條，再驗席位與 fence；跨庫先記意圖，只用驅動器排純文字，不確定不補送。queued/sending → pending，取得終端 turn → accepted，failed/cancelled → rejected（從聊天頁送的附 `rejection:{kind:'notDelivered'}`，畫面寫「沒有送達，請再送一次」），unknown 保留。停止、回答許可、回答提問、變更許可模式各走 `answers.mjs`；變更模型、附件、技能一律正式拒絕並說原因。從聊天送的斜線指令沒有回合可對，那句話與一列說明留在聊天裡。options 僅顯示已知模型；modelCatalog 回 unknown。
 

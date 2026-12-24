@@ -1,6 +1,7 @@
 // The cards of a conversation: what the CLI asks the person, and what became of it. The seat driver
 // keeps the request itself; a card only shows it, and is written once more when it is over.
 import { questionsOf } from '../seat/asks.mjs'
+import { lines,plain } from '../agent/plain.mjs'
 
 const PENDING = {state:'pending',resolvedBy:null,selectedOptionId:null,resolvedAt:null}
 const over = (state,at,more = {}) => ({...PENDING,state,resolvedAt:at,...more})
@@ -14,29 +15,40 @@ const TERMINAL = {id:'terminal',label:'改到終端回答'}
 const ELSEWHERE = {id:'answeredInTerminal',label:'已在終端處理'} // only ever a record, never a choice
 const CONTINUE = {id:'continue',label:'繼續'}
 
-// The whole request, or, where it is too long for a card, every part of it cut and the cut said out loud:
-// what is allowed must not look shorter than it is.
+// The whole request in words, or, where it is too long for a card, every part of it cut and the cut said
+// out loud: what is allowed must not look shorter than it is. A command stands alone in `detail`, since
+// that is what would run; what else came with it is `more`, its description first.
 function detailOf(input) {
-  const whole = JSON.stringify(input) ?? null
-  if (whole === null || whole.length <= DETAIL) return {detail:whole,left:0}
+  const said = v => {
+    if (typeof v?.command !== 'string' || !v.command.trim()) return {detail:plain(v) || null,more:''}
+    const {command,description,...rest} = v, told = typeof description === 'string'
+    return {detail:command,more:[told ? description.trim() : '',lines(told ? rest : {...rest,description})].filter(Boolean).join('\n')}
+  }
+  const size = t => (t.detail?.length ?? 0)+t.more.length
+  const whole = said(input)
+  if (size(whole) <= DETAIL) return {...whole,left:0}
   for (let room = DETAIL/2; ; room = Math.floor(room/2)) {
     let left = 0
-    const cut = JSON.stringify(input,(_k,v) => {
+    const cut = said(JSON.parse(JSON.stringify(input,(_k,v) => {
       if (typeof v !== 'string' || v.length <= room) return v
       const head = v.slice(0,room).replace(/[\ud800-\udbff]$/,'')
       left += v.length-head.length
       return head+'…（後面還有 '+(v.length-head.length)+' 字）'
-    })
-    if (cut.length <= DETAIL*2) return {detail:cut,left}
-    if (room < 64) return {detail:whole.slice(0,DETAIL)+'…',left:whole.length-DETAIL}
+    })))
+    if (size(cut) <= DETAIL*2) return {...cut,left}
+    if (room < 64) {
+      const all = [whole.detail,whole.more].filter(Boolean).join('\n')
+      return {detail:all.slice(0,DETAIL)+'…',more:'',left:all.length-DETAIL}
+    }
   }
 }
 function approval(ask) {
-  const {detail,left} = detailOf(ask.input), waits = ask.waiting === 1
+  const {detail,more,left} = detailOf(ask.input), waits = ask.waiting === 1
   const said = [ask.agentId ? '子代理'+(ask.agentType ? '（'+ask.agentType+'）' : '')+'的請求。' : '',
     left ? '內容太長，這裡少顯示 '+left+' 字；要看全文請改到終端回答。' : '', waits ? '' : IN_TERMINAL].filter(Boolean).join('')
+  const description = [more,said].filter(Boolean).join('\n')
   return {kind:'approval',title:!ask.tool ? '許可請求' : ask.waiting === null ? ask.tool : 'Allow '+ask.tool+'?',
-    ...(ask.tool ? {toolName:ask.tool} : {}),detail,...(said ? {description:said} : {}),
+    ...(ask.tool ? {toolName:ask.tool} : {}),detail,...(description ? {description} : {}),
     ...(waits ? {declineFeedback:true} : {}),
     options:waits ? [ALLOW,...(ask.rules.length ? [SESSION] : []),DENY,TERMINAL].map(o => ({...o})) : [],resolution:{...PENDING}}
 }
@@ -59,7 +71,8 @@ function ending(ask,at) {
     case 'answers': return {resolution:over('resolved',o.at,{selectedOptionId:o.given.length === 1 ? o.given[0].optionIds[0] ?? null : null,answers:o.given,delivered:true})}
     case 'dismiss': return {resolution:over('cancelled',o.at,{cancelCause:'dismissed'})}
     case 'stopped': return {resolution:over('cancelled',o.at,{cancelCause:'turnEnded'})}
-    case 'terminal': return ask.state === 'open' ? {resolution:over('resolved',o.at,{selectedOptionId:'terminal'})}
+    // The row leads back to the tab it was moved to.
+    case 'terminal': return ask.state === 'open' ? {terminalTabId:ask.seatId,resolution:over('resolved',o.at,{selectedOptionId:'terminal'})}
       : {description:NO_WAIT+'未觀測到選項或回答者。',options:[{...ELSEWHERE}],resolution:over('resolved',o.at,{selectedOptionId:ELSEWHERE.id})}
     default: return {description:NO_WAIT+'結果未知。',resolution:over('cancelled',o?.at ?? at,{cancelCause:'agentEnded'})}
   }
@@ -99,7 +112,7 @@ export function createPrompts({store,driver,keyOf}) {
         const end = ending(gone && ask?.state === 'open' ? null : ask,at)
         // A question keeps its own choices; which one was taken in the terminal is not known here.
         if (row.body.kind === 'question') {
-          delete end.description; delete end.options
+          delete end.description; delete end.options; delete end.terminalTabId
           if (end.resolution.selectedOptionId === ELSEWHERE.id) end.resolution.selectedOptionId = null
         }
         revise(s,key,end.resolution.resolvedAt,end)

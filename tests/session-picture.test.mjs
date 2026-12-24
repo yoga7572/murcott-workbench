@@ -80,7 +80,7 @@ test('重放錄下的許可：在終端解除後繼續，主機不猜選項或�
     if (e.hook_event_name === 'PermissionRequest') {
       const a = ui.read().items.find(r => r.body.kind === 'approval'); request = a.itemId
       assert.equal(a.body.resolution.state,'pending'); assert.deepEqual(a.body.options,[])
-      assert.equal(a.body.title,e.tool_name); assert.equal(a.body.detail,JSON.stringify(e.tool_input)); assert.match(a.body.description,/終端分頁/)
+      assert.equal(a.body.title,e.tool_name); assert.equal(a.body.detail,e.tool_input.command); assert.match(a.body.description,/終端分頁/)
       Object.assign(facts,{status:'working',idle:false}); await h.x.tick()
       const changed = ui.read().items.find(r => r.itemId === request)
       assert.equal(changed.body.resolution.state,'resolved'); // Says where it was settled, not whether it was allowed.

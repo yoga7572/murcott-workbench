@@ -28,7 +28,7 @@ function ToolChip({ children }: { children?: React.ReactNode }): React.JSX.Eleme
   )
 }
 
-const OPEN_WORKER_CLASS =
+const RECORD_LINK_CLASS =
   'rounded-sm font-medium text-chat-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /** A worker's task, opening that worker. */
@@ -40,7 +40,7 @@ function TaskButton({
   children?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <button type="button" onClick={onOpen} className={OPEN_WORKER_CLASS}>
+    <button type="button" onClick={onOpen} className={RECORD_LINK_CLASS}>
       {children}
     </button>
   )
@@ -48,11 +48,14 @@ function TaskButton({
 
 export function NativeChatApprovalRecord({
   line,
-  onOpenWorker
+  onOpenWorker,
+  onOpenTerminal
 }: {
   line: NativeChatApprovalRecordLine
   /** A worker's record: its task, and an Open worker link where the line has one, open the worker. */
   onOpenWorker?: () => void
+  /** A prompt moved to the terminal: shows the tab it is answered in. */
+  onOpenTerminal?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -75,8 +78,16 @@ export function NativeChatApprovalRecord({
           {line.opensWorker && onOpenWorker ? (
             <>
               <span aria-hidden> · </span>
-              <button type="button" onClick={onOpenWorker} className={OPEN_WORKER_CLASS}>
+              <button type="button" onClick={onOpenWorker} className={RECORD_LINK_CLASS}>
                 {t('components.native-chat.approval.openWorker', 'Open worker')}
+              </button>
+            </>
+          ) : null}
+          {onOpenTerminal ? (
+            <>
+              <span aria-hidden> · </span>
+              <button type="button" onClick={onOpenTerminal} className={RECORD_LINK_CLASS}>
+                {t('components.native-chat.toggle.showTerminal', 'Show terminal')}
               </button>
             </>
           ) : null}

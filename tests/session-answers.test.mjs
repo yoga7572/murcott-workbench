@@ -32,7 +32,7 @@ test('許可卡：允許、本次都允許、拒絕、附一句話；答完留�
   const w = await chat(t), first = await w.ask({ permission_suggestions:[rule] }), a = w.card()
   assert.deepEqual(a.body.options.map(o => [o.id, o.label, o.intent]), [['allow','Allow','allow_once'],['allowForSession','Allow for this session','allow_always'],
     ['deny','Deny','reject_once'],['terminal','改到終端回答',undefined]])
-  assert.equal(a.body.title, 'Allow Bash?'); assert.equal(a.body.declineFeedback, true); assert.equal(a.body.detail, '{"command":"touch a"}')
+  assert.equal(a.body.title, 'Allow Bash?'); assert.equal(a.body.declineFeedback, true); assert.equal(a.body.detail, 'touch a')
   const done = w.choose(a, 'allowForSession', {}, 'one')
   assert.equal(done.ok, true); assert.equal(done.value.itemId, a.itemId); assert.equal(done.value.resolution.selectedOptionId, 'allowForSession')
   assert.equal(done.value.resolution.state, 'resolved'); assert.ok(decision(w.x.told(first)).updatedPermissions)
@@ -54,13 +54,24 @@ test('兩張卡同時等：各自回答，後答的不受影響；子代理的�
 })
 test('很長的指令整段在卡片上；再長就每段標明少了多少字，不裝作完整', async t => {
   const w = await chat(t), long = 'echo ' + '長'.repeat(9000); await w.ask({ tool_input:{ command:long } })
-  assert.equal(JSON.parse(w.card().body.detail).command, long); assert.equal(w.card().body.description, undefined)
+  assert.equal(w.card().body.detail, long); assert.equal(w.card().body.description, undefined)
   await w.ask({ tool_input:{ command:'x'.repeat(200_000), description:'短' } }); const { body } = w.card()
-  assert.match(JSON.parse(body.detail).command, /後面還有 \d+ 字/); assert.equal(JSON.parse(body.detail).description, '短'); assert.match(body.description, /少顯示 \d+ 字/)
+  assert.match(body.detail, /後面還有 \d+ 字/); assert.match(body.description, /^短$/m); assert.match(body.description, /少顯示 \d+ 字/)
+})
+test('許可卡只說人話：指令原樣，說明是一般文字，其他欄位逐行寫，不印整段原始資料', async t => {
+  const w = await chat(t), said = async (tool_name, tool_input) => { await w.ask({ tool_name, tool_input }); const { detail, description } = w.card().body; return { detail, description } }
+  assert.deepEqual(await said('Bash', { command:'touch a && ls', description:'建立空檔並確認' }), { detail:'touch a && ls', description:'建立空檔並確認' })
+  assert.deepEqual(await said('Bash', { command:'ls', description:'列出', dangerouslyDisableSandbox:true }), { detail:'ls', description:'列出\ndangerouslyDisableSandbox：true' })
+  assert.deepEqual(await said('Write', { file_path:'/a.txt', content:'一\n二' }), { detail:'/a.txt\ncontent：\n  一\n  二', description:undefined })
+  assert.deepEqual(await said('Edit', { file_path:'/a.txt', old_string:'舊', new_string:'新' }), { detail:'/a.txt\nold_string：舊\nnew_string：新', description:undefined })
+  assert.deepEqual(await said('mcp__x__y', { who:{ name:'甲', tags:['a'] }, n:1 }), { detail:'who：\n  name：甲\n  tags：\n    - a\nn：1', description:undefined })
+  for (const r of w.rows()) if (r.body.kind === 'approval') assert.doesNotMatch(r.body.detail + '\n' + r.body.description, /\{"/)
+  tested(w.rows())
 })
 test('改到終端回答：卡片記下這個選擇，聊天說明終端在等；終端答完那句話就收掉', async t => {
   const w = await chat(t), term = w.x.states.get('a'), ask = await w.ask()
   assert.equal(w.choose(w.card(), 'terminal').value.resolution.selectedOptionId, 'terminal'); assert.equal(w.x.told(ask), '')
+  assert.equal(w.card().body.terminalTabId, 'a', '紀錄帶著要切過去的分頁'); tested(w.rows())
   const waits = () => w.rows().some(r => r.body.kind === 'status' && /終端裡等你/.test(r.body.text))
   assert.equal(waits(), true); term.status = 'blocked'; await w.x.tick(); term.status = 'working'; await w.x.tick(); assert.equal(waits(), false)
   await w.ask(); term.status = 'blocked'; await w.x.tick(); term.status = 'working'; await w.x.tick()
@@ -142,4 +153,21 @@ test('從聊天送的斜線指令：CLI 不當成回合回報，聊天仍留著�
   await w.hook('SessionEnd', { reason:'clear' }); await w.hook('SessionStart', { session_id:'two', source:'clear' })
   assert.equal(said().at(-2), '/clear', '先看到自己說的，再看到從這裡重新開始'); assert.match(said().at(-1), /新的對話從這裡開始/)
   tested(w.rows()); const before = said(); w.j.close(); w.open(); assert.deepEqual(said(), before)
+})
+test('換了許可模式：聊天多一列白話說明，只寫一次，重開仍在', async t => {
+  const w = await chat(t), notes = () => w.rows().filter(r => r.body.kind === 'status' && /許可模式/.test(r.body.text)).map(r => r.body.text)
+  await w.hook('Stop', { prompt_id:'p' }); w.names.delete('a'); w.x.add('a2'); w.names.set('a2', id)
+  w.j.renewed({ sessionId:id, seatId:'a2', mode:'accept-edits' }); w.j.renewed({ sessionId:id, seatId:'a2', mode:'accept-edits' })
+  assert.deepEqual(notes(), ['許可模式改成 Accept edits，Claude Code 已用新模式接續重開。'])
+  w.j.close(); w.open(); assert.equal(notes().length, 1); tested(w.rows())
+})
+test('等人的時候，狀態說得出是在等許可還是等回答，用的是題目或指令本身', async t => {
+  const w = await chat(t), seen = []
+  w.j.subscribeStatus({}, e => { if (e.type === 'status') seen.push(e.session) })
+  await w.ask({ tool_input:{ command:'touch a', description:'說明' } })
+  assert.equal(seen.at(-1).status, 'attention'); assert.deepEqual(seen.at(-1).awaitsApproval, { tool:'Bash', input:'touch a' })
+  w.choose(w.card(), 'allow')
+  await w.ask({ tool_name:'AskUserQuestion', tool_input:{ questions:[{ question:'哪個？', options:[{ label:'甲' }] }] } })
+  const now = seen.at(-1); assert.equal(now.status, 'attention'); assert.equal(now.awaitsApproval, undefined)
+  assert.deepEqual([now.awaitsBlockingQuestion, now.attentionAsksOnlyQuestions], [{ text:'哪個？' }, true])
 })

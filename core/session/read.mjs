@@ -2,8 +2,16 @@ import { isDeepStrictEqual } from 'node:util'
 import { coreParams,wire } from './lib/session-lib.generated.mjs'
 import { REPLAY } from './store.mjs'
 import { pickOf } from '../agent/options.mjs'
+import { awaited,awaitedLine } from '../agent/status.mjs'
 
 export const unavailable = () => Object.assign(Error('agent_session_ownership_unknown'),{code:'agent_session_ownership_unknown'})
+// What a list says is waiting: the question's own words, or the tool with its command or file.
+function waits(permission) {
+  const ask = awaited(permission ?? {}), text = ask && awaitedLine(ask.text)
+  if (!ask) return {}
+  return ask.asks ? {...(text ? {awaitsBlockingQuestion:{text}} : {}),attentionAsksOnlyQuestions:true}
+    : {awaitsApproval:{tool:ask.tool,...(text ? {input:text} : {})}}
+}
 const cursor = (s,sequence) => ({epoch:s.epoch,sequence})
 const resetFor = (s,c,live) => c.epoch !== s.epoch ? 'epoch_changed' : c.sequence > s.head ? 'cursor_ahead'
   : live && c.sequence < s.head-REPLAY ? 'cursor_compacted' : null
@@ -101,8 +109,7 @@ export function createReads({store,driver,describeSession,permissionOf = () => n
         ...(picked ? {permissionMode:picked.mode ?? 'own'} : {}),
         ...(runs ? {...(picked.mode ? {runningPermissionMode:runs} : {}),runtimePermission:{fence:store.get(id)?.fence ?? 0,mode:runs}} : {}),
         ...(seat.model ? {reportedModel:seat.model} : {}),...(seat.lastMessage ? {lastAssistantMessage:seat.lastMessage} : {}),
-        ...(status === 'attention' && seat.state === 'permission' && seat.permission?.tool ?
-          {awaitsApproval:{tool:seat.permission.tool,...(seat.permission.input ? {input:seat.permission.input} : {})}} : {})})
+        ...(seat.state === 'permission' ? waits(seat.permission) : {})})
     }
     return all
   }

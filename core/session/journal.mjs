@@ -3,7 +3,7 @@ import { typed } from '../seat/driver.mjs'
 import { itemKey, mutation } from './lib/session-lib.generated.mjs'
 import { createWrites } from './write.mjs'
 import { createAnswers } from './answers.mjs'
-import { pickOf } from '../agent/options.mjs'
+import { modeName,pickOf } from '../agent/options.mjs'
 import { createReads,unavailable } from './read.mjs'
 import { createSteps } from './steps.mjs'
 import { createPrompts } from './prompts.mjs'
@@ -210,6 +210,18 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       try { fn() } catch { listeners.delete(fn) }
     }
   }
+  // Another permission mode took another CLI. Said once for each seat, or the change would show nowhere.
+  function renewed({sessionId,seatId,mode}) {
+    sync()
+    store.tx(() => {
+      const s = store.get(sessionId)
+      if (s?.seat !== seatId) return
+      const goesOn = store.rows(s).some(r => r.body.kind === 'turn')
+      store.set(s,keyOf(seatId,0,'mode'),{kind:'status',text:'許可模式改成 '+modeName(mode)+'，Claude Code 已用新模式'+(goesOn ? '接續' : '')+'重開。'},clock())
+      store.save(s)
+    })
+    sync()
+  }
   const writes = createWrites({store,seatFor,chatOf,driver,sync,gone})
   const answers = createAnswers({store,seatFor,driver,sync,gone,permissionOf})
   const off = driver.subscribe(sync)
@@ -233,5 +245,5 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     return {owner:'native',direction:null,phase:'idle',stage:null,operationId:null}
   }
   const modelCatalog = () => ({origin:'unknown'})
-  return {send:writes.send,refuse:writes.refuse,...answers,options,modelCatalog,handoffStatus,...createReads({store,driver,describeSession,permissionOf,seatFor,readable,sessionOf,sync,listeners,clock}),sync,close}
+  return {send:writes.send,refuse:writes.refuse,...answers,options,modelCatalog,handoffStatus,renewed,...createReads({store,driver,describeSession,permissionOf,seatFor,readable,sessionOf,sync,listeners,clock}),sync,close}
 }

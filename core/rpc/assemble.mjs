@@ -127,9 +127,10 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     // A bot's own chat: one session with a fixed id, spoken through a tab in the bot's folder that runs
     // its CLI. The chat page reads that session; the terminal tab next to it is where the person acts.
     const { createBotChats } = await import('../bots/chats.mjs')
-    const chats = createBotChats({ bots, book: tabs, driver: agents?.seats ?? null, rescan: () => agents?.refresh() })
-    const all = bots
     let sessions = null
+    const chats = createBotChats({ bots, book: tabs, driver: agents?.seats ?? null, rescan: () => agents?.refresh(),
+      renewed: e => sessions?.renewed(e) })
+    const all = bots
     if (agents) {
       // What each seat's CLI reported, told as the session the chat page and the room's member rows read.
       // Nothing is sent to a model from here, and an answer is given to a CLI only when the person pressed it.

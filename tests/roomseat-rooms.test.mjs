@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { post } from './rooms-fixtures/seats.mjs'
 import { host } from './roomseat-fixtures/host.mjs'
 
 const a = 'room-tab-1', b = 'room-tab-2'
@@ -7,7 +8,8 @@ const words = h => h.read().map(m => m.turns[0].reply)
 
 test('點名一人，話進房間工作區的分頁，首答回到原回合', async t => {
   const h = await host(t), msg = await h.send('@Birch read this')
-  assert.deepEqual(h.opens,[{workspace:h.group.folderWorkspaceId,agent:'codex',title:'Birch'}])
+  assert.deepEqual(h.opens,[{workspace:h.group.folderWorkspaceId,agent:'codex',title:'Birch',botId:h.opens[0].botId,after:null}])
+  assert.equal(typeof h.opens[0].botId,'string')
   await h.settle()
   const [row] = h.f.rows(a)
   assert.equal(row.dedupeKey,msg.turns[0].operationId)
@@ -148,4 +150,19 @@ test('房間首次拒收，首答先補送成功，再送後續補答', async t 
   assert.deepEqual(attempts.map(e => [e.text,e.first]),[['first',true],['first',true],['extra',false]])
   assert.equal(attempts[0].eventId,attempts[1].eventId)
   assert.deepEqual(words(h),['first','extra'])
+})
+
+test('在群組按停止：等許可的那位被拒絕並停下，正在做的那位按終端的停止鍵；房間寫明已停', async t => {
+  const h = await host(t); await h.send('@Aster @Birch hello'); await h.settle()
+  for (const [id,pid] of [[a,'p1'],[b,'p2']]) {
+    h.f.put('UserPromptSubmit',{prompt_id:pid,prompt:h.f.rows(id)[0].body},id); Object.assign(h.f.states.get(id),{idle:false,status:'working'})
+  }
+  const ask = '00000000-0000-4000-8000-000000000001'
+  h.f.put('PermissionRequest',{_ask:ask,prompt_id:'p1',tool_name:'Bash',tool_input:{command:'touch a'}},a); await h.settle()
+  assert.deepEqual(await h.rooms.stop(h.group.id),[{ok:true},{ok:true}])
+  assert.equal(JSON.parse(h.f.told(ask)).hookSpecificOutput.decision.interrupt,true); assert.deepEqual(h.f.stops,[b])
+  for (const [id,pid] of [[a,'p1'],[b,'p2']]) { h.f.put('Interrupt',{prompt_id:pid},id); Object.assign(h.f.states.get(id),{idle:true,status:'idle'}) }
+  await h.settle(); await h.rooms.pump()
+  assert.deepEqual(h.read()[0].turns.map(t => t.failure?.code),['groupTurnInactive','groupTurnInactive'])
+  await post(h.rooms,h.rooms.read({groupId:h.group.id}).group,99,'@Aster again'); await h.settle(); assert.equal(h.f.rows(a).at(-1).status,'sent')
 })

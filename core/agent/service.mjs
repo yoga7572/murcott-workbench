@@ -1,12 +1,17 @@
 // Agents in panes: a tab that runs a coding CLI is one seat, and the seat has the tab's id.
-// The CLI is the person's own, started as they would start it, plus a settings file whose hooks only
-// report. Nothing here presses a key or answers a dialog.
+// The CLI is the person's own, started as they would start it, plus a settings file whose hooks report,
+// and, when it asks for permission, wait for what the person presses on the card. Nothing here answers
+// for the person.
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { after as wait } from '../after.mjs'
 import { RpcError } from '../rpc/host.mjs'
 import { createSeatDriver } from '../seat/driver.mjs'
-import { writeHookSettings } from '../seat/hooks.mjs'
+import { attend, writeHookSettings } from '../seat/hooks.mjs'
 import { openSeatStore } from '../seat/store.mjs'
+import { command } from './cli.mjs'
+import { launchOptions } from './options.mjs'
+import { openPast } from './past.mjs'
 import { agentStatus, face } from './status.mjs'
 
 // core/terminal/attach.mjs names a terminal "t7@<created>"; the seat's adapter wants the parts and the label.
@@ -17,23 +22,27 @@ function seatHandle(handle, label) {
 }
 
 // `dir`: a private folder for the hook files. `db`: the seats' database. `terminal`: core/terminal/herdr.mjs.
-// `find`: () => { agentId: full path }.
-export function openAgents({ dir, db, terminal, find, everyMs = 500, clock = Date.now, limits, after = wait,
+// `find`: () => { agentId: how to start it }, as cli.mjs gives it; it rejects when that cannot be told.
+export function openAgents({ dir, db, terminal, find, everyMs = 500, beginMs = 60_000, kill = process.kill, clock = Date.now, limits, after = wait,
   log = text => console.error('murcott agents: ' + text) }) {
   // One settings file and one spool for all: neither names a seat. Which seat an event belongs to comes
   // from the environment of the terminal it was sent from.
   const spool = join(dir, 'spool')
   const hooks = writeHookSettings({ dir: join(dir, 'hooks'), spool })
-  const store = openSeatStore(db)
+  const leaveSpool = attend(spool)
+  const store = openSeatStore(db), began = join(dir, 'began')
+  const past = openPast(join(dir, 'launches.sqlite'), store, id => existsSync(join(began, id + '.over')))
+  mkdirSync(began, { recursive: true, mode: 0o700 })
   // The driver has no way to remove a seat, and looks at every seat the store names on every round.
   // So the store it gets names only those that have a tab; the others keep their history.
   const seated = new Set()
   const driver = createSeatDriver({ terminal, spool, clock, limits,
     store: { ...store, seats: () => store.seats().filter(s => seated.has(s.id)) } })
-  const shown = new Map(), launches = new Set()
-  let changed = () => {}, cancel = null, closed = false, said = null
+  const shown = new Map(), launches = new Set(), watches = new Map()
+  let changed = () => {}, cancel = null, closed = false, said = null, trouble = null
 
-  const look = () => Promise.resolve().then(find).catch(e => { report(e); return {} })
+  const look = () => Promise.resolve().then(find).then(found => { trouble = null; return found },
+    e => { report(e); trouble = e?.code === 'shell_silent' ? e.message : null; return {} })
   let installed = look()
 
   function report(error) {
@@ -65,11 +74,41 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, clock = Dat
     shown.set(id, face(seat))
     wake()
   }
+  // The settings file for one start: the hooks, what the person picked, and for a conversation to be gone
+  // on with, a mark that the CLI has begun. One file per combination, the same for every seat.
+  function settingsFor(picked, resume) {
+    const { fastMode } = picked
+    if (fastMode === undefined && !resume) return hooks.settingsPath
+    const all = { ...JSON.parse(readFileSync(hooks.settingsPath, 'utf8')), ...picked }
+    if (resume) all.hooks.SessionStart = [...all.hooks.SessionStart,
+      { hooks: [{ type: 'command', command: '[ -z "$MURCOTT_BEGAN" ] || : > "$MURCOTT_BEGAN"' }] }]
+    const file = join(dir, 'hooks', 'start' + (resume ? '-resume' : '') + (fastMode === undefined ? '' : fastMode ? '-fast' : '-standard') + '.json')
+    writeFileSync(file + '.tmp', JSON.stringify(all, null, 2) + '\n', { mode: 0o600 })
+    renameSync(file + '.tmp', file)
+    return file
+  }
+  // A CLI asked to go on with a conversation may stop at a list to choose from instead. Unless it says it
+  // waits for the person (a folder to trust), it is ended after a while, and the line it was started with
+  // (cli.mjs) begins a new conversation in the same terminal. No key is pressed for anybody.
+  function watch(id) {
+    watches.set(id, after(beginMs, async () => {
+      watches.delete(id)
+      const seat = store.seat(id)
+      if (closed || !shown.has(id) || seat.sessionId || seat.fault || seat.state === 'ended') return
+      const now = await terminal.inspect(seat.handle).catch(() => null)
+      if (closed || !shown.has(id) || store.seat(id).sessionId || now?.alive === false) return
+      if (now && now.status !== 'blocked' && Number.isSafeInteger(now.pid) && now.pid > 1 && existsSync(join(began, id + '.try')))
+        try { writeFileSync(join(began, id + '.stop'), ''); return void kill(-now.pid, 'SIGTERM') } catch (e) { report(e) }
+      watch(id)
+    }))
+  }
   // The terminal is over. What waited is cancelled, and the driver sees the end itself and settles
   // what was under way. Two rounds: the one already running may have looked before the end.
   async function leave(id) {
     shown.delete(id)
     seated.add(id)
+    watches.get(id)?.(); watches.delete(id)
+    for (const end of ['', '.try', '.stop']) rmSync(join(began, id + end), { force: true })
     try {
       for (const row of driver.outbox(id)) if (row.status === 'queued') driver.cancel(row.id)
       await round(); await round()
@@ -82,15 +121,20 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, clock = Dat
     installed: async () => Object.keys(await installed),
     refresh: async () => Object.keys(await (installed = look())),
     // `create` starts the terminal with what it is given. The seat exists before anybody hears of the tab.
-    async launch({ id, agent, prompt }, create) {
-      const file = (await installed)[agent]
-      if (!file) throw new RpcError('agent_not_installed', `Agent ${agent} is not installed on this host.`)
-      const text = prompt?.trim()
+    // `after`: the seat this one takes over from; the CLI goes on with the conversation of that one.
+    // `launch`, `permissionMode`: what the person picked, as options.mjs reads it.
+    async launch({ id, agent, prompt, after: before = null, launch, permissionMode }, create) {
+      const how = (await installed)[agent]
+      if (!how && trouble) throw new RpcError('agent_lookup_failed', trouble + ' The ' + agent + ' CLI was not started.')
+      if (!how) throw new RpcError('agent_not_installed', `Agent ${agent} is not installed on this host.`)
+      const text = prompt?.trim(), { args, settings } = launchOptions(agent, { launch, permissionMode })
+      const resume = before ? past.of(before) : null
+      past.launched(id, resume)
       const made = create({
         // After "--" a prompt that begins with a dash is still a prompt.
-        argv: [file, '--settings', hooks.settingsPath, ...(text ? ['--', text] : [])],
-        env: { ...hooks.env, MURCOTT_SEAT: id }, labels: { murcott_dispatch: id }
-      }).then(made => { sit(id, made.handle); return made })
+        argv: command(agent, how, { resume: resume?.id, args: ['--settings', settingsFor(settings, resume), ...args, ...(text ? ['--', text] : [])] }),
+        env: { ...hooks.env, MURCOTT_SEAT: id, ...(resume ? { MURCOTT_BEGAN: join(began, id) } : {}) }, labels: { murcott_dispatch: id }
+      }).then(made => { sit(id, made.handle); if (resume) watch(id); return made })
       launches.add(made)
       try { return await made } finally { launches.delete(made) }
     },
@@ -108,7 +152,11 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, clock = Dat
     close() {
       if (closed) return
       closed = true
+      // Requests still waiting are the terminal's from here on.
+      leaveSpool()
       cancel?.()
+      for (const stop of watches.values()) stop()
+      past.close()
       store.close()
     }
   }

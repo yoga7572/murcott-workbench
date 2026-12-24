@@ -1,0 +1,58 @@
+// The permission mode of a bot's own chat, changed while its CLI is there.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { until } from './patience.mjs'
+import { chatWorld } from './bots-fixtures/chat.mjs'
+
+const conversation = '11111111-2222-4333-8444-555555555555'
+let n = 0
+async function world(t) {
+  const x = await chatWorld(t), bot = x.bots.create({ name: 'Ada' })
+  const { sessionId } = await x.chats.open({ botId: bot.id }), spool = join(x.dir, 'agent', 'spool')
+  mkdirSync(spool, { recursive: true })
+  const hook = async (name, fields = {}) => {
+    writeFileSync(join(spool, String(++n).padStart(6, '0') + '.json'), JSON.stringify({ seat: x.chats.seatOf(sessionId), at: Date.now(),
+      event: { session_id: conversation, hook_event_name: name, ...fields } }))
+    // A CLI asked to go on with a conversation is watched as well, so there may be a second timer.
+    x.timer.ring(500); await until(() => x.timer.lengths().includes(500))
+  }
+  return { x, bot, sessionId, hook, mode: () => x.chats.permissionOf(sessionId), flags: i => x.started.at(i).argv.join(' ') }
+}
+
+test('at rest: the CLI is started again in the mode that was picked, going on with the same conversation', async t => {
+  const { x, sessionId, hook, mode, flags } = await world(t), seat = x.chats.seatOf(sessionId)
+  assert.equal(mode().mode, null); assert.doesNotMatch(flags(0), /permission-mode/)
+  await hook('SessionStart'); await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'p' }); await hook('Stop', { prompt_id: 'p' })
+  await mode().change('accept-edits')
+  assert.equal(x.started.length, 2); assert.match(flags(1), /--permission-mode acceptEdits/); assert.match(flags(1), new RegExp(conversation))
+  assert.notEqual(x.chats.seatOf(sessionId), seat); assert.equal(mode().mode, 'accept-edits'); assert.equal(x.live.size, 1)
+  await assert.rejects(mode().change('yolo'), { code: 'invalid_argument' }); assert.equal(mode().mode, 'accept-edits')
+})
+test('at work: nothing is ended until the turn is over, also when the host was restarted in between; own takes the flag away', async t => {
+  const { x, sessionId, hook, mode, flags } = await world(t)
+  await hook('SessionStart'); await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'p' })
+  await mode().change('ask'); assert.equal(x.started.length, 1); assert.equal(mode().mode, 'ask')
+  await x.restart(); assert.equal(x.started.length, 1)
+  await hook('Stop', { prompt_id: 'p' }); await until(() => x.started.length === 2)
+  assert.match(flags(1), /--permission-mode default/)
+  await until(() => x.chats.chatOf(sessionId).live())
+  await hook('SessionStart'); await mode().change('own'); assert.equal(x.started.length, 3); assert.doesNotMatch(flags(2), /permission-mode/)
+})
+test('a CLI that cannot be found just now is no reason to end the one that runs', async t => {
+  const { x, sessionId, hook, mode, flags } = await world(t), found = x.installed
+  await hook('SessionStart'); x.installed = {}
+  await assert.rejects(mode().change('ask'), { code: 'invalid_argument' })
+  assert.equal(x.live.size, 1); assert.equal(x.started.length, 1); assert.equal(mode().mode, null, 'shown is what runs')
+  assert.deepEqual(x.bots.chats.renewing(), [])
+  await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'p' }); await mode().change('ask')
+  await hook('Stop', { prompt_id: 'p' }); assert.equal(x.live.size, 1); assert.equal(mode().mode, 'ask')
+  x.installed = found
+  await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'q' }); await hook('Stop', { prompt_id: 'q' })
+  await until(() => x.started.length === 2); assert.match(flags(1), /--permission-mode default/)
+})
+test('the host tells waiting requests that it is there, and that it has left', async t => {
+  const { x } = await world(t), file = join(x.dir, 'agent', 'spool', 'host.pid')
+  assert.equal(existsSync(file), true); x.agents.close(); assert.equal(existsSync(file), false)
+})

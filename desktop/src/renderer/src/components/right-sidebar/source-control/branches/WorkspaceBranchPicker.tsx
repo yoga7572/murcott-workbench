@@ -66,7 +66,7 @@ export function WorkspaceBranchPicker({
 }: WorkspaceBranchPickerProps) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const { statusKnown, statusReadError, conflictOperation, entries } = useWorkspaceCopyStatus({
+  const { statusKnown, statusReadError, conflictOperation } = useWorkspaceCopyStatus({
     worktreeId,
     worktreePath,
     hostId,
@@ -81,12 +81,6 @@ export function WorkspaceBranchPicker({
   const environmentName = useAppStoreKey('runtimeEnvironments', selectEnvironmentName)
   const agentWorking = useAppStateValue(
     (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
-  )
-  const showDirtyBlocker =
-    statusKnown && !statusReadError && conflictOperation === 'unknown' && entries.length > 0
-  const changedCount = useMemo(
-    () => (showDirtyBlocker ? new Set(entries.map((entry) => entry.path)).size : 0),
-    [entries, showDirtyBlocker]
   )
   const hostLabel = environmentName ?? getExecutionHostLabel(hostId)
   // Worktree ids repeat across hosts, so a remote copy is named with its host.
@@ -115,7 +109,8 @@ export function WorkspaceBranchPicker({
     },
     [worktreeId, hostId, workspaceLabel, onLanded]
   )
-  // Checking out moves HEAD under the agent, so creating a branch waits too; the host re-checks on switch.
+  // Checking out moves HEAD under the agent, so creating a branch waits too. Changed files are left to git:
+  // it carries along what it can and refuses, with its reason, what it would overwrite.
   const blocker = agentWorking
     ? (agentNotice ?? t('sourceControl.branchPicker.agentWorking', 'Wait for the agent to finish.'))
     : statusReadError
@@ -134,23 +129,12 @@ export function WorkspaceBranchPicker({
               'Finish or abort the {{operation}} before switching branches.',
               { operation: conflictOperation }
             )
-          : entries.length
-            ? t(
-                'sourceControl.branchPicker.dirty',
-                'Commit or discard {{count}} changed files before switching branches.',
-                {
-                  count: changedCount,
-                  defaultValue_one:
-                    'Commit or discard {{count}} changed file before switching branches.'
-                }
-              )
-            : null
+          : null
   return (
     <BranchPicker
       key={`${hostId}:${worktreeId}`}
       branch={branch}
       blocker={blocker}
-      dirtyOnlyBlocker={showDirtyBlocker && !agentWorking}
       trigger={trigger}
       onOpenChange={setOpen}
       showCopyBranch={showCopyBranch}

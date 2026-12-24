@@ -156,7 +156,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     if (failed) throw failed.reason
     return b
   }
-  async function createOne(params, { chat } = {}) {
+  async function createOne(params, { chat, start } = {}) {
     const key = worktreeId(params.worktree)
     // A wish, not an address. Before the page has the host's group it makes one of its own, keeps it, and
     // names it here; it then puts the new tab there itself. As in the original host, a group this book does
@@ -174,7 +174,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     const cwd = await resolveCwd(key), parent = ids(), leaf = ids()
     const create = ({ labels, ...launch } = {}) => terminals.create({ cwd, cols: 80, rows: 24, ...launch,
       labels: { worktree: key, parentTabId: parent, leafId: leaf, ...labels } })
-    const { handle } = await (agent ? agents.launch({ id: parent, agent, prompt: params.agentPrompt }, create) : create())
+    const { handle } = await (agent ? agents.launch({ ...start, id: parent, agent, prompt: params.agentPrompt }, create) : create())
     if (typeof handle !== 'string' || !handle) throw fault('invalid_terminal_handle')
     const pty = key + '@@' + ids(), inc = ids()
     const p = { parent, leaf, pty, inc, handle, ...(agent ? { agent } : {}), public: 'term_' + ids(), cwd,
@@ -249,6 +249,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     // to start a shell would give it two tabs, so the second caller gets the first one's tab.
     // `chat` is the host's own second argument, never part of a request: the chat's tab and the
     // terminal it speaks through appear in one change, so the page never draws one without the other.
+    // `start`: which seat this one takes over from and what the person picked (core/agent/service.mjs).
     createTerminal(params, extra) {
       const key = worktreeId(params.worktree)
       const first = !params.agent && !params.title && !params.afterTabId && !load(key).panes.length

@@ -94,7 +94,7 @@ export function useFileDeletion({
               activeWorktreeId,
               node.operationOwner
             )
-            // Remote deletes bypass Trash and may be unrecoverable; batches confirm once up front.
+            // Deletes through the host ask first; batches confirm once up front.
             if (isRemote && !options.skipConfirmation) {
               const confirmed = await confirmRemoteDelete(confirm, node)
               if (!confirmed) {
@@ -276,24 +276,15 @@ export function useFileDeletion({
               title: translate('common.delete', 'Delete'),
               // Count selected children even when ancestor roots subsume their deletes.
               description: [
-                hasLocalDelete
-                  ? translate(
-                      'auto.components.right.sidebar.useFileDeletion.deleteItems',
-                      'Delete {{count}} items?',
-                      { count: nodes.length, defaultValue_one: 'Delete {{count}} item?' }
-                    )
-                  : translate(
-                      'auto.components.right.sidebar.useFileDeletion.permanentlyDeleteItems',
-                      'Permanently delete {{count}} items?',
-                      {
-                        count: nodes.length,
-                        defaultValue_one: 'Permanently delete {{count}} item?'
-                      }
-                    ),
+                translate(
+                  'auto.components.right.sidebar.useFileDeletion.deleteItems',
+                  'Delete {{count}} items?',
+                  { count: nodes.length, defaultValue_one: 'Delete {{count}} item?' }
+                ),
                 !hasLocalDelete
                   ? translate(
-                      'auto.components.right.sidebar.useFileDeletion.dd029aa5cd',
-                      'This permanently deletes the selected items and any directory contents on the remote host. This cannot be undone.'
+                      'fileExplorer.toTrash.items',
+                      'The selected items, with everything in them, move to the Trash.'
                     )
                   : mixedBatchDeleteDescription(isWindows)
               ].join('\n'),

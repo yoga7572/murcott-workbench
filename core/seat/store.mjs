@@ -1,3 +1,4 @@
+import { storedHook } from './tool-events.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -22,10 +23,19 @@ const schema = `
     id INTEGER PRIMARY KEY, file TEXT UNIQUE NOT NULL, seatId TEXT NOT NULL, at INTEGER NOT NULL,
     sessionId TEXT, promptId TEXT, name TEXT NOT NULL, disposition TEXT NOT NULL, payload TEXT NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS asks (
+    id TEXT PRIMARY KEY, seatId TEXT NOT NULL, sessionId TEXT NOT NULL, promptId TEXT, agentId TEXT, agentType TEXT,
+    kind TEXT NOT NULL, tool TEXT, input TEXT NOT NULL, rules TEXT NOT NULL, askedAt INTEGER NOT NULL,
+    waiting INTEGER, state TEXT NOT NULL DEFAULT 'open', outcome TEXT, reply TEXT
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS seat_asks ON asks(seatId,state);
   CREATE INDEX IF NOT EXISTS prompt_history ON events(seatId,sessionId,name,promptId);
 `
 const seatRow = r => r && ({ ...r, handle:JSON.parse(r.handle), hooks:Boolean(r.hooks), permission:JSON.parse(r.permission), subagents:JSON.parse(r.subagents) })
 const boxRow = r => r && ({ ...r, origin:JSON.parse(r.origin), followUps:JSON.parse(r.followUps) })
+// `waiting`: 1 while a hook of the CLI waits for the answer, 0 once it no longer does, null if none ever did.
+// `reply`: what that hook still has to be told, until it has been written to its answer file.
+const askRow = r => r && ({ ...r, input:JSON.parse(r.input), rules:JSON.parse(r.rules), outcome:JSON.parse(r.outcome) })
 const key = (s, name) => {
   if (typeof s !== 'string' || !s.trim()) throw Error('invalid ' + name)
 }
@@ -52,9 +62,9 @@ export function openSeatStore(path) {
   db.exec('CREATE TEMP TABLE chain(seatId TEXT PRIMARY KEY, target INTEGER NOT NULL, pid TEXT) STRICT')
   transaction(() => extend('outbox', { followUps:"TEXT NOT NULL DEFAULT '[]'" }))
   transaction(() => extend('seats', { permission:'TEXT', transcriptPath:'TEXT', cwd:'TEXT', model:'TEXT',
-    stateSince:'INTEGER', prompt:'TEXT', lastMessage:'TEXT', subagents:"TEXT NOT NULL DEFAULT '[]'" }))
+    stateSince:'INTEGER', permissionMode:'TEXT', prompt:'TEXT', lastMessage:'TEXT', subagents:"TEXT NOT NULL DEFAULT '[]'" }))
   const jsonFields = new Set(['permission','subagents','followUps'])
-  const seatFields = new Set(['permission','transcriptPath','cwd','model','stateSince','prompt','lastMessage','subagents','state','hookState','sessionId','promptId','fault','updatedAt'])
+  const seatFields = new Set(['permission','permissionMode','transcriptPath','cwd','model','stateSince','prompt','lastMessage','subagents','state','hookState','sessionId','promptId','fault','updatedAt'])
   const boxFields = new Set(['followUps','status','sendAt','updatedAt','sessionId','promptId','turn','reply','reason'])
   function update(table, fields, id, input) {
     const cols = Object.keys(input)
@@ -115,6 +125,20 @@ export function openSeatStore(path) {
         return stmt("UPDATE outbox SET status='unknown',reason='interrupted_send',updatedAt=? WHERE status='sending'").run(at).changes
       })
     },
+    ask:id => askRow(stmt('SELECT * FROM asks WHERE id=?').get(id)),
+    openAsks:seatId => stmt("SELECT * FROM asks WHERE seatId=? AND state='open' ORDER BY askedAt,rowid").all(seatId).map(askRow),
+    asked:(seatId, sessionId, promptId) => Boolean(stmt('SELECT 1 FROM asks WHERE seatId=? AND sessionId=? AND promptId IS ?').get(seatId, sessionId, promptId)),
+    addAsk:a => stmt(`INSERT INTO asks(id,seatId,sessionId,promptId,agentId,agentType,kind,tool,input,rules,askedAt,waiting)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(a.id, a.seatId, a.sessionId, a.promptId, a.agentId, a.agentType, a.kind, a.tool,
+      JSON.stringify(a.input ?? null), JSON.stringify(a.rules), a.askedAt, a.waiting),
+    updateAsk(id, { waiting, state, outcome, reply }) {
+      stmt(`UPDATE asks SET waiting=?,state=?,outcome=?,reply=? WHERE id=?`)
+        .run(waiting, state, outcome === null ? null : JSON.stringify(outcome), reply, id)
+    },
+    unsaid:() => stmt('SELECT id,reply FROM asks WHERE reply IS NOT NULL').all(),
+    said:id => stmt('UPDATE asks SET reply=NULL WHERE id=?').run(id),
+    // A new host: the hooks that waited for the one before have left by themselves.
+    recoverAsks:() => stmt('UPDATE asks SET waiting=CASE WHEN waiting=1 THEN 0 ELSE waiting END,reply=NULL').run(),
     hasFile:file => Boolean(stmt('SELECT 1 FROM events WHERE file=?').get(file)),
     seen(seatId, sessionId, name, promptId = null) {
       return Boolean(stmt('SELECT 1 FROM events WHERE seatId=? AND sessionId=? AND name=? AND promptId IS ?').get(seatId,sessionId,name,promptId))
@@ -122,7 +146,7 @@ export function openSeatStore(path) {
     record(file, { seat:seatId, at, event:e }, disposition) {
       stmt('INSERT INTO events(file,seatId,at,sessionId,promptId,name,disposition,payload) VALUES (?,?,?,?,?,?,?,?)')
         .run(file, seatId, at, typeof e.session_id === 'string' ? e.session_id : null,
-          typeof e.prompt_id === 'string' ? e.prompt_id : null, e.hook_event_name, disposition, JSON.stringify(e))
+          typeof e.prompt_id === 'string' ? e.prompt_id : null, e.hook_event_name, disposition, JSON.stringify(storedHook(e)))
     },
     eventsAfter:(seatId, after, limit) => stmt('SELECT id,at,sessionId,promptId,name,disposition,payload FROM events WHERE seatId=? AND id>? ORDER BY id LIMIT ?')
       .all(seatId, after, limit).map(row => ({ ...row, payload:JSON.parse(row.payload) })),

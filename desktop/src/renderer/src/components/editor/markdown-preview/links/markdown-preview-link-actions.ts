@@ -7,7 +7,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
-  isLocalPathOpenBlocked,
+  isSystemOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
@@ -211,7 +211,7 @@ export async function handleMarkdownPreviewLinkClick({
       return
     }
     if (
-      isLocalPathOpenBlocked(
+      isSystemOpenBlocked(
         getLinkSourceLocalOpenOwner(useAppStore.getState(), sourceOwner, sourceRoutingWorktreeId)
       )
     ) {

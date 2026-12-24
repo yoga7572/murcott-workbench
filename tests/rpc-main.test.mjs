@@ -8,6 +8,7 @@ import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { startHost } from '../core/rpc/main.mjs'
+import { EMPTY_ANSWERS } from '../core/rpc/absent.mjs'
 import { RpcError } from '../core/rpc/host.mjs'
 import { websocket } from './rpc-socket-fixture.mjs'
 
@@ -96,6 +97,41 @@ test('as a process: prints its port once, serves the page, and leaves when stand
   assert.deepEqual((await exited)[0], 0)
 })
 
+test('as a process: a signal or a closed input ends a commit that waits for its hook before the host goes', async t => {
+  const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
+  for (const leave of [child => child.kill('SIGTERM'), child => child.stdin.end()]) {
+    const dir = scratch(t), repo = path.join(dir, 'project'), hook = path.join(repo, '.git/hooks/pre-commit')
+    const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+    const git = (...args) => execFileSync('git', ['-C', repo, ...args], { env, encoding: 'utf8', stdio: 'pipe' }).trim()
+    mkdirSync(repo); git('init', '-q', '-b', 'main')
+    git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid')
+    writeFileSync(path.join(repo, 'a.txt'), 'one\n'); git('add', '.'); git('commit', '-qm', 'first')
+    mkdirSync(path.dirname(hook), { recursive: true })
+    writeFileSync(hook, '#!/bin/sh\necho $$ > self\nsleep 6\n', { mode: 0o755 })
+    const child = spawn(process.execPath, [main, '--static', path.join(dir, 'static')],
+      { env: { ...env, MURCOTT_HOST_TOKEN: 'main-test-token' }, stdio: ['pipe', 'pipe', 'inherit'] })
+    t.after(() => child.kill('SIGKILL'))
+    const [line] = await once(createInterface({ input: child.stdout }), 'line')
+    const { ask, next } = await client(t, JSON.parse(line))
+    ask({ id: '1', method: 'repo.add', params: { path: repo } })
+    const worktree = `id:${(await next()).result.repo.id}::${repo}`
+    writeFileSync(path.join(repo, 'a.txt'), 'two\n'); git('add', '.')
+    next().catch(() => {})
+    ask({ id: '2', method: 'git.commit', params: { worktree, message: 'late' } })
+    const started = () => existsSync(path.join(repo, 'self')) && Number(readFileSync(path.join(repo, 'self'), 'utf8'))
+    for (let tries = 0; tries < 200 && !started(); tries++) await new Promise(resolve => setTimeout(resolve, 50))
+    const pid = started(), exited = once(child, 'exit')
+    assert.ok(pid)
+    leave(child)
+    assert.equal((await exited)[0], 0)
+    assert.equal(alive(pid), false)
+    // Long enough for the hook to have ended by itself.
+    await new Promise(resolve => setTimeout(resolve, 6500))
+    assert.equal(git('rev-list', '--count', 'HEAD'), '1')
+    assert.equal(existsSync(path.join(repo, '.git/index.lock')), false)
+  }
+})
+
 test('as a process: refuses to start without a token', async () => {
   const env = { ...process.env }
   delete env.MURCOTT_HOST_TOKEN
@@ -106,7 +142,7 @@ test('as a process: refuses to start without a token', async () => {
 test('a request about one of the user\'s projects is never answered from the example data', async t => {
   const dir = scratch(t)
   writeFileSync(path.join(dir, 'demo/a.json'), JSON.stringify({
-    'examples.demoOnly': { result: { entries: ['from the example project'] } }, 'ui.get': { result: { theme: 'example' } } }))
+    'examples.demoOnly': { result: { entries: ['from the example project'] } }, 'examples.window': { result: { theme: 'example' } } }))
   const started = await startHost({ token: 'main-test-token', staticDir: path.join(dir, 'static'),
     demoDir: path.join(dir, 'demo'), tapeDir: path.join(dir, 'tape') })
   t.after(() => started.close())
@@ -123,7 +159,7 @@ test('a request about one of the user\'s projects is never answered from the exa
   assert.equal(mine.result, null)
   const other = await ask('3', 'examples.demoOnly', { worktree: 'id:example::/elsewhere' })
   assert.equal(other._meta.source, 'demo')
-  assert.equal((await ask('4', 'ui.get'))._meta.source, 'demo')
+  assert.equal((await ask('4', 'examples.window'))._meta.source, 'demo')
 })
 
 test('with a state folder the host keeps bots and rooms: made, listed, housed, and the room\'s folder goes with the room', async t => {
@@ -151,7 +187,7 @@ test('with a state folder the host keeps bots and rooms: made, listed, housed, a
   assert.deepEqual(homes.map(h => h.id).sort(), [bot.folderWorkspaceId, group.folderWorkspaceId].sort())
   for (const home of homes) assert.ok(home.folderPath.startsWith(realpathSync(state)), 'homes are under the state folder')
   assert.equal((await ask('projectGroup.list')).groups.length, 1)
-  // The page only offers to make a bot on a host that says it keeps bots.
+  // The page only offers to make a bot on a host that says it keeps bots. What a recording claims is not said.
   writeFileSync(path.join(dir, 'demo/status.json'), JSON.stringify({ 'status.get': { result: { capabilities: ['recorded.v1'] } } }))
   await started.close()
 
@@ -162,9 +198,50 @@ test('with a state folder the host keeps bots and rooms: made, listed, housed, a
     const got = []
     const page = started.host.connection({ sendText: text => got.push(JSON.parse(text)), sendBinary() {}, close() {} })
     await page.onText(JSON.stringify({ id: 's', method: 'status.get' }))
-    assert.deepEqual(got.find(r => r.id === 's').result.capabilities, ['recorded.v1', 'bots.create.v1', 'bots.groups.v1'])
+    assert.deepEqual(got.find(r => r.id === 's').result.capabilities, [
+      // Without these the page sends no save and no new file.
+      'files.mutation-ownership.v1', 'files.write.disk-precondition.v1', 'files.write.identical-noop.v1',
+      // Without these it hides checking out a commit, and who wrote a line.
+      'git.commit-actions.v1', 'git.blame.v1', 'git.history-refs.v1', 'layout.git-graph-tab.v1',
+      'bots.create.v1', 'bots.groups.v1'])
   }
   assert.deepEqual((await ask('bots.groups.list', {})).groups.map(g => g.name), ['Reading group'])
   await ask('bots.groups.delete', { groupId: group.id })
   assert.deepEqual((await ask('folderWorkspace.list')).folderWorkspaces.map(h => h.id), [bot.folderWorkspaceId])
+})
+
+test('what the host does not have is said as empty, not as demo data; nothing recorded elsewhere gets through', async t => {
+  const dir = scratch(t), shipped = name => fileURLToPath(new URL('../core/rpc/' + name, import.meta.url))
+  const open = async (demo, more) => {
+    const started = await startHost({ token: 'main-test-token', staticDir: path.join(dir, 'static'), stateDir: path.join(dir, 'state' + demo), demo, ...more })
+    t.after(() => started.close())
+    const got = [], page = started.host.connection({ sendText: text => got.push(JSON.parse(text)), sendBinary() {}, close() {} })
+    let n = 0
+    return { started, ask: async (method, stream, params) => {
+      const id = 'q' + ++n
+      await page.onText(JSON.stringify({ id, method, params, ...(stream && { stream }) }))
+      return got.filter(r => r.id === id)
+    } }
+  }
+  const { started, ask } = await open(false)
+  for (const method of EMPTY_ANSWERS) {
+    for (const answer of [...await ask(method), ...await ask(method, true)]) {
+      assert.equal(answer._meta.source, 'empty', method)
+      // No path, no name of a recorded project, no id but the ones that only number an answer.
+      const said = JSON.stringify(answer.result, (key, value) => ['subscriptionId', 'epoch'].includes(key) ? undefined : value) ?? ''
+      assert.doesNotMatch(said, /\/Users\/|shop|demo|@|[0-9a-f]{8}-[0-9a-f]{4}-/i, method)
+    }
+  }
+  assert.equal(started.host.calls().find(row => row.method === 'settings.get').source, 'empty')
+  for (const method of ['status.get', 'ui.recordFeatureInteraction', 'preflight.check']) assert.equal((await ask(method))[0]._meta.source, 'real', method)
+  assert.deepEqual((await ask('ui.recordFeatureInteraction'))[0].result, { ui: {} })
+  assert.equal((await ask('preflight.check'))[0].result.git.installed, true)
+  assert.deepEqual((await ask('layout.subscribe', true)).map(answer => [answer.result.type, answer.result.workspaces, answer._meta.source]), [['snapshot', [], 'real']])
+  // Anything not looked through keeps saying where it comes from.
+  assert.equal((await ask('usage.call'))[0]._meta.source, 'tape')
+  assert.equal((await ask('nobody.knows'))[0]._meta.source, 'default')
+
+  const example = await open(true, { demoDir: shipped('demo') })
+  assert.equal((await example.ask('settings.get'))[0]._meta.source, 'demo')
+  assert.equal((await example.ask('status.get'))[0]._meta.source, 'demo')
 })

@@ -64,6 +64,8 @@ import { createWebWorkspaceSpaceApi } from './preload-api/workspaces/web-workspa
 import { createWebWorkspaceSessionApi } from './preload-api/workspaces/web-workspace-session-api'
 import { createWorktreesApi } from './preload-api/workspaces/web-worktrees-api'
 import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environment'
+import { createWindowAwakeApi } from './window-awake'
+import { createNotificationClickUiApi } from './window-notification-clicks'
 
 export function installWebPreloadApi(): void {
   webRuntimeState.activeEnvironment = readStoredWebRuntimeEnvironment()
@@ -86,8 +88,9 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     ...createWebMurcottProfilesApi(),
     ...createWebE2EApi(),
     ...createWebSettingsApi(),
+    ...createWindowAwakeApi(),
     keybindings: createWebKeybindingsApi(),
-    ui: createWebUiApi(),
+    ui: { ...createWebUiApi(), ...createNotificationClickUiApi() },
     // Desktop-only: a web client runs in a single browser tab and owns every workspace it opens.
     ownership: {
       windowKey: MAIN_WINDOW_KEY,

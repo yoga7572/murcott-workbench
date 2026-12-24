@@ -17,7 +17,9 @@
 
 ### 房間成員的原生 CLI 分頁
 
-主機以 `createRoomSeats({db,driver,roster,placeOf,openSeat,clock})` 取代空席位，再把結果傳給房間。由可信任的主機把 `placeOf(groupId)` 解析為該房間仍存在的工作區 ID；沒有就回 `null`，不退回其他目錄。`openSeat({workspace,agent,title})` 在該工作區開對應 CLI，以新 ID 綁定驅動器後回傳該字串；沒安裝／不支援要丟出含 `agent_not_installed`／`agent_not_supported` 的錯誤。不要把聊天正文、標題當成命令。卡在信任或許可視窗只等本人，不送字也不另開。
+`seatOf(sessionId)` 回成員這個 session 目前的席位 ID，`sessionOf(seatId)` 反過來查；兩者唯讀、同步，供會話層讀成員的紀錄。只說現在的對應：換過的舊席位、不認得的 ID，以及一個 session 對到兩個席位時，都回 `null`。
+
+主機以 `createRoomSeats({db,driver,roster,placeOf,openSeat,clock})` 取代空席位，再把結果傳給房間。由可信任的主機把 `placeOf(groupId)` 解析為該房間仍存在的工作區 ID；沒有就回 `null`，不退回其他目錄。`openSeat({workspace,agent,title,botId,after})`（`after` 是這位成員的前一個席位，沒有就是 null）在該工作區開對應 CLI，以新 ID 綁定驅動器後回傳該字串；沒安裝／不支援要丟出含 `agent_not_installed`／`agent_not_supported` 的錯誤。不要把聊天正文、標題當成命令。卡在信任或許可視窗只等本人，不送字也不另開。
 
 等 `service.ready` 後呼叫 `await seats.replay()`。主機須持續驅動 `driver.tick()`，橋接層沒有自己的計時器。房間 listener 成功才記確認；失敗可在下次通知或明確重放重試。停止收新工作與排新 tick，等進行中的 tick 完成；房間仍訂閱時做最後一次 replay，再依序等 `service.close()`、`seats.close()`，最後關驅動器的 store。即使最後補送失敗，也保留帳本供下次重啟。
 

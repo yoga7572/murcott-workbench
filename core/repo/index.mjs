@@ -14,7 +14,7 @@ const OUTPUT_KEPT = 256 * 1024
 
 const busy = new Map()
 /** One change of a worktree's index at a time; while a commit runs, others are told instead of made to wait. */
-async function alone(root, committing, run) {
+export async function alone(root, committing, run) {
   const before = busy.get(root)
   if (before?.committing) throw new RpcError('commit_running', 'A commit is still running in this workspace. Try again when it is done.')
   const turn = (before?.done ?? Promise.resolve()).then(run)
@@ -23,13 +23,13 @@ async function alone(root, committing, run) {
   try { return await turn } finally { if (busy.get(root) === settled) busy.delete(root) }
 }
 
-function pathList(values) {
+export function pathList(values) {
   if (!Array.isArray(values)) throw new RpcError('invalid_argument', 'Missing file paths')
   return values.map(writablePath)
 }
 // `:(literal)`: the names go in as they are, whatever they start with or contain.
 const literal = files => files.map(file => `:(literal)${file}\0`).join('')
-async function change(git, root, args, files) {
+export async function change(git, root, args, files) {
   if (files.length) await mustGit(git, root, [...args, '--pathspec-from-file=-', '--pathspec-file-nul'], { input: literal(files), timeout: STAGE_TIMEOUT })
 }
 
@@ -38,9 +38,10 @@ export async function stage(git, root, values) {
   await alone(root, false, () => change(git, root, ['add'], files))
   return { ok: true }
 }
+export const unstageNow = (git, root, files) => change(git, root, ['reset', '--quiet'], files)
 export async function unstage(git, root, values) {
   const files = pathList(values)
-  await alone(root, false, () => change(git, root, ['reset', '--quiet'], files))
+  await alone(root, false, () => unstageNow(git, root, files))
   return { ok: true }
 }
 
@@ -62,6 +63,9 @@ export async function stageScope(git, root, scope) {
 }
 
 const isThere = (root, file) => access(path.resolve(root, file)).then(() => true, () => false)
+/** Whether a change of this worktree is waiting or at work. */
+export const isBusy = root => busy.has(root)
+
 const failed = (error, errorCode) => ({ success: false, error, ...(errorCode ? { errorCode } : {}) })
 const headOf = async (git, root) => {
   const answer = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])

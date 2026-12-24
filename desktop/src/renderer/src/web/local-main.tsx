@@ -23,6 +23,9 @@ if (token) {
   installWebPreloadApi()
   // Why: imported after the preload API, which the app store reads.
   void import('./window-shortcuts').then((shortcuts) => shortcuts.installWindowShortcuts())
+  void Promise.all([import('./window-awake'), import('../store')]).then(([awake, { useAppStore }]) =>
+    awake.installWindowAwake(useAppStore)
+  )
 }
 const App = lazy(() => import('../App'))
 

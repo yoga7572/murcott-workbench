@@ -151,8 +151,8 @@ export function seatDelivery({ lib, store, seats, get, room, select, run, change
       store.transaction(() => {
         if (!bound) remember(event.outboxId, op)
         if (event.type !== 'reply') {
-          const reason = event.type === 'cancelled' ? inactive : String(event.reason || event.type)
-          fail(post, op, reason, event.type === 'cancelled' ? 'groupTurnInactive' : undefined)
+          const stopped = event.type === 'cancelled' || event.reason === 'interrupted'
+          fail(post, op, stopped ? inactive : String(event.reason || event.type), stopped ? 'groupTurnInactive' : undefined)
           return
         }
         const at = clock()
@@ -190,6 +190,12 @@ export function seatDelivery({ lib, store, seats, get, room, select, run, change
     const id = receiptOf(turn)
     if (id && !turn.error && turn.reply === undefined) await seats.cancel(id)
   }
+  // Stop, for a turn that may have left the queue: whether it is over, or was before.
+  async function stopTurn(turn) {
+    const id = receiptOf(turn)
+    if (!id || turn.error || turn.reply !== undefined) return true
+    return await seats.cancel(id) || await seats.interrupt(id)
+  }
   function stop(groupId, botId, threadId) {
     return run(groupId, async () => {
       const full = get(groupId)
@@ -209,10 +215,11 @@ export function seatDelivery({ lib, store, seats, get, room, select, run, change
       changed(groupId)
       const turns = store.roomMessages(groupId, threadId, Number.MAX_SAFE_INTEGER).flatMap(m => m.turns)
       return Promise.all(target.map(async m => {
-        const all = await Promise.allSettled(turns.filter(t => t.sessionId === m.sessionId).map(cancelQueued))
-        return all.some(r => r.status === 'rejected')
-          ? { ok: false, refusal: { message: 'Stop recorded; queued withdrawal could not be confirmed.' } }
-          : { ok: true }
+        const all = await Promise.allSettled(turns.filter(t => t.sessionId === m.sessionId).map(stopTurn))
+        if (all.some(r => r.status === 'rejected'))
+          return { ok: false, refusal: { message: 'Stop recorded; queued withdrawal could not be confirmed.' } }
+        return all.every(r => r.value) ? { ok: true }
+          : { ok: false, refusal: { message: 'The stop key was pressed, but this CLI has not stopped yet. Look at its terminal tab.' } }
       }))
     })
   }

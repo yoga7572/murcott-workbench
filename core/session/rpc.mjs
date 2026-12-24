@@ -21,6 +21,7 @@ function capabilities(c) {
       && typeof v.shown === 'boolean' && nat(v.seq))
 }
 const subscribe = p => keys(p,['sessionId','cursor','capabilities']) && sid(p.sessionId) && opt(p.cursor,pos) && opt(p.capabilities,capabilities)
+const hold = p => keys(p,['sessionId','holderId']) && sid(p.sessionId) && text(p.holderId)
 const catalog = p => keys(p,['agent','sessionId','worktree','waitForListing','savedOnly','relist','selectedModel'])
   && schema(P.StructuredAgent)(p.agent) && opt(p.sessionId,sid) && opt(p.worktree,text) && opt(p.selectedModel,text)
   && opt(p.waitForListing,x => typeof x === 'boolean') && opt(p.savedOnly,x => typeof x === 'boolean') && opt(p.relist,x => x === true)
@@ -41,15 +42,20 @@ export function registerSessionRpc(host,sessions) {
   const checked = (valid,run) => (p,...args) => {
     if (!valid(p)) throw new RpcError('invalid_argument','Invalid session parameters')
     try { return run(p,...args) } catch (err) {
-      if (err?.code === 'agent_session_ownership_unknown') throw new RpcError(err.code,err.code)
+      if (['agent_session_ownership_unknown','agent_session_identity_required'].includes(err?.code)) throw new RpcError(err.code,err.code)
       throw err
     }
   }
-  for (const [name,valid] of Object.entries({history,options:schema(P.OptionsParams),modelCatalog:catalog,send:schema(P.SendParams)}))
+  for (const [name,valid] of Object.entries({history,options:schema(P.OptionsParams),modelCatalog:catalog,send:schema(P.SendParams),
+    handoffStatus:schema(P.OptionsParams)}))
     host.method('agentSession.'+name,checked(valid,p => sessions[name](p)))
+  // What the original host answers too: watching a chat holds nothing, its CLI runs without a viewer.
+  host.method('agentSession.release',checked(hold,() => ({released:true})))
+  host.method('agentSession.hold',checked(hold,() => ({held:true})))
   for (const [name,valid] of Object.entries({cancel:schema(P.CancelParams),respondToApproval:schema(P.RespondParams),
-    respondToQuestion:question,setOption:schema(P.SetOptionParams),setTargetSelection:schema(P.SetTargetSelectionParams)}))
-    host.method('agentSession.'+name,checked(valid,() => sessions.refuse(name)))
+    respondToQuestion:question,setOption:schema(P.SetOptionParams)}))
+    host.method('agentSession.'+name,checked(valid,p => sessions[name](p)))
+  host.method('agentSession.setTargetSelection',checked(schema(P.SetTargetSelectionParams),() => sessions.refuse('setTargetSelection')))
   for (const [name,valid] of [['subscribe',subscribe],['subscribeStatus',p => p == null || keys(p,[])]])
     host.stream('agentSession.'+name,checked(valid,(p,ctx,emit) => {
       if (ctx.signal?.aborted) return () => {}

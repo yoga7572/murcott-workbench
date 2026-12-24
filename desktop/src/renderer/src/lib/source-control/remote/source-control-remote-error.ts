@@ -96,6 +96,29 @@ function* iterateRemoteErrorLines(message: string): Generator<string> {
   }
 }
 
+// Git got through to the remote, so sending the user to check their access would mislead.
+const REMOTE_WAS_REACHED_PATTERN = /not possible to fast-forward|\[remote rejected\]/i
+
+/** Git's prefixed cause, else the host's own words; the connection is blamed only when it can be at fault. */
+function pushLikeFailureMessage(operation: PushLikeOperation, message: string): string {
+  const cause = extractPublishFailureDetail(message)
+  if (cause && REMOTE_WAS_REACHED_PATTERN.test(message)) {
+    return operationFailedWithDetail(operation, cause)
+  }
+  if (cause) {
+    return remoteAccessFailedMessage(operation, cause)
+  }
+  const said = message
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*(?:$|Command failed:)/.test(line))
+    .filter((line) => !line.trim().startsWith(PUSH_SUMMARY_ERROR_LINE_PREFIX))
+    .join('\n')
+    .trim()
+  return said
+    ? operationFailedWithDetail(operation, truncateDetail(said))
+    : remoteAccessFailedMessage(operation, null)
+}
+
 function resolveSubmodulePushFailureMessage(
   message: string,
   operation: PushLikeOperation
@@ -323,21 +346,21 @@ export function resolveRemoteOperationErrorMessage(
 
   if (options?.publish) {
     // Unwrap publish git/IPC errors while preserving actionable fatal reasons.
-    return remoteAccessFailedMessage('publish', extractPublishFailureDetail(message))
+    return pushLikeFailureMessage('publish', message)
   }
 
   if (options?.isSync) {
     // Sync reports its own failure, retaining push detail extraction for auth/protected-branch guidance.
-    return remoteAccessFailedMessage('sync', extractPublishFailureDetail(message))
+    return pushLikeFailureMessage('sync', message)
   }
 
   if (options?.isForcePush) {
-    return remoteAccessFailedMessage('forcePush', extractPublishFailureDetail(message))
+    return pushLikeFailureMessage('forcePush', message)
   }
 
   if (options?.isPush) {
     // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
-    return remoteAccessFailedMessage('push', extractPublishFailureDetail(message))
+    return pushLikeFailureMessage('push', message)
   }
 
   const verbatimOperation: RemoteOperation | null = options?.isFetch

@@ -1,16 +1,17 @@
 import { coreParams,mutation,refusals } from './lib/session-lib.generated.mjs'
 
 const terminal = '請到這位成員的終端分頁處理。'
-const no = (code,text,reason) => ({ok:false,refusal:reason
+export const no = (code,text,reason) => ({ok:false,refusal:reason
   ? refusals.refuse(code,{reason},text+' '+terminal) : refusals.refuseUnclassified(code,text+' '+terminal)})
-const unsupported = text => no('structured_agent_session_unsupported',text)
+export const unsupported = text => no('structured_agent_session_unsupported',text)
 
-export function createWrites({store,seatFor,driver,sync,gone}) {
+export function createWrites({store,seatFor,chatOf,driver,sync,gone}) {
   const q = store.q
   store.db.exec(`CREATE TABLE IF NOT EXISTS operations(sid TEXT, op TEXT, fingerprint TEXT NOT NULL,
     seat TEXT NOT NULL, result TEXT, PRIMARY KEY(sid,op)) STRICT`)
   const read = (id,op) => q('SELECT * FROM operations WHERE sid=? AND op=?').get(id,op)
-  function send(p) {
+  // `reopened`: this message has just had its CLI started again, and names the fence from before that.
+  function send(p,reopened = false) {
     if (!coreParams.SendParams.safeParse(p).success) return no('agent_session_operation_invalid','訊息格式不符。')
     const {sessionId:id,clientOperationId:op,expectedRuntimeFence:fence,payloadFingerprint:fingerprint} = p.envelope
     const {envelope:_envelope,retryUnknown:_retry,...fields} = p
@@ -24,10 +25,10 @@ export function createWrites({store,seatFor,driver,sync,gone}) {
       // A crash may have happened on either side of enqueue. Never repeat an unproven effect.
       return no('agent_session_operation_unknown','先前入列結果尚無憑據，沒有重送。')
     }
-    const seat = seatFor(id)
-    if (!seat || gone(seat)) return no('agent_session_ownership_unknown',seat ? '席位已結束或終端已離開。' : '沒有這個會話的席位。','noLiveOwner')
-    const s = store.get(id)
-    if (fence !== s.fence) return no('agent_session_checkpoint_stale','畫面上的席位已過期，請重新連線。','fenceStale')
+    const seat = seatFor(id), chat = chatOf(id), s = store.get(id)
+    const absent = !seat || gone(seat) || !!chat && !chat.live()
+    if (absent && (!chat || !s || reopened)) return no('agent_session_ownership_unknown',seat ? '席位已結束或終端已離開。' : '沒有這個會話的席位。','noLiveOwner')
+    if (fence !== s.fence && !reopened) return no('agent_session_checkpoint_stale','畫面上的席位已過期，請重新連線。','fenceStale')
     if (p.body.skills || p.body.blocks.some(b => b.type !== 'text') ||
         Object.keys(fields).some(k => k !== 'delivery' && k !== 'body'))
       return unsupported('這個席位只接受文字，不會套用附件、技能或模型設定。')
@@ -35,6 +36,10 @@ export function createWrites({store,seatFor,driver,sync,gone}) {
     if (!text.trim() || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(text))
       return no('agent_session_operation_invalid','無法送出空白或含終端控制字元的訊息。')
     if (store.receipt(s,op)) return no('agent_session_operation_conflict','此訊息編號已有發送紀錄。','operationIdReused')
+    // Nothing is written down before the CLI is there: the same operation asked again meanwhile waits
+    // for the same start, and whichever comes back first is the one that is queued.
+    if (absent) return Promise.resolve().then(() => chat.reopen()).then(() => send(p,true),
+      () => no('agent_session_owner_restart_failed','這位成員的 CLI 沒有重新開起來，訊息沒有送出。'))
     // Pin route before crossing the two databases. Only the matching durable outbox row
     // settles this intent; no terminal call occurs here, including on retries.
     q('INSERT INTO operations VALUES(?,?,?,?,NULL)').run(id,op,fingerprint,seat.id)
@@ -43,7 +48,7 @@ export function createWrites({store,seatFor,driver,sync,gone}) {
     })
     try {
       driver.enqueue(seat.id,text,{dedupeKey:JSON.stringify(['session',id,op]),
-        origin:{kind:'session',sessionId:id,clientMessageId:op,payloadFingerprint,fence}})
+        origin:{kind:'session',sessionId:id,clientMessageId:op,payloadFingerprint,fence:s.fence}})
     } catch { /* do not convert uncertainty into a definitive rejection */ }
     sync()
     const saved = read(id,op).result
@@ -57,8 +62,7 @@ export function createWrites({store,seatFor,driver,sync,gone}) {
     q('UPDATE operations SET result=? WHERE sid=? AND op=? AND seat=? AND result IS NULL')
       .run(JSON.stringify(result),s.id,row.clientMessageId,b.seatId)
   }
-  const labels = {cancel:'不能從聊天頁停止 CLI。',respondToApproval:'主機不代答許可。',respondToQuestion:'主機不代答提問。',
-    setOption:'主機不會變更 CLI 設定。',setTargetSelection:'主機不會切換 CLI 或模型。'}
+  const labels = {setTargetSelection:'主機不會切換 CLI 或模型。'}
   const refuse = name => unsupported(labels[name] ?? '此操作不受支援。')
-  return {send,admitted,refuse}
+  return {send:p => send(p),admitted,refuse}
 }

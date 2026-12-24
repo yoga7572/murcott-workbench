@@ -40,6 +40,12 @@ JS
    （省略或空陣列）的兩個特殊方法回 0；不能用 JSON 表示的 undefined
    回 null。末段 on 開頭或 stream:true 為訂閱，預設不回事件。
 
+另有一個標記 **empty**：`host.empty(rule)` 指名的方法若落在 demo 或 tape，而答案裡沒有任何編造的內容
+（空清單、「沒接」、「沒有這個功能」），`_meta.source` 就寫 `empty`，畫面右下角的「Demo data」不把它算進去。
+名單在 `core/rpc/absent.mjs`，每一個都逐一看過答案；加方法進去之前要先看過它回什麼。
+錄來的答案若說的是別人的視窗或電腦（`status.get` 的能力、`ui.recordFeatureInteraction`、`layout.subscribe`），
+真模式改由主機自己回答，不拿帶子頂替。
+
 `host.warnings` 是啟動讀取示範/帶子時的警告快照；
 `host.calls()` 及 callsLog JSON Lines 每方法一列，kind/source 為最近一次
 選中的層，count 為當次主機總次數（含未出事件的訂閱或處理器失敗）。
@@ -60,6 +66,11 @@ JS
 提交用使用者自己的設定與 hook，五分鐘沒完就連同 hook 的子行程一起結束，訊息從標準輸入給。
 bot 與房間的資料夾（工作區編號 `folder:<編號>`，路徑由 `folderOf` 給）也能看、搜、存檔；裡面沒有自己的 `.git` 資料夾時
 改用走訪（最多 5 萬檔、8 秒，跳過 `node_modules` 一類），要 git 的方法回 `not_a_git_repository`，且 git 不往上層找。
+寫檔請求要帶 `expectedExecutionHostId`（這台主機是 `local`），沒帶或指到別台就回 `host_changed`，不寫。
+專案是真的時主機才宣告 `files.mutation-ownership.v1`、`files.write.disk-precondition.v1`、`files.write.identical-noop.v1`；
+`FILES_RUNTIME_CAPABILITIES` 其餘的沒做，不宣告。
+主機結束時（`close()`、SIGTERM、SIGINT、SIGHUP、父行程的管線斷掉）先結束自己起的每個 git 連同它的 hook，
+等它們真的不在了才關資料庫；被 SIGKILL 的主機做不到這件事，自己脫離行程群的 hook 也管不到。
 還不會做的列在 `core/repo/unbuilt.mjs`：會改東西的一律回 `not_built` 加一句說明，
 只讀的回形狀正確的「沒有」。沒接 GitHub 等服務，審查查詢固定回「沒有」。
 還沒做的方法仍由示範、帶子、預設三層回答，回應的 `_meta.source` 看得出來。

@@ -125,9 +125,15 @@ function startBridge(executable,socket) {
   }
 }
 
+// The Core's own folders are in its environment, and a terminal starts from that. There they
+// would hide the person's settings from git, gh and the like, so each gets the person's own value back.
+// Empty means not set, by the rules for these folders; the Core has no way to take a name out.
+export const personsOwn=env=>Object.fromEntries(
+  ['XDG_CONFIG_HOME','XDG_STATE_HOME','XDG_RUNTIME_DIR'].map(name=>[name,env[name]??'']))
+
 // `socket`: the Core's. `bridge`: path of the murcott-term executable. Neither has to
-// answer yet; both are looked up when needed.
-export function openTerminals({socket,bridge}) {
+// answer yet; both are looked up when needed. `base`: environment every terminal starts with.
+export function openTerminals({socket,bridge,base={}}) {
   check(isAbsolute(socket) && isAbsolute(bridge),'absolute socket and bridge paths required')
   const call=async(method,params)=>coreSocket(join(realpathSync(dirname(socket)),basename(socket))).call(method,params)
   let current=null
@@ -152,7 +158,7 @@ export function openTerminals({socket,bridge}) {
       // The Core takes a bare word as the name of one of its templates first.
       check(argv[0]?.includes('/'),'the program must be given as a path')
       check(cells(cols) && cells(rows),'a terminal needs 1 to 65535 columns and rows')
-      const t=await call('terminal.run',{argv,cwd,env,labels,size:{cols,rows},no_parent:true,no_notify:true,wait:false,keep:false})
+      const t=await call('terminal.run',{argv,cwd,env:{...base,...env},labels,size:{cols,rows},no_parent:true,no_notify:true,wait:false,keep:false})
       check(!t.template,'unexpected terminal launch')
       parse(handleOf(t))
       return {handle:handleOf(t)}

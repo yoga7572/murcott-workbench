@@ -1,10 +1,10 @@
 # Interface shell v1
 
 The page is a place to work with agents. Conversation comes first; the audit
-trail supports it. The layout, density and quiet monochrome look follow Orca
-(MIT, `reference/orca/docs/STYLEGUIDE.md`). Murcott keeps its own name, mark and
-its evidence step. Do not copy Orca's name, logo or mascots. Any copied code or
-icon keeps its MIT notice in `THIRD_PARTY.md`.
+trail supports it. The layout, density and quiet monochrome look follow the style
+guide of a benchmark desktop workbench (MIT, see `THIRD_PARTY.md`). Murcott keeps
+its own name, mark and its evidence step. Do not copy that product's name, logo or
+mascots. Any copied code or icon keeps its MIT notice in `THIRD_PARTY.md`.
 
 ## Look
 

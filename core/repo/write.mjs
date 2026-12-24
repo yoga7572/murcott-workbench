@@ -10,11 +10,23 @@ import { confine, isMissing, notFound, relativePath } from './paths.mjs'
 
 export const SAVE_PREFIX = '.murcott-save-'
 const invalid = message => new RpcError('invalid_argument', message)
-const denied = relative => new RpcError('path_unavailable', `Permission denied: ${relative} cannot be written.`)
+export const denied = relative => new RpcError('path_unavailable', `Permission denied: ${relative} cannot be written.`)
 // "already exists" is what the page looks for to tell a taken name from other failures.
-const taken = relative =>
+export const taken = relative =>
   new RpcError('path_exists', `A file or folder named '${path.basename(relative)}' already exists in this location`)
 const inGit = () => new RpcError('git_folder', 'Files inside .git are not changed from here.')
+
+/** The page can hold on to a workspace that has since moved to another host. Every change says which host
+ *  it is meant for; one meant for another, or for nobody in particular, is refused. */
+export function meantForHere({ expectedExecutionHostId: host, expectedSshTargetId, expectedSshConnectionGeneration }) {
+  const refuse = message => { throw new RpcError('host_changed', message) }
+  if (typeof host !== 'string' || !host) refuse('This request does not say which computer it is meant for. Reload the window and try again.')
+  if (host !== 'local') refuse('Workspace host changed; refresh and try again')
+  if (expectedSshTargetId !== undefined || expectedSshConnectionGeneration !== undefined) refuse('SSH connection changed; refresh and try again')
+}
+
+/** The bits of the page's contract for files that hold here (desktop/src/shared/file-access/files-runtime-capabilities.ts). */
+export const FILE_CAPABILITIES = ['files.mutation-ownership.v1', 'files.write.disk-precondition.v1', 'files.write.identical-noop.v1']
 
 /** A path that may be written: relative, and no part of it is git's own folder, however it is spelled. */
 export function writablePath(value) {
@@ -23,7 +35,7 @@ export function writablePath(value) {
   return relative
 }
 /** The same for where the path really leads: a link may point into .git. */
-async function outsideGit(root, real) {
+export async function outsideGit(root, real) {
   writablePath(path.relative(await confine(root, ''), real) || 'root')
   return real
 }
@@ -97,7 +109,7 @@ async function replace(real, info, bytes, relative, mode) {
 
 // Two saves of one file never compare and write at the same time.
 const queues = new Map()
-async function oneAtATime(key, run) {
+export async function oneAtATime(key, run) {
   const turn = (queues.get(key) ?? Promise.resolve()).then(run)
   const settled = turn.catch(() => {})
   queues.set(key, settled)
@@ -155,7 +167,7 @@ export async function writeIfUnchanged(root, p) {
 }
 
 /** The folder a new entry goes into, made where it is missing; every step stays inside the worktree. */
-async function parentFolder(root, relative) {
+export async function parentFolder(root, relative) {
   let folder = await outsideGit(root, await confine(root, ''))
   const parts = relative.split('/').slice(0, -1)
   for (let at = 1; at <= parts.length; at++) {

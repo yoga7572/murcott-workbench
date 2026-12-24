@@ -17,16 +17,17 @@ function run(script, env, input) {
   const r = spawnSync('/bin/sh', [script], { env, input, encoding:'utf8' })
   assert.ifError(r.error); assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(r.stderr, '')
 }
-test('private settings contain only nine command hooks; actual sh preserves every sample byte', t => {
+test('private settings contain only thirteen command hooks; actual sh preserves every sample byte', t => {
   const { dir, spool, settingsPath, scriptPath, env } = fixture(t)
   const mode = path => statSync(path).mode & 0o777
   assert.deepEqual([dir, spool, settingsPath, scriptPath].map(mode), [0o700, 0o700, 0o600, 0o700])
   const settings = JSON.parse(readFileSync(settingsPath))
   assert.deepEqual(Object.keys(settings), ['hooks'])
-  const names = ['SessionStart','UserPromptSubmit','Stop','StopFailure','Notification','PermissionRequest','SubagentStart','SubagentStop','SessionEnd']
+  const names = ['SessionStart','UserPromptSubmit','Stop','StopFailure','Notification','PermissionRequest','SubagentStart','SubagentStop','SessionEnd','PreToolUse','PostToolUse','PostToolUseFailure','Interrupt']
   assert.deepEqual(Object.keys(settings.hooks).sort(), names.sort())
   const command = settings.hooks.Stop[0].hooks[0].command
-  for (const entry of Object.values(settings.hooks)) assert.deepEqual(entry, [{ hooks:[{ type:'command', command }] }])
+  // The one that waits for the person has its own tests (seat-ask-hook).
+  for (const [name, entry] of Object.entries(settings.hooks)) if (name !== 'PermissionRequest') assert.deepEqual(entry, [{ hooks:[{ type:'command', command }] }])
   for (const line of samples) {
     const raw = ' \n' + line + '\n'
     const r = spawnSync('/bin/sh', ['-c', command], { env, input:raw, encoding:'utf8' })

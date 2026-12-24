@@ -162,3 +162,18 @@ test('the plain lists: all files, a page of them, those still there, and the Mar
   mkdirSync(root)
   await assert.rejects(page.ask('files.listAll', { worktree }))
 })
+
+test('ignored files come when they are asked for, after the others, without node_modules', async t => {
+  const { find, page, put, root, worktree } = await opened(t)
+  put('.gitignore', '.env\nout/\nnode_modules/\nskipped/\n')
+  for (const name of ['.env', 'out/app.js', 'out/deep/map.js', 'out/node_modules/x.js', 'node_modules/y.js', 'skipped/z.js', 'src/app.js', 'pkg/.env']) put(name, '')
+  const asked = { includeIgnored: true, excludePaths: [root + '/skipped'] }
+  assert.deepEqual(names(await find('.env', asked)), ['.env', 'pkg/.env'])
+  assert.deepEqual(names(await find('app', asked)), ['src/app.js', 'out/app.js'])
+  assert.deepEqual([names(await find('y.js', asked)), names(await find('x.js', asked)), names(await find('z.js', asked))], [[], [], []])
+  assert.deepEqual([names(await find('.env', { includeIgnored: false })), names(await find('app'))], [[], ['src/app.js']])
+  const all = await page.ask('files.listAll', { worktree, ...asked })
+  assert.deepEqual(all, ['.gitignore', 'a.txt', 'src/app.js', '.env', 'out/app.js', 'out/deep/map.js', 'pkg/.env'])
+  assert.deepEqual(await page.ask('files.listAll', { worktree, ...asked, maxResults: 4 }), all.slice(0, 4))
+  assert.deepEqual(await page.ask('files.listAll', { worktree, ...asked, candidatePaths: ['.env', 'gone'] }), ['.env'])
+})

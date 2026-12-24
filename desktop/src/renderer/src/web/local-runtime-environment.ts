@@ -3,9 +3,10 @@ import {
   type StoredWebRuntimeEnvironment
 } from './pairing/web-runtime-environment'
 import { registerLocalRuntimeEndpoint } from './runtime/client/local-runtime-connection'
+import { THIS_COMPUTER_ENVIRONMENT_ID } from '../lib/files/os-open/this-computer-host'
 
 // Why fixed: the id names this host in stored workspace state, so it must survive restarts.
-const LOCAL_ENVIRONMENT_ID = 'murcott-local'
+const LOCAL_ENVIRONMENT_ID = THIS_COMPUTER_ENVIRONMENT_ID
 const TOKEN_STORAGE_KEY = 'murcott.local.hostToken'
 // The connection type requires a well-formed host key; the local protocol never uses it.
 const UNUSED_HOST_KEY_B64 = `${'A'.repeat(43)}=`

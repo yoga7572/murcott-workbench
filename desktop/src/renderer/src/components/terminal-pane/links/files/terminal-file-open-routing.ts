@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import {
   downloadAndOpenRemoteTerminalFile,
   downloadRemoteTerminalFile,
@@ -31,6 +33,7 @@ import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-fi
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinations'
+import { isThisComputerEnvironment } from '@/lib/files/os-open/this-computer-host'
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
@@ -216,6 +219,19 @@ export function openDetectedFilePath(
     }
 
     // Shift+Cmd/Ctrl must match popover’s Download & open with default app; OS cannot directly launch remote paths.
+    if (openWithSystemDefault && isThisComputerEnvironment(runtimeEnvironmentId)) {
+      // Why no fallback to a download: the file is already here, and its default app was asked for.
+      if (!(await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID))) {
+        toast.error(
+          translate(
+            'auto.components.terminal.pane.TerminalLinkActionPopover.defaultAppFailed',
+            'Could not open {{value0}} with its default app',
+            { value0: mappedFilePath }
+          )
+        )
+      }
+      return
+    }
     if (openWithSystemDefault && !canOpenWithSystemDefault) {
       const download = { grant: hostGrant, isCurrent: isCurrentRequest }
       if (await downloadAndOpenRemoteTerminalFile(fileContext, mappedFilePath, download)) {

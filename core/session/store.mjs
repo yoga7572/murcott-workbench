@@ -1,3 +1,4 @@
+import { journalSchemas } from './lib/session-lib.generated.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -27,11 +28,12 @@ export function openJournal(path) {
     q('INSERT INTO changes VALUES (?,?,?,?,?)').run(s.id,++s.head,kind,key,JSON.stringify(value))
     q('DELETE FROM changes WHERE sid=? AND seq<=?').run(s.id,s.head-REPLAY)
   }
-  function set(s,key,body,at,turn = null) {
+  function set(s,key,body,at,turn = null,linkage = {}) {
     const old = entry(s,key)
-    if (old && isDeepStrictEqual(old.body,body)) return
-    const row = {itemId:key, sequence:old?.sequence ?? s.head+1, revision:(old?.revision ?? 0)+1,
+    if (old && isDeepStrictEqual(old.body,body) && Object.entries(linkage).every(([k,v]) => old[k] === v)) return
+    const row = {...old,...linkage,itemId:key, sequence:old?.sequence ?? s.head+1, revision:(old?.revision ?? 0)+1,
       observedAt:old?.observedAt ?? at, turnScope:old?.turnScope ?? (turn ? {kind:'turn',turnItemId:turn} : {kind:'thread'}), body}
+    if (body.kind === 'tool-call') journalSchemas.AgentJournalRenderItemSchema.parse(row)
     q('INSERT OR REPLACE INTO entries VALUES (?,?,?,?)').run(s.id,key,row.sequence,JSON.stringify(row))
     change(s,'item',key,row)
   }

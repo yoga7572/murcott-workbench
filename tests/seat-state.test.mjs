@@ -74,7 +74,7 @@ test('實錄：啟動顯閒、許可顯 Bash/touch；回到工作即清除，Sto
     }
   })
   assert.deepEqual(x.s.events('s1').filter(e => ['PreToolUse','PostToolUse'].includes(e.name)).map(e => e.disposition),
-    ['observed','observed'])
+    ['tool_start','tool_end'])
 })
 
 test('升級既有資料庫：不猜舊狀態時間，不破壞舊回覆，重開可再用', async t => {

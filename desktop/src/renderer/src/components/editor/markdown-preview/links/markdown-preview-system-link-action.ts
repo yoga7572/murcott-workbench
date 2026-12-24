@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
-  isLocalPathOpenBlocked,
+  isSystemOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
@@ -80,7 +80,7 @@ export function handleMarkdownPreviewSystemLinkClick({
     return true
   }
   if (
-    isLocalPathOpenBlocked(
+    isSystemOpenBlocked(
       getLinkSourceLocalOpenOwner(useAppStore.getState(), sourceOwner, sourceRoutingWorktreeId)
     )
   ) {

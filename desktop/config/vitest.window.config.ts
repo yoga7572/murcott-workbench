@@ -11,6 +11,9 @@ export default defineConfig({
     include: [
       'src/renderer/src/web/runtime/client/local-*.spec.ts',
       'src/renderer/src/web/preload-api/preferences/web-default-language.spec.ts',
+      'src/renderer/src/web/preload-api/app/web-notifications-api.spec.ts',
+      'src/renderer/src/web/window-awake.spec.ts',
+      'src/renderer/src/lib/files/os-open/this-computer-host.spec.ts',
       'src/renderer/src/components/status-bar/DemoDataStatusSegment.spec.tsx'
     ],
     testTimeout: 60_000,

@@ -1,23 +1,29 @@
-// The Murcott window: starts the host, opens one page on it, stops the host on close.
+// The Murcott window: starts the host, opens one page on it, stops the host on close. The terminals are
+// not the host's: they live in the backend start.sh found or started, and go on.
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, app, dialog, session } from 'electron'
+import { BrowserWindow, Notification, app, dialog, ipcMain, powerSaveBlocker, session, shell } from 'electron'
+import { createDesk } from './desk.mjs'
+import { homeOf, placesOf } from './home.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../..')
 const env = process.env
 const hidden = env.MURCOTT_WINDOW_HIDDEN === '1'
-const stateDir = env.MURCOTT_WINDOW_STATE ?? path.join(repo, 'desktop/out/window-state')
-mkdirSync(stateDir, { recursive: true })
+const stateDir = env.MURCOTT_WINDOW_STATE ?? placesOf(homeOf(env)).window
+mkdirSync(stateDir, { recursive: true, mode: 0o700 })
 
 app.setName('Murcott')
 app.setPath('userData', path.join(stateDir, 'profile'))
 app.commandLine.appendSwitch('disable-background-networking')
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND , EXCLUDE 127.0.0.1')
+// Chromium lets a page nobody has looked at for five minutes run its timers once a minute. That is when
+// it has to say that somebody waits.
+app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling')
 if (hidden) app.setActivationPolicy?.('accessory')
 
 function startHost(token) {
@@ -41,6 +47,19 @@ function startHost(token) {
 }
 
 app.on('window-all-closed', () => app.quit())
+// Two hosts on one state would write over each other. The second start shows the first one's window.
+const first = app.requestSingleInstanceLock()
+if (!first) {
+  console.log('Murcott is already open on this state; its window was brought to the front.')
+  app.exit(0)
+}
+let window = null
+app.on('second-instance', () => {
+  if (!window || window.isDestroyed() || hidden) return
+  if (window.isMinimized()) window.restore()
+  window.show()
+  window.focus()
+})
 async function open() {
   const token = randomBytes(32).toString('base64url')
   const host = startHost(token)
@@ -66,16 +85,36 @@ async function open() {
     callback({ cancel })
   })
 
-  const window = new BrowserWindow({
+  // One line per call, without what was said in it: what the window was asked to do, and what became of it.
+  const note = row => {
+    try { appendFileSync(path.join(stateDir, 'desk.log'), JSON.stringify({ at: new Date().toISOString(), ...row }) + '\n') } catch {}
+  }
+  const desk = createDesk({ electron: { Notification, shell, app, powerSaveBlocker }, window: () => window,
+    origin: () => origin, hidden, note })
+  app.on('will-quit', desk.close)
+  for (const [name, call] of Object.entries(desk.calls)) {
+    ipcMain.handle('murcott-window:' + name, (event, ...args) => {
+      if (event.senderFrame !== window?.webContents.mainFrame || !event.senderFrame.url.startsWith(`${origin}/`)) throw Error('not for this page')
+      return call(...args)
+    })
+  }
+
+  window = new BrowserWindow({
     width: 1440,
     height: 900,
     title: 'Murcott',
     show: !hidden,
-    webPreferences: { backgroundThrottling: !hidden, spellcheck: false }
+    webPreferences: { backgroundThrottling: !hidden, spellcheck: false, preload: path.join(here, 'preload.cjs') }
   })
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // A link leaves for the system browser; the window itself never goes anywhere but its own page.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    void desk.calls.openExternal(url)
+    return { action: 'deny' }
+  })
   window.webContents.on('will-navigate', (event) => {
-    if (!event.url.startsWith(`${origin}/`)) event.preventDefault()
+    if (event.url.startsWith(`${origin}/`)) return
+    event.preventDefault()
+    void desk.calls.openExternal(event.url)
   })
   // The page holds the window open while a file has unsaved changes. Without an answer here the
   // window could not be closed at all, so the person is asked; a hidden window (a test run) leaves.
@@ -89,4 +128,4 @@ async function open() {
 }
 
 // Not a top-level await: Electron holds `ready` back until this module has finished loading.
-void app.whenReady().then(open)
+if (first) void app.whenReady().then(open)

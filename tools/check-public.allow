@@ -1,0 +1,14 @@
+desktop/src/cli/bot-automation-eval/bot-automation-eval-gh.ts
+desktop/src/main/bots/bot-memory-history.spec.ts
+desktop/src/main/claude-accounts/profiles/setup/claude-profile-settings.spec.ts
+desktop/src/main/droid/droid-session-compaction.spec.ts
+desktop/src/main/native-chat/agent-session-journal/history-import/journal-codex-history.spec.ts
+desktop/src/main/native-chat/conversation-files/native-chat-visual-image-read.spec.ts
+desktop/src/main/rate-limits/providers/claude/claude-non-subscription-auth.spec.ts
+desktop/src/main/ssh/authentication/ssh-security-key-identity.ts
+desktop/src/main/ssh/authentication/testing/ssh-security-key-identity.test-fixture.ts
+desktop/src/main/text-generation/failures/agent-failure-output.spec.ts
+desktop/src/shared/bots/bot-text-scan.spec.ts
+desktop/src/shared/connectors/connector-turn-activity-line.spec.ts
+desktop/src/shared/observability/redactor.spec.ts
+tests/n2-projection.test.mjs

@@ -49,7 +49,9 @@ export function registerPaneRpc(host, { tabs, terminals }) {
     const evidence = fact.foregroundProcessEvidence
     const work = evidence || fact.hasChildProcesses != null ? null : runningWork(r.agent, fact)
     if (work) return { process: {
-      foregroundProcess: fact.foreground?.name ?? null,
+      // An agent is started by a line in the person's shell (core/agent/cli.mjs) that ends with it. The
+      // page takes a shell's name for an agent that is over, so the agent is named instead.
+      foregroundProcess: r.agent && fact.foreground?.pid === fact.pid ? r.agent : fact.foreground?.name ?? null,
       hasChildProcesses: work === 'children', childProcessEvidence: work,
       // Without this member the page takes the whole answer for an old host's and does not believe it.
       // Its `live` form also wants the process start time and the tty, which the backend does not give,

@@ -1,7 +1,8 @@
 // Runs the system git. It never asks a question, never opens an editor and never fetches: an answer
 // that would need any of those comes back as a failure instead of a window that hangs.
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { RpcError } from '../rpc/host.mjs'
 
 export const READ_TIMEOUT = 15_000
@@ -30,35 +31,35 @@ export function gitEnvironment(from = process.env) {
 /**
  * git(cwd, args, options) → { code, stdout, stderr }. Throws only when git gave no answer.
  * `input` goes to its standard input; `encoding: 'buffer'` leaves stdout as bytes.
+ * `userConfig: false` leaves out the user's own settings, for the few that can break a plain read.
  * `git.run` is for what may take long or be cut short; see below.
+ * `lazy: true`, for what the user asked for by hand, lets a partial clone fetch what it is missing.
+ * `git.close()` ends every git still at work, with all it started, and settles once they are gone.
+ * Nothing is started after that: a commit must not land after the window that asked for it.
  */
 export function createGit({ bin = 'git', env = process.env } = {}) {
-  const environment = gitEnvironment(env)
-  const git = (cwd, args, { timeout = READ_TIMEOUT, signal, input, encoding = 'utf8', maxOutput = MAX_OUTPUT,
-    ceiling } = {}) => new Promise((resolve, reject) => {
-    const argv = ['-C', cwd, '--no-optional-locks', '-c', 'core.quotePath=false', '-c', 'core.fsmonitor=false', ...args]
-    const child = execFile(bin, argv, { env: { ...environment, ...below(ceiling) }, timeout, signal, maxBuffer: maxOutput, encoding },
-      (error, stdout, errors) => {
-        const stderr = errors.toString()
-        if (!error) return resolve({ code: 0, stdout, stderr })
-        if (typeof error.code === 'number') return resolve({ code: error.code, stdout, stderr })
-        if (error.code === 'ENOENT') return reject(new RpcError('git_unavailable', 'Git was not found on this computer.'))
-        if (signal?.aborted) return reject(new RpcError('cancelled', 'Cancelled'))
-        if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
-          return reject(new RpcError('git_output_too_large', 'Git returned more output than Murcott can read.'))
-        }
-        if (error.killed) return reject(new RpcError('git_timeout', 'Git did not finish in time.'))
-        reject(new RpcError('git_failed', 'Git stopped before it finished.'))
-      })
-    // Git may leave before it has read everything; its exit code says what happened.
-    child.stdin?.on('error', () => {})
-    child.stdin?.end(input)
-  })
-  git.run = (cwd, args, options) => run(bin, cwd, args, options, options?.asUser
+  const environment = gitEnvironment(env), running = new Set()
+  let closed = false
+  const start = (cwd, args, options, environment) => closed
+    ? Promise.reject(new RpcError('cancelled', 'Murcott is closing.')) : run(bin, cwd, args, options, environment, running)
+  const git = async (cwd, args, { timeout, signal, input, encoding = 'utf8', maxOutput = MAX_OUTPUT, ceiling, userConfig = true } = {}) => {
+    const { code, stdout, stderr, stopped } = await start(cwd, args, { timeout, signal, input, ceiling, whole: maxOutput },
+      userConfig ? environment : { ...environment, GIT_CONFIG_GLOBAL: '/dev/null' })
+    if (stopped === 'enough') throw new RpcError('git_output_too_large', 'Git returned more output than Murcott can read.')
+    if (stopped) throw new RpcError('git_timeout', 'Git did not finish in time.')
+    if (typeof code !== 'number') throw new RpcError('git_failed', 'Git stopped before it finished.')
+    return { code, stdout: encoding === 'buffer' ? stdout : stdout.toString(encoding), stderr }
+  }
+  git.run = (cwd, args, options) => start(cwd, args, options, options?.asUser
     // Hooks see the user's own language and none of our switches.
     ? { ...environment, LC_ALL: env.LC_ALL, LANGUAGE: env.LANGUAGE }
     // Upper and lower case of any script are only the same letter in a UTF-8 locale.
-    : { ...environment, LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' })
+    : { ...environment, LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8',
+      ...(options?.lazy ? { GIT_NO_LAZY_FETCH: '0' } : {}) })
+  git.close = async () => {
+    closed = true
+    await Promise.all([...running].map(({ stop, gone }) => { stop(); return gone }))
+  }
   return git
 }
 const below = ceiling => ceiling ? { GIT_CEILING_DIRECTORIES: ceiling } : {}
@@ -75,8 +76,10 @@ export function gitWithin(git, root) {
  * Runs git together with whatever it starts, and ends all of it when time is up: a stuck hook is a
  * child of git and would outlive it. → { code, stdout, stderr, stopped }, where `stopped` is
  * 'timeout' or, once `onData(bytes)` has returned false, 'enough'. Only the last `keep` bytes of each output are kept.
+ * With `whole`, stdout comes back complete and as bytes, and one longer than that many bytes is 'enough'.
+ * While it is at work `running` holds { stop, gone }.
  */
-function run(bin, cwd, args, { input, timeout = READ_TIMEOUT, signal, onData, asUser = false, keep = 1024 * 1024, ceiling } = {}, env) {
+function run(bin, cwd, args, { input, timeout = READ_TIMEOUT, signal, onData, asUser = false, keep = 1024 * 1024, whole, ceiling } = {}, env, running) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new RpcError('cancelled', 'Cancelled'))
     const child = spawn(bin, ['-C', cwd, ...(asUser ? [] : ['--no-optional-locks', '-c', 'core.quotePath=false', '-c', 'core.fsmonitor=false']), ...args],
@@ -89,6 +92,9 @@ function run(bin, cwd, args, { input, timeout = READ_TIMEOUT, signal, onData, as
       // Asked first, git takes its lock file away. What does not listen is ended two seconds later.
       if (kill('SIGTERM')) killer = setTimeout(() => { kill('SIGKILL'); setTimeout(finish, 200) }, 2000)
     }
+    let leave
+    const entry = { stop: () => stop('cancelled'), gone: new Promise(done => { leave = () => { running.delete(entry); done() } }) }
+    running.add(entry)
     const abort = () => stop('cancelled'), timer = setTimeout(() => stop('timeout'), timeout)
     signal?.addEventListener('abort', abort, { once: true })
     const kept = () => {
@@ -98,18 +104,26 @@ function run(bin, cwd, args, { input, timeout = READ_TIMEOUT, signal, onData, as
         if (text.length > 2 * keep) { text = text.subarray(-keep); cut = true }
       }, read: () => (cut || text.length > keep ? '[…]\n' : '') + text.subarray(-keep).toString('utf8') }
     }
-    const out = kept(), errors = kept()
+    const out = kept(), errors = kept(), all = []
+    let size = 0
     function finish() {
       if (over) return
       over = true
       clearTimeout(timer); clearTimeout(late)
       signal?.removeEventListener('abort', abort)
       child.stdout.destroy(); child.stderr.destroy()
+      // A hook that does not listen outlives its git for a moment, until `killer` has been.
+      if (stopped) void settled(child.pid).then(leave)
+      else leave()
       if (stopped === 'cancelled') return reject(new RpcError('cancelled', 'Cancelled'))
-      resolve({ code, stdout: out.read(), stderr: errors.read(), ...(stopped ? { stopped } : {}) })
+      resolve({ code, stdout: whole ? Buffer.concat(all) : out.read(), stderr: errors.read(), ...(stopped ? { stopped } : {}) })
     }
     child.stdout.on('data', chunk => {
-      if (!onData) out.add(chunk)
+      if (whole) {
+        size += chunk.length
+        if (size > whole) stop('enough')
+        else if (!stopped) all.push(chunk)
+      } else if (!onData) out.add(chunk)
       else if (!stopped && onData(chunk) === false) stop('enough')
     })
     child.stderr.on('data', chunk => errors.add(chunk))
@@ -118,6 +132,7 @@ function run(bin, cwd, args, { input, timeout = READ_TIMEOUT, signal, onData, as
     child.on('error', error => {
       if (over) return
       over = true
+      leave()
       clearTimeout(timer)
       signal?.removeEventListener('abort', abort)
       reject(error.code === 'ENOENT' ? new RpcError('git_unavailable', 'Git was not found on this computer.')
@@ -126,11 +141,20 @@ function run(bin, cwd, args, { input, timeout = READ_TIMEOUT, signal, onData, as
     child.on('exit', value => {
       code = value
       // Something a hook left running may hold the output open; its git is done all the same.
-      if (!stopped) late = setTimeout(finish, 1000)
+      // What has to be complete is waited for until the output ends.
+      if (!stopped && !whole) late = setTimeout(finish, 1000)
     })
     // The rest of a stopped group may still be there, holding nothing; it is ended by `killer`.
     child.on('close', () => { if (stopped && !kill(0)) clearTimeout(killer); finish() })
   })
+}
+
+// Settles once the group is gone. Refused (EPERM) means that what is left of it has ended and is not
+// cleared away yet. Whatever could not even be killed is not waited for any longer than this.
+async function settled(group, until = Date.now() + 5000) {
+  for (; Date.now() < until; await sleep(20)) {
+    try { process.kill(-group, 0) } catch (error) { if (error.code !== 'EPERM') return }
+  }
 }
 
 /** Git's own reason in one or a few lines, without hints and progress. */

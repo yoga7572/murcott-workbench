@@ -71,6 +71,35 @@ describe('resolveRemoteOperationErrorMessage', () => {
     expect(toast).toBe("fatal: couldn't find remote ref main")
   })
 
+  it.each([
+    [{ isPush: true }, 'Push failed.'],
+    [{ publish: true }, 'Publish Branch failed.'],
+    [{ isSync: true }, 'Sync failed.'],
+    [{ isForcePush: true }, 'Force Push failed.']
+  ])("shows the host's own refusal instead of blaming the connection (%o)", (options, start) => {
+    const refusal =
+      'This repository has no remote to push to. Add one in a terminal with git remote add.'
+
+    expect(resolveRemoteOperationErrorMessage(new Error(refusal), options)).toBe(
+      `${start} ${refusal}`
+    )
+  })
+
+  it.each([
+    [
+      { isSync: true },
+      'fatal: Not possible to fast-forward, aborting.\nBoth this branch and origin/main have new commits.',
+      'Sync failed. Not possible to fast-forward, aborting.'
+    ],
+    [
+      { isPush: true },
+      'remote: main is frozen until Monday\n ! [remote rejected] main -> main (policy)',
+      'Push failed. main is frozen until Monday'
+    ]
+  ])('does not send the user to check a connection that worked (%o)', (options, message, toast) => {
+    expect(resolveRemoteOperationErrorMessage(new Error(message), options)).toBe(toast)
+  })
+
   it("keeps the generic push toast when Git's only line is its push summary", () => {
     const summaryOnly = new Error(
       "Error invoking remote method 'git:push': Error: error: failed to push some refs to 'https://example.com/o/r.git'"

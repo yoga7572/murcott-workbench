@@ -33,17 +33,8 @@ export function loadConfig(root) {
   need(p.base===undefined || /^[A-Za-z0-9][A-Za-z0-9_./-]*$/.test(p.base),'invalid project.base')
   need(keys(w,['parent','max']) && (w.max===undefined || Number.isSafeInteger(w.max) && w.max>0),'invalid worktrees')
   need(/^[a-z]+$/.test(t.backend??''),'invalid terminal')
-  let terminal
-  if(t.backend==='orca') {
-    need(keys(t,['backend','socket','bin','userData','home']) &&
-      (t.bin===undefined || t.bin==='orca' || text(t.bin) && isAbsolute(t.bin)) &&
-      (t.socket===undefined || isAbsolute(t.socket)),'invalid Orca terminal')
-    const userData=dir(t.userData,'terminal.userData'),home=dir(t.home,'terminal.home')
-    terminal={backend:t.backend,socket:t.socket??userData,bin:t.bin??'orca',userData,home}
-  } else {
-    need(keys(t,['backend','socket']) && isAbsolute(t.socket??''),'invalid terminal')
-    terminal={backend:t.backend,socket:t.socket}
-  }
+  need(keys(t,['backend','socket']) && isAbsolute(t.socket??''),'invalid terminal')
+  const terminal={backend:t.backend,socket:t.socket}
   const parent=w.parent ?? join(root,'worktrees')
   if(!existsSync(parent)) mkdirSync(parent,{recursive:true,mode:0o700})
   const own=[...new Set([dirname(process.execPath),...(process.env.PATH??'').split(delimiter)].filter(isAbsolute))].join(delimiter)
@@ -68,7 +59,7 @@ export async function startApp({root,port=0,web=WEB,clock=Date.now,after=wait,ba
   root=realpathSync(root)
   const config=loadConfig(root), id=config.project.id
   if(!existsSync(join(root,'projects',id,'ledger.sqlite'))) initProject(root,id,config.project.owner)
-  backend??=(await import('./terminal/'+config.terminal.backend+'.mjs')).open(config.terminal.backend==='orca' ? {...config.terminal,spool:join(root,'orca-launch')} : {socket:config.terminal.socket})
+  backend??=(await import('./terminal/'+config.terminal.backend+'.mjs')).open({socket:config.terminal.socket})
   const sessions=openSessions({clock})
   const recycle=openRecycle(join(root,'recycle'),{clock,changed:()=>surface?.changed()})
   let surface,records

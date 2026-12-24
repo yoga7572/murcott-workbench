@@ -6,16 +6,18 @@ import test from 'node:test'
 import { SAVE_PREFIX, textSignature } from '../core/repo/write.mjs'
 import { projects, scratch } from './repo-fixtures/git-scratch.mjs'
 
+// What the page puts on every change: which computer the workspace was on when it was opened.
+const here = { expectedExecutionHostId: 'local' }
 async function opened(t) {
   const place = scratch(t), root = place.repository('shop'), page = projects(t, place)
   const { id } = (await page.ask('repo.add', { path: root })).repo
   const worktree = `id:${id}::${root}`, at = name => path.join(root, name)
   return { page, place, root, worktree, at, read: name => readFileSync(at(name), 'utf8'),
-    write: (relativePath, content) => page.ask('files.write', { worktree, relativePath, content }),
+    write: (relativePath, content) => page.ask('files.write', { ...here, worktree, relativePath, content }),
     save: (relativePath, content, seen, more) => page.ask('files.writeIfUnchanged',
-      { worktree, relativePath, content, diskPrecondition: { expectedSignature: textSignature(seen), ...more } }),
-    file: relativePath => page.ask('files.createFile', { worktree, relativePath }),
-    folder: relativePath => page.ask('files.createDir', { worktree, relativePath }) }
+      { ...here, worktree, relativePath, content, diskPrecondition: { expectedSignature: textSignature(seen), ...more } }),
+    file: relativePath => page.ask('files.createFile', { ...here, worktree, relativePath }),
+    folder: relativePath => page.ask('files.createDir', { ...here, worktree, relativePath }) }
 }
 const drafts = dir => readdirSync(dir, { recursive: true }).filter(name => path.basename(name).startsWith(SAVE_PREFIX))
 
@@ -140,4 +142,23 @@ test('an open page hears of the saved file, not of the draft beside it', async t
   for (let tries = 0; tries < 50 && !paths().includes('a.txt'); tries++) await new Promise(resolve => setTimeout(resolve, 100))
   assert.ok(paths().includes('a.txt'))
   assert.deepEqual(paths().filter(name => name.startsWith(SAVE_PREFIX)), [])
+})
+
+test('a change meant for another computer, or for none in particular, changes nothing', async t => {
+  const { page, read, root, worktree } = await opened(t), before = readdirSync(root)
+  const requests = [['files.write', { relativePath: 'a.txt', content: 'x' }], ['files.createFile', { relativePath: 'n' }], ['files.createDir', { relativePath: 'd' }],
+    ['files.writeIfUnchanged', { relativePath: 'a.txt', content: 'x', diskPrecondition: { expectedSignature: textSignature('one\ntwo\n') } }]]
+  for (const [method, params] of requests) {
+    for (const [meant, words] of [[{}, /does not say which computer/], [{ expectedExecutionHostId: 'ssh:box' }, /^Workspace host changed; refresh and try again$/],
+      [{ ...here, expectedSshTargetId: 'box' }, /^SSH connection changed/], [{ ...here, expectedSshConnectionGeneration: 1 }, /^SSH connection changed/]]) {
+      await assert.rejects(page.ask(method, { worktree, ...params, ...meant }), error => error.code === 'host_changed' && words.test(error.message), method)
+    }
+  }
+  assert.equal(read('a.txt'), 'one\ntwo\n')
+  assert.deepEqual(readdirSync(root), before)
+})
+
+test('a name that leaves the workspace is refused in a sentence', async t => {
+  const { file } = await opened(t)
+  await assert.rejects(file('../x'), { code: 'invalid_relative_path', message: /^The path has to stay inside this workspace/ })
 })

@@ -51,6 +51,7 @@ import {
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { windowBridge } from '@/web/window-bridge'
 import { AgentLaunchSettingsSection } from './launch/AgentLaunchSettingsSection'
 import {
   AgentPermissionsSetting,
@@ -150,11 +151,11 @@ export function AgentsPane({
           </>
         ) : null}
         <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
+        {!isPairedWebClientWindow() || windowBridge() ? (
+          <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
         {!isPairedWebClientWindow() ? (
-          <>
-            <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
-            <KeepScreenOnSetting settings={settings} updateSettings={updateSettings} />
-          </>
+          <KeepScreenOnSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
       </SettingsGroup>
       <AgentCacheTimerSection settings={settings} updateSettings={updateSettings} />

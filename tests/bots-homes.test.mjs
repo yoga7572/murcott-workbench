@@ -102,3 +102,26 @@ test('a failed database insert rolls back just the freshly reserved empty home',
   assert.deepEqual(b.list(),[a]); assert.deepEqual(f.events,before)
   assert.deepEqual(readdirSync(f.homesRoot),['first'])
 })
+test('the place the person chose is used from the first folder on; folders made elsewhere stay where they are', t => {
+  const said = [], f = fixture(t, { log: text => said.push(text) }), wanted = join(f.dir,'mine/bots')
+  f.deps.wantedRoot = wanted
+  let b = f.open(); const a = b.create({name:'A'}), at = join(realpathSync(f.dir),'mine/bots/a')
+  assert.equal(b.homes.pathOf(a.folderWorkspaceId),at); assert.equal(existsSync(f.homesRoot),false)
+  f.close(); b = f.open(); assert.deepEqual(said,[])
+  // Another place, or none, later on: nothing moves and new ones go beside the old.
+  for (const other of [join(f.dir,'other/bots'), null, 'not/absolute']) {
+    f.close(); f.deps.wantedRoot = other; b = f.open()
+    assert.equal(b.homes.pathOf(a.folderWorkspaceId),at); assert.match(said.pop(),/stay in .*mine\/bots/); assert.deepEqual(said,[])
+  }
+  const next = b.create({name:'B'}); assert.equal(b.homes.pathOf(next.folderWorkspaceId),join(at,'../b'))
+  assert.equal(existsSync(join(f.dir,'other')),false)
+})
+test('a place that cannot be used does not keep the host from starting', t => {
+  for (const wrong of ['relative', '/', 'file/bots']) {
+    const said = [], f = fixture(t, { log: text => said.push(text) })
+    writeFileSync(join(f.dir,'file'),'')
+    f.deps.wantedRoot = wrong.includes('/bots') ? join(f.dir,wrong) : wrong
+    const b = f.open(), a = b.create({name:'A'})
+    assert.equal(b.homes.pathOf(a.folderWorkspaceId),join(realpathSync(f.homesRoot),'a')); assert.equal(said.length,1)
+  }
+})

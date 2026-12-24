@@ -76,6 +76,12 @@ function command(bin,args,env,ms) {
 // session to one Core: the user's own, perhaps.
 const foreign=()=>fail('core_failed','another session of the terminal backend answers here; is `socket` set in herdr-core/config.toml?')
 
+// The Core of this session, {socket, pid}, or null. Starts nothing.
+export async function findCore({session='murcott',env=process.env,timeoutMs=45000}={}) {
+  const own=environment(session,env),end=performance.now()+timeoutMs
+  return running(own,()=>Math.ceil(end-performance.now()))
+}
+
 export async function ensureCore({bin,session='murcott',env=process.env,timeoutMs=45000}) {
   const own=environment(session,env),end=performance.now()+timeoutMs,left=()=>Math.ceil(end-performance.now())
   const before=await running(own,left)

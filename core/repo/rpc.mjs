@@ -5,6 +5,7 @@ import { realpath, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { RpcError } from '../rpc/host.mjs'
+import { registerActions } from './actions.mjs'
 import { browseDirectory } from './browse.mjs'
 import { addWorktree, initialLabel, removeWorktree } from './change.mjs'
 import { compareBranch, diffBranchFile, diffFile } from './compare.mjs'
@@ -19,10 +20,11 @@ import { defaultBase, remoteNames, searchBranches } from './refs.mjs'
 import { searchText } from './search.mjs'
 import { pausedOperation, readStatus, readUpstream } from './status.mjs'
 import { openRepoStore } from './store.mjs'
+import { createTrash } from './trash.mjs'
 import { registerUnbuilt } from './unbuilt.mjs'
 import { watchTree } from './watch.mjs'
 import { META_KEYS, describeWorktree, listGitWorktrees, splitWorktreeId, worktreeId } from './worktrees.mjs'
-import { createFile, createFolder, writeFile, writeIfUnchanged } from './write.mjs'
+import { createFile, createFolder, meantForHere, writeFile, writeIfUnchanged } from './write.mjs'
 
 const NEUTRAL = '#737373'
 // Settings the page keeps on a project. Hook settings and linked paths are remembered, not acted on yet.
@@ -56,14 +58,16 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const wireRepo = ({ settings, ...row }) => ({ ...row, kind: 'git', externalWorktreeVisibilityLegacy: false, ...settings })
 
 /**
+ * `git` belongs to the service: closing the one ends the other.
  * `db` is a file path, ':memory:' or an open DatabaseSync. `workspaces()` answers the page's own
  * { workspaceDir, nestWorkspaces } once the host keeps settings; until then the default place is used.
  * `folderOf(id)` is the absolute path of the plain folder behind a workspace `folder:<id>`, or null when
  * there is none (any more).
+ * `trash(files)` puts full paths into the Trash; tests bring their own.
  * `limits` ({ commitTimeout, searchTimeout, in ms, folder: { files, time } }) is for tests.
  */
 export function registerRepoRpc(host, { db, events, home = os.homedir(), clock = Date.now, ids = randomUUID,
-  git = createGit(), workspaces = () => ({}), limits = {}, folderOf = () => null }) {
+  git = createGit(), workspaces = () => ({}), limits = {}, folderOf = () => null, trash = createTrash() }) {
   const store = openRepoStore(db)
   const reposChanged = () => events.emit({ type: 'reposChanged' })
   const worktreesChanged = (repoId, more) => events.emit({ type: 'worktreesChanged', repoId, ...more })
@@ -125,7 +129,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   }
   /** One that asks git. In a plain folder it is refused, or answered by `otherwise` where the page has a way to show that. */
   const inRepository = (answer, otherwise = () => { throw notRepository() }) => inWorktree(async (root, p, options, place) =>
-    await place.plain() ? otherwise(p) : answer(place.git, root, p, options))
+    await place.plain() ? otherwise(p) : answer(place.git, root, p, options, place))
   // A request the page can give up on comes as a subscription: it gets its one answer and stays open.
   const both = (name, answer) => {
     host.method(name, answer)
@@ -365,7 +369,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   both('files.readChunk', inWorktree((root, p) => readChunk(root, p.relativePath, p.offset, p.length)))
   both('files.readPreview', inWorktree((root, p) => readPreview(root, p.relativePath)))
 
-  // Searching and listing. What .gitignore leaves out stays out, also when the page would take it.
+  // Searching and listing. What .gitignore leaves out stays out, but opening a file by name can ask for it.
   // A plain folder has no such list; there the folders tools keep for themselves are left out.
   const inListing = answer => inWorktree(async (root, p, { signal }, { id, git, plain }) =>
     answer(git, root, p, { signal, plain: await plain(), folder: limits.folder }, id))
@@ -377,15 +381,18 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   both('files.listMarkdownDocuments', inListing((git, root, _p, options) => listMarkdown(git, root, options)))
 
   // Changes run to their end even when the page has gone: half of one would be worse than one nobody watched.
-  both('files.write', inWorktree((root, p) => writeFile(root, p)))
-  both('files.writeIfUnchanged', inWorktree((root, p) => writeIfUnchanged(root, p)))
-  both('files.createFile', inWorktree((root, p) => createFile(root, p.relativePath)))
-  both('files.createDir', inWorktree((root, p) => createFolder(root, p.relativePath)))
+  const changing = answer => inWorktree((root, p) => { meantForHere(p); return answer(root, p) })
+  both('files.write', changing(writeFile))
+  both('files.writeIfUnchanged', changing(writeIfUnchanged))
+  both('files.createFile', changing((root, p) => createFile(root, p.relativePath)))
+  both('files.createDir', changing((root, p) => createFolder(root, p.relativePath)))
   both('git.stage', inRepository((git, root, p) => stage(git, root, [p.filePath])))
   both('git.unstage', inRepository((git, root, p) => unstage(git, root, [p.filePath])))
   both('git.bulkStage', inRepository((git, root, p) => p.scope === undefined ? stage(git, root, p.filePaths) : stageScope(git, root, p.scope)))
   both('git.bulkUnstage', inRepository((git, root, p) => unstage(git, root, p.filePaths)))
   both('git.commit', inRepository((git, root, p) => commit(git, root, p.message, { timeout: limits.commitTimeout })))
+  registerActions({ both, changing, inRepository, inWorktree, trash,
+    moved: place => { const repoId = splitWorktreeId(place.id)?.repoId; if (repoId) worktreesChanged(repoId) } })
 
   const watches = new Map()
   host.stream('files.watch', async (p, { signal }, out) => {
@@ -410,6 +417,12 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     return { unsubscribed: true }
   })
 
+  // Whether there is a git to work with is looked up until there is one. There is no `gh` here.
+  let gitFound = false
+  host.method('preflight.check', async () => {
+    gitFound ||= await git(path.parse(home).root, ['--version']).then(({ code }) => code === 0, () => false)
+    return { git: { installed: gitFound }, gh: { installed: false, authenticated: false } }
+  })
   // No GitHub or other service is connected: every lookup answers "none", in the shape of a real one.
   host.method('hostedReview.forBranch', p => {
     findRepo(p?.repo)
@@ -428,7 +441,14 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
 
   registerUnbuilt(both)
 
-  return { close() { for (const { stop } of watches.values()) stop(); watches.clear(); store.close() },
+  return {
+    // Ends the git still at work first, and settles when it is gone; the store is closed after its last answer.
+    async close() {
+      for (const { stop } of watches.values()) stop()
+      watches.clear()
+      try { await git.close?.() } finally { store.close() }
+    },
+    stopGit: () => git.close?.(),
     get watching() { return watches.size },
     // True when a request is about one of these projects: it carries a project's id or folder.
     names(params) {

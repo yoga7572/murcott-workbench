@@ -1,17 +1,17 @@
 import { isDeepStrictEqual } from 'node:util'
 import { coreParams,wire } from './lib/session-lib.generated.mjs'
 import { REPLAY } from './store.mjs'
+import { pickOf } from '../agent/options.mjs'
 
 export const unavailable = () => Object.assign(Error('agent_session_ownership_unknown'),{code:'agent_session_ownership_unknown'})
 const cursor = (s,sequence) => ({epoch:s.epoch,sequence})
 const resetFor = (s,c,live) => c.epoch !== s.epoch ? 'epoch_changed' : c.sequence > s.head ? 'cursor_ahead'
   : live && c.sequence < s.head-REPLAY ? 'cursor_compacted' : null
 
-export function createReads({store,driver,describeSession,seatFor,sessionOf,sync,listeners,clock}) {
+export function createReads({store,driver,describeSession,permissionOf = () => null,seatFor,readable,sessionOf,sync,listeners,clock}) {
   const q = store.q
   function get(id) {
-    if (!seatFor(id)) throw unavailable()
-    const s = store.get(id)
+    const s = readable(id)
     if (!s) throw unavailable()
     return s
   }
@@ -66,7 +66,7 @@ export function createReads({store,driver,describeSession,seatFor,sessionOf,sync
     const stop = () => { live = false; listeners.delete(publish) }
     function publish(open = false) {
       if (!live) return
-      if (!seatFor(sessionId)) { stop(); emit({type:'end'}); return }
+      if (!readable(sessionId)) { stop(); emit({type:'end'}); return }
       current = get(sessionId)
       if (!open && applied?.epoch === current.epoch && applied.sequence === current.head) return
       const reset = applied && resetFor(current,applied,true)
@@ -95,8 +95,11 @@ export function createReads({store,driver,describeSession,seatFor,sessionOf,sync
       if (!info?.workspaceId || typeof info.workspaceId !== 'string' || !coreParams.StructuredAgent.safeParse(info.agent).success) continue
       const status = ['blocked','permission','stuck'].includes(seat.state) ? 'attention' : seat.state === 'busy' ? 'working'
         : ['idle','ended'].includes(seat.state) ? 'idle' : null
+      const picked = permissionOf(id), runs = picked && seat.permissionMode ? pickOf(seat.permissionMode) : null
       all.set(id,{sessionId:id,workspaceId:info.workspaceId,agent:info.agent,status,latestPrompt:seat.prompt ?? '',
         updatedAt:seat.updatedAt,...(Number.isSafeInteger(seat.stateSince) ? {statusStartedAt:seat.stateSince} : {}),
+        ...(picked ? {permissionMode:picked.mode ?? 'own'} : {}),
+        ...(runs ? {...(picked.mode ? {runningPermissionMode:runs} : {}),runtimePermission:{fence:store.get(id)?.fence ?? 0,mode:runs}} : {}),
         ...(seat.model ? {reportedModel:seat.model} : {}),...(seat.lastMessage ? {lastAssistantMessage:seat.lastMessage} : {}),
         ...(status === 'attention' && seat.state === 'permission' && seat.permission?.tool ?
           {awaitsApproval:{tool:seat.permission.tool,...(seat.permission.input ? {input:seat.permission.input} : {})}} : {})})

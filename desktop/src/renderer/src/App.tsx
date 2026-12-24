@@ -15,6 +15,7 @@ import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
+import { windowBridge } from './web/window-bridge'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
@@ -69,7 +70,8 @@ const SkillFreshnessNudge = lazy(() =>
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
-const showsDockBadge = isMac && desktop
+// The Murcott window has a Dock icon too, though its page is a web client.
+const showsDockBadge = isMac && (desktop || windowBridge() !== null)
 
 function AppGlobalKeybindings({
   layout,

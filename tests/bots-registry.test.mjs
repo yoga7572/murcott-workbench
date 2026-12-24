@@ -70,6 +70,8 @@ test('validation rejects unsupported fields and malformed input without side eff
     assert.throws(() => bots.create(p), {code:'invalid_params'})
   for (const k of ['projectId','fromTemplate','fromOffer','fromShare','takingOver','handOff','seed','unknown'])
     assert.throws(() => bots.create({name:'x',[k]:null}),{code:'not_supported'})
+  // Well-formed, but Claude Code cannot be started with it.
+  assert.throws(() => bots.create({name:'x',launch:{options:{interactionMode:'plan'}}}),{code:'invalid_argument'})
   assert.deepEqual(f.events,[]); assert.deepEqual(readdirSync(f.homesRoot),[])
   const b = bots.create({name:'Stable'}), before = f.events.slice()
   for (const k of ['members','slack','agent','notifications','launch','setupEdit','permissionMode','unknown'])

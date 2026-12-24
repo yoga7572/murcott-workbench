@@ -6904,6 +6904,7 @@
             "copyLinkFailed": "Failed to copy link",
             "copyFilePathFailed": "Failed to copy file path",
             "downloadOpenWithDefaultApp": "Download & open with default app",
+            "defaultAppFailed": "Could not open {{value0}} with its default app",
             "download": "Download…",
             "downloadAlreadyLocal": "'{{value0}}' is already on this computer.",
             "downloadFolderUnsupported": "Folder '{{value0}}' can't be downloaded from this host.",
@@ -27430,6 +27431,12 @@
     "sectionAgentStarted": "Started in {{value0}}",
     "actionSaveFailed": "Could not save this action. Try saving it again in Settings.",
     "discard": {
+      "toTrash": {
+        "entry": "This file is not in git yet. It moves to the Trash.",
+        "untracked": "These files are not in git yet. They move to the Trash.",
+        "staged": "This will revert staged changes, which cannot be undone, and move staged new files to the Trash. Files that also have unstaged changes are only unstaged and keep those changes.",
+        "unstaged": "This will revert unstaged changes, which cannot be undone, and move any untracked files among them to the Trash."
+      },
       "deleteUntrackedFileDescription": "This will permanently delete this untracked file. This cannot be undone.",
       "deleteUntrackedFilesDescription_other": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
       "stagedDescription": "This will revert staged changes and delete staged new files. Files that also have unstaged changes are only unstaged and keep those changes. This cannot be undone.",
@@ -28174,6 +28181,11 @@
       "folderLoadError": "Could not load this folder:",
       "emptyFolder": "No files in this folder",
       "combinedSearchExplanation": "Search covers files present on disk."
+    },
+    "toTrash": {
+      "folder": "The folder and everything in it move to the Trash.",
+      "file": "The file moves to the Trash.",
+      "items": "The selected items, with everything in them, move to the Trash."
     },
     "trashFailed": {
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",

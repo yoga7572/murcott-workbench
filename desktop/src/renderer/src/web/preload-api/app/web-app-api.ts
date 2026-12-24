@@ -3,6 +3,7 @@ import { sanitizeWebRuntimeWorkspaceSession } from '../workspaces/web-workspace-
 import { sessionStorageKeyForHost } from '../workspaces/web-workspace-session-api'
 import { mergeWebUIState, readLocalWebUIState } from '../preferences/web-ui-state'
 import { UI_STORAGE_KEY, writeJson } from '../web-storage'
+import { windowBridge } from '../../window-bridge'
 
 export function createWebAppApi(): Partial<PreloadApi> {
   return {
@@ -58,7 +59,7 @@ export function createWebAppApi(): Partial<PreloadApi> {
       getMacCapturedDigitRowChords: () => Promise.resolve([]),
       getKeyboardLayoutSnapshot: () => Promise.resolve(null),
       onKeyboardLayoutChanged: () => () => undefined,
-      setUnreadDockBadgeCount: () => Promise.resolve(),
+      setUnreadDockBadgeCount: (count) => windowBridge()?.setBadge(count) ?? Promise.resolve(),
       getFloatingTerminalCwd: () => Promise.resolve(''),
       getFloatingMarkdownDirectory: () => Promise.resolve(''),
       pickFloatingMarkdownDocument: () => Promise.resolve(null),

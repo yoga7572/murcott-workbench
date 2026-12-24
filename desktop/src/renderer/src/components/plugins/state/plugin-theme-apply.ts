@@ -8,7 +8,7 @@ import {
   TERMINAL_COLOR_OVERRIDES_SETTING
 } from '../../../../../shared/terminal-themes/terminal-color-overrides'
 import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
-import { BUILTIN_TERMINAL_THEME_NAMES } from '@/lib/terminal/appearance/terminal-theme'
+import { getThemeNames } from '@/lib/terminal/appearance/terminal-themes-data'
 import { disambiguatedPluginContentLabels } from '../presentation/plugin-name-disambiguation'
 import type { PluginContentLabelItem } from '../presentation/plugin-name-disambiguation'
 import { useAppStore } from '@/store/index'
@@ -202,7 +202,7 @@ export async function applyPluginThemesNow(pluginKey: string): Promise<boolean> 
     : icon
       ? shownLabel(icon, icons)
       : terminalPicks[0]
-        ? shownLabel(terminalPicks[0], terminals, BUILTIN_TERMINAL_THEME_NAMES)
+        ? shownLabel(terminalPicks[0], terminals, getThemeNames())
         : ''
   showThemeAppliedToast(
     translate('auto.components.settings.pluginThemeApply.nowUsing', 'Now using {{value0}}', {

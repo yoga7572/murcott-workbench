@@ -39,7 +39,7 @@ const NONE = {
   'mcpServers.sessions.stale': { count: 0, restartable: 0 }
 }
 // The page asks for these only where the host claims it can do them, and has its own way when it cannot.
-const UNKNOWN = ['terminalDaemon.limit', 'skills.planBundledMurcott', 'project.list', 'projectHostSetup.list']
+const UNKNOWN = ['agentActivity.mark', 'terminalDaemon.limit', 'skills.planBundledMurcott', 'project.list', 'projectHostSetup.list']
 
 /** Where the recorded answer is about somebody else's window or computer, the host gives its own. */
 export function registerOwn(host, { capabilities }) {

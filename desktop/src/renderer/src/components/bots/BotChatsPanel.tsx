@@ -49,6 +49,7 @@ import {
   sameBotPersonPick,
   type BotChatPersonPick
 } from '../../../../shared/bots/bot-chat-people'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
@@ -360,10 +361,12 @@ export function BotChatsTab({
             (onlyHome || chats.length === 0) ? (
               <div className={cn(NOTE, onlyHome && 'pl-8')}>
                 <p>
-                  {t(
-                    'bots.chats.emptyHint',
-                    'New chats, automation runs, and their workers will appear here.'
-                  )}
+                  {isBuilt('page.automations')
+                    ? t(
+                        'bots.chats.emptyHint',
+                        'New chats, automation runs, and their workers will appear here.'
+                      )
+                    : t('bots.chats.emptyHintChats', 'New chats will appear here.')}
                 </p>
                 {!onlyHome && home && !offline && !bot.paused ? (
                   <Button

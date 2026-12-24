@@ -3,7 +3,12 @@ import { getIntlLocale, getTranslationScope, translate } from './i18n'
 
 export type Translate = typeof translate
 
-type TranslationScopeValue = { readonly t: Translate; readonly intlLocale: string }
+type TranslationScopeValue = {
+  readonly t: Translate
+  readonly intlLocale: string
+  /** The saved language is not known or its catalog is not here yet: t still answers in English. */
+  readonly awaitingLanguage?: boolean
+}
 
 /** Null outside I18nProvider (detached roots, isolated tests): hooks then fall back to the module functions. */
 export const TranslationScopeContext = createContext<TranslationScopeValue | null>(null)

@@ -27,6 +27,18 @@ const UNBUILT = {
     'Nothing runs for a bot by itself: no looking around, no memory upkeep, no automations.',
   'bots.share': 'There is no place to publish a bot to or to fetch one from.',
   'bots.tools': 'A bot has the tools of its own CLI; none are added from here.',
+  'bots.templates':
+    'The host keeps no purpose or skills of a bot and refuses to make one from a template.',
+  'bots.setup':
+    'Of a bot that exists the host changes its name, picture and pause only. Agent, model and effort are picked when it is made; the permission mode has its menu beside the chat.',
+  'bots.project': 'A bot belongs to no project, and none hands it a secret.',
+  'bots.notifyWhich': 'The host does not keep which notices a bot sends. All of them can be muted.',
+  'bots.pictureUpload': 'The host keeps the name of a picture, not an image file.',
+  'bots.itemsStale': 'A bot has no list of items, and the host does not keep this number.',
+  'bots.memoryHistory': 'Changes to the memory of a bot are not recorded, so none can be undone.',
+  'bots.memoryEdit':
+    'The host has no method to add, reword or drop one line of the memory. The file can be opened and edited.',
+  'bots.items': 'See bots.itemsStale; without a list there is no next or previous item.',
   'bots.import': 'Agents of other apps are not looked for.',
   'bots.handWorkspace': 'A workspace cannot be moved to a bot: the bot would not hear of it.',
   'agent.handOff':
@@ -34,10 +46,15 @@ const UNBUILT = {
   'agent.fork': 'See agent.handOff: the new workspace would open without the conversation.',
   'workspace.sources':
     'No GitHub, GitLab, Linear or Jira is connected, so a workspace starts from a branch or a name.',
+  'workspace.lineage': 'The host refuses to put one workspace under another.',
+  'workspace.links':
+    'No code host or task service is asked, so a link to a review or a task is refused or stays empty.',
   'workspace.sleep': 'The host cannot put a workspace to sleep.',
+  'browser.tabs': 'No web page opens in a tab.',
   'window.second': 'There is one window.',
   'project.sourceControl':
     'A project page of fork sync, a GitHub account and commit texts by an agent: none of them works.',
+  'project.issueCommand': 'The host does not save this command, and nothing would run it.',
   'statusBar.ports': 'Ports are not looked for.',
   'statusBar.ssh': 'Only this computer is supported.',
   // Panels at the right side, by the id of the tab.
@@ -71,6 +88,8 @@ const UNBUILT = {
   'settings.session-history': 'See panel.vault.',
   // Parts of a section that is shown.
   'settings.updates': 'Neither the app nor a CLI is updated from here.',
+  'settings.cliCommand': 'The murcott command is not put on the PATH from here.',
+  'settings.cliSkill': 'See page.skills.',
   'settings.apiBudget': 'The host does not ask GitHub or GitLab for their limits.'
 } as const
 

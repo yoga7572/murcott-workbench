@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BotCreateButton } from './BotCreateButton'
 import type { NewBotShareSource } from './sharing/new-bot-from-share'
 import { NewBotShareBack } from './sharing/NewBotFromShareParts'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 export function NewBotTopBand({ band }: { band: string | null }): React.JSX.Element | null {
   if (band === null) {
@@ -45,7 +46,7 @@ export function NewBotDialogFooter({
   const t = useTranslate()
   return (
     <DialogFooter className="mt-0 shrink-0">
-      {onTemplate ? (
+      {onTemplate && isBuilt('bots.templates') ? (
         <Button type="button" variant="ghost" size="sm" disabled={creating} onClick={onTemplate}>
           <LayoutTemplate aria-hidden />
           {t('bots.new.fromTemplate', 'Template')}

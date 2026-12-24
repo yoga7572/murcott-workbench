@@ -88,7 +88,13 @@ export function useDeleteWorktreeAtRiskLocalFiles({
               ? UNSUPPORTED_STATE
               : {
                   status: 'complete',
-                  files: { count: 0, samplePaths: [], paths: [], complete: false }
+                  files: {
+                    count: 0,
+                    samplePaths: [],
+                    paths: [],
+                    complete: false,
+                    running: { names: [], complete: false }
+                  }
                 }
           )
         })

@@ -45,7 +45,8 @@ export type QueuedMessageCardHold =
   | 'queue-paused'
   | 'paused'
   | 'returned'
-  /** Still in flight to the host: not editable yet, while Send now and Delete arm for settlement. */
+  /** Still in flight to the host: not editable yet, while Send now and Delete arm for settlement. Or,
+   *  where the card's own `state` says so, in flight from the host to the CLI: nothing can be done to it. */
   | 'sending'
 
 export type QueuedMessageCard = Pick<
@@ -168,8 +169,8 @@ export function projectQueuedMessageCards(
       }
     }
     const hold: QueuedMessageCardHold =
-      message.state === 'returned'
-        ? 'returned'
+      message.state === 'returned' || message.state === 'sending'
+        ? message.state
         : message.paused
           ? 'paused'
           : queuedMessageShowsQueuePause(message, session.queuePaused)

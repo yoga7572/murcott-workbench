@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { findIndexedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
@@ -37,6 +38,7 @@ export function WorktreeCardLineActivity({
   workspaceMenuEnabled: boolean
 }): React.JSX.Element | null {
   const menuScope = React.useContext(WorktreeContextMenuPortalScope)
+  const t = useTranslate()
   const workspaceStatus = useWorktreeActivityStatus(worktreeId)
   const hasHostCopies = useAppStoreFields(['worktreesByRepo'], (state) => {
     const copies = findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId)
@@ -68,7 +70,7 @@ export function WorktreeCardLineActivity({
     <WorktreeCardDetailSection data-worktree-card-line-activity="">
       <DetailHeader
         icon={<StatusIndicator status={status} showTooltip={false} />}
-        label={getWorktreeStatusLabel(status)}
+        label={getWorktreeStatusLabel(status, t)}
       />
       <div
         {...{

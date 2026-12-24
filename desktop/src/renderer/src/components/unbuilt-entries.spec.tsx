@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // What this version cannot do is not offered. Each entry is looked for where it would be drawn, next to a
 // neighbour that has to stay; taking its line out of shared/murcott/unbuilt-entries.ts brings it back.
-import { cleanup, render, renderHook, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
@@ -12,12 +12,33 @@ import {
 import { getSmartWorkspaceNameFieldCopy } from './new-workspace/name-field/smart-workspace-name-field-copy'
 import { useSmartWorkspaceFieldAvailability } from './new-workspace/source-search/use-smart-workspace-field-availability'
 import { BotSidebarNewMenu } from './bots/BotSidebarNewMenu'
+import { BotMemoryPanel } from './settings/bots/BotMemoryPanel'
+import { AppearanceWindowSidebarSection } from './settings/appearance/AppearanceWindowSidebarSection'
+import { getAppearancePaneSearchEntries } from './settings/appearance/appearance-search'
+import { GeneralConfirmationsSection } from './settings/general/GeneralConfirmationsSection'
+import { getGeneralPaneSearchEntries } from './settings/general/general-search'
+import { buildShortcutDefinitionCatalog } from './settings/shortcuts/shortcut-definition-catalog'
+import { getShortcutsPaneSearchEntries } from './settings/shortcuts/shortcuts-search'
+import { getRepositoryGitHooksSearchEntries } from './settings/repository/hooks/repository-git-hooks-search-entries'
+import { WorktreeLineageSubMenu } from './sidebar/workspace-actions/context-menu/WorktreeContextMenuSubMenus'
+import { WorktreeCardLinkedItemsSection } from './sidebar/workspace-card/review/WorktreeCardLinkedItemsSection'
+import { WorktreeCardDisplayTiles } from './sidebar/workspace-card/template/WorktreeCardDisplayTiles'
+import { createPluginsSettingsShortcutHandler } from '@/lib/app-commands/plugin-settings-shortcut-handler'
+import { buildBotScopeEntries } from './worktree-jump/worktree-jump-palette-bot-scope-entries'
 import { BotSettingsRoot } from './bots/settings-view/BotSettingsRoot'
 import { getDefaultRightSidebarActivityItems } from './right-sidebar/activity-bar/right-sidebar-default-activity-items'
 import { ProjectSettingsHub } from './settings/repository/project/ProjectSettingsHub'
 import { getRepositoryPaneSearchEntries } from './settings/repository/repository-search'
 import { WorkspaceSleepMenuItems } from './sidebar/workspace-actions/sleep/WorkspaceSleepMenuItems'
 import { StatusBarVisibilityMenu } from './status-bar/composition/StatusBarVisibilityMenu'
+import { RepoHeaderWindowMenuItems } from './sidebar/worktree-list/rows/RepoHeaderWindowMenuItems'
+import { getWorktreeLineageDropTargetIdentity } from './sidebar/worktree-list/drag/worktree-lineage-drag-drop'
+import { WorktreeCardDisplayMenuItem } from './sidebar/workspace-card/surface/worktree-card-display-menu'
+import { WorktreeCardPropertiesMenuItem } from './sidebar/workspace-card/surface/worktree-card-option-items'
+import { getResourceManagerAriaLabel } from './status-bar/resources/popover/resource-manager-terminal-copy'
+import { writeWebKeybindingAction } from '@/web/preload-api/keybindings/web-keybindings-api'
+import zhHant from '@/i18n/locales/zh-Hant.json'
+import zh from '@/i18n/locales/zh.json'
 import { TerminalErrorToast } from './terminal-pane/errors/TerminalErrorToast'
 import { canContinueAgentSessionInNewSession } from './terminal-pane/session-continuation/terminal-agent-session-continuation'
 
@@ -142,7 +163,7 @@ it('has no switch for ports or remote hosts in the menu of the status bar', () =
   expect(screen.queryByText('Remote Hosts')).toBeNull()
 })
 
-it('makes a bot here only: none from a link or from another app', () => {
+it('makes a bot here only: none from a template, a link or another app', () => {
   render(
     <TooltipProvider>
       <BotSidebarNewMenu
@@ -155,7 +176,9 @@ it('makes a bot here only: none from a link or from another app', () => {
       />
     </TooltipProvider>
   )
-  expect(screen.getByText('Browse templates')).toBeTruthy()
+  expect(screen.getByText('New bot')).toBeTruthy()
+  expect(screen.queryByText('Browse templates')).toBeNull()
+  expect(screen.queryByRole('separator')).toBeNull()
   expect(screen.queryByText('From a link…')).toBeNull()
   expect(screen.queryByText('Import from another app…')).toBeNull()
 })
@@ -182,11 +205,13 @@ it('has no schedule, access or sharing among the settings of a bot', () => {
       />
     </TooltipProvider>
   )
-  expect(screen.getByText('Permissions')).toBeTruthy()
+  expect(screen.getByText('Computer')).toBeTruthy()
   for (const text of [
+    'Permissions',
     'Schedule',
     'Look around',
     'Memory upkeep',
+    'Mark items stale after',
     'Access',
     'Connectors',
     'Tools'
@@ -219,4 +244,266 @@ it('has no page for MCP servers, a browser or GitHub in the settings of a projec
   expect(pages).toContain('agents')
   expect(pages).not.toContain('mcp')
   expect(pages).not.toContain('source-control')
+})
+
+const titles = (entries: readonly { title: string }[]): string[] =>
+  entries.map((entry) => entry.title)
+
+it('has no switch for a button of a page that is not there, on the page or in the search', () => {
+  render(
+    <TooltipProvider>
+      <AppearanceWindowSidebarSection
+        settings={as({})}
+        updateSettings={() => {}}
+        tilingWindowModeEntry={undefined}
+        worktreeCardStyleEntry={undefined}
+        workspaceCardLayoutEntry={undefined}
+      />
+    </TooltipProvider>
+  )
+  const advanced = screen.queryByRole('button', { name: /Advanced/ })
+  if (advanced?.getAttribute('aria-expanded') === 'false') {
+    fireEvent.click(advanced)
+  }
+  const found = titles(getAppearancePaneSearchEntries())
+  expect(screen.getAllByText('Keep pinned worktrees in their lists').length).toBeGreaterThan(0)
+  expect(found).toContain('Keep pinned worktrees in their lists')
+  for (const text of [
+    'Show Tasks button',
+    'Show Automations button',
+    'Show Murcott Mobile button',
+    'Ports',
+    'Usage percentages'
+  ]) {
+    expect(screen.queryByText(text)).toBeNull()
+    expect(found).not.toContain(text)
+  }
+})
+
+it('asks before a deletion only where there is something to delete', () => {
+  render(<GeneralConfirmationsSection settings={as({})} updateSettings={() => {}} />)
+  const found = titles(getGeneralPaneSearchEntries())
+  expect(screen.getByText('Deleting a workspace')).toBeTruthy()
+  expect(found).toContain('Deleting a workspace')
+  for (const text of ['Deleting an automation', 'Deleting an artifact', 'Removing a phone']) {
+    expect(screen.queryByText(text)).toBeNull()
+    expect(found).not.toContain(text)
+  }
+})
+
+it('does not find what the General page does not show', () => {
+  const found = titles(getGeneralPaneSearchEntries())
+  for (const text of [
+    'Star Murcott on GitHub',
+    'Murcott skill for agents',
+    'murcott in other terminals',
+    'Updates'
+  ]) {
+    expect(found).not.toContain(text)
+  }
+})
+
+it('lists no shortcut to a page or a panel that is not there', () => {
+  const { definitions } = buildShortcutDefinitionCatalog({
+    disabledTuiAgents: [],
+    pluginCommands: [],
+    keybindings: {},
+    platform: 'darwin',
+    missionControlConflictMessage: '',
+    floatingWorkspaceShortcutsActive: false
+  })
+  const ids = definitions.map((definition) => definition.id)
+  expect(ids).toEqual(expect.arrayContaining(['sidebar.explorer.toggle', 'workspace.create']))
+  for (const id of [
+    'view.tasks',
+    'view.plugins',
+    'sidebar.checks.toggle',
+    'sidebar.ports.toggle',
+    'sidebar.childWorkspaces.toggle',
+    'voice.dictation',
+    'tab.newBrowser',
+    'browser.reload',
+    'browser.find',
+    'botItem.back',
+    'botItem.next'
+  ]) {
+    expect(ids).not.toContain(id)
+  }
+  // The keys do nothing either, so they stay free for what has the focus.
+  const open = vi.fn(() => true)
+  expect(createPluginsSettingsShortcutHandler(null, open)()).toBe(false)
+  expect(open).not.toHaveBeenCalled()
+  const found = titles(getShortcutsPaneSearchEntries())
+  expect(found).toContain('Toggle right sidebar')
+  expect(found).not.toContain('Open tasks')
+  expect(found).not.toContain('Open plugins')
+  expect(found).not.toContain('Reload Browser Page')
+  expect(found).not.toContain('Next item')
+  // Nor does a hidden one keep its keys from another action.
+  const kept = writeWebKeybindingAction('sidebar.explorer.toggle', ['Mod+Alt+ArrowDown'])
+  expect(kept.overrides['sidebar.explorer.toggle']).toEqual(['Mod+Alt+ArrowDown'])
+})
+
+it('shows what a bot remembers without a history that nobody keeps', () => {
+  render(
+    <TooltipProvider>
+      <BotMemoryPanel
+        bot={as({ id: 'b', hostId: 'local' })}
+        file={{ disk: '- Likes tea', refresh: async () => {} }}
+        defaultTab="history"
+        onOpenAsFile={() => {}}
+      />
+    </TooltipProvider>
+  )
+  expect(screen.getByText('Likes tea')).toBeTruthy()
+  expect(screen.queryByText('History')).toBeNull()
+  // The host has no method for one line of it; the file itself still opens.
+  expect(screen.queryByLabelText('Add memory')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Forget' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Likes tea' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Open as file' })).toBeTruthy()
+})
+
+it('leads to no templates from the search for bots', () => {
+  const { entries, note } = buildBotScopeEntries({
+    visibleExtraSections: [],
+    botCatalogSize: 0,
+    query: '',
+    t: as((_key: string, text: string) => text),
+    handleExpandSection: () => {}
+  })
+  expect(entries).toEqual([])
+  expect(note).toBe('No bots yet')
+})
+
+it('does not put a workspace under another one', () => {
+  render(
+    <DropdownMenu open>
+      <DropdownMenuTrigger />
+      <DropdownMenuContent>
+        <WorktreeLineageSubMenu
+          model={as({
+            canCreateChildWorktree: true,
+            eligibleParentCount: 1,
+            repo: { kind: 'git' }
+          })}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  expect(screen.getByRole('menu')).toBeTruthy()
+  expect(screen.queryByText('Parent & Children')).toBeNull()
+})
+
+it('offers no link to a review or a task, and still shows one kept from before', () => {
+  const section = (linkedItems: unknown[], showItems: boolean): React.JSX.Element => (
+    <TooltipProvider>
+      <WorktreeCardLinkedItemsSection
+        workspace={as({ id: 'w', linkedItems })}
+        review={null}
+        showItems={showItems}
+        onManage={() => {}}
+      />
+    </TooltipProvider>
+  )
+  const { rerender } = render(section([], false))
+  expect(screen.queryByText('Linked work')).toBeNull()
+  rerender(section([{ provider: 'github', type: 'issue', number: 12 }], true))
+  expect(screen.getAllByText(/#12/).length).toBeGreaterThan(0)
+})
+
+it('has no command for GitHub issues in the search of a project', () => {
+  const found = titles(getRepositoryGitHooksSearchEntries({ kind: 'git', displayName: 'p' }))
+  expect(found).toContain('Setup script')
+  expect(found).not.toContain('Custom GitHub issue command')
+})
+
+it('does not offer to draw ports, issues or reviews on a card', () => {
+  render(<WorktreeCardDisplayTiles identityScope="branch" />)
+  expect(screen.getByText('Notes')).toBeTruthy()
+  for (const text of ['Ports', 'PR / MR', 'Issues']) {
+    expect(screen.queryByText(text)).toBeNull()
+  }
+})
+
+it('has no row for issues or reviews in the menus of what a card shows', () => {
+  const menu = (items: React.JSX.Element): void => {
+    render(
+      <DropdownMenu open>
+        <DropdownMenuTrigger />
+        <DropdownMenuContent>{items}</DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+  const openSub = (name: RegExp): void => {
+    const trigger = screen.getByRole('menuitem', { name })
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'ArrowRight' })
+  }
+  menu(<WorktreeCardPropertiesMenuItem preserveWorkspaceBoardOpen={false} />)
+  openSub(/Show properties/)
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Notes' })).toBeTruthy()
+  for (const name of ['GitHub ticket', 'Linear issue', 'Jira issue', 'PR/MR link', 'Ports']) {
+    expect(screen.queryByRole('menuitemcheckbox', { name })).toBeNull()
+  }
+  cleanup()
+  menu(<WorktreeCardDisplayMenuItem preserveWorkspaceBoardOpen={false} />)
+  openSub(/Card display/)
+  expect(screen.getByRole('menuitemcheckbox', { name: 'Notes' })).toBeTruthy()
+  expect(screen.queryByRole('menuitemcheckbox', { name: 'Issues' })).toBeNull()
+  openSub(/More/)
+  expect(screen.getByText('Details')).toBeTruthy()
+  expect(screen.queryByText('Trackers')).toBeNull()
+})
+
+it('opens no project in a second window', () => {
+  const entry = {
+    hostId: 'local',
+    repoId: 'r',
+    claim: { kind: 'project', hostId: 'local', repoId: 'r' },
+    resolved: { currentOwnerWindowKey: 'main', canOpenInNewWindow: true, destinations: [] }
+  }
+  render(
+    <DropdownMenu open>
+      <DropdownMenuTrigger />
+      <DropdownMenuContent>
+        <RepoHeaderWindowMenuItems resolvedEntries={as([entry])} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  expect(screen.getByRole('menu')).toBeTruthy()
+  expect(screen.queryByText('Open Project in New Window')).toBeNull()
+})
+
+it('takes no workspace dropped on another one as its child', () => {
+  const { container } = render(
+    <div data-worktree-drag-id="w" data-worktree-host-identity="local:w">
+      <div data-worktree-card-parent-content="" />
+    </div>
+  )
+  const target = container.querySelector('[data-worktree-card-parent-content]')
+  if (!(target instanceof HTMLElement)) {
+    throw new Error('no card')
+  }
+  target.getBoundingClientRect = () => new DOMRect(0, 0, 100, 60)
+  expect(getWorktreeLineageDropTargetIdentity({ container, target, pointerY: 30 })).toBeNull()
+})
+
+it('names the resource button without a count before one is known', () => {
+  const name = (sessionCount: number | null): string =>
+    getResourceManagerAriaLabel({ sessionCount, spaceScanReady: false })
+  expect(name(null)).toBe('Resource Manager')
+  expect(name(2)).toBe('Resource Manager, 2 terminal sessions')
+})
+
+it.each([
+  ['zh-Hant', zhHant],
+  ['zh', zh]
+])('has the words of the side bar sections and of an empty chat list in %s', (_name, words) => {
+  const sections = words.settings.sidebarSections
+  for (const text of [sections.title, sections.description, sections.projects]) {
+    expect(text).toMatch(/\p{Script=Han}/u)
+  }
+  expect(words.bots.chats.emptyHintChats).not.toMatch(/自動化|自动化|工作者/)
 })

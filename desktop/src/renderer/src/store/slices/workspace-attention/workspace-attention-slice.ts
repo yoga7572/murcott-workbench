@@ -18,6 +18,7 @@ import {
 } from './workspace-unread-flag'
 import { isWorkspaceFlagSet, onScreenHostId } from './workspace-unread-flag-reads'
 import { paneKeyTabId } from './workspace-live-markers'
+import { readUnfinishedAgentTurns } from './read-unfinished-agent-turns'
 import { workspaceAgentPaneKeys } from './workspace-agent-pane-index'
 import {
   workspaceMarkerTabIdsForHost,
@@ -162,6 +163,7 @@ export const createWorkspaceAttentionSlice: StateCreator<
       }
       markCompletionUnread(subjectKey, reason)
     },
+    readUnfinishedAgentTurns: (panes) => readUnfinishedAgentTurns(set, get, panes),
     readOnScreenAttention: ({ workspaceIds, targets }, { screenArrived, markersRead }) => {
       // Arriving fulfils "come back to this", even while other tabs still hold markers.
       if (screenArrived) {

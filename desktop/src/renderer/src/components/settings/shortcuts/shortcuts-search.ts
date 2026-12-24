@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { localizeKeybindingDefinition } from './keybinding-title-copy'
+import { unbuiltShortcutActionIds } from './shortcut-groups'
 
 export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
@@ -60,10 +61,12 @@ export function getShortcutsPaneSearchEntries(options?: {
   const includeMobileEmulator = options?.includeMobileEmulator !== false
   const includeFloatingWorkspace = options?.includeFloatingWorkspace === true
   const includeWorkspaceBoard = options?.includeWorkspaceBoard !== false
+  const unbuilt = new Set<string>(unbuiltShortcutActionIds())
   return [
     ...getShortcutDefinitionSearchEntries()
       .filter(
         ({ actionId }) =>
+          !unbuilt.has(actionId) &&
           (includeManagedBrowser ||
             (actionId !== 'tab.newBrowser' && actionId !== 'tab.newBrowserSplitRight')) &&
           (includeMobileEmulator || actionId !== 'tab.newSimulator') &&

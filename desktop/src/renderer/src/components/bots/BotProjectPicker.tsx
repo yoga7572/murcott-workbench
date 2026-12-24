@@ -21,6 +21,7 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useComposerHostedAddProject } from '@/components/new-workspace/project-selection/use-composer-hosted-add-project'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 const HostedAddRepoDialog = lazyWithRetry(
   () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
@@ -95,7 +96,7 @@ export function useBotProjectSelection(
     offerSourceHostId ?? hostId,
     BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY
   )
-  const supported = hostSupports && sourceSupports
+  const supported = isBuilt('bots.project') && hostSupports && sourceSupports
   const [selected, setSelected] = useState<string | null>(initialProjectId ?? null)
   const [userEdited, setUserEdited] = useState(false)
   const hostProjects = useBotHostProjects(hostId)

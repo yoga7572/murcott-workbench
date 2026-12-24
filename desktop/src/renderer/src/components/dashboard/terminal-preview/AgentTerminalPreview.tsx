@@ -83,10 +83,16 @@ export function AgentTerminalPreview({
   const {
     terminalTheme: composedTheme,
     terminalMode,
-    terminalForcedColors
+    terminalForcedColors,
+    terminalFromThemeFile
   } = useMemo(() => {
     if (!settings) {
-      return { terminalTheme: null, terminalMode: 'dark' as const, terminalForcedColors: false }
+      return {
+        terminalTheme: null,
+        terminalMode: 'dark' as const,
+        terminalForcedColors: false,
+        terminalFromThemeFile: false
+      }
     }
     const appearance = resolveEffectiveTerminalAppearance(settings, systemPrefersDark, forcedColors)
     const theme = composeActiveTerminalTheme(
@@ -96,14 +102,20 @@ export function AgentTerminalPreview({
     return {
       terminalTheme: theme,
       terminalMode: appearance.mode,
-      terminalForcedColors: appearance.forcedColors
+      terminalForcedColors: appearance.forcedColors,
+      terminalFromThemeFile: appearance.fromThemeFile
     }
   }, [settings, systemPrefersDark, forcedColors])
   // Settings arrive as cloned snapshots; compare theme values before reapplying.
   const retainTheme = useShallow((theme: ITheme | null) => theme)
   const terminalTheme = retainTheme(composedTheme)
   // The terminal opens with the latest appearance; later changes, an OS contrast switch too, apply in place.
-  const appearanceRef = useRef({ theme: terminalTheme, mode: terminalMode, terminalForcedColors })
+  const appearanceRef = useRef({
+    theme: terminalTheme,
+    mode: terminalMode,
+    terminalForcedColors,
+    terminalFromThemeFile
+  })
   // A null snapshot means the serializer cannot find the PTY; show unavailable instead of a blank terminal.
   const [ptyGone, setPtyGone] = useState(false)
 
@@ -115,7 +127,12 @@ export function AgentTerminalPreview({
     macOptionAsAltRef.current = macOptionAsAlt
     terminalInputRef.current = terminalInput
     onRequestCloseRef.current = onRequestClose
-    appearanceRef.current = { theme: terminalTheme, mode: terminalMode, terminalForcedColors }
+    appearanceRef.current = {
+      theme: terminalTheme,
+      mode: terminalMode,
+      terminalForcedColors,
+      terminalFromThemeFile
+    }
   }, [
     settings,
     macOptionAsAlt,
@@ -125,7 +142,8 @@ export function AgentTerminalPreview({
     onBrowserForeground,
     terminalTheme,
     terminalMode,
-    terminalForcedColors
+    terminalForcedColors,
+    terminalFromThemeFile
   ])
 
   // Mount once per PTY; appearance and font/ligature changes apply live below without reconnecting.
@@ -215,7 +233,8 @@ export function AgentTerminalPreview({
             theme: appearanceRef.current.theme,
             appearance: {
               mode: appearanceRef.current.mode,
-              forcedColors: appearanceRef.current.terminalForcedColors
+              forcedColors: appearanceRef.current.terminalForcedColors,
+              fromThemeFile: appearanceRef.current.terminalFromThemeFile
             },
             cols: clamp(snap.cols ?? FALLBACK_COLS, 2, 500),
             rows: clamp(snap.rows ?? FALLBACK_ROWS, 2, 200),
@@ -300,7 +319,8 @@ export function AgentTerminalPreview({
       terminal.options,
       buildPreviewLiveAppearanceOptions(settings, macOptionAsAlt === 'true', terminalTheme, {
         mode: terminalMode,
-        forcedColors: terminalForcedColors
+        forcedColors: terminalForcedColors,
+        fromThemeFile: terminalFromThemeFile
       })
     )
     syncPreviewTerminalLigatures(terminal, settings)
@@ -312,7 +332,8 @@ export function AgentTerminalPreview({
     macOptionAsAlt,
     terminalTheme,
     terminalMode,
-    terminalForcedColors
+    terminalForcedColors,
+    terminalFromThemeFile
   ])
 
   return (

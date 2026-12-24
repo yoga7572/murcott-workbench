@@ -22,16 +22,19 @@ import {
   planStepLabelMarkdown
 } from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import {
+  CLI_START_UNREPORTED_PRESENTATION,
   NATIVE_CHAT_NOTICE_COPY,
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
+import { useOpenPromptTerminal } from '../../prompts/use-open-prompt-terminal'
 import { useNativeChatMurcottStopView } from './native-chat-murcott-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
@@ -110,6 +113,7 @@ export function NativeChatNoticeRow({
   const t = useTranslate()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const murcottStopView = useNativeChatMurcottStopView()
+  const openTerminal = useOpenPromptTerminal(block.terminalTabId)
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return <NativeChatGoalCheckNotice text={block.text} />
@@ -288,17 +292,22 @@ export function NativeChatNoticeRow({
         { continueAvailable, remoteHost },
         sayNativeChatMurcottStopTranslated
       )
-    : (hostCopyStatusRowText(block, t) ??
-      nativeChatFailureNoticeText({
-        text: block.text,
-        failure,
-        agentName,
-        hostAgentName,
-        hostLabel,
-        remoteHost,
-        wslDistro,
-        t
-      }))
+    : block.presentation === CLI_START_UNREPORTED_PRESENTATION
+      ? t(
+          'components.native-chat.notices.cliStartUnreported',
+          'The CLI was started again a while ago and has not said that it is ready. See in the terminal tab what it waits for; once it is ready, the waiting messages are sent in order.'
+        )
+      : (hostCopyStatusRowText(block, t) ??
+        nativeChatFailureNoticeText({
+          text: block.text,
+          failure,
+          agentName,
+          hostAgentName,
+          hostLabel,
+          remoteHost,
+          wslDistro,
+          t
+        }))
   const failureDetail = agentSessionFailureDetailText(failure)
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
@@ -349,6 +358,11 @@ export function NativeChatNoticeRow({
         <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
         {continueOffered ? (
           <NativeChatInterruptedContinueButton onContinue={murcottStopView.continueNow} />
+        ) : null}
+        {openTerminal ? (
+          <Button type="button" size="xs" variant="outline" onClick={openTerminal}>
+            {t('components.native-chat.notices.toTerminal', 'Go to terminal')}
+          </Button>
         ) : null}
       </div>
       <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />

@@ -21,6 +21,11 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
+## Terminal themes
+
+The files in `themes/` hold the colours of Catppuccin, Flexoki, Kanagawa Paper and vim-taste, all MIT. The source of each file, the copyright lines and the licence are in
+[themes/README.md](themes/README.md).
+
 ## Orca
 
 The layout, density and colour values of the page follow Orca's published style

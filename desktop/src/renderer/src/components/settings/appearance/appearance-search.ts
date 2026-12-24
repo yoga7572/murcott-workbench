@@ -8,6 +8,8 @@ import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { getStatusBarToggles } from './appearance-status-bar-search'
+import { isStatusBarToggleBuilt } from '../../status-bar/composition/use-available-status-bar-toggles'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import { getUsagePercentageDisplayEntry } from './appearance-usage-percentage-search'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
@@ -248,13 +250,16 @@ export function getTilingWindowModeEntry(t: Translate = translate): SettingsSear
 
 /** Search entries for every Status Bar control, including the per-provider toggles. */
 export const getStatusBarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  getUsagePercentageDisplayEntry(),
-  getStatusBarUsageFormatEntry(),
-  ...getStatusBarToggles().map(({ title, description, keywords }) => ({
-    title,
-    description,
-    keywords
-  }))
+  ...(isBuilt('statusBar.usage')
+    ? [getUsagePercentageDisplayEntry(), getStatusBarUsageFormatEntry()]
+    : []),
+  ...getStatusBarToggles()
+    .filter(({ id }) => isStatusBarToggleBuilt(id))
+    .map(({ title, description, keywords }) => ({
+      title,
+      description,
+      keywords
+    }))
 ])
 
 const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [

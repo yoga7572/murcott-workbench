@@ -12,6 +12,8 @@ export type AddRepoDialogEntryRequest =
       hostId: ExecutionHostId | null
       /** Clone only: prefills the URL. */
       cloneUrl?: string
+      /** Create only: prefills the name. */
+      projectName?: string
     }
   | {
       id: number

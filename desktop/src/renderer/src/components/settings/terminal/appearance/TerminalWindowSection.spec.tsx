@@ -56,6 +56,6 @@ describe('TerminalWindowSection color override swatches', () => {
     ['the plugin system is off', { pluginSystemEnabled: false }],
     ['the selected plugin is disabled', { disabledPlugins: [PLUGIN_KEY] }]
   ])('shows the default dark theme color when %s', (_case, settings) => {
-    expect(renderSelectionBackgroundSwatch(settings)).toBe('#5a7898')
+    expect(renderSelectionBackgroundSwatch(settings)).toBe('#f5e0dc')
   })
 })

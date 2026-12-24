@@ -9,12 +9,16 @@ import { setWaitingPicture } from '../avatar-generation-requests'
 import { useIntakeErrorMessage } from '../BotPictureIntakeLine'
 import { pictureMascotIndex } from '../BotPicturePicker'
 import { updateBotReporting } from '../bot-update-reporting'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => void {
   const t = useTranslate()
   const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
   const intakeError = useIntakeErrorMessage()
   return (event) => {
+    if (!isBuilt('bots.pictureUpload')) {
+      return
+    }
     const target = event.target
     if (
       target instanceof HTMLElement &&

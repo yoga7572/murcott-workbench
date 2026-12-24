@@ -18,6 +18,7 @@ import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-s
 import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
 import { AgentModelProperty } from './worktree-card-option-items'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 const TRACKERS = ['issue', 'linear-issue', 'jira-issue'] as const satisfies CardDisplayChoiceId[]
 const MORE_DETAILS = ['ports', 'host', 'automation', 'cli'] as const satisfies CardDisplayChoiceId[]
@@ -159,8 +160,8 @@ export function WorktreeCardDisplayMenuItem({
           <PropertyRow id="branch" label={label} />
         </Section>
         <Section label={t('sidebar.cardDisplay.links', 'Links')}>
-          <IssuesRow />
-          {isV1Card ? null : <PropertyRow id="pr" label={label} />}
+          {isBuilt('workspace.links') ? <IssuesRow /> : null}
+          {isV1Card || !isBuilt('workspace.links') ? null : <PropertyRow id="pr" label={label} />}
           <PropertyRow id="comment" label={label} />
         </Section>
         <Section label={t('sidebar.cardDisplay.agents', 'Agents')}>
@@ -175,15 +176,22 @@ export function WorktreeCardDisplayMenuItem({
             className={MENU_WIDTH}
             data-workspace-board-preserve-open={boardAttr}
           >
-            <Section label={t('sidebar.cardDisplay.trackers', 'Trackers')} first>
-              {TRACKERS.map((id) => (
-                <PropertyRow key={id} id={id} label={label} />
-              ))}
-            </Section>
-            <Section label={t('sidebar.cardDisplay.details', 'Details')}>
-              {MORE_DETAILS.map((id) => (
-                <PropertyRow key={id} id={id} label={label} />
-              ))}
+            {isBuilt('workspace.links') ? (
+              <Section label={t('sidebar.cardDisplay.trackers', 'Trackers')} first>
+                {TRACKERS.map((id) => (
+                  <PropertyRow key={id} id={id} label={label} />
+                ))}
+              </Section>
+            ) : null}
+            <Section
+              label={t('sidebar.cardDisplay.details', 'Details')}
+              first={!isBuilt('workspace.links')}
+            >
+              {MORE_DETAILS.filter((id) => id !== 'ports' || isBuilt('statusBar.ports')).map(
+                (id) => (
+                  <PropertyRow key={id} id={id} label={label} />
+                )
+              )}
             </Section>
           </DropdownMenuSubContent>
         </DropdownMenuSub>

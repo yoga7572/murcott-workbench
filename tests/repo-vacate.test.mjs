@@ -3,6 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { assemble } from '../core/rpc/assemble.mjs'
+import { createRpcHost } from '../core/rpc/host.mjs'
 import { projects, scratch } from './repo-fixtures/git-scratch.mjs'
 
 async function shop(t) {
@@ -89,4 +91,24 @@ test('the archive script comes first, then the programs end, then folder and mer
   assert.deepEqual([answer.removed, answer.branchDeleted], [true, true])
   assert.deepEqual(x.log, [['vacate', worktree.id, true], ['forget'], ['release', false]])
   assert.ok(existsSync(path.join(shared, 'dep.js')))
+})
+
+test('the whole host asks its own terminals what a removal would end', async t => {
+  const place = scratch(t), root = place.repository('shop'), host = createRpcHost(), got = new Map()
+  // The stand-in terminals run no program and say so: what is in them cannot be told.
+  const parts = await assemble(host, { stateDir: place.dir, env: { ...place.env, MURCOTT_TERMINALS: 'echo' } })
+  t.after(() => parts.close())
+  const line = host.connection({ sendText: text => { const m = JSON.parse(text); got.set(m.id, m) }, sendBinary() {} })
+  t.after(() => line.onClose())
+  let last = 0
+  const ask = async (method, params) => {
+    const id = String(++last)
+    await line.onText(JSON.stringify({ id, method, params }))
+    assert.ok(got.get(id).ok, JSON.stringify(got.get(id).error))
+    return got.get(id).result
+  }
+  const { repo } = await ask('repo.add', { path: root }), worktree = `id:${repo.id}::${root}`
+  assert.equal((await ask('git.atRiskLocalFiles', { worktree })).running, undefined)
+  await ask('session.tabs.createTerminal', { worktree })
+  assert.deepEqual((await ask('git.atRiskLocalFiles', { worktree })).running, { names: [], complete: false })
 })

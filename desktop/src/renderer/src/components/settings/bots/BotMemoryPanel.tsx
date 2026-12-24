@@ -13,6 +13,7 @@ import { parseBotMemoryFacts } from '../../../../../shared/bot-memory-lines'
 import { BotMemoryHistory } from './BotMemoryHistory'
 import { type BotMemoryEdits, BotMemoryList } from './BotMemoryList'
 import type { BotHomeFile } from './use-bot-home-file'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 /** A bot's memory in Settings: what it knows, and every change to it with Undo. */
 export function BotMemoryPanel({
@@ -49,6 +50,15 @@ export function BotMemoryPanel({
   )
   const load = useCallback(() => readBotMemoryHistory(bot), [bot])
   const undo = useCallback((id: string) => undoBotMemoryChange(bot, id), [bot])
+  const facts = (
+    <div className="flex flex-col gap-3.5">
+      <BotMemoryList file={file} edits={edits} onOpenAsFile={onOpenAsFile} />
+      {children}
+    </div>
+  )
+  if (!isBuilt('bots.memoryHistory')) {
+    return facts
+  }
   return (
     <Tabs defaultValue={defaultTab}>
       <TabsList size="sm" className="w-full">
@@ -65,10 +75,7 @@ export function BotMemoryPanel({
         </TabsTrigger>
       </TabsList>
       <TabsContent value="facts" className="mt-1">
-        <div className="flex flex-col gap-3.5">
-          <BotMemoryList file={file} edits={edits} onOpenAsFile={onOpenAsFile} />
-          {children}
-        </div>
+        {facts}
       </TabsContent>
       <TabsContent value="history" className="mt-1">
         <BotMemoryHistory load={load} undo={undo} version={file.disk} onChanged={file.refresh} />

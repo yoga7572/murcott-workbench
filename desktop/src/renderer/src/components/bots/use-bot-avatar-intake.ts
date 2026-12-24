@@ -11,6 +11,7 @@ import {
   pastedAvatarSource,
   type BotAvatarIntakeError
 } from './bot-avatar-intake'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 /** What the line under the carousel says. */
 export type BotAvatarIntakeLine =
@@ -178,7 +179,7 @@ export function useBotAvatarIntakeHost(
   useEffect(() => {
     const root = rootRef.current
     const host = root?.closest<HTMLElement>('[role="dialog"]') ?? root
-    if (!enabled || !root || !host) {
+    if (!enabled || !isBuilt('bots.pictureUpload') || !root || !host) {
       return
     }
     // In a popover the popover itself is the outline; in a dialog the picker is.

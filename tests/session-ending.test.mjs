@@ -122,3 +122,21 @@ test('主機重開後，停住的席位仍說得出為什麼，按鈕仍有用',
   w.h.j.close(); w.h.open(); assert.equal(w.row().body.seatStop.held,true)
   assert.deepEqual(await w.h.j.takeAgain({sessionId:id,itemId:w.row().itemId}),{ok:true}); assert.equal(w.row().body.seatStop.held,undefined)
 })
+
+test('終端後端與視窗一起重開、沒有人按過「重新收話」：換了席位仍是失敗，按鈕還在；按了或再說一句才收掉',async t => {
+  const reopened = async () => {
+    const w = await chat(t); await w.turn(failures.idle); await w.hook('SessionEnd',w.time.now+10,{reason:'other'})
+    w.h.j.close(); w.h.x.add('c'); w.h.names.delete('a'); w.h.names.set('c',id); w.h.open()
+    w.h.x.put('SessionStart',{source:'resume'},'c',w.time.now+20); await w.h.x.tick(); w.h.j.sync()
+    assert.deepEqual([w.row().body.seatStop.kind,w.row().body.seatStop.held,w.h.j.stopOf('c')],['timeout',true,{kind:'timeout'}])
+    return w
+  }
+  const w = await reopened(); let told
+  t.after(w.h.j.subscribeStatus(null,e => { for (const s of e.sessions ?? [e.session]) if (s?.sessionId === id) told = s }))
+  assert.deepEqual([told.status,told.turnOutcome],['idle','failure'])
+  assert.deepEqual(await w.h.j.takeAgain({sessionId:id,itemId:w.row().itemId}),{ok:true})
+  assert.deepEqual([w.row().body.seatStop.held,w.h.j.stopOf('c'),told.turnOutcome,w.opened],[undefined,null,undefined,[]])
+  const x = await reopened(); assert.deepEqual(await x.say('more','c'),[true,'sent']); assert.equal(x.row().body.seatStop.held,true,'typed is not yet received')
+  x.h.x.put('UserPromptSubmit',{prompt_id:'n',prompt:'more'},'c',x.time.now+10); await x.h.x.tick(); x.h.j.sync()
+  assert.deepEqual([x.row().body.seatStop.held,x.h.j.stopOf('c')],[undefined,null])
+})

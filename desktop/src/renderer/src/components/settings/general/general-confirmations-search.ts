@@ -1,6 +1,7 @@
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => ({
   pinned: {
@@ -140,3 +141,29 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
     ]
   }
 }))
+
+type ConfirmationId = keyof ReturnType<typeof getGeneralConfirmationSearchEntries>
+
+/** Whether the thing a confirmation asks about can be deleted here at all. */
+export function isConfirmationShown(id: ConfirmationId): boolean {
+  switch (id) {
+    case 'automation':
+      return isBuilt('page.automations')
+    case 'artifact':
+      return isBuilt('page.artifacts')
+    case 'phone':
+      return isBuilt('page.mobile')
+    default:
+      return true
+  }
+}
+
+export const getShownConfirmationSearchEntries = createLocalizedCatalog(() => {
+  const { automation, artifact, phone, ...always } = getGeneralConfirmationSearchEntries()
+  return [
+    ...Object.values(always),
+    ...(isConfirmationShown('automation') ? [automation] : []),
+    ...(isConfirmationShown('artifact') ? [artifact] : []),
+    ...(isConfirmationShown('phone') ? [phone] : [])
+  ]
+})

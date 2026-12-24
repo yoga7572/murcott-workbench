@@ -23,7 +23,7 @@ const refused = { code: 'invalid_argument', message: /^[A-Z][^\n]*\s[^\n]*\.$/ }
 
 test('a setting is kept, said to open pages once, and its default comes back when it is taken away', t => {
   const x = world(t), m = () => x.methods
-  assert.equal(m()['settings.get']().settings.terminalFontSize, 14)
+  assert.equal(m()['settings.get']().settings.terminalFontSize, 12)
   assert.equal(m()['settings.get']().settings.uiLanguage, 'en')
   assert.equal(m()['settings.get']().settings.workspaceDir, '/home/me/murcott/workspaces')
   assert.equal(m()['settings.update']({ terminalFontSize: 19, theme: 'dark' }).settings.terminalFontSize, 19)
@@ -32,7 +32,7 @@ test('a setting is kept, said to open pages once, and its default comes back whe
   x.open()
   assert.equal(m()['settings.get']().settings.terminalFontSize, 19)
   m()['preferences.save']({ settings: { unset: ['terminalFontSize'] } })
-  assert.equal(m()['settings.get']().settings.terminalFontSize, 14)
+  assert.equal(m()['settings.get']().settings.terminalFontSize, 12)
   assert.equal(m()['settings.get']().settings.theme, 'dark')
   assert.equal(statSync(x.path).mode & 0o777, 0o600)
 })
@@ -40,10 +40,19 @@ test('a setting is kept, said to open pages once, and its default comes back whe
 test('what the host cannot use is refused and nothing of that request is kept', t => {
   const x = world(t), m = x.methods
   for (const bad of [null, [], { workspaceDir: 3 }, { nestWorkspaces: 'yes' }, { branchPrefix: 'mine' }, { terminalDefaultShellArgs: 'x' },
-    { 'a b': 1 }, { constructor: 1 }, { agentDefaultEnv: { claude: { A: 'b' } } }, { agentPermissionDefault: 'yolo' }])
+    { 'a b': 1 }, { constructor: 1 }, { agentDefaultEnv: { claude: { A: 'b' } } }, { agentPermissionDefault: 'yolo' },
+    { newWorkspaceAgent: 'claude' }, { newWorkspaceAgent: { agent: 'a b', over: null } }])
     assert.throws(() => m['settings.update'](bad && !Array.isArray(bad) ? { theme: 'dark', ...bad } : bad), { code: 'invalid_argument' }, JSON.stringify(bad))
   assert.notEqual(m['settings.get']().settings.theme, 'dark')
   assert.deepEqual(x.events, [])
+})
+
+test('the agent picked last for a new workspace is kept across runs', t => {
+  const x = world(t), newWorkspaceAgent = { agent: 'codex', over: 'claude' }
+  x.methods['settings.update']({ newWorkspaceAgent }); x.open()
+  assert.deepEqual(x.methods['settings.get']().settings.newWorkspaceAgent, newWorkspaceAgent)
+  x.methods['settings.update']({ newWorkspaceAgent: { agent: 'blank', over: null } })
+  assert.equal(x.methods['settings.get']().settings.newWorkspaceAgent.agent, 'blank')
 })
 
 test('layout, widths and sorting: only what was set comes back, merged key by key', t => {

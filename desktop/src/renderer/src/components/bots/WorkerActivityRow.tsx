@@ -80,7 +80,7 @@ function Elapsed({
   const counting = open && look.group === 'working'
   const now = useNow(1_000, counting)
   if (open && !counting) {
-    return <>{sessionWorkerRestingLabel(look, coordinator)}</>
+    return <>{sessionWorkerRestingLabel(look, coordinator, t)}</>
   }
   // An end the host never recorded (the process just exited) has no honest duration.
   const end = counting ? now : worker.settledAt

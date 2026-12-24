@@ -34,19 +34,21 @@ export function useAddRepoEntryStepState(
   return [step, setStep]
 }
 
-/** Applies an entry request's refusal or clone URL once, after the host reset that would erase it. */
+/** Applies an entry request's refusal, clone URL or project name once, after the host reset that would erase it. */
 export function useApplyEntryRequest({
   isOpen,
   entryRequest,
   selectedHostId,
   showRefusal,
-  setCloneUrl
+  setCloneUrl,
+  setCreateName
 }: {
   isOpen: boolean
   entryRequest: AddRepoDialogEntryRequest | null
   selectedHostId: ExecutionHostId | null
   showRefusal: (refusal: WslHostWindowsDriveRefusal, step?: 'add' | 'create') => void
   setCloneUrl: (url: string) => void
+  setCreateName: (name: string) => void
 }): void {
   const [appliedId, setAppliedId] = useState<number | null>(null)
   if (!isOpen && appliedId !== null) {
@@ -63,6 +65,9 @@ export function useApplyEntryRequest({
     } else if (entryRequest.kind === 'clone' && entryRequest.cloneUrl) {
       setAppliedId(entryRequest.id)
       setCloneUrl(entryRequest.cloneUrl)
+    } else if (entryRequest.kind === 'create' && entryRequest.projectName) {
+      setAppliedId(entryRequest.id)
+      setCreateName(entryRequest.projectName)
     }
   }
 }

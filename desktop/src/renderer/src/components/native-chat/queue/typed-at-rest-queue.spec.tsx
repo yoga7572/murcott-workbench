@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 // The chat of a CLI that its host types into only while it is at rest: what waits can be changed or
 // deleted and nothing else, a pause says why, and each step after the queue is told apart.
-import { cleanup, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useStructuredAgentSessionHostTypesAtRest } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuePause
@@ -21,6 +22,13 @@ import { NativeChatQueuedMessageList } from './NativeChatQueuedMessageList'
 import { structuredAgentSessionSendQueues } from './structured-agent-session-queue-request'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 
+const failed = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: failed } }))
+const proof = vi.hoisted(() => vi.fn<() => Promise<boolean[]>>())
+vi.mock(import('@/runtime/rpc/compatibility/runtime-capability-proof'), async (original) => ({
+  ...(await original()),
+  runtimeEnvironmentSupportsCapabilities: proof
+}))
 afterEach(cleanup)
 
 type Args = Parameters<typeof useStructuredAgentSessionQueuedMessages>[0]
@@ -74,6 +82,31 @@ it('offers only Edit and Delete on a waiting message, while the agent works and 
   }
 })
 
+it('draws no Steer or Send while the host has not yet said that it types at rest', async () => {
+  const host = { kind: 'environment', environmentId: 'here' } as const
+  let answer = (_supported: boolean[]): void => {}
+  proof.mockImplementation(() => new Promise((done) => (answer = done)))
+  const Chat = (props: Args): React.JSX.Element => (
+    <Queue {...props} typesAtRest={useStructuredAgentSessionHostTypesAtRest(host)} />
+  )
+  // The chat is shown anew each time the person comes back from the terminal tab.
+  for (const shown of [
+    { isWorking: true },
+    { isWorking: false, queuePause: { reason: 'error' } }
+  ]) {
+    const view = render(<Chat {...args} {...(shown as Partial<Args>)} />)
+    expect(screen.getByText('second words')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Steer|Send/ })).toBeNull()
+    await act(async () => answer([true]))
+    expect(screen.queryByRole('button', { name: /Steer|Send/ })).toBeNull()
+    view.unmount()
+  }
+  // One that says it does not is as it was.
+  render(<Chat {...args} />)
+  await act(async () => answer([false]))
+  expect(screen.getByRole('button', { name: /Steer|Send/ })).toBeTruthy()
+})
+
 it('has no shortcut that sends a waiting message ahead', () => {
   const { result } = renderHook(useStructuredAgentSessionQueuedMessages, { initialProps: args })
   expect(result.current.steerHead).toBeUndefined()
@@ -98,6 +131,71 @@ it.each([
     expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
   }
 )
+
+it('says of the message the host is typing that it is being sent, and offers nothing on it', () => {
+  const next = { ...waiting, messageId: 'three', position: 1 }
+  render(<Queue {...args} queuedMessages={[{ ...waiting, state: 'sending' }, next]} />)
+  const [typed, waits] = [...document.querySelectorAll('li')]
+  expect(typed?.textContent).toMatch(/Sending…/)
+  expect(typed?.querySelector('button')).toBeNull()
+  expect(waits?.textContent).not.toMatch(/Sending/)
+  expect(waits?.querySelectorAll('button')).toHaveLength(2)
+})
+
+it('says that the CLI is being started again in place of the reason, and neither Resume nor Clear all can be pressed', () => {
+  const pause = { reason: 'timeout', restarting: true } as const
+  const view = render(<Queue {...args} isWorking={false} queuePause={pause} />)
+  expect(screen.getByText('Starting the CLI again…')).toBeTruthy()
+  expect(screen.queryByText(/took too long/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Resume' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: 'Clear all' })).toHaveProperty('disabled', true)
+  view.rerender(<Queue {...args} isWorking={false} queuePause={{ reason: 'timeout' }} />)
+  expect(screen.queryByText('Starting the CLI again…')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Resume' })).toHaveProperty('disabled', false)
+  expect(screen.getByRole('button', { name: 'Clear all' })).toHaveProperty('disabled', false)
+})
+
+it('says that the CLI is not running after the reason the queue waits, and only once', () => {
+  const view = render(
+    <Queue {...args} isWorking={false} queuePause={{ reason: 'timeout', cliGone: true }} />
+  )
+  expect(screen.getByText(/took too long/)).toBeTruthy()
+  expect(screen.getByText(/The CLI is not running now; Resume starts it again/)).toBeTruthy()
+  view.rerender(
+    <Queue {...args} isWorking={false} queuePause={{ reason: 'ended', cliGone: true }} />
+  )
+  expect(screen.getByText(/no longer running.*Resume starts it again/)).toBeTruthy()
+  expect(screen.queryByText(/not running now/)).toBeNull()
+})
+
+it('says so when something went wrong again during Resume, and is silent when nothing was paused', async () => {
+  const press = async (
+    value: { resumed: boolean; pausedAgain?: true },
+    stillShown = true
+  ): Promise<void> => {
+    failed.mockClear()
+    const { result } = renderHook(useStructuredAgentSessionQueuedMessages, {
+      initialProps: {
+        ...args,
+        queuePause: { reason: 'error' },
+        capturePresentation: () => () => stillShown,
+        mutate: async <T,>() => value as T
+      }
+    })
+    await act(async () => {
+      await result.current.resume?.()
+    })
+  }
+  await press({ resumed: false, pausedAgain: true })
+  expect(failed.mock.calls).toEqual([[expect.stringMatching(/went wrong again/)]])
+  // The person has gone to another chat since: nothing is said there of this one.
+  await press({ resumed: false, pausedAgain: true }, false)
+  expect(failed).not.toHaveBeenCalled()
+  await press({ resumed: false })
+  expect(failed).not.toHaveBeenCalled()
+  await press({ resumed: true })
+  expect(failed).not.toHaveBeenCalled()
+})
 
 it('queues every follow-up, so no other way to send is offered', () => {
   const queue = {

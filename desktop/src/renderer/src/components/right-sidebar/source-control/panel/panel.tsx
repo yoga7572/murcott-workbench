@@ -12,6 +12,18 @@ import { TaskFolderRepoSourceControl } from './task-folder-repo-source-control'
 import { useSourceControlPanelModel } from './use-panel-model'
 import { useSourceControlScope } from './worktree-scope'
 
+function PlainFolderNotice(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
+      {t(
+        'auto.components.right.sidebar.SourceControl.e131cd7128',
+        'This folder is not a Git repository, so there are no changes to see.'
+      )}
+    </div>
+  )
+}
+
 function SourceControlSingleRepoPanel(): React.JSX.Element {
   const t = useTranslate()
   const model = useSourceControlPanelModel()
@@ -28,14 +40,7 @@ function SourceControlSingleRepoPanel(): React.JSX.Element {
     )
   }
   if (isFolder) {
-    return (
-      <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
-        {t(
-          'auto.components.right.sidebar.SourceControl.e131cd7128',
-          'Source Control is only available for Git repositories'
-        )}
-      </div>
-    )
+    return <PlainFolderNotice />
   }
   return (
     <SourceControlPanelReady
@@ -56,6 +61,11 @@ function SourceControlActiveWorkspacePanel(): React.JSX.Element {
     return (
       <OriginalFolderOverview key={activeWorktree.id} repo={activeRepo} project={originalProject} />
     )
+  }
+
+  // Before the panel's own model, which would ask Git about the folder.
+  if (activeRepo && activeWorktree && isFolderRepo(activeRepo) && !activeWorktree.taskFolderRoot) {
+    return <PlainFolderNotice />
   }
 
   const panel = <SourceControlSingleRepoPanel />

@@ -34,7 +34,7 @@ import {
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { BotAvatar } from './BotAvatar'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
-import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
+import { botLastTurnFailed, botRowLineAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
@@ -90,6 +90,7 @@ export function BotRow({
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
+  const failed = !offline && botLastTurnFailed(details)
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
   const age = isMarker || offline ? null : botRowLineAge(line, now, intlLocale)
   const shareLine = useBotShareLine(bot)
@@ -162,9 +163,16 @@ export function BotRow({
         age={age}
         // Time by the name, Up next count under it; both end where the fold strip starts.
         line={
-          isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
+          isMarker ? null : line ||
+            failed ||
+            description ||
+            fold ||
+            upNextNew > 0 ||
+            hostPill ||
+            offline ? (
             <BotRowLineView
               line={line}
+              failed={failed}
               fallback={description}
               unread={isUnread}
               now={now}
@@ -354,7 +362,7 @@ function BotRowFoldToggle({
           ever made said nothing at a glance. Folded or not, the bot's own work shows here too. */}
       {mark === 'working' ? (
         <span id={statusId} className="sr-only">
-          {getWorktreeStatusLabel(mark)}
+          {getWorktreeStatusLabel(mark, t)}
         </span>
       ) : null}
       {mark ? (

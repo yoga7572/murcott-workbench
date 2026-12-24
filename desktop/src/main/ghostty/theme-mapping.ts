@@ -15,7 +15,6 @@ import {
   TERMINAL_ANSI_COLOR_KEYS,
   type TerminalCustomTheme
 } from '../../shared/terminal-themes/terminal-custom-themes'
-import { DEFAULT_TERMINAL_THEME_DARK } from '../../shared/terminal-themes/terminal-theme-selection'
 import { TERMINAL_THEME_CATALOG } from '../../shared/terminal-themes/terminal-theme-catalog'
 import { mapGhosttyToMurcott } from './mapper'
 import { pathFor, resolveGhosttyThemeColors } from './theme-resolution'
@@ -82,7 +81,7 @@ function findBuiltInThemeName(name: string): string | null {
 
 // Ghostty layers a theme over its defaults; cursor colors follow the theme's foreground and background unless set.
 function ghosttyThemeTerminalColors(overrides: TerminalColorOverrides): TerminalColorOverrides {
-  const defaults = TERMINAL_THEME_CATALOG[DEFAULT_TERMINAL_THEME_DARK] ?? {}
+  const defaults = TERMINAL_THEME_CATALOG['Ghostty Default Style Dark'] ?? {}
   const {
     cursor: _cursor,
     cursorAccent: _cursorAccent,

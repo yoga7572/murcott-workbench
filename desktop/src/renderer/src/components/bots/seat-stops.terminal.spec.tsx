@@ -4,10 +4,14 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
+import { CompactAgentRow } from '@/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
+import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { WorktreeCardStatusSlot } from '@/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { resetWebSessionTabsSyncTestState } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { applyWebSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/snapshots/snapshot-api'
+import { applyWebSessionTabsStorePatch } from '@/runtime/web-session-tabs-sync/snapshots/store-patch'
 import { useAppStore } from '@/store'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -41,7 +45,12 @@ const home = makeFolderWorkspace({ id: 'fw-ada', folderPath: '/bots/ada' })
 
 beforeEach(() => {
   resetWebSessionTabsSyncTestState()
-  Reflect.set(window, 'api', { runtime: { call: () => new Promise(() => {}) } })
+  const never = (): Promise<never> => new Promise(() => {})
+  Reflect.set(window, 'api', {
+    runtime: { call: never },
+    folderWorkspaces: { update: never, list: never }
+  })
+  useAppStore.setState(useAppStore.getInitialState(), true)
 })
 afterEach(() => {
   cleanup()
@@ -67,9 +76,14 @@ async function places() {
     act(() => {
       for (const seat of seats) {
         const snapshot = x.tabs.list({ worktree: `id:${seat.worktree}` })
-        useAppStore.setState((state) =>
-          applyWebSessionTabsSnapshot(state, { ...snapshot, worktree: seat.worktree }, 'local-host')
-        )
+        const told = { ...snapshot, worktree: seat.worktree }
+        applyWebSessionTabsStorePatch(
+          (state) => applyWebSessionTabsSnapshot(state, told, 'local-host'),
+          { frames: [] },
+          told,
+          false,
+          [seat.worktree]
+        )()
       }
     })
   }
@@ -112,8 +126,8 @@ function Panel(): React.JSX.Element {
   return <BotPanelHeader bot={bot} now={{ needsYou: 0, working: 0 }} picture={picture} />
 }
 
-/** What each of the three places says now. */
-function shown(): { project: string; row: string; panel: string } {
+/** What each of the three places says now; `line` is the agent's own line under the project's card. */
+function shown(): { project: string; line: string; row: string; panel: string } {
   const draw = (node: React.ReactNode): string => {
     const view = render(
       <ConfirmationDialogProvider>
@@ -124,7 +138,27 @@ function shown(): { project: string; row: string; panel: string } {
     view.unmount()
     return text
   }
+  const [agent] = buildWorktreeAgentRows({
+    tabs: [],
+    entries: [...useAppStore.getState().agentStatusByPaneKey.values()].filter(
+      (entry) => entry.worktreeId === PROJECT
+    ),
+    now: Date.now()
+  })
   return {
+    line: agent
+      ? draw(
+          <CompactAgentRow
+            agent={agent}
+            now={Date.now()}
+            onActivate={() => {}}
+            isUnvisited={isAgentRowUnvisited(
+              agent,
+              useAppStore.getState().acknowledgedAgentsByPaneKey[agent.paneKey] ?? 0
+            )}
+          />
+        )
+      : '',
     project: draw(
       <WorktreeCardStatusSlot
         worktreeId={PROJECT}
@@ -203,4 +237,119 @@ it('stands for as long as the host holds the seat, and a usage limit goes at its
   await a.sync()
   const after = shown()
   expect(`${after.project}${after.row}${after.panel}`).not.toContain('Usage limit')
+})
+
+/** The news of a finished or failed turn arrived while the person looked elsewhere. */
+function unreadHome(): { paneKey: string; flag: () => boolean; marks: () => string[] } {
+  const paneKey = [...useAppStore.getState().agentStatusByPaneKey.values()].find(
+    (entry) => entry.worktreeId === HOME
+  )!.paneKey
+  useAppStore.getState().markAgentAttentionUnread({
+    workspaceId: HOME,
+    subjectKey: paneKey,
+    reason: 'agent-completion'
+  } as never)
+  return {
+    paneKey,
+    flag: () => useAppStore.getState().folderWorkspaces[0]!.isUnread,
+    marks: () => Object.keys(useAppStore.getState().unreadAgentCompletionPanes)
+  }
+}
+
+it('a failure the person has seen to is no finished turn: plain idle, nothing unread, no old answer', async () => {
+  const a = await places()
+  await a.turn()
+  await a.turn(failures.dropped)
+  const news = unreadHome()
+  expect([news.flag(), news.marks()]).toEqual([true, [news.paneKey]])
+  for (const id of a.ids) {
+    await a.seats.resume(id)
+  }
+  await a.sync()
+  expect([news.flag(), news.marks()]).toEqual([false, []])
+  const { project, line, row, panel } = shown()
+  expect(project).toBe('Active')
+  expect(line).toContain('Idle')
+  expect(`${project}${line}${row}`).not.toMatch(/Done|Unread|done/)
+  expect(panel).toContain('Idle')
+})
+
+it('a failure of before the window was opened again is still one in all three places, and unread goes with it', async () => {
+  const a = await places()
+  // The seat has begun no turn itself; the chat it took over says how the last one ended.
+  let failed: { kind: string } | null = { kind: 'timeout' }
+  a.agents.failures(() => failed)
+  a.ids.forEach((id) => a.agents.look(id))
+  await a.sync()
+  useAppStore.setState({ folderWorkspaces: [{ ...home, isUnread: true }] })
+  const before = shown()
+  expect(before.project).toBe('Failed')
+  for (const place of [before.line, before.row, before.panel]) {
+    expect(place).toContain('Last turn failed')
+  }
+  failed = null
+  a.ids.forEach((id) => a.agents.look(id))
+  await a.sync()
+  expect(useAppStore.getState().folderWorkspaces[0]!.isUnread).toBe(false)
+  const { project, line, row, panel } = shown()
+  expect(`${project}${line}${row}${panel}`).not.toMatch(/ailed|Done|Unread/)
+})
+
+it('a turn the person stopped is no finished turn either', async () => {
+  const a = await places()
+  await a.turn()
+  const news = unreadHome()
+  await a.hook('UserPromptSubmit', { prompt_id: 'long', prompt: 'write a lot' })
+  await a.hook('Interrupt', { prompt_id: 'long', source: 'user', reason: 'stop' })
+  expect([news.flag(), news.marks()]).toEqual([false, []])
+  const { project, line, row, panel } = shown()
+  expect(project).toBe('Active')
+  expect(line).toContain('Idle')
+  expect(`${project}${line}${row}`).not.toMatch(/Done|Unread|done/)
+  expect(panel).toContain('Idle')
+})
+
+it('what the person marked unread, and what the host took back by itself, stays unread', async () => {
+  const a = await places()
+  await a.turn(failures.dropped)
+  const news = unreadHome()
+  useAppStore.getState().setWorkspaceUnreadByUser(HOME, true, 'local')
+  for (const id of a.ids) {
+    await a.seats.resume(id)
+  }
+  await a.sync()
+  expect(news.flag()).toBe(true)
+
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() })
+  const b = await places()
+  const resetsAt = Date.now() + 3_600_000
+  b.agents.failures(() => ({ kind: 'usage', resetsAt }))
+  await b.turn(failures.usage)
+  const limit = unreadHome()
+  vi.setSystemTime(resetsAt + 1000)
+  await b.sync()
+  expect(shown().project).not.toContain('Usage limit')
+  expect(limit.flag()).toBe(true)
+})
+
+it('the dot at the picture says what the words beside it say while a turn runs', async () => {
+  const a = await places()
+  await a.hook('UserPromptSubmit', { prompt_id: 'q', prompt: 'go' })
+  const { panel } = shown()
+  expect(panel).toContain('1 working')
+  expect(panel).toContain('Working')
+  expect(panel).not.toContain('Idle')
+})
+
+it('a failed turn is written out in the row of the bot, not only marked on its picture', async () => {
+  const a = await places()
+  await a.turn(failures.dropped)
+  const view = render(
+    <ConfirmationDialogProvider>
+      <TooltipProvider>
+        <BotRow bot={bot} home={home} isActive={false} onOpen={() => {}} />
+      </TooltipProvider>
+    </ConfirmationDialogProvider>
+  )
+  expect(view.container.textContent).toContain('Last turn failed')
 })

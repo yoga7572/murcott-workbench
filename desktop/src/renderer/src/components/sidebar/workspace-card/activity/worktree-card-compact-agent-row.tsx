@@ -34,10 +34,11 @@ import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/age
 
 function getCompactAgentPrimary(
   agent: DashboardAgentRowData,
-  conversationName: string | null
+  conversationName: string | null,
+  t: Translate
 ): string {
   const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
-  return prompt || agentStateLabel(getAgentDotState(agent))
+  return prompt || agentStateLabel(getAgentDotState(agent), t)
 }
 
 /** What the agent itself reported, or null when it has said nothing yet. */
@@ -156,7 +157,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const { presentation, dotStateOverride } = resolveRowProgramStatus(agent)
   const dotState = dotStateOverride ?? getAgentDotState(agent)
   const { name: conversationName, forked } = useAgentRowConversationNaming(agent)
-  const primary = getCompactAgentPrimary(agent, conversationName)
+  const primary = getCompactAgentPrimary(agent, conversationName, t)
   const forkNamed = forked && conversationName !== null
   const isLineageChild = agent.lineage?.depth === 1
   // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message

@@ -83,6 +83,9 @@ export function useNativeChatPickerState(args: {
   onPickerOpened?: () => void
   onPickerDemand?: (open: boolean) => void
   skillsChecking?: boolean
+  /** The host types into the CLI's terminal: the menu is the commands it named, no skill is looked
+   *  for, and with no command there is no menu. */
+  commandsOnly?: boolean
   /** False in queued-message edit sessions so edits never write into a persisted draft's skill origin. */
   persistSkillOrigin?: boolean
   textareaRef: RefObject<NativeChatComposerInput | null>
@@ -107,13 +110,14 @@ export function useNativeChatPickerState(args: {
     onPickerOpened,
     onPickerDemand,
     skillsChecking = false,
+    commandsOnly = false,
     persistSkillOrigin = true,
     textareaRef,
     setDraft,
     setCaret,
     setActiveSuggestion
   } = args
-  const profile = useMemo(() => getNativeChatAgentProfile(agent), [agent])
+  const profile = commandsOnly ? null : getNativeChatAgentProfile(agent)
   const disabledRef = useRef(disabled)
   useLayoutEffect(() => {
     disabledRef.current = disabled
@@ -173,13 +177,14 @@ export function useNativeChatPickerState(args: {
       sessionSkills
     ]
   )
-  const autocomplete = useMemo(
-    () =>
-      skillsChecking && derivedAutocomplete.mode === 'slash'
-        ? { ...derivedAutocomplete, skillsChecking }
-        : derivedAutocomplete,
-    [derivedAutocomplete, skillsChecking]
-  )
+  const autocomplete = useMemo((): ComposerAutocomplete => {
+    if (derivedAutocomplete.mode !== 'slash') {
+      return derivedAutocomplete
+    }
+    return commandsOnly && !derivedAutocomplete.commandsEnabled
+      ? { mode: 'none' }
+      : { ...derivedAutocomplete, ...(skillsChecking ? { skillsChecking } : {}) }
+  }, [commandsOnly, derivedAutocomplete, skillsChecking])
   const navigateSuggestion = useNativeChatPreferredSuggestion(
     autocomplete,
     draft,
@@ -291,7 +296,7 @@ export function useNativeChatPickerState(args: {
   const { classifySend, peekSendClassification } = useNativeChatSendClassification(
     agentCommands,
     readSkillOrigin,
-    profile?.skillPrefix ?? null
+    getNativeChatAgentProfile(agent)?.skillPrefix ?? null
   )
   const clearSkillOrigin = useCallback(() => {
     skillOriginRef.current = null

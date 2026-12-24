@@ -133,7 +133,7 @@ export function WorktreeCardStatusSlot({
   )
   const vmState = vmRuntime ? getEphemeralVmHostState(vmRuntime.status, vmWaking) : null
   const vmFailure = vmRuntime?.failure ?? null
-  const statusLabel = getWorktreeStatusLabel(status) || status
+  const statusLabel = getWorktreeStatusLabel(status, t)
   const canShowReviewStatus =
     newCardStyle &&
     showStatus &&

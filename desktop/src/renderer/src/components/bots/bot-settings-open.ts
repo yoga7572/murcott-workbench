@@ -9,6 +9,7 @@ import {
   type BotSettingsPlace as BotSettingsViewPlace,
   setBotSettingsPlace
 } from './settings-view/bot-settings-place'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 /** A subpage of the bot's settings, or Memory on its History; absent opens the root. */
 export type BotSettingsPlace = BotSettingsPage | 'memory-history'
@@ -17,7 +18,9 @@ function viewPlace(botId: string, place: BotSettingsPlace | undefined): BotSetti
   if (place === 'memory-history') {
     return { botId, page: 'memory', memoryTab: 'history' }
   }
-  return { botId, page: place ?? null }
+  // A page the root has no row for has nothing the host would save.
+  const hidden = (place === 'agent' || place === 'permissions') && !isBuilt('bots.setup')
+  return { botId, page: hidden ? null : (place ?? null) }
 }
 
 /** The bot in Settings › Bots, its view at `place`. */

@@ -1,5 +1,5 @@
 // A chat's worker status rules (an open ask is its coordinator's), for the tray, Activity and bot feed.
-import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { mapAgentStatusStateToVisualStatus } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { AgentMessageSenderView } from '../../../shared/agent-session/view/messages/agent-message-presentation'
@@ -105,22 +105,26 @@ export function sessionWorkerLook(
 }
 
 /** Words for a worker that is not mid-turn, in place of its ticking time. */
-export function sessionWorkerRestingLabel(look: SessionWorkerLook, coordinator: string): string {
+export function sessionWorkerRestingLabel(
+  look: SessionWorkerLook,
+  coordinator: string,
+  t: Translate
+): string {
   if (look.asksCoordinator) {
-    return translate('bots.activity.askedCoordinator', 'Asked {{name}} a question', {
+    return t('bots.activity.askedCoordinator', 'Asked {{name}} a question', {
       name: coordinator
     })
   }
   if (look.waitsOnBackground && look.group === 'idle') {
-    return translate('bots.activity.waitsOnBackground', 'Waiting on its background task')
+    return t('bots.activity.waitsOnBackground', 'Waiting on its background task')
   }
   switch (look.group) {
     case 'needsYou':
-      return translate('bots.activity.needsYou', 'Needs you')
+      return t('bots.activity.needsYou', 'Needs you')
     case 'idle':
-      return translate('bots.activity.idle', 'Idle')
+      return t('bots.activity.idle', 'Idle')
     case 'failed':
     case 'working':
-      return getWorktreeStatusLabel(look.status)
+      return getWorktreeStatusLabel(look.status, t)
   }
 }

@@ -198,6 +198,21 @@ export function useBotRowLine(
   return { line, limit, now, needsYou: hasNeedsYou, status }
 }
 
+/** Its last turn failed and nothing of it has gone on since: that is what its line then says. */
+export function botLastTurnFailed({
+  line,
+  limit,
+  status
+}: {
+  line: BotRowLine | null
+  limit: BotRowLimit | null
+  status: BotRowStatus
+}): boolean {
+  return (
+    status === 'failed' && !limit && (!line || line.kind === 'activity' || line.kind === 'wait')
+  )
+}
+
 /** How long ago the line's activity was, shown on the row's first line. */
 export function botRowLineAge(
   line: BotRowLine | null,
@@ -212,6 +227,7 @@ export function botRowLineAge(
 /** The second line: its text truncates first, the trailing control stays. */
 export function BotRowLineView({
   line,
+  failed = false,
   fallback = null,
   unread,
   now,
@@ -220,6 +236,7 @@ export function BotRowLineView({
   trailing = null
 }: {
   line: BotRowLine | null
+  failed?: boolean
   /** Shown when there is no line: the bot's purpose, so the row has no blank line. */
   fallback?: string | null
   unread: boolean
@@ -236,7 +253,7 @@ export function BotRowLineView({
       {leading}
       {/* No title: the row's hover card shows the whole line. */}
       <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
-        <BotRowLineText line={line} fallback={fallback} now={now} down={down} />
+        <BotRowLineText line={line} failed={failed} fallback={fallback} now={now} down={down} />
       </span>
       {trailing}
     </div>
@@ -247,12 +264,15 @@ export function BotRowLineView({
 export function BotRowLineText({
   line,
   limit = null,
+  failed = false,
   fallback = null,
   now,
   down = null
 }: {
   line: BotRowLine | null
   limit?: BotRowLimit | null
+  /** `botLastTurnFailed`: said in place of the line. */
+  failed?: boolean
   /** Shown when there is no line: the bot's purpose. */
   fallback?: string | null
   now: number
@@ -274,6 +294,9 @@ export function BotRowLineText({
         {usageLimitStopText(t, limit.stop)}
       </>
     )
+  }
+  if (failed) {
+    return <>{t('sidebar.cardSlot.failedLabel', 'Last turn failed')}</>
   }
   if (line?.kind === 'activity' && line.place) {
     return (

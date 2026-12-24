@@ -11,6 +11,7 @@ import { preloadCommentMarkdown } from '../../../comment-markdown/comment-markdo
 import { useActivityThreadHoverCardIntent } from '@/components/activity/thread-preview/activity-thread-hover-card-intent'
 import type * as WorktreeCardHoverContentModule from './WorktreeCardHoverContent'
 import { getUnstoredLiveReviewRow } from '../review/workspace-hover-attachments'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 const loadWorktreeCardHoverContent = (): Promise<typeof WorktreeCardHoverContentModule> =>
   import('./WorktreeCardHoverContent')
@@ -114,7 +115,8 @@ export function WorktreeCardDetailsHover({
   if (
     !showIdentityHeader &&
     attachments.length === 0 &&
-    !onManageLinks &&
+    // Nothing to add a link to means nothing to open an otherwise empty card for.
+    (!onManageLinks || !isBuilt('workspace.links')) &&
     !hasWorktreeCardDetails({
       issue,
       linearIssue,

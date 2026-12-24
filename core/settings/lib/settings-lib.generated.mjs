@@ -20027,6 +20027,14 @@ function getDefaultNativeChatSettings() {
   };
 }
 
+// desktop/src/shared/terminal-themes/terminal-theme-defaults.ts
+var DEFAULT_TERMINAL_THEME_DARK = "Catppuccin Mocha";
+var DEFAULT_TERMINAL_THEME_LIGHT = "Flexoki Light";
+var TERMINAL_THEME_NAME_MAX_LENGTH = 256;
+
+// desktop/src/shared/terminal/appearance/terminal-font-size-default.ts
+var DEFAULT_TERMINAL_FONT_SIZE = 12;
+
 // desktop/src/shared/terminal/appearance/terminal-fonts.ts
 var DEFAULT_TERMINAL_FONT_WEIGHT = 500;
 var DEFAULT_TERMINAL_FONT_WEIGHT_BOLD = 700;
@@ -25801,6 +25809,7 @@ var KnownItemBody = discriminatedUnion("kind", [
     failure: AgentSessionFailureFactSchema.optional(),
     murcottStop: object({ cause: string2().min(1) }).optional(),
     seatStop: AgentSessionSeatStopSchema.optional(),
+    terminalTabId: string2().optional(),
     forkedFrom: object({
       sessionId: string2().min(1),
       sourceForked: literal(true).optional(),
@@ -26730,6 +26739,9 @@ var UI_LANGUAGE_NATIVE_NAMES = {
   [UI_LANGUAGE_GERMAN]: "Deutsch"
 };
 
+// desktop/src/shared/color/color-validation.ts
+var HEX_COLOR_RE = /^#?([0-9a-fA-F]{3}){1,2}$/;
+
 // desktop/src/shared/sidebar-list/appearance/left-sidebar-appearance.ts
 var DEFAULT_LEFT_SIDEBAR_TINT_COLOR = "#18181b";
 var DEFAULT_LEFT_SIDEBAR_TINT_OPACITY = 0.08;
@@ -26808,7 +26820,7 @@ function buildDefaultSettings(args) {
     primarySelectionMiddleClickPaste: args.primarySelectionMiddleClickPaste,
     primarySelectionMiddleClickPasteDefaultedForLinux: args.primarySelectionDefaultedForLinux,
     primarySelectionMiddleClickPasteDefaultedForTerminalDefaults: args.primarySelectionMiddleClickPaste,
-    terminalFontSize: 14,
+    terminalFontSize: DEFAULT_TERMINAL_FONT_SIZE,
     terminalFontFamily: args.terminalFontFamily,
     terminalFontWeight: args.terminalFontWeight,
     terminalFontWeightWindowsRegular: args.terminalFontWeightWindowsRegular,
@@ -26828,11 +26840,11 @@ function buildDefaultSettings(args) {
     terminalCursorStyle: "block",
     terminalCursorStyleDefaultedToBlock: true,
     terminalCursorBlink: true,
-    terminalThemeDark: "Ghostty Default Style Dark",
+    terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,
     terminalDividerColorDark: "#3f3f46",
     terminalUseSeparateLightTheme: true,
     terminalColorOverridesSplit: true,
-    terminalThemeLight: "Builtin Tango Light",
+    terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
     claudeCodeThemeSync: false,
     terminalCustomThemes: [],
     terminalDividerColorLight: "#d4d4d8",
@@ -28126,9 +28138,6 @@ var PausedAccountsSchema = lazyZodSchema(
   })
 );
 
-// desktop/src/shared/terminal-themes/terminal-theme-defaults.ts
-var TERMINAL_THEME_NAME_MAX_LENGTH = 256;
-
 // desktop/src/shared/agent-accounts/account-cooldown-codec.ts
 var [DAY_MS, CODEX_W] = [5 * 60 * 60 * 1e3, /^x\.w\.([1-9]\d{0,6})$/];
 var CL_B = new Set("c.5h c.7d c.fableWeekly c.ordinaryWeekly c.credits".split(" "));
@@ -28414,6 +28423,90 @@ var SettingsUpdate = lazyZodSchema(
     floatingTerminalNewTabMenuLayout: unknown().transform(normalizeNewTabMenuLayout).optional()
   }).strict().default({})
 );
+
+// desktop/src/shared/terminal-themes/terminal-custom-themes.ts
+var TERMINAL_ANSI_COLOR_KEYS = [
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "brightBlack",
+  "brightRed",
+  "brightGreen",
+  "brightYellow",
+  "brightBlue",
+  "brightMagenta",
+  "brightCyan",
+  "brightWhite"
+];
+function normalizeTerminalHexColor(value) {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!HEX_COLOR_RE.test(trimmed)) {
+    return null;
+  }
+  const withoutHash = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
+  const expanded = withoutHash.length === 3 ? withoutHash.split("").map((character) => `${character}${character}`).join("") : withoutHash;
+  return `#${expanded.toLowerCase()}`;
+}
+
+// desktop/src/shared/terminal-themes/terminal-theme-file.ts
+var COLOR_KEYS = {
+  background: "background",
+  foreground: "foreground",
+  "cursor-color": "cursor",
+  "cursor-text": "cursorAccent",
+  "selection-background": "selectionBackground",
+  "selection-foreground": "selectionForeground"
+};
+var unquoted = (value) => value.replace(/^"(.*)"$/, "$1").trim();
+function parseTerminalThemeFile(text) {
+  const colors = {};
+  const put = (key, value) => {
+    const color = key && normalizeTerminalHexColor(unquoted(value));
+    if (color) {
+      colors[key] = color;
+    }
+  };
+  for (const raw of text.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
+    const line = raw.trim();
+    const equals = line.indexOf("=");
+    if (line.startsWith("#") || equals < 1) {
+      continue;
+    }
+    const key = line.slice(0, equals).trim();
+    const value = line.slice(equals + 1).trim();
+    if (key === "palette") {
+      const entry = /^(\d{1,3})\s*=(.*)$/.exec(unquoted(value));
+      put(entry ? TERMINAL_ANSI_COLOR_KEYS[Number(entry[1])] : void 0, entry?.[2] ?? "");
+    } else if (Object.hasOwn(COLOR_KEYS, key)) {
+      put(COLOR_KEYS[key], value);
+    }
+  }
+  const missing = [
+    ...["background", "foreground"].filter((key) => !colors[key]),
+    ...TERMINAL_ANSI_COLOR_KEYS.flatMap((key, index) => colors[key] ? [] : `palette ${index}`)
+  ];
+  if (missing.length > 0) {
+    return { missing };
+  }
+  return {
+    colors: {
+      ...colors,
+      cursor: colors.cursor ?? colors.foreground,
+      cursorAccent: colors.cursorAccent ?? colors.background,
+      selectionBackground: colors.selectionBackground ?? colors.foreground,
+      selectionForeground: colors.selectionForeground ?? colors.background
+    }
+  };
+}
+var TERMINAL_THEME_FILE_NEEDS = 2 + TERMINAL_ANSI_COLOR_KEYS.length;
 export {
   AgentLaunchSettingsMutation,
   PRBotAuthorOverrideUpdate,
@@ -28423,6 +28516,7 @@ export {
   applyPRBotAuthorOverride,
   applyTerminalQuickCommandMutation,
   getDefaultSettings,
+  parseTerminalThemeFile,
   projectAgentLaunchSettings,
   resolveAgentPermission,
   tokenizeStartupCommand

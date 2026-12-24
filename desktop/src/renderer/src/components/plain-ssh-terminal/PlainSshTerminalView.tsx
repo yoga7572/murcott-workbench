@@ -9,7 +9,7 @@ import {
   resolveAppearanceMinimumContrastRatio,
   resolveEffectiveTerminalAppearance,
   terminalSettingsUnderForcedColors,
-  type EffectiveTerminalAppearance
+  type TerminalContrastAppearance
 } from '@/lib/terminal/appearance/terminal-theme'
 import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import type { ForcedColorsPalette } from '@/lib/terminal/appearance/forced-colors-terminal-theme'
@@ -71,7 +71,7 @@ export function plainSshOpenFailureText(
 
 type PlainSshThemeColors = {
   theme: ITheme | null
-  appearance: Pick<EffectiveTerminalAppearance, 'mode' | 'forcedColors'>
+  appearance: TerminalContrastAppearance
   minimumContrastRatio: number
 }
 
@@ -81,7 +81,7 @@ function resolveThemeColors(
   forcedColors: ForcedColorsPalette | null
 ): PlainSshThemeColors {
   if (!settings) {
-    const appearance = { mode: 'dark', forcedColors: false } as const
+    const appearance = { mode: 'dark', forcedColors: false, fromThemeFile: false } as const
     return {
       theme: null,
       appearance,

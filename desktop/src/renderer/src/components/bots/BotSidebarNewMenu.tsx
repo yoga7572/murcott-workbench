@@ -99,11 +99,15 @@ export function BotSidebarNewMenu({
             {t('bots.folders.new', 'New folder')}
           </DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => openBotTemplates()}>
-          <LayoutTemplate />
-          {t('bots.templates.browse', 'Browse templates')}
-        </DropdownMenuItem>
+        {['bots.templates', 'bots.share', 'bots.import'].some(isBuilt) ? (
+          <DropdownMenuSeparator />
+        ) : null}
+        {isBuilt('bots.templates') ? (
+          <DropdownMenuItem onSelect={() => openBotTemplates()}>
+            <LayoutTemplate />
+            {t('bots.templates.browse', 'Browse templates')}
+          </DropdownMenuItem>
+        ) : null}
         {isBuilt('bots.share') ? (
           <DropdownMenuItem onSelect={() => openBotShareLink(null)}>
             <Link2 />

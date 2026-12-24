@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { RpcError } from '../rpc/host.mjs'
 import { fitGroups, orderTabs, placeTab, splitGroup } from './groups.mjs'
 import { fitLayout, leaves, splitLeaf } from './layout.mjs'
-import { holdsWork } from '../terminal/running.mjs'
+import { holdsWork, programsIn } from '../terminal/running.mjs'
 
 // How many closed panes a workspace remembers, for the page to know them by.
 const RETIRED = 64
@@ -528,6 +528,13 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       const found = await Promise.all(panes.map(async p =>
         holdsWork(await Promise.resolve(terminals.inspect?.(p.handle)).catch(() => null), list, { agent: p.agent })))
       return found.includes(true) || (found.includes(null) ? null : false)
+    },
+    // What `vacate` would end in this workspace, by name: { names, complete }. Not `complete` when some terminal cannot be told.
+    async programs({ worktree }) {
+      const key = worktreeId(worktree), list = await processes()
+      const handles = [...load(key).panes.map(p => p.handle), ...(await strays(new Set([key]))).map(t => t.handle)]
+      const found = await Promise.all(handles.map(async h => programsIn(await Promise.resolve(terminals.inspect?.(h)).catch(() => null), list)))
+      return { names: [...new Set(found.flatMap(names => names ?? []))].sort(), complete: !found.includes(null) && !starting.has(key) }
     },
     // A tab id closes the tab with all its panes; a row's own id (`tab::leaf`), or a leafId, one pane.
     async closeTab({ worktree, tabId, leafId }) {

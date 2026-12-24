@@ -139,8 +139,10 @@ function computeUnmountedVisibleWorktrees(
   }).scopedWorktrees
 }
 
-export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): HostSectionRow[] {
-  const state = useAppStore.getState()
+export function computeUnmountedSidebarRows(
+  collapsedGroups?: Set<string>,
+  state = useAppStore.getState()
+): HostSectionRow[] {
   if (isBotWindow()) {
     const botClaims = currentWindowBotClaims()
     return botClaims.length > 0

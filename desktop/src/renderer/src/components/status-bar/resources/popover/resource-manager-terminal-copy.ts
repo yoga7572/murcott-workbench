@@ -1,14 +1,23 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export function formatTerminalSessionCount(count: number | null, t: Translate = translate): string {
-  if (count === null) {
-    return t('resourceManager.countUnavailable', 'terminal count unavailable')
-  }
+function formatTerminalSessionCount(count: number, t: Translate): string {
   return t(
     'auto.components.status.bar.resource.manager.terminal.copy.terminalSessionCount',
     '{{count}} terminal sessions',
     { count, defaultValue_one: '{{count}} terminal session' }
+  )
+}
+
+/** The button's name with how many terminals run; the name alone before the panel has counted them. */
+function resourceManagerName(sessionCount: number | null, t: Translate): string {
+  if (sessionCount === null) {
+    return t('auto.components.status.bar.StatusBar.d1e1a7a6bf', 'Resource Manager')
+  }
+  return t(
+    'auto.components.status.bar.resource.manager.terminal.copy.ariaLabel',
+    'Resource Manager, {{sessions}}',
+    { sessions: formatTerminalSessionCount(sessionCount, t) }
   )
 }
 
@@ -37,11 +46,7 @@ export function getResourceManagerTooltipLines(
   const lines: ResourceManagerTooltipLine[] = [
     {
       id: 'summary',
-      text: t(
-        'auto.components.status.bar.resource.manager.terminal.copy.ariaLabel',
-        'Resource Manager, {{sessions}}',
-        { sessions: formatTerminalSessionCount(args.sessionCount, t) }
-      ),
+      text: resourceManagerName(args.sessionCount, t),
       emphasized: false
     }
   ]
@@ -77,19 +82,12 @@ export function getResourceManagerAriaLabel(
   },
   t: Translate = translate
 ): string {
-  const sessions = formatTerminalSessionCount(args.sessionCount, t)
-
-  if (args.spaceScanReady) {
-    return t(
-      'auto.components.status.bar.resource.manager.terminal.copy.ariaLabelWithSpaceScan',
-      'Resource Manager, {{sessions}}, {{spaceScan}}',
-      { sessions, spaceScan: spaceScanReadyLabel(t) }
-    )
-  }
-
-  return t(
-    'auto.components.status.bar.resource.manager.terminal.copy.ariaLabel',
-    'Resource Manager, {{sessions}}',
-    { sessions }
-  )
+  const name = resourceManagerName(args.sessionCount, t)
+  return args.spaceScanReady
+    ? t(
+        'auto.components.status.bar.resource.manager.terminal.copy.nameWithSpaceScan',
+        '{{name}}, {{spaceScan}}',
+        { name, spaceScan: spaceScanReadyLabel(t) }
+      )
+    : name
 }

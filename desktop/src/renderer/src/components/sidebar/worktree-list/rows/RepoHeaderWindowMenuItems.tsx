@@ -29,6 +29,7 @@ import {
   getWindowMoveDestinations,
   releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 export type ResolvedProjectWindowEntry = {
   readonly hostId: ExecutionHostId
@@ -83,7 +84,7 @@ export function RepoHeaderWindowMenuItems({
   const t = useTranslate()
   const resolveHostLabel = useHostLabelResolver()
 
-  if (!resolvedEntries || resolvedEntries.length === 0) {
+  if (!isBuilt('window.second') || !resolvedEntries || resolvedEntries.length === 0) {
     return null
   }
 

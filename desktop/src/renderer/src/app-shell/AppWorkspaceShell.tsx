@@ -9,6 +9,7 @@ import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visi
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import Sidebar from '../components/sidebar/index'
+import { WordsOnceLanguageReady } from '../i18n/translation-scope-provider'
 import { AppRail } from '../components/app-rail/AppRail'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
@@ -81,10 +82,12 @@ function WorktreeSidebar({
             )
       }
     >
-      <Sidebar
-        worktreeScrollOffsetRef={scrollRefs.scrollOffsetRef}
-        worktreeScrollAnchorRef={scrollRefs.scrollAnchorRef}
-      />
+      <WordsOnceLanguageReady>
+        <Sidebar
+          worktreeScrollOffsetRef={scrollRefs.scrollOffsetRef}
+          worktreeScrollAnchorRef={scrollRefs.scrollAnchorRef}
+        />
+      </WordsOnceLanguageReady>
     </RecoverableRenderErrorBoundary>
   )
 }

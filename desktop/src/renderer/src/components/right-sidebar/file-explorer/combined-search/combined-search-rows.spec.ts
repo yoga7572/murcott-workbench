@@ -72,6 +72,21 @@ describe('createCombinedSearchRows', () => {
     expect(model.getRow(6)).toEqual({ type: 'show-all', total: 7 })
   })
 
+  it('AC-2.2.4 counts matches up to the same limit while the search runs and after it', () => {
+    const count = (text: SearchResult, textPending: boolean) => {
+      const row = createCombinedSearchRows({
+        names: null,
+        textResult: text,
+        textRows: buildSearchRows(text, new Set()),
+        textPending
+      }).getRow(0)
+      return row?.type === 'section' ? row.count : row?.type
+    }
+    expect(count({ ...textResult(12), incomplete: true }, true)).toBe('12')
+    expect(count({ ...textResult(1734), incomplete: true }, true)).toBe('1000+')
+    expect(count(textResult(2000, true), false)).toBe('1000+')
+  })
+
   it('drops Show all once every name is listed', () => {
     const model = createCombinedSearchRows({
       names: names(null),

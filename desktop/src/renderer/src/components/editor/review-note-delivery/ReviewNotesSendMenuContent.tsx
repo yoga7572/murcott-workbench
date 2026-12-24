@@ -354,7 +354,7 @@ function AgentTargetMenuItem({
       : undefined
   const secondaryParts = [
     ...(name ? [typeLabel] : []),
-    agentStateLabel(state),
+    agentStateLabel(state, t),
     ...(timeAgo ? [timeAgo] : []),
     // Why: unnamed rows keep the raw tab title as their only differentiator.
     ...(!name && tabTitle ? [tabTitle] : [])

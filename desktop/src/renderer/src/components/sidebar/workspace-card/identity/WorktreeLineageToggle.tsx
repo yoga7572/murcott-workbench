@@ -57,7 +57,7 @@ export function WorktreeLineageToggle({
   }
   const summary = STATUS_ORDER.filter((status) => counts.has(status))
   const description = summary
-    .map((status) => `${counts.get(status)} ${getWorktreeStatusLabel(status)}`)
+    .map((status) => `${counts.get(status)} ${getWorktreeStatusLabel(status, t)}`)
     .join(', ')
   const hover = inline && card ? identityIndicatorHoverHandlers({ card, hasHoverDetails }) : null
   const handlePointerDown = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {

@@ -15,7 +15,7 @@ import {
 } from '../../../../../shared/bot-types'
 import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../../../shared/bots/bot-items'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { SettingsInsetRow } from './BotSettingsRows'
+import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 
 export function BotItemsSettingsGroup({
   bot,
@@ -32,32 +32,34 @@ export function BotItemsSettingsGroup({
       ? t('bots.settingsView.itemsStale.never', 'Never')
       : t('bots.settingsView.itemsStale.days', '{{days}} days', { days: choice })
   return (
-    <SettingsInsetRow
-      icon={<Hourglass />}
-      title={choiceLabel}
-      wrapEnd="select"
-      end={
-        <Select
-          value={String(value)}
-          onValueChange={(next) => {
-            const choice = CHOICES.find((entry) => String(entry) === next)
-            if (choice !== undefined) {
-              void update({ itemsStale: choice })
-            }
-          }}
-        >
-          <SelectTrigger size="xs" aria-label={choiceLabel}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {CHOICES.map((choice) => (
-              <SelectItem key={choice} value={String(choice)}>
-                {label(choice)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      }
-    />
+    <SettingsInsetGroup>
+      <SettingsInsetRow
+        icon={<Hourglass />}
+        title={choiceLabel}
+        wrapEnd="select"
+        end={
+          <Select
+            value={String(value)}
+            onValueChange={(next) => {
+              const choice = CHOICES.find((entry) => String(entry) === next)
+              if (choice !== undefined) {
+                void update({ itemsStale: choice })
+              }
+            }}
+          >
+            <SelectTrigger size="xs" aria-label={choiceLabel}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CHOICES.map((choice) => (
+                <SelectItem key={choice} value={String(choice)}>
+                  {label(choice)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
+    </SettingsInsetGroup>
   )
 }

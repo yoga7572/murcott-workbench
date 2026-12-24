@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_FONT_SIZE } from '../../../../shared/terminal/appearance/terminal-font-size-default'
 import type { AppState } from '@/store/types'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { syncRuntimeGraph, setTrailingGraphSyncScheduler } from './graph-publication'
@@ -43,7 +44,7 @@ function scheduleDeferredGridSizeRecheck(pane: ManagedPane): void {
     state &&
     !shouldRecheckTerminalGroupGridSizesOnPaneFit(
       pane,
-      state.settings?.terminalFontSize ?? 14,
+      state.settings?.terminalFontSize ?? DEFAULT_TERMINAL_FONT_SIZE,
       state.settings
     )
   ) {
@@ -95,7 +96,7 @@ export function scheduleRuntimeGraphSyncIfGroupGridSizesChanged(): void {
     return
   }
   const sizes = getCachedTerminalGroupGridSizes(
-    state.settings?.terminalFontSize ?? 14,
+    state.settings?.terminalFontSize ?? DEFAULT_TERMINAL_FONT_SIZE,
     state.settings
   )
   if (JSON.stringify(sizes ?? null) !== graphState.publishedTerminalGroupGridSizesKey) {

@@ -85,6 +85,7 @@ export function structuredAgentSessionStatusBlock(
     ...(body.providerFrame ? { providerFrame: body.providerFrame } : {}),
     ...(failure ? { failure } : {}),
     ...(body.seatStop ? { seatStop: { ...body.seatStop, ...(itemId ? { itemId } : {}) } } : {}),
+    ...(body.terminalTabId !== undefined ? { terminalTabId: body.terminalTabId } : {}),
     ...(body.liveRetryShown === true ? { liveRetryShown: true as const } : {}),
     ...(body.ciResultAt !== undefined ? { ciResultAt: body.ciResultAt } : {}),
     ...(automationResult ? { automationResult } : {}),

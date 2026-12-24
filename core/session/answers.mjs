@@ -12,7 +12,7 @@ const WHY = {over:OVER,terminal:() => no('agent_session_operation_invalid','CLI 
 // The page words this itself, from `oldTabKept`.
 const KEPT = '原本的終端分頁還有程式在跑，所以留著沒關；CLI 已在旁邊的新分頁重新開好。'
 
-export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionOf,clock}) {
+export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionOf,clock,takesAgain}) {
   const q = store.q
   // One press, one effect: the same operation asked again gets the first answer and does nothing. The
   // effect returns the value to report, or a refusal, or a promise of either.
@@ -120,11 +120,19 @@ export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionO
     if (!s || !store.entry(s,itemId)?.body.seatStop) return no('agent_session_operation_invalid','沒有這一列。')
     return over() ? {ok:true} : await awake(id,{over}) ?? {ok:true}
   }
+  // The seat that has taken the conversation over had nothing wrong with it, so it is not from the seat that
+  // the row learns that the person saw to the failure.
+  function seenTo(id,row) {
+    if (!row || store.get(id).stop?.key !== row) return
+    store.tx(() => { const s = store.get(id); takesAgain(s,clock()); store.save(s) })
+    sync()
+  }
   // Have the seat of a conversation take lines again, whatever stopped it. A CLI that is gone is started
   // again, going on with its conversation. Types nothing and leaves the cards paused. Null once it does,
   // or the refusal. `over`: whether what stopped it has passed while the terminal was looked at.
-  // `goesOn`: the person asked for what waits to be sent after this.
-  async function awake(id,{over = () => false,goesOn = false} = {}) {
+  // `goesOn`: the person asked for what waits to be sent after this. `reopens`: told just before a CLI is
+  // started again.
+  async function awake(id,{over = () => false,goesOn = false,reopens = () => {}} = {}) {
     const chat = chatOf(id), row = store.get(id).stop?.key
     let seat = seatFor(id)
     // The seat believes in its CLI until it hears otherwise, and a CLI that was killed says nothing.
@@ -132,13 +140,14 @@ export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionO
       sync()
       if (over()) return null
       seat = seatFor(id)
-      if (seat && !gone(seat)) { driver.takeAgain(seat.id,{goesOn}); sync(); return null }
+      if (seat && !gone(seat)) { driver.takeAgain(seat.id,{goesOn}); sync(); seenTo(id,row); return null }
     }
     if (!chat) return no('agent_session_ownership_unknown','席位已結束或終端已離開。','noLiveOwner')
     let kept
+    reopens()
     try { ({kept} = await chat.reopen() ?? {}) }
     catch { return no('agent_session_owner_restart_failed','這位成員的 CLI 沒有重新開起來。') }
-    sync()
+    sync(); seenTo(id,row)
     if (kept) {
       store.tx(() => {
         const now = store.get(id), body = row && store.entry(now,row)?.body

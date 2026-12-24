@@ -1,4 +1,5 @@
 import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
+import { unbuiltShortcutActionIds } from '@/components/settings/shortcuts/shortcut-groups'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   findKeybindingConflicts,
@@ -105,7 +106,11 @@ export function readWebKeybindingDocument(): WebKeybindingDocument {
 }
 
 // A browser tab cannot host the floating workspace, so its actions are always inert here.
-const WEB_INACTIVE_ACTION_IDS = inactiveFloatingWorkspaceActionIds(false)
+// Nor do the actions of what is not built yet: their keys are free for another action.
+const WEB_INACTIVE_ACTION_IDS = [
+  ...inactiveFloatingWorkspaceActionIds(false),
+  ...unbuiltShortcutActionIds()
+]
 let webSnapshotGeneration = 0
 
 export function getWebKeybindingSnapshot(): KeybindingFileSnapshot {

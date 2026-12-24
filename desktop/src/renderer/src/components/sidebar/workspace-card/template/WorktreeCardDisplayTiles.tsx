@@ -16,6 +16,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { TASK_WORKTREE_CARD_PROPERTIES } from '../../../../../../shared/worktree/row-display/card-properties'
 import type { WorktreeCardIdentityScope } from './worktree-card-identity-scope'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 type DisplayTileConfig = {
   id: string
@@ -128,42 +129,48 @@ export function WorktreeCardDisplayTiles({
         {t('sidebar.worktreeCardsIntroNotice.showOnCards', 'Show on cards')}
       </p>
       <div className="grid grid-cols-2 gap-1.5">
-        {tiles.map((tile) => {
-          const Icon = tile.icon
-          const checked = tile.properties.some((prop) => cardProperties.includes(prop))
-          return (
-            <button
-              key={tile.id}
-              type="button"
-              data-card-display-tile={tile.id}
-              aria-pressed={checked}
-              disabled={disabled}
-              onClick={() => toggleProperties(tile.properties, checked)}
-              className={cn(
-                'flex h-[30px] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-[7.5px] border px-2 text-left text-xs font-medium outline-none transition-[background-color,border-color,color] duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none',
-                checked
-                  ? 'border-foreground/[0.16] bg-foreground/[0.08] text-foreground dark:border-foreground/[0.32] dark:bg-foreground/[0.16]'
-                  : 'border-foreground/[0.09] bg-transparent text-muted-foreground enabled:hover:bg-foreground/[0.04] enabled:hover:text-foreground dark:border-foreground/[0.14] dark:bg-black/20 dark:text-foreground/72 dark:enabled:hover:bg-foreground/[0.07] dark:enabled:hover:text-foreground'
-              )}
-            >
-              <span className="inline-flex min-w-0 items-center gap-1.5">
-                <Icon
-                  aria-hidden="true"
-                  className={cn('size-3 shrink-0', checked ? 'opacity-95' : 'opacity-70')}
-                />
-                <span className="truncate">{tile.label}</span>
-              </span>
-              <Check
-                aria-hidden="true"
-                strokeWidth={2.5}
-                className={cn(
-                  'size-3 shrink-0 transition-[opacity,transform] duration-150 motion-reduce:transition-none',
-                  checked ? 'scale-100 opacity-85' : 'scale-75 opacity-0'
-                )}
-              />
-            </button>
+        {tiles
+          .filter(
+            (tile) =>
+              (tile.id !== 'ports' || isBuilt('statusBar.ports')) &&
+              ((tile.id !== 'pr' && tile.id !== 'issues') || isBuilt('workspace.links'))
           )
-        })}
+          .map((tile) => {
+            const Icon = tile.icon
+            const checked = tile.properties.some((prop) => cardProperties.includes(prop))
+            return (
+              <button
+                key={tile.id}
+                type="button"
+                data-card-display-tile={tile.id}
+                aria-pressed={checked}
+                disabled={disabled}
+                onClick={() => toggleProperties(tile.properties, checked)}
+                className={cn(
+                  'flex h-[30px] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-[7.5px] border px-2 text-left text-xs font-medium outline-none transition-[background-color,border-color,color] duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none',
+                  checked
+                    ? 'border-foreground/[0.16] bg-foreground/[0.08] text-foreground dark:border-foreground/[0.32] dark:bg-foreground/[0.16]'
+                    : 'border-foreground/[0.09] bg-transparent text-muted-foreground enabled:hover:bg-foreground/[0.04] enabled:hover:text-foreground dark:border-foreground/[0.14] dark:bg-black/20 dark:text-foreground/72 dark:enabled:hover:bg-foreground/[0.07] dark:enabled:hover:text-foreground'
+                )}
+              >
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <Icon
+                    aria-hidden="true"
+                    className={cn('size-3 shrink-0', checked ? 'opacity-95' : 'opacity-70')}
+                  />
+                  <span className="truncate">{tile.label}</span>
+                </span>
+                <Check
+                  aria-hidden="true"
+                  strokeWidth={2.5}
+                  className={cn(
+                    'size-3 shrink-0 transition-[opacity,transform] duration-150 motion-reduce:transition-none',
+                    checked ? 'scale-100 opacity-85' : 'scale-75 opacity-0'
+                  )}
+                />
+              </button>
+            )
+          })}
       </div>
     </div>
   )

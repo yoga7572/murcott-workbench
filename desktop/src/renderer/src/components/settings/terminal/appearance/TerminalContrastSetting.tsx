@@ -102,7 +102,7 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
           mode === 'auto'
             ? t(
                 'auto.components.settings.contrast.autoDescription',
-                'Balances readability with your terminal theme. Recommended.'
+                'Theme files keep their own colors. Imported and plugin themes are adjusted to stay readable.'
               )
             : mode === 'off'
               ? t(

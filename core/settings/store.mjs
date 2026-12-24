@@ -26,11 +26,14 @@ const OURS = new Set(['--settings', '--resume', '-r', '--continue', '-c', '--ses
 const AGENTS = new Set(['claude'])
 
 // Checks beside the page's own schema, for what the host itself reads.
+const isAgentName = v => typeof v === 'string' && /^[\w-]{1,60}$/.test(v)
 const CHECKS = {
   workspaceDir: v => typeof v === 'string' && !v.includes('\0'),
   nestWorkspaces: v => typeof v === 'boolean',
   branchPrefix: v => ['git-username', 'custom', 'none'].includes(v),
   branchPrefixCustom: v => typeof v === 'string' && v.length <= 200,
+  // The agent picked last in the new-workspace dialog, and the default it was picked over.
+  newWorkspaceAgent: v => isAgentName(v?.agent) && (v.over === null || isAgentName(v.over)),
   terminalDefaultShell: v => typeof v === 'string' && v.length <= 4096 && !v.includes('\0'),
   terminalDefaultShellArgs: v => Array.isArray(v) && v.length <= 100 && v.every(a => typeof a === 'string' && !a.includes('\0')),
   agentPermissionDefault: v => ['own', 'ask', 'accept-edits', 'auto', 'full-access'].includes(v),

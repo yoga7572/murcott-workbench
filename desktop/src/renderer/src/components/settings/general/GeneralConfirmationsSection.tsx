@@ -1,5 +1,8 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
+import {
+  getGeneralConfirmationSearchEntries,
+  isConfirmationShown
+} from './general-confirmations-search'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -18,7 +21,12 @@ export function GeneralConfirmationsSection({
   const t = useTranslate()
   const query = useAppStoreKey('settingsSearchQuery')
   const entries = getGeneralConfirmationSearchEntries()
-  const rows: (SettingsSearchEntry & { id?: string; checked: boolean; onChange: () => void })[] = [
+  const all: (SettingsSearchEntry & {
+    id?: string
+    shown?: boolean
+    checked: boolean
+    onChange: () => void
+  })[] = [
     {
       ...entries.pinned,
       checked: settings.confirmClosePinnedTab ?? true,
@@ -42,6 +50,7 @@ export function GeneralConfirmationsSection({
     },
     {
       ...entries.automation,
+      shown: isConfirmationShown('automation'),
       checked: !settings.skipDeleteAutomationConfirm,
       onChange: () =>
         updateSettings({ skipDeleteAutomationConfirm: !settings.skipDeleteAutomationConfirm })
@@ -53,16 +62,19 @@ export function GeneralConfirmationsSection({
     },
     {
       ...entries.artifact,
+      shown: isConfirmationShown('artifact'),
       checked: !settings.skipDeleteArtifactConfirm,
       onChange: () =>
         updateSettings({ skipDeleteArtifactConfirm: !settings.skipDeleteArtifactConfirm })
     },
     {
       ...entries.phone,
+      shown: isConfirmationShown('phone'),
       checked: !settings.skipRemovePhoneConfirm,
       onChange: () => updateSettings({ skipRemovePhoneConfirm: !settings.skipRemovePhoneConfirm })
     }
-  ].filter((row) => matchesSettingsSearch(query, row))
+  ]
+  const rows = all.filter((row) => row.shown !== false && matchesSettingsSearch(query, row))
   if (rows.length === 0) {
     return null
   }

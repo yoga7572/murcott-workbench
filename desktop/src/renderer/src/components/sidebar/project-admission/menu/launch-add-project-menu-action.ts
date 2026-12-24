@@ -22,10 +22,13 @@ export function allocateEntryRequestId(): number {
 export async function launchAddProjectMenuAction({
   action,
   hostId,
+  projectName,
   onOpenEntryRequest
 }: {
   action: AddProjectMenuAction
   hostId: ExecutionHostId | null
+  /** Create only: the name to start from. */
+  projectName?: string
   onOpenEntryRequest: (request: AddRepoDialogEntryRequest) => void
 }): Promise<void> {
   if (!hostId) {
@@ -36,7 +39,7 @@ export async function launchAddProjectMenuAction({
     return
   }
   if (action === 'create') {
-    onOpenEntryRequest({ id: allocateEntryRequestId(), kind: 'create', hostId })
+    onOpenEntryRequest({ id: allocateEntryRequestId(), kind: 'create', hostId, projectName })
     return
   }
 

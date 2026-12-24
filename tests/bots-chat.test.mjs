@@ -62,6 +62,33 @@ test('the same session after a restart, a closed chat tab, and a closed terminal
   assert.deepEqual([kinds(x.tabs(bot)), x.started.length], [['agent-session', 'terminal'], 2])
 })
 
+test('opened from the page with its CLI gone: the new terminal takes the place of the old one', async t => {
+  const x = await chatWorld(t), bot = x.bots.create({ name: 'Ada' })
+  const { sessionId } = await x.chats.open({ botId: bot.id }), seat = x.chats.seatOf(sessionId)
+  const { tab: shell } = await x.book.createTerminal({ ...x.where(bot), title: 'mine' })
+  const [handle] = x.live.keys(), terminals = () => x.tabs(bot).filter(t => t.type === 'terminal').map(t => t.parentTabId)
+  x.live.delete(handle); await x.round()
+  assert.deepEqual(terminals(), [seat, shell.parentTabId])
+  // The page asks from several places at once.
+  await Promise.all([x.chats.open({ botId: bot.id }), x.chats.open({ botId: bot.id })])
+  const next = x.chats.seatOf(sessionId)
+  assert.notEqual(next, seat)
+  assert.deepEqual(terminals(), [next, shell.parentTabId], 'no dead tab is left, and it stands where the old one stood')
+  assert.equal(x.started.length, 3)
+})
+
+test('opened from the page with a program of the person\'s in the old terminal: that tab stays', async t => {
+  const x = await chatWorld(t), bot = x.bots.create({ name: 'Ada' })
+  const { sessionId } = await x.chats.open({ botId: bot.id }), seat = x.chats.seatOf(sessionId), [handle] = x.live.keys()
+  const spec = x.live.get(handle)
+  x.live.delete(handle); await x.round(); x.live.set(handle, spec)
+  x.facts.set(handle, { pid: 70, argv: ['/bin/zsh', '-l'], foreground: { pid: 80, name: 'node', argv: ['node', 'server.js'] } })
+  x.processes = [{ pid: 70, ppid: 1, pgid: 70, name: '/bin/zsh' }, { pid: 80, ppid: 70, pgid: 80, name: 'node' }]
+  assert.equal((await x.chats.open({ botId: bot.id })).sessionId, sessionId)
+  assert.equal(x.live.has(handle), true)
+  assert.deepEqual(x.tabs(bot).filter(t => t.type === 'terminal').map(t => t.parentTabId), [seat, x.chats.seatOf(sessionId)])
+})
+
 test('the session layer can ask whether the CLI of a chat is there, and start it again', async t => {
   const x = await chatWorld(t), bot = x.bots.create({ name: 'Ada' })
   const { sessionId } = await x.chats.open({ botId: bot.id }), seat = x.chats.seatOf(sessionId), chat = x.chats.chatOf(sessionId)
@@ -153,4 +180,14 @@ test('what the host does not have is answered in the shapes the page reads', asy
     ['bots.composio.status', { botId }, { key: 'none', limit: null, added: false }]
   ]) assert.deepEqual(await w.ok(name, params), answer, name)
   assert.equal((await w.send('bots.tools.list', { botId: 'missing' })).error.code, 'bot_not_found')
+})
+
+test('the model, effort and permission mode picked for a new bot are what its CLI is started with', async t => {
+  const x = await chatWorld(t)
+  const bot = x.bots.create({ name: 'Ada', agent: 'claude', launch: { model: 'opus', options: { effort: 'xhigh' } }, permissionMode: 'accept-edits' })
+  await x.chats.open({ botId: bot.id })
+  assert.match(x.started[0].argv.join(' '), /--model opus --effort xhigh --permission-mode acceptEdits/)
+  const plain = x.bots.create({ name: 'Bob' })
+  await x.chats.open({ botId: plain.id })
+  assert.doesNotMatch(x.started[1].argv.join(' '), /--model|--effort|--permission-mode/, 'nothing picked: the settings of the person')
 })

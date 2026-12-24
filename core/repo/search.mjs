@@ -96,14 +96,16 @@ function* expressions({ query, regex, word, exact }) {
     try { yield new RegExp(source, flags + (exact ? '' : 'i')) } catch { /* the next reading */ }
   }
 }
+// So long, in milliseconds, one search may keep this process busy with a slow pattern.
+const LOCATE_TIME = 1000
 /** Where in each line the matches are: [[start, length], …] per line, or null where only git could tell. */
-function locate(lines, wanted, most) {
+function locate(lines, wanted, most, time) {
   // The pattern is the user's own and could keep this process busy for ever, so it runs against a clock.
   const code = `lines.map(text => { const found = []; pattern.lastIndex = 0; let m
     while (found.length < most && (m = pattern.exec(text))) { found.push([m.index, m[0].length]); if (!m[0].length) pattern.lastIndex++ }
     return found })`
   for (const pattern of expressions(wanted)) {
-    try { return vm.runInNewContext(code, { lines, pattern, most }, { timeout: 1000 }) } catch { return null }
+    try { return vm.runInNewContext(code, { lines, pattern, most }, { timeout: Math.ceil(time) }) } catch { return null }
   }
   return null
 }
@@ -138,7 +140,52 @@ export function shownMatch(line, text, start, length) {
     displayColumn: shownFrom - from + lead.length + 1, displayMatchLength: Math.max(0, Math.min(start + length, to) - shownFrom) }
 }
 
-export async function searchText(git, root, p, { signal, timeout = SEARCH_TIMEOUT, plain = false, crawler } = {}) {
+/** Turns found lines into the answer the page gets, some at a time: what one answer can hold, and no more. */
+function gather(root, asked, most) {
+  const inside = new Map(), files = new Map()
+  // `{"files":[],"totalMatches":…,"truncated":true}` and the envelope around it fit in this.
+  let totalMatches = 0, bytes = 1024, full = false, time = LOCATE_TIME
+  return {
+    /** → the files these lines are in, as far as there was room. All lines of a file come in one call. */
+    async add(lines) {
+      if (full) return []
+      // Git does not go through links itself; this holds also when one appears while it looks.
+      for (const { file } of lines) if (!inside.has(file)) inside.set(file, confine(root, file).then(() => true, () => false))
+      for (const file of new Set(lines.map(row => row.file))) inside.set(file, await inside.get(file))
+      const kept = lines.filter(row => inside.get(row.file)), added = []
+      // The time is for all lines together. Once it is used up, later lines are shown without the place.
+      const began = performance.now()
+      const places = time > 0 ? locate(kept.map(row => row.text), asked, most, time) : null
+      time = places ? time - (performance.now() - began) : 0
+      for (const [at, { file, line, text }] of kept.entries()) {
+        // What git found stays found, also where this pattern reads differently here: then the whole line.
+        for (const [start, length] of places?.[at]?.length ? places[at] : [[0, text.length]]) {
+          const match = shownMatch(line, text, start, length)
+          let entry = files.get(file)
+          const heading = entry ? 0 : Buffer.byteLength(JSON.stringify(file)) * 2 + Buffer.byteLength(JSON.stringify(root)) + 80
+          bytes += heading + Buffer.byteLength(JSON.stringify(match)) + 1
+          if (totalMatches >= most || bytes > ANSWER_LIMIT) { full = true; return added }
+          if (!entry) {
+            files.set(file, entry = { filePath: root.replace(/\/$/, '') + '/' + file, relativePath: file, matches: [], matchCount: 0 })
+            added.push(entry)
+          }
+          entry.matches.push(match)
+          entry.matchCount++
+          totalMatches++
+        }
+      }
+      return added
+    },
+    answer: stopped => ({ files: [...files.values()].sort((a, b) => a.relativePath < b.relativePath ? -1 : 1), totalMatches,
+      truncated: full || Boolean(stopped) })
+  }
+}
+
+// The first files found go out at once, later ones together, so that a common word does not flood the page.
+const BATCH_TIME = 200
+
+/** `partial(answer)` gets the files found so far, each once, marked `incomplete`; the whole answer comes at the end. */
+export async function searchText(git, root, p, { signal, timeout = SEARCH_TIMEOUT, plain = false, crawler, partial } = {}) {
   const { query, useRegex = false, wholeWord = false, caseSensitive = false } = p
   if (typeof query !== 'string' || !query || query.includes('\0') || query.length > 4096) throw invalid('Invalid search text')
   for (const key of ['includePattern', 'excludePattern']) if (p[key] != null && typeof p[key] !== 'string') throw invalid('Invalid ' + key)
@@ -157,42 +204,40 @@ export async function searchText(git, root, p, { signal, timeout = SEARCH_TIMEOU
     .flatMap(glob => patterns(glob.replace(/^!/, '')))
 
   const asked = { query, regex: useRegex, word: wholeWord, exact: caseSensitive }, limits = { include, exclude, most, timeout, signal }
+  const gathered = gather(root, asked, most)
   let found
   if (crawler) {
     const kept = new Map()
     const keeps = file => { if (!kept.has(file)) kept.set(file, chosen([file], include, []).length > 0); return kept.get(file) }
-    found = await crawler.search(root, p, { exclude, keeps, most, timeout, signal })
-  } else if (plain) {
+    let waiting = [], timer = null, work = Promise.resolve(), sent = false
+    const flush = () => {
+      clearTimeout(timer); timer = null
+      const lines = waiting
+      waiting = []
+      work = work.then(async () => {
+        const files = await gathered.add(lines)
+        if (!partial || !files.length || signal?.aborted) return
+        sent = true
+        partial({ files, totalMatches: files.reduce((sum, file) => sum + file.matchCount, 0), truncated: false, incomplete: true })
+      })
+      // Its error is met where the work is waited for.
+      work.catch(() => {})
+    }
+    const collect = rows => { waiting = waiting.concat(rows); timer ??= setTimeout(flush, sent ? BATCH_TIME : 0) }
+    try { found = await crawler.search(root, p, { exclude, keeps, found: collect, most, timeout, signal }) }
+    finally { clearTimeout(timer) }
+    // What came last goes into the whole answer only.
+    partial = undefined
+    flush()
+    await work
+    return gathered.answer(found.stopped)
+  }
+  if (plain) {
     const [pattern] = expressions(asked)
     if (!pattern) throw new RpcError('invalid_search', 'This is not a valid regular expression.')
     // Without `g`: whether a line has it, not where.
     found = await searchFolder(root, { ...limits, pattern: new RegExp(pattern.source, pattern.flags.replace('g', '')) })
   } else found = await searchGit(git, root, p, limits)
-  const { lines, stopped } = found
-
-  // Git does not go through links itself; this holds also when one appears while it looks.
-  const inside = new Map()
-  for (const { file } of lines) if (!inside.has(file)) inside.set(file, confine(root, file).then(() => true, () => false))
-  for (const [file, known] of inside) inside.set(file, await known)
-  const kept = lines.filter(row => inside.get(row.file))
-  const places = locate(kept.map(row => row.text), asked, most)
-
-  const files = new Map()
-  // `{"files":[],"totalMatches":…,"truncated":true}` and the envelope around it fit in this.
-  let totalMatches = 0, bytes = 1024, truncated = Boolean(stopped)
-  collect: for (const [at, { file, line, text }] of kept.entries()) {
-    // What git found stays found, also where this pattern reads differently here: then the whole line.
-    for (const [start, length] of places?.[at]?.length ? places[at] : [[0, text.length]]) {
-      const match = shownMatch(line, text, start, length)
-      let entry = files.get(file)
-      const heading = entry ? 0 : Buffer.byteLength(JSON.stringify(file)) * 2 + Buffer.byteLength(JSON.stringify(root)) + 80
-      bytes += heading + Buffer.byteLength(JSON.stringify(match)) + 1
-      if (totalMatches >= most || bytes > ANSWER_LIMIT) { truncated = true; break collect }
-      if (!entry) files.set(file, entry = { filePath: root.replace(/\/$/, '') + '/' + file, relativePath: file, matches: [], matchCount: 0 })
-      entry.matches.push(match)
-      entry.matchCount++
-      totalMatches++
-    }
-  }
-  return { files: [...files.values()].sort((a, b) => a.relativePath < b.relativePath ? -1 : 1), totalMatches, truncated }
+  await gathered.add(found.lines)
+  return gathered.answer(found.stopped)
 }

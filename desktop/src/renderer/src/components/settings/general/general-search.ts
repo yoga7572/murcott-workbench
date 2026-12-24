@@ -1,6 +1,6 @@
 import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
+import { getShownConfirmationSearchEntries } from './general-confirmations-search'
 import { getGeneralSubPageTitle } from './general-sub-pages'
 import { GENERAL_SETTING_ANCHORS, generalSetting } from './general-setting-anchors'
 import type { SettingsSearchEntry } from '../search/settings-search'
@@ -157,49 +157,53 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   getGeneralPreviewTabsSearchEntry()
 ])
 
-export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate('settings.general.cli.otherTerminals', '{{command}} in other terminals', {
-      command: 'murcott'
-    }),
-    description: translate(
-      'auto.components.settings.general.search.ca529079bf',
-      'Register or remove the Murcott CLI command.'
-    ),
-    keywords: [
-      translate('auto.components.settings.general.search.327e3fa70d', 'Murcott CLI'),
-      ...translateSearchKeyword('settings.general.search.keywords.command_line', 'command line'),
-      ...translateSearchKeyword('auto.components.settings.general.search.924a660a78', 'cli'),
-      ...translateSearchKeyword('auto.components.settings.general.search.fb4f338a3d', 'path'),
-      ...translateSearchKeyword('auto.components.settings.general.search.88d3df9ce9', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.general.search.dbeb1f348e', 'command'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.0a00691c06',
-        'shell command'
-      )
-    ],
-    cmdJKeywords: searchKeywords([
-      { key: 'auto.components.settings.general.search.924a660a78', fallback: 'cli' },
-      { key: 'auto.components.settings.general.search.fb4f338a3d', fallback: 'path' },
-      { key: 'auto.components.settings.general.search.dbeb1f348e', fallback: 'command' },
-      { key: 'auto.components.settings.general.search.0a00691c06', fallback: 'shell command' }
-    ]),
-    targetSectionId: 'cli'
-  },
-  {
-    targetSectionId: GENERAL_SETTING_ANCHORS.cliSkill,
-    title: translate('settings.general.cli.skillTitle', 'Murcott skill for agents'),
-    description: translate(
-      'auto.components.settings.general.search.244e3fb4c8',
-      'Install the Murcott skill so agents know to use the Murcott CLI.'
-    ),
-    keywords: [
-      translate('auto.components.settings.general.search.2d9f7b42df', 'Agent skill'),
-      ...translateSearchKeyword('auto.components.settings.general.search.bda108e66c', 'skill'),
-      ...translateSearchKeyword('auto.components.settings.general.search.baa263d6d8', 'agents')
-    ]
-  }
-])
+export const getGeneralCliSearchEntries = createLocalizedCatalog(() =>
+  [
+    {
+      title: translate('settings.general.cli.otherTerminals', '{{command}} in other terminals', {
+        command: 'murcott'
+      }),
+      description: translate(
+        'auto.components.settings.general.search.ca529079bf',
+        'Register or remove the Murcott CLI command.'
+      ),
+      keywords: [
+        translate('auto.components.settings.general.search.327e3fa70d', 'Murcott CLI'),
+        ...translateSearchKeyword('settings.general.search.keywords.command_line', 'command line'),
+        ...translateSearchKeyword('auto.components.settings.general.search.924a660a78', 'cli'),
+        ...translateSearchKeyword('auto.components.settings.general.search.fb4f338a3d', 'path'),
+        ...translateSearchKeyword('auto.components.settings.general.search.88d3df9ce9', 'terminal'),
+        ...translateSearchKeyword('auto.components.settings.general.search.dbeb1f348e', 'command'),
+        ...translateSearchKeyword(
+          'auto.components.settings.general.search.0a00691c06',
+          'shell command'
+        )
+      ],
+      cmdJKeywords: searchKeywords([
+        { key: 'auto.components.settings.general.search.924a660a78', fallback: 'cli' },
+        { key: 'auto.components.settings.general.search.fb4f338a3d', fallback: 'path' },
+        { key: 'auto.components.settings.general.search.dbeb1f348e', fallback: 'command' },
+        { key: 'auto.components.settings.general.search.0a00691c06', fallback: 'shell command' }
+      ]),
+      targetSectionId: 'cli'
+    },
+    {
+      targetSectionId: GENERAL_SETTING_ANCHORS.cliSkill,
+      title: translate('settings.general.cli.skillTitle', 'Murcott skill for agents'),
+      description: translate(
+        'auto.components.settings.general.search.244e3fb4c8',
+        'Install the Murcott skill so agents know to use the Murcott CLI.'
+      ),
+      keywords: [
+        translate('auto.components.settings.general.search.2d9f7b42df', 'Agent skill'),
+        ...translateSearchKeyword('auto.components.settings.general.search.bda108e66c', 'skill'),
+        ...translateSearchKeyword('auto.components.settings.general.search.baa263d6d8', 'agents')
+      ]
+    }
+  ].filter((entry) =>
+    entry.targetSectionId === 'cli' ? isBuilt('settings.cliCommand') : isBuilt('settings.cliSkill')
+  )
+)
 
 type GeneralUpdateSearchOptions = {
   includeAutomaticUpdates?: boolean
@@ -238,13 +242,13 @@ export function getGeneralPaneSearchEntries(
       ? []
       : [getDefaultWorktreeHostSearchEntry()]),
     ...getGeneralNavigationSearchEntries(),
-    ...Object.values(getGeneralConfirmationSearchEntries()),
+    ...getShownConfirmationSearchEntries(),
     ...getGeneralDestinationSearchEntries(),
     ...(options.includeProjectRuntime === false ? [] : getGeneralProjectRuntimeSearchEntries()),
     ...getGeneralEditorSearchEntries(),
     ...getGeneralCliSearchEntries(),
     ...getGeneralUpdateSearchEntries(options),
-    ...getGeneralSupportSearchEntries()
+    ...(isBuilt('settings.updates') ? getGeneralSupportSearchEntries() : [])
   ]
 }
 
@@ -270,7 +274,7 @@ export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
   ...(['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
     title: getGeneralSubPageTitle(page, translate)
   })),
-  ...getGeneralUpdatesHeadingSearchEntries()
+  ...(isBuilt('settings.updates') ? getGeneralUpdatesHeadingSearchEntries() : [])
 ])
 
 /** The card's own name and its old About name; a match on these shows every update row. */

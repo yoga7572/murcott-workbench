@@ -127,7 +127,12 @@ export type BaseRefDefaultResult = {
   remoteCount: number
   /** This stopped (or unverifiable) WSL distro refused the read (E9); re-ask once it runs. */
   refusedWslDistro?: string
+  /** Set when asked with `startFrom`, a remote branch: `count` commits of the local branch of that name are on no remote. */
+  unpushed?: UnpushedBehindBase
 }
+
+/** `ref` starts from the local branch instead; `base` is the remote one as people write it (origin/main). */
+export type UnpushedBehindBase = { base: string; branch: string; ref: string; count: number }
 
 export type BaseRefSearchResult = {
   refName: string

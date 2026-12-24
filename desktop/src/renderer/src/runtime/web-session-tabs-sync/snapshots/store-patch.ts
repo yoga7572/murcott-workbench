@@ -41,6 +41,7 @@ import {
   isWakeAttentionEdge,
   type MirrorCompletionNotification
 } from './wake-attention-edge'
+import { wentIdleUnfinished } from './went-idle-unfinished'
 
 /** Commit a reconciliation patch and return a receipt for its host evidence. */
 export function applyWebSessionTabsStorePatch(
@@ -56,6 +57,7 @@ export function applyWebSessionTabsStorePatch(
     .map(({ worktreeId }) => worktreeId)
 ): HostSessionMirrorSettle {
   let mirroredAgentStatusChanged = false
+  const unfinishedTurns: { paneKey: string; workspaceId: string }[] = []
   const acceptedNotificationStatuses: {
     paneKey: string
     worktreeId: string
@@ -92,6 +94,15 @@ export function applyWebSessionTabsStorePatch(
           }
           const remapped = remapHostAgentStatus(surface, snapshot.worktree)
           const accepted = remapped ? nextAgentStatuses.get(remapped.paneKey) : undefined
+          if (
+            accepted &&
+            wentIdleUnfinished(state.agentStatusByPaneKey.get(accepted.paneKey), accepted)
+          ) {
+            unfinishedTurns.push({
+              paneKey: accepted.paneKey,
+              workspaceId: accepted.worktreeId ?? snapshot.worktree
+            })
+          }
           const turnCompletedAt = remapped
             ? normalizeTurnCompletedAtField(surface.turnCompletedAt, remapped.state)
             : undefined
@@ -252,6 +263,9 @@ export function applyWebSessionTabsStorePatch(
     }
     for (const status of acceptedNotificationStatuses) {
       observeAgentHookCompletionForNotification(status)
+    }
+    if (unfinishedTurns.length > 0) {
+      useAppStore.getState().readUnfinishedAgentTurns(unfinishedTurns)
     }
   } catch (error) {
     console.warn('[web-session-tabs-sync] post-patch bookkeeping failed:', error)

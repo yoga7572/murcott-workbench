@@ -45,6 +45,8 @@ const PAUSE = { missing_reply:'error', send_refused:'not_sent', panel_open:'term
 const pauseFor = fault => PAUSE[fault] ?? 'unconfirmed'
 // A line that was typed and never reported. The CLI may still report it after the seat has stopped waiting.
 const DOUBT = new Set(['event_timeout','send_uncertain','ambiguous_ack','interrupted_send'])
+// How often the terminal of a seat with waiting cards is looked at for whether its CLI is still there.
+const LOOK = 2000
 const LINE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u
 
 // `processes`: core/terminal/running.mjs; null from it means that nobody can tell what runs.
@@ -69,6 +71,8 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
   // How often something has made the cards of a seat wait, so that "Resume" ends the pause it was pressed for
   // and not one that came up while it was at work.
   const causes = new Map()
+  // Seat with waiting cards -> what the last look at its terminal found: { at, busy, left }.
+  const looks = new Map()
   let running
   // Changes become visible only after their SQLite transaction has committed.
   function change(fn) {
@@ -79,10 +83,13 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       for (const id of new Set(notices.map(n => n.seatId))) keep(notify, id)
       return value
     })
+    tell(notices)
+    return value
+  }
+  function tell(notices) {
     for (const msg of notices) for (const listen of [...listeners]) {
       try { listen({ ...msg }) } catch { /* a disconnected subscriber cannot change delivery */ }
     }
-    return value
   }
   function editSeat(notify, id, patch) {
     const old = store.seat(id)
@@ -104,6 +111,22 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
   function keep(notify, seatId) {
     const s = store.seat(seatId)
     if (s && !s.pause && (s.fault || s.hookState === 'ended')) pause(notify, seatId, s.fault ? pauseFor(s.fault) : 'ended')
+  }
+  const seesCli = async id => holdsCli(...await Promise.all([terminal.inspect(store.seat(id).handle), processes()]))
+  // A CLI that was killed while its cards waited says nothing, and no round looks for it. This only looks,
+  // for the chat to say so: the seat stays as it is, and no round waits for the answer. A CLI that has not
+  // reported its start yet is not missed.
+  function look(id) {
+    const s = store.seat(id), last = looks.get(id)
+    if (!s.pause || !s.sessionId || !waiting(id).length) { looks.delete(id); return }
+    if (last?.busy || last && clock() - last.at < LOOK) return
+    const now = { at:clock(), busy:true, left:last?.left ?? false }
+    looks.set(id, now)
+    seesCli(id).catch(() => null).then(holds => {
+      now.busy = false
+      if (looks.get(id) !== now || now.left === (holds === false)) return
+      now.left = holds === false; tell([{ type:'seat', seatId:id }])
+    })
   }
   function giveBack(notify, seatId) {
     for (const row of store.outbox(seatId)) if (row.status === 'queued' && !isCard(row)) editItem(notify, row, { status:'cancelled' })
@@ -474,6 +497,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       // Given to be typed at once and not typed after all: from here on it is a card like any other.
       const left = waiting(id).filter(r => !r.origin.held)
       if (left.length) change(notify => { for (const r of left) editItem(notify, r, { origin:{ ...r.origin, held:true } }) })
+      look(id)
     }
     if (spool) deliver()
     return { warnings }
@@ -591,7 +615,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
     // is then over as if a round had seen its terminal end.
     async holdsCli(id) {
       let holds = null
-      try { holds = holdsCli(...await Promise.all([terminal.inspect(store.seat(id).handle), processes()])) } catch { /* cannot tell */ }
+      try { holds = await seesCli(id) } catch { /* cannot tell */ }
       collect()
       if (holds === false) change(notify => {
         const s = store.seat(id)
@@ -600,10 +624,14 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       })
       return holds
     },
+    // Whether the last look at a seat whose cards wait found its terminal without the CLI. Reading it
+    // looks at nothing and changes nothing.
+    cliLeft:id => looks.get(id)?.left === true,
     // The seat takes lines again and what waits is typed in its turn. `asOf`: what `causes` said when that
     // was asked for; a pause that has come up since is not ended, and the answer is false.
     resume(id, asOf = causes.get(id) ?? 0) {
       if ((causes.get(id) ?? 0) !== asOf) return false
+      looks.delete(id)
       return change(notify => { release(notify, id); editSeat(notify, id, { pause:null }); return store.seat(id) })
     },
     causes:id => causes.get(id) ?? 0,

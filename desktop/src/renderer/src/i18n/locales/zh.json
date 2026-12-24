@@ -40,6 +40,28 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "侧边栏分区",
+      "hide": "隐藏这个分区",
+      "customize": "自定义侧边栏",
+      "open": "侧边栏设置",
+      "intro": {
+        "title": "把侧边栏调成你要的样子",
+        "body": "只显示你会用的分区：项目、Bots 或新的对话视图。",
+        "notNow": "暂时不用",
+        "preview": "试试看",
+        "previewTitle": "选择要显示的分区",
+        "previewBody": "切换时侧边栏会跟着变。返回可以撤销更改。",
+        "failed": "无法保存侧边栏设置。请重试。",
+        "laterTitle": "侧边栏保持原样",
+        "laterDescription": "你可以随时在“设置 › 外观”中显示或隐藏分区。",
+        "keptTitle": "侧边栏分区已保存",
+        "keptDescription": "你可以随时在“设置 › 外观”中更改。"
+      },
+      "description": "至少要保留一个分区。",
+      "projects": "项目和工作区",
+      "botsUnavailable": "Bots 已关闭。"
+    },
     "hostCopy": {
       "notKept": "无法保存你的设置"
     },
@@ -6777,7 +6799,7 @@
                   "sessionsGroupedByWorkspace": "终端会话按工作区分组",
                   "noTerminalSessions": "暂无终端会话",
                   "ariaLabel": "资源管理器，{{sessions}}",
-                  "ariaLabelWithSpaceScan": "资源管理器，{{sessions}}，{{spaceScan}}"
+                  "nameWithSpaceScan": "{{name}}，{{spaceScan}}"
                 }
               }
             }
@@ -16139,7 +16161,7 @@
             "2fe2a67580": "更多笔记动作",
             "eae2d051af": "复制所有笔记",
             "cc474e0b8c": "笔记",
-            "e131cd7128": "源代码管理仅适用于 Git 存储库",
+            "e131cd7128": "这个文件夹不是 git 仓库，所以没有更改可看。",
             "c07b236287": "选择一个工作区以查看更改",
             "discardStagedFailed": "无法丢弃已暂存的更改",
             "8a5ba6a988": "无法加载提交差异",
@@ -22733,6 +22755,8 @@
         "otherDevice": "其他设备"
       },
       "notices": {
+        "toTerminal": "到终端",
+        "cliStartUnreported": "CLI 重开了一阵子，还没说它准备好。到终端标签页看一眼它停在哪里；准备好之后，排着的话会按顺序发送。",
         "contextCleared": "上下文已清除",
         "compaction": "上下文已压缩",
         "details": "详情",
@@ -23108,7 +23132,11 @@
         "pausedTimeout": "上一个回合等模型回应太久，这些还没发送。按“继续”就按顺序发送。",
         "pausedCancelled": "上一个回合被中断了，这些还没发送。按“继续”就按顺序发送。",
         "pausedEnded": "CLI 已经不在了，这些还没发送。按“继续”会把它重新打开、接着原来的对话，再按顺序发送。",
-        "pausedRestarted": "CLI 重新打开过了，这些还没发送。按“继续”就按顺序发送。"
+        "pausedRestarted": "CLI 重新打开过了，这些还没发送。按“继续”就按顺序发送。",
+        "sendingNow": "正在发送",
+        "restarting": "正在重开 CLI…",
+        "cliGone": "CLI 现在没有在跑；按“继续”会重开它并接续原来的对话。",
+        "pausedAgain": "刚刚又出了一次状况，请看一下原因再按一次。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -25626,7 +25654,21 @@
         "bothSources": "murcott.yaml + 本地",
         "localSource": "本地设置"
       },
-      "setupCheckFailed": "无法检查设置脚本配置，请重试"
+      "setupCheckFailed": "无法检查设置脚本配置，请重试",
+      "unpushed": {
+        "included_one": "新工作树现在从本地 {{branch}} 开始，包含那 {{count}} 笔还没推送的提交。",
+        "included_other": "新工作树现在从本地 {{branch}} 开始，包含那 {{count}} 笔还没推送的提交。",
+        "left_one": "本地 {{branch}} 有 {{count}} 笔还没推送的提交，新工作树从 {{base}} 开始，不含它们。",
+        "left_other": "本地 {{branch}} 有 {{count}} 笔还没推送的提交，新工作树从 {{base}} 开始，不含它们。",
+        "undo": "改回 {{base}}",
+        "startLocal": "改成从本地 {{branch}} 开始"
+      },
+      "projectSettings": {
+        "sharedPaths": "共享路径",
+        "noSharedPaths": "没有",
+        "replacesShared": "murcott.yaml 已经有设置脚本；在这里写了，就改跑这里的。",
+        "note": "这是项目的设置，之后新建的工作树也会用。"
+      }
     },
     "JiraIssueWorkspace": {
       "pendingChange": "另一个议题更改正在进行中"
@@ -28733,7 +28775,16 @@
       "taskBatchDescription": "从 Murcott 中移除这些工作区，并删除其 Git worktree（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
       "taskDescription": "从磁盘删除此工作区中的所有 worktree（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
       "taskChanges": "删除前请先提交或储藏（stash）每个仓库中的更改。",
-      "taskUnavailable": "Murcott 无法检查每个仓库。请将缺失的检出恢复到原始路径后重试。"
+      "taskUnavailable": "Murcott 无法检查每个仓库。请将缺失的检出恢复到原始路径后重试。",
+      "running": {
+        "unknown": "看不出这里还有没有程序在跑。删除会先结束它的终端里的程序。",
+        "names": "这里还有程序在跑：{{names}}。删除会先结束它们。",
+        "more": "另有终端看不出在跑什么。"
+      },
+      "unpushed": {
+        "title": "还没推送的提交",
+        "more": "还有 {{count}} 笔"
+      }
     },
     "archiveTrust": {
       "deletedApproveTitle": "批准 {{repo}} 的归档脚本？",
@@ -28920,6 +28971,7 @@
       "unlink": "取消与工作区的关联",
       "details": "工作区详情",
       "description": "为此工作区关联评审和任务，并记录备注",
+      "descriptionNameAndNotes": "给这个工作区起名字、写备注。",
       "commentHelp": "支持 Markdown，按 Enter 或 {{shortcut}} 保存 · Shift+Enter 换行",
       "kind": {
         "github_pr": "GitHub PR",
@@ -29338,7 +29390,6 @@
     "ptys": "PTY",
     "memory": "内存",
     "trackedMemoryOfCapacity": "已统计 {{tracked}}，物理内存总容量为 {{capacity}}",
-    "countUnavailable": "终端数量不可用",
     "openToObserve": "打开“资源”以查看终端会话",
     "refresh": "刷新",
     "killFailed": "无法结束终端。将保留上次观察到的会话",
@@ -32115,7 +32166,8 @@
         "everyone": "所有人"
       },
       "kindConnector": "{{source}} 聊天",
-      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
+      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。",
+      "emptyHintChats": "新聊天会显示在这里。"
     },
     "items": {
       "view": {
@@ -36155,5 +36207,14 @@
     "failedNotFound": "Murcott 在这台电脑上找不到 {{agent}}。",
     "failedVersion": "此 {{agent}} 版本不支持实时状态。",
     "failedSave": "Murcott 无法保存你的设置。"
+  },
+  "projectSwitcher": {
+    "waiting": "有智能体在等你",
+    "finished": "这个项目有你还没看的内容",
+    "filter": "查找或新建项目…",
+    "notShown": "已经有“{{name}}”这个项目了，只是侧边栏现在没有显示它。",
+    "create": "新建项目“{{name}}”…",
+    "none": "选择项目",
+    "label": "切换项目：{{name}}"
   }
 }

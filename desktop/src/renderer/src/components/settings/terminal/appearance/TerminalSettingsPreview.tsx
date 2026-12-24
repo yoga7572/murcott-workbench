@@ -28,6 +28,7 @@ import { resolveTerminalFontWeights } from '../../../../../../shared/terminal/ap
 import { resolveTerminalLigaturesEnabled } from '../../../../../../shared/terminal/appearance/terminal-ligatures'
 import { normalizeTerminalLineHeight } from '../../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { PREVIEW_BUFFER } from './terminal-preview-content'
+import { useTerminalThemeFiles } from '@/lib/terminal/themes/use-terminal-theme-files'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
@@ -83,6 +84,7 @@ export function TerminalSettingsPreview({
   const fontLoadKey = usePluginFontLoadKey(effectiveFontFamily)
   const terminalLineHeight = normalizeTerminalLineHeight(settings.terminalLineHeight)
   const forcedColors = useForcedColorsPalette()
+  const themeFiles = useTerminalThemeFiles()
 
   // Seed from app theme once; preview toggles remain independent afterward.
   const [togglePreviewMode, setTogglePreviewMode] = useState<PreviewMode>(() =>
@@ -113,7 +115,8 @@ export function TerminalSettingsPreview({
       settings.terminalColorOverrides,
       settings.terminalColorOverridesLight,
       systemPrefersDark,
-      forcedColors
+      forcedColors,
+      themeFiles
     ]
   )
 

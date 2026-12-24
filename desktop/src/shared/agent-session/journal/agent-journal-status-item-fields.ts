@@ -33,6 +33,8 @@ export type AgentJournalStatusItemFields = {
   murcottStop?: { cause: string }
   /** On the row about a turn its CLI could not finish. */
   seatStop?: AgentSessionSeatStop
+  /** On the row that says the CLI asks for something in its terminal: that terminal's tab. */
+  terminalTabId?: string
   /** On the derived "Forked from" row: the chat this one was forked from. */
   forkedFrom?: AgentSessionForkedFromMark
   /** On a harness-switched divider row: which harnesses the chat switched between. */

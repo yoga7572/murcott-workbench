@@ -1,3 +1,4 @@
+import type { ComposerProjectSettingsHandle } from './ComposerProjectSettings'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -159,6 +160,8 @@ export type NewWorkspaceComposerCardProps = {
   onAddProjectOverride?: () => void
   onAddProjectEntryRequest?: (request: AddRepoDialogEntryRequest) => void
   onNestedDialogOpenChange?: (open: boolean) => void
+  /** Saves the project settings edited in Advanced before a workspace is made with them. */
+  projectSettingsRef?: React.RefObject<ComposerProjectSettingsHandle | null>
   onManageProjects?: (repoId: string | null) => void
   onManageHosts?: () => void
 }

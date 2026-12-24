@@ -51,6 +51,10 @@ export function ThemePicker({
       heading: t('auto.components.settings.SettingsFormControls.builtin_themes', 'Built-in')
     },
     {
+      key: 'own',
+      heading: t('components.settings.terminalThemes.ownFiles', 'Your theme files')
+    },
+    {
       key: 'imported',
       heading: importedLabel
     },

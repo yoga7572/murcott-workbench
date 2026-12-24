@@ -1,7 +1,6 @@
 import type { ActivityBarItem } from './activity-bar-buttons'
 
 type RightSidebarActivityVisibilityState = {
-  hasProjectOverview?: boolean
   isFolder: boolean
   isFolderWorkspace: boolean
   /** The workspace runs on an SSH host (directly or through its managed server) or a paired server. */
@@ -17,7 +16,6 @@ type RightSidebarActivityVisibilityState = {
 export function getVisibleRightSidebarActivityItems(
   items: ActivityBarItem[],
   {
-    hasProjectOverview = false,
     isFolder,
     isFolderWorkspace,
     hasRemoteHost,
@@ -42,9 +40,8 @@ export function getVisibleRightSidebarActivityItems(
       !item.botPageOnly &&
       (item.botOnly
         ? hasChatWorkers
-        : (!item.gitOnly ||
-            !isFolder ||
-            ((isFolderWorkspace || hasProjectOverview) && item.id === 'source-control')) &&
+        : // Source control stays for a plain folder too: its panel says why there is nothing to see.
+          (!item.gitOnly || !isFolder || item.id === 'source-control') &&
           (!item.folderOnly || (isFolderWorkspace && !isGroupHome)) &&
           (!item.remoteHostOnly || hasRemoteHost))
   )

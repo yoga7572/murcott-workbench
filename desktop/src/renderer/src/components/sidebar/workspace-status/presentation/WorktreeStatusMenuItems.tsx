@@ -39,7 +39,7 @@ export function WorktreeStatusMenuItems(props: {
                 onSelect={() => props.onAssignWorkspaceStatus(status.id)}
               >
                 <meta.icon className={cn('size-3.5', meta.tone)} />
-                {translateWorkspaceBoardStatusLabel(status)}
+                {translateWorkspaceBoardStatusLabel(status, t)}
               </DropdownMenuRadioItem>
             )
           })}

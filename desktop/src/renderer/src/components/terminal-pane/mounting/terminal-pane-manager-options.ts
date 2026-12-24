@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_FONT_SIZE } from '../../../../../shared/terminal/appearance/terminal-font-size-default'
 import type { IDisposable } from '@xterm/xterm'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { PaneManagerOptions } from '@/lib/pane-manager/pane-manager-types'
@@ -173,7 +174,7 @@ export function createTerminalPaneManagerOptions(
       return {
         ...buildWindowsPtyCompatibilityOptions(ptyBackendContext),
         ...buildTerminalKeyboardProtocolOptions(ptyBackendContext),
-        fontSize: currentSettings?.terminalFontSize ?? 14,
+        fontSize: currentSettings?.terminalFontSize ?? DEFAULT_TERMINAL_FONT_SIZE,
         fontFamily: buildFontFamily(
           pluginFontFamilyWhenLoaded(currentSettings?.terminalFontFamily ?? '')
         ),

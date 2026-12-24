@@ -8391,6 +8391,7 @@ var KnownItemBody = discriminatedUnion("kind", [
     failure: AgentSessionFailureFactSchema.optional(),
     murcottStop: object({ cause: string2().min(1) }).optional(),
     seatStop: AgentSessionSeatStopSchema.optional(),
+    terminalTabId: string2().optional(),
     forkedFrom: object({
       sessionId: string2().min(1),
       sourceForked: literal(true).optional(),
@@ -14683,6 +14684,7 @@ function structuredAgentSessionStatusBlock(body, turnScope, itemId) {
     ...body.providerFrame ? { providerFrame: body.providerFrame } : {},
     ...failure2 ? { failure: failure2 } : {},
     ...body.seatStop ? { seatStop: { ...body.seatStop, ...itemId ? { itemId } : {} } } : {},
+    ...body.terminalTabId !== void 0 ? { terminalTabId: body.terminalTabId } : {},
     ...body.liveRetryShown === true ? { liveRetryShown: true } : {},
     ...body.ciResultAt !== void 0 ? { ciResultAt: body.ciResultAt } : {},
     ...automationResult ? { automationResult } : {},

@@ -11,6 +11,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import { useTranslate } from '@/i18n/use-translate'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -329,7 +330,8 @@ export function BotSidebarRow({
 }
 
 function BotRowWorkingMark(): React.JSX.Element {
-  const label = getWorktreeStatusLabel('working')
+  const t = useTranslate()
+  const label = getWorktreeStatusLabel('working', t)
   return (
     // A chevron-wide slot follows it, so it lines up with the marks on fold rows' strips; a narrow
     // row's slimmer strip ends 2px nearer the edge, so the mark does too.

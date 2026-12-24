@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../../../shared/murcott-profiles/constants'
+import { setTerminalThemeFiles } from '../../../../../../shared/terminal-themes/terminal-theme-files'
 import { useAppStore } from '@/store/index'
 import { TerminalAppearanceSection } from '../appearance/TerminalAppearanceSection'
 import type { UseTerminalConfigImportReturn } from '../configuration/useTerminalConfigImport'
@@ -75,6 +76,15 @@ const NOOP_WARP_THEMES: UseWarpThemeImportReturn = {
 describe('TerminalAppearanceSection remote host scoping', () => {
   beforeEach(() => {
     callRuntimeRpcMock.mockReset()
+    setTerminalThemeFiles({
+      themes: ['Dracula', 'Nord', 'Solarized Light', 'Tokyo Night'].map((name) => ({
+        name,
+        place: 'shipped',
+        colors: { background: '#101010', foreground: '#efefef', red: '#ff0000' }
+      })),
+      unreadable: [],
+      folder: null
+    })
     useAppStore.setState({
       settingsSearchQuery: '',
       runtimeEnvironments: [

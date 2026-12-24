@@ -39,7 +39,10 @@ import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboar
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
-import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
+import {
+  agentChildRowMessageLine,
+  agentChildRowName
+} from '@/components/agent/status/agent-child-row-text'
 import { agentNoUpdateText } from '@/components/agent/status/agent-no-update-text'
 import { getIntlLocaleForCopy, translate } from '@/i18n/i18n'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -165,7 +168,13 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const startedAt = agent.startedAt > 0 ? agent.startedAt : null
   const doneAt = lastEnteredDoneAt(agent)
   const conversationName = useAgentRowConversationName(agent)
-  const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
+  // A child without a name is called by its state, a word that has to follow the language.
+  const namelessChild = agent.childRow?.name ? undefined : agent.childRow
+  const prompt =
+    conversationName ??
+    (namelessChild?.idSuffix
+      ? agentChildRowName(namelessChild, t)
+      : getAgentRowPrimaryText(agent.entry))
   // Why: prompt is '' when unknown, so fall back to the state label to keep the row labeled.
   const displayLabel =
     prompt ||

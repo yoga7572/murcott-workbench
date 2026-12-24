@@ -46,6 +46,9 @@ test('真主機連線驗證參數、傳回寫入回條，斷線後不再推',asy
   const menu = await c.call('commands',p)
   assert.equal(menu._meta.source,'real'); assert.deepEqual(menu.result.commands.map(x => [x.name,x.kind]),[['clear','command']])
   assert.match(menu.result.commands[0].description,/forgets/); assert.deepEqual(snapshot.result.commands,menu.result.commands)
+  // The page reads the history first and subscribes from there: what it can send has to come on that way too.
+  const from = connect(host), opened = await from.call('subscribe',{...p,cursor:(await from.call('history',{...p,direction:'tail'})).result.page.liveCursor},true)
+  assert.equal(opened.result.type,'batch'); assert.deepEqual(opened.result.commands,menu.result.commands); from.close()
   assert.equal((await c.call('commands',{...p,extra:1})).error.code,'invalid_argument')
   assert.equal((await c.call('commands',{sessionId:'absent-session'})).error.code,'agent_session_ownership_unknown')
   assert.deepEqual((await c.call('hold',{...p,holderId:'pane'})).result,{held:true})

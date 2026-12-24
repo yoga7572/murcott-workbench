@@ -55,6 +55,8 @@ export const reposApi = {
     repoId: string
     hostId?: ExecutionHostId
     wakeWslDistro?: boolean
+    /** What a new workspace is about to start from; '' for the repo's default. Adds `unpushed` to the answer. */
+    startFrom?: string
   }): Promise<BaseRefDefaultResult> => ipcRenderer.invoke('repos:getBaseRefDefault', args),
 
   searchBaseRefs: (args: {

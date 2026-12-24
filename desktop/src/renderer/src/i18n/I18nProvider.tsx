@@ -19,6 +19,7 @@ export function I18nProvider({ children }: { children: ReactNode }): React.JSX.E
   const systemLocale = useLanguageReadiness((state) =>
     uiLanguage === 'system' ? state.detection?.locale : null
   )
+  const awaitingLanguage = useLanguageReadiness((state) => !state.ready)
   const generation = useRef(0)
   // The store keeps unchanged packs by reference, so this changes only when the selected pack's content does.
   const activePack = isPluginUiLanguage(uiLanguage)
@@ -77,5 +78,9 @@ export function I18nProvider({ children }: { children: ReactNode }): React.JSX.E
   }, [uiLanguage, activePack, retryCount, systemLocale])
 
   // initReactI18next already binds useTranslation to this instance.
-  return <TranslationScopeProvider>{children}</TranslationScopeProvider>
+  return (
+    <TranslationScopeProvider awaitingLanguage={awaitingLanguage}>
+      {children}
+    </TranslationScopeProvider>
+  )
 }

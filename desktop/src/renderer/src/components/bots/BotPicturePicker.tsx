@@ -25,6 +25,7 @@ import {
 } from './avatar-generation-capability-store'
 import { rememberGeneratedPicture } from './generated-avatar-descriptions'
 import { CUSTOM_FACE, pictureFaceOrder, type PictureFaceKey } from './bot-picture-face-order'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 /** For the popover's content around a picker: outlined while a picture is dragged over it. */
 export const BOT_PICTURE_DROP_OUTLINE =
@@ -252,24 +253,26 @@ export function BotPicturePicker({
         onUndo?.()
       }}
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="disclosure"
-            size="sm"
-            onClick={() => fileRef.current?.click()}
-          >
-            <ImageUp className="size-3.5" />
-            {t('bots.new.upload', 'Upload')}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={4}>
-          {t('bots.new.pasteHint', 'Paste an image with {{shortcut}}', {
-            shortcut: isMacUserAgent() ? '⌘V' : 'Ctrl+V'
-          })}
-        </TooltipContent>
-      </Tooltip>
+      {isBuilt('bots.pictureUpload') ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="disclosure"
+              size="sm"
+              onClick={() => fileRef.current?.click()}
+            >
+              <ImageUp className="size-3.5" />
+              {t('bots.new.upload', 'Upload')}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4}>
+            {t('bots.new.pasteHint', 'Paste an image with {{shortcut}}', {
+              shortcut: isMacUserAgent() ? '⌘V' : 'Ctrl+V'
+            })}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       {withGenerate ? (
         <Button
           type="button"
@@ -380,7 +383,7 @@ export function BotPicturePicker({
             />
           </BotPictureRowFold>
         ) : null}
-        {uploadLine}
+        {isBuilt('bots.pictureUpload') || withGenerate ? uploadLine : null}
         <input
           ref={fileRef}
           type="file"

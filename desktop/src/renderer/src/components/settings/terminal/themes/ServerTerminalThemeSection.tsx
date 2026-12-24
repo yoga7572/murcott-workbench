@@ -5,12 +5,13 @@ import {
   type HostOwnedSettings
 } from '../../../../../../shared/settings/host-owned-settings'
 import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
-import { TERMINAL_THEME_CATALOG } from '../../../../../../shared/terminal-themes/terminal-theme-catalog'
+import { findTerminalThemeFile } from '../../../../../../shared/terminal-themes/terminal-theme-files'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
 } from '../../../../../../shared/terminal-themes/terminal-theme-defaults'
 import { getAvailableTerminalThemeOptions } from '@/lib/terminal/appearance/terminal-theme'
+import { useTerminalThemeFiles } from '@/lib/terminal/themes/use-terminal-theme-files'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
@@ -104,9 +105,10 @@ export function ServerTerminalThemeSection({
       (isLightTarget ? DEFAULT_TERMINAL_THEME_LIGHT : DEFAULT_TERMINAL_THEME_DARK)
     : ''
 
+  const themeFiles = useTerminalThemeFiles()
   const builtinThemeOptions = useMemo(
-    () => getAvailableTerminalThemeOptions(EMPTY_SERVER_THEME_LOOKUP, [], t),
-    [t]
+    () => getAvailableTerminalThemeOptions(EMPTY_SERVER_THEME_LOOKUP, [], t, themeFiles),
+    [t, themeFiles]
   )
   const themeOptions = useMemo(() => {
     if (!selectedTheme || builtinThemeOptions.some((option) => option.value === selectedTheme)) {
@@ -164,7 +166,7 @@ export function ServerTerminalThemeSection({
     : ''
   // Skip previewing custom, plugin, or newer-host IDs we cannot resolve locally instead of showing a substituted default palette.
   const previewSettings: GlobalSettings | null =
-    values && Object.hasOwn(TERMINAL_THEME_CATALOG, effectivePreviewThemeName)
+    values && findTerminalThemeFile(effectivePreviewThemeName)
       ? {
           ...settings,
           terminalThemeDark: values.terminalThemeDark,

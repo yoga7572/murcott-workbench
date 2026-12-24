@@ -3349,6 +3349,14 @@
           "line_other": "Unsaved edits in {{count}} files will be discarded: {{files}}"
         }
       }
+    },
+    "newWorkspace": {
+      "unpushed": {
+        "included_one": "The new worktree now starts from local {{branch}}, with its {{count}} unpushed commit.",
+        "included_other": "The new worktree now starts from local {{branch}}, with its {{count}} unpushed commits.",
+        "left_one": "Local {{branch}} has {{count}} commit not pushed yet. The new worktree starts from {{base}} and does not include it.",
+        "left_other": "Local {{branch}} has {{count}} commits not pushed yet. The new worktree starts from {{base}} and does not include them."
+      }
     }
   },
   "dashboard": {

@@ -116,7 +116,7 @@ export default function WorkspaceKanbanSettingsMenu({
         <div className="space-y-2 px-1 pb-1">
           {workspaceStatuses.map((status, index) => {
             const meta = getWorkspaceStatusVisualMeta(status, t)
-            const displayLabel = translateWorkspaceBoardStatusLabel(status)
+            const displayLabel = translateWorkspaceBoardStatusLabel(status, t)
             return (
               <div
                 key={status.id}

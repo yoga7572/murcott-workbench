@@ -202,6 +202,25 @@ test('a workspace that is being removed: what was starting is ended too, nothing
   assert.deepEqual([x.see().tabs.length, x.terminals.handles.size], [0, 1])
 })
 
+test('before a workspace is removed: the names of what runs in all its terminals, also one that no tab has', async t => {
+  let list = [{ pid: 7, ppid: 1, pgid: 7, name: '-zsh' }, { pid: 9, ppid: 7, pgid: 9, name: 'npm run dev --token=abc' }, { pid: 11, ppid: 1, pgid: 11, name: 'vim' }]
+  const x = await setup(t, { processes: async () => list }), front = new Map()
+  const { inspect } = x.terminals
+  x.terminals.inspect = async h => ({ ...await inspect(h), ...(front.has(h) ? { foreground: front.get(h) } : {}) })
+  await x.make(); await x.make()
+  const [first] = x.terminals.handles.keys()
+  assert.deepEqual(await x.b.programs(w), { names: [], complete: true })
+  front.set(first, { pid: 9, argv: ['npm'] })
+  const stray = await x.terminals.create({ cwd: '/', labels: { worktree: w.worktree } })
+  front.set(stray.handle, { pid: 11, argv: ['vim'] })
+  assert.deepEqual(await x.b.programs(w), { names: ['npm', 'vim'], complete: true })
+  front.set(stray.handle, null)
+  assert.deepEqual(await x.b.programs(w), { names: ['npm'], complete: false })
+  assert.deepEqual(await x.b.programs({ worktree: 'repo::/tmp/other' }), { names: [], complete: true })
+  list = null
+  assert.deepEqual(await x.b.programs(w), { names: [], complete: false })
+})
+
 test('clearing reaches what the backend keeps: all of it at a prompt, only the past under a program', async t => {
   const x = await setup(t), { terminal } = await x.make(), printed = []
   await assert.rejects(x.call('terminal.clearBuffer', { terminal }), { code: 'not_built' })

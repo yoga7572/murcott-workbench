@@ -1,4 +1,3 @@
-import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -93,7 +92,7 @@ export function useRightSidebarActivityItems({
   const activeWorktreeId = useAppStore((s) =>
     rightSidebarOpen ? selectRightSidebarOwnerWorktreeId(s) : null
   )
-  // Hide Git-only tabs for folder workspaces.
+  // Hide Git-only tabs but source control for folders.
   const activeWorktree = useAppStore((s) =>
     activeWorktreeId ? (s.getKnownWorktreeById(activeWorktreeId) ?? null) : null
   )
@@ -106,7 +105,6 @@ export function useRightSidebarActivityItems({
     (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
-  const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
@@ -198,7 +196,6 @@ export function useRightSidebarActivityItems({
     () =>
       withDistinctPluginPanelNames(
         getVisibleRightSidebarActivityItems(activityItems, {
-          hasProjectOverview,
           isFolder,
           isFolderWorkspace,
           hasRemoteHost,
@@ -210,7 +207,6 @@ export function useRightSidebarActivityItems({
       ),
     [
       activityItems,
-      hasProjectOverview,
       isFolder,
       isFolderWorkspace,
       hasRemoteHost,

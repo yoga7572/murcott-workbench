@@ -132,9 +132,7 @@ export function BotAvatarStatusBadge({
     return null
   }
   const label =
-    status === 'inactive'
-      ? t('bots.row.paused', 'Paused')
-      : getWorktreeStatusLabel(status) || status
+    status === 'inactive' ? t('bots.row.paused', 'Paused') : getWorktreeStatusLabel(status, t)
   const glyph =
     sleeping && QUIET_STATUSES.has(status) ? (
       <Moon className="size-3 text-muted-foreground" />

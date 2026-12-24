@@ -149,22 +149,32 @@ function score(term, file, name) {
   const exact = bare === term || bare.slice(0, bare.lastIndexOf('.')) === term
   return total - 100 - (exact ? 100 : bare.startsWith(term) ? 50 : 0)
 }
-/** `later` are files that come after equally good ones of the others. */
-export function rankFiles(files, query, later = []) {
+/** How well a file fits what was typed: a function of its path, lower is better, null is no match. None when nothing was typed. */
+export function scorer(query) {
   const terms = [...new Set(fold(query.trim()).split(/\s+/).map(term => term.replace(/^(\.\/)+(?=.)/, '')))].filter(Boolean)
-  if (!terms.length) return []
-  const ranked = []
-  for (const [file, handicap] of [...files.map(file => [file, 0]), ...later.map(file => [file, 25])]) {
+  if (!terms.length) return null
+  return file => {
     const whole = fold(file), name = whole.slice(whole.lastIndexOf('/') + 1)
-    let total = handicap
+    let total = 0
     for (const term of terms) {
       const part = score(term, whole, name)
-      if (part === null) { total = null; break }
+      if (part === null) return null
       total += part
     }
-    if (total !== null) ranked.push({ file, total })
+    return total
   }
-  return ranked.sort((a, b) => a.total - b.total || a.file.length - b.file.length || (a.file < b.file ? -1 : 1)).map(row => row.file)
+}
+/** The order of { file, total }: the best first. */
+export const byFit = (a, b) => a.total - b.total || a.file.length - b.file.length || (a.file < b.file ? -1 : 1)
+/** `later` are files that come after equally good ones of the others. */
+export function rankFiles(files, query, later = []) {
+  const fits = scorer(query), ranked = []
+  if (!fits) return ranked
+  for (const [file, handicap] of [...files.map(file => [file, 0]), ...later.map(file => [file, 25])]) {
+    const total = fits(file)
+    if (total !== null) ranked.push({ file, total: total + handicap })
+  }
+  return ranked.sort(byFit).map(row => row.file)
 }
 
 export async function findFiles(git, root, p, options) {

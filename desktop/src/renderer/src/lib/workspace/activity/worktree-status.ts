@@ -1,4 +1,4 @@
-import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { resolveAgentTypeFromTerminalTitle } from '@/components/sidebar/workspace-card/activity/worktree-title-derived-agent-rows'
 import {
   processReadAgent,
@@ -45,37 +45,17 @@ type WorktreeStatusHeuristicOptions = {
   paneForegroundAgentByPaneKey?: Record<string, TitleDerivedPaneForeground>
 }
 
-const STATUS_LABELS: Record<WorktreeStatus, string> = {
-  get active() {
-    return translate('workspace.activity.active', 'Active')
-  },
-  get working() {
-    return translate('workspace.activity.working', 'Working')
-  },
-  get monitoring() {
-    return translate('workspace.activity.monitoring', 'Monitoring background tasks')
-  },
-  get permission() {
-    return translate('workspace.activity.permission', 'Needs permission')
-  },
-  get failed() {
-    return translate('workspace.activity.failed', 'Failed')
-  },
-  get limited() {
-    return translate('workspace.activity.limited', 'Usage limit reached')
-  },
-  get interrupted() {
-    return translate('workspace.activity.interrupted', 'Interrupted')
-  },
-  get unconfirmed() {
-    return translate('workspace.activity.unconfirmed', 'Couldn’t confirm')
-  },
-  get done() {
-    return translate('workspace.activity.done', 'Done')
-  },
-  get inactive() {
-    return translate('workspace.activity.inactive', 'Inactive')
-  }
+const STATUS_LABELS: Record<WorktreeStatus, (t: Translate) => string> = {
+  active: (t) => t('workspace.activity.active', 'Active'),
+  working: (t) => t('workspace.activity.working', 'Working'),
+  monitoring: (t) => t('workspace.activity.monitoring', 'Monitoring background tasks'),
+  permission: (t) => t('workspace.activity.permission', 'Needs permission'),
+  failed: (t) => t('workspace.activity.failed', 'Failed'),
+  limited: (t) => t('workspace.activity.limited', 'Usage limit reached'),
+  interrupted: (t) => t('workspace.activity.interrupted', 'Interrupted'),
+  unconfirmed: (t) => t('workspace.activity.unconfirmed', 'Couldn’t confirm'),
+  done: (t) => t('workspace.activity.done', 'Done'),
+  inactive: (t) => t('workspace.activity.inactive', 'Inactive')
 }
 
 export function getWorktreeStatus(
@@ -248,8 +228,10 @@ function collectProcessReadLeafIdsBySlot(
   return leafIdBySlot
 }
 
-export function getWorktreeStatusLabel(status: WorktreeStatus): string {
-  return STATUS_LABELS[status]
+/** Takes the render's t, not module translate(): React Compiler memoizes this call on its arguments, so
+ *  a word first drawn before the catalog had loaded stayed English. */
+export function getWorktreeStatusLabel(status: WorktreeStatus, t: Translate): string {
+  return STATUS_LABELS[status](t)
 }
 
 /**

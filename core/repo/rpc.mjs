@@ -23,7 +23,7 @@ import { findNested } from './nested.mjs'
 import { confine, isInside } from './paths.mjs'
 import { defaultBase, remoteNames, searchBranches } from './refs.mjs'
 import { searchText } from './search.mjs'
-import { dropAnyway } from './merged.mjs'
+import { dropAnyway, leftBehind } from './merged.mjs'
 import { archiveScript, runArchive } from './archive.mjs'
 import { hooksAt, hooksIn, mustBeDecided, planSetup } from './setup.mjs'
 import { pausedOperation, readStatus, readUpstream } from './status.mjs'
@@ -81,7 +81,9 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   launchDefaults = () => null,
   // Ends what runs in a workspace (its id) or in all of a project ({ repoId }) before that is taken away.
   // While it is held nothing new starts there. It throws when something would not end.
-  vacate = async () => ({ release() {}, forget() {} }) }) {
+  vacate = async () => ({ release() {}, forget() {} }),
+  // The names of the programs `vacate` would end in a workspace (its id), so that the person is told first.
+  programs = async () => ({ names: [], complete: true }) }) {
   const store = openRepoStore(db)
   // Terminals come later than projects, and on some hosts not at all: { open(params, extra) } or null.
   let terminals = null
@@ -146,17 +148,18 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     return { id: worktreeId(repo.id, row.path), root: row.path, git, plain: async () => false }
   }
   /** A method that needs only the folder of the workspace it is about. */
-  const inWorktree = answer => async (p, { signal }) => {
+  const inWorktree = answer => async (p, { signal, partial }) => {
     const place = await findPlace(p?.worktree, { signal })
-    return answer(place.root, p, { signal }, place)
+    return answer(place.root, p, { signal, partial }, place)
   }
   /** One that asks git. In a plain folder it is refused, or answered by `otherwise` where the page has a way to show that. */
   const inRepository = (answer, otherwise = () => { throw notRepository() }) => inWorktree(async (root, p, options, place) =>
     await place.plain() ? otherwise(p, root, options) : answer(place.git, root, p, options, place))
   // A request the page can give up on comes as a subscription: it gets its one answer and stays open.
+  // Before that `partial` can send what is known so far; only to a page that asked for it in `batches`.
   const both = (name, answer) => {
     host.method(name, answer)
-    host.stream(name, async (p, ctx, out) => { out.result(await answer(p, ctx)) })
+    host.stream(name, async (p, ctx, out) => { out.result(await answer(p, p?.batches === true ? { ...ctx, partial: out.result } : ctx)) })
   }
   const describe = (repo, row) => describeWorktree(repo, row, store.meta(repo.id, row.path))
 
@@ -260,7 +263,11 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   both('repo.baseRefDefault', async p => {
     const repo = findRepo(p?.repo)
     if (isPlain(repo)) return { defaultBaseRef: null, remoteCount: 0 }
-    return { defaultBaseRef: await defaultBase(git, repo.path), remoteCount: (await remoteNames(git, repo.path)).length }
+    // `startFrom`: what a new workspace is about to start from, '' for the project's own choice.
+    const start = typeof p.startFrom === 'string' && await resolveBase(git, repo, p.startFrom).catch(() => null)
+    const unpushed = start && await leftBehind(git, repo.path, start.ref)
+    return { defaultBaseRef: await defaultBase(git, repo.path), remoteCount: (await remoteNames(git, repo.path)).length,
+      ...(unpushed ? { unpushed } : {}) }
   })
   both('repo.searchRefs', (p, ctx) => {
     const repo = findRepo(p?.repo)
@@ -474,7 +481,9 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   both('git.atRiskLocalFiles', async (p, ctx) => {
     const { repo, row } = await findWorktree(p?.worktree, { signal: ctx?.signal })
     if (isPlain(repo)) throw folderProject('git ignores nothing in it')
-    return atRisk(git, row.path, repo.path, { signal: ctx?.signal })
+    const [lost, running] = await Promise.all([atRisk(git, row.path, repo.path, { signal: ctx?.signal }),
+      programs(worktreeId(repo.id, row.path)).catch(() => ({ names: [], complete: false }))])
+    return { ...lost, ...(running.names.length || !running.complete ? { running } : {}) }
   })
   // The page names the workspace that is gone; what is left of it is the branch.
   host.method('worktree.forceDeleteBranch', async p => {
@@ -516,9 +525,9 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   // Searching and listing. What .gitignore leaves out stays out, but opening a file by name can ask for it.
   // A plain folder has no such list; there the folders tools keep for themselves are left out.
   // A folder the person opened can hold any number of files, a bot's own holds few.
-  const inListing = answer => inWorktree(async (root, p, { signal }, { id, git, plain, crawler }) => {
+  const inListing = answer => inWorktree(async (root, p, { signal, partial }, { id, git, plain, crawler }) => {
     const folder = await plain()
-    return answer(git, root, p, { signal, plain: folder, folder: limits.folder, ...(folder && crawler ? { crawler } : {}) }, id)
+    return answer(git, root, p, { signal, partial, plain: folder, folder: limits.folder, ...(folder && crawler ? { crawler } : {}) }, id)
   })
   both('files.search', inListing((git, root, p, options) => searchText(git, root, p, { ...options, timeout: limits.searchTimeout })))
   const paged = answer => inListing(async (git, root, p, options, id) => ({ worktree: id, rootPath: root, ...await answer(git, root, p, options) }))

@@ -234,7 +234,8 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     entryRequest: modalPaths.entryRequest,
     selectedHostId: hostSelection.selectedHostId,
     showRefusal: windowsDrive.showRefusal,
-    setCloneUrl: changeCloneUrl
+    setCloneUrl: changeCloneUrl,
+    setCreateName: createRepo.setCreateName
   })
   // Apply dropped paths after host reset so the switch cannot erase them.
   const { browseWslHost, prefilledServerPath, clearPrefilledServerPath } = useAddRepoWslHostPaths({

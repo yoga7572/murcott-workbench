@@ -42,8 +42,8 @@ export function agentChildRowMessageLine(
 }
 
 /** The row's name, or its state when the child reported none. */
-export function agentChildRowName(row: AgentChildRowModel): string {
-  return sharedAgentChildRowName(row, agentStateLabel)
+export function agentChildRowName(row: AgentChildRowModel, t: Translate = translate): string {
+  return sharedAgentChildRowName(row, (state) => agentStateLabel(state, t))
 }
 
 /** `t` also makes React Compiler recompute the line when the UI language changes. */
@@ -52,5 +52,5 @@ export function agentChildRowText(
   now: number,
   t: Translate
 ): AgentChildRowText {
-  return agentChildRowLeadTrail(agentChildRowName(row), agentChildRowDetailText(row, now, t))
+  return agentChildRowLeadTrail(agentChildRowName(row, t), agentChildRowDetailText(row, now, t))
 }

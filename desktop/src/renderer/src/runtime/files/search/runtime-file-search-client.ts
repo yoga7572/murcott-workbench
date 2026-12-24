@@ -24,6 +24,7 @@ import {
   searchLegacyQuickOpenInventory,
   validateLegacyQuickOpenRecentCandidates
 } from './runtime-legacy-quick-open-inventory'
+import { searchPartsRequest } from './runtime-file-search-parts'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { translate } from '@/i18n/i18n'
@@ -38,7 +39,9 @@ function quickOpenRemoteUpdateRequiredMessage(): string {
 export async function searchRuntimeFiles(
   context: RuntimeFileOperationArgs,
   options: SearchOptions,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Gets the files of each part as it is found; the promise settles with the whole result. */
+  onPart?: (part: SearchResult) => void
 ): Promise<SearchResult> {
   throwIfSignalAborted(signal)
   if (getRuntimeFileSearchRejectedField(options)) {
@@ -66,14 +69,16 @@ export async function searchRuntimeFiles(
     }
   }
   const { rootPath: _rootPath, searchLane: _searchLane, ...runtimeOptions } = options
+  const parts = searchPartsRequest(onPart, signal)
   return callRuntimeRpc<SearchResult>(
     target,
     'files.search',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...runtimeOptions
+      ...runtimeOptions,
+      ...parts.params
     },
-    { timeoutMs: 15_000, signal }
+    { timeoutMs: 15_000, signal, ...parts.options }
   )
 }
 

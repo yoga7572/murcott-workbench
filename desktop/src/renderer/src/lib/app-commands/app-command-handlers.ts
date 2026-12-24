@@ -274,7 +274,7 @@ export function createAppCommandHandlers(
         if (activeView === 'settings' || !store.repos.some((repo) => isGitRepoKind(repo))) {
           return false
         }
-        return claim('view.tasks', () => store.openTaskPage())
+        return isBuilt('page.tasks') && claim('view.tasks', () => store.openTaskPage())
       }
     ],
     [

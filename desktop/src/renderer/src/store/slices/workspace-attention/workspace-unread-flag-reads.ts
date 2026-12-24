@@ -1,3 +1,4 @@
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -16,6 +17,25 @@ export function folderRowToMark(
   folderWorkspaceId: string
 ): FolderWorkspace | undefined {
   return folderRowOnHost(state, folderWorkspaceId, onScreenHostId(state, worktreeId))
+}
+
+/** The flag of the row that news in this workspace marks, and that row's host; undefined without a row. */
+export function flaggedRow(
+  state: AppState,
+  worktreeId: string
+): { isUnread: boolean | undefined; hostId: ExecutionHostId | null } {
+  const workspaceScope = parseWorkspaceKey(worktreeId)
+  const folderRow =
+    workspaceScope?.type === 'folder'
+      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId)
+      : undefined
+  const row = folderRow ?? findKnownWorktreeById(state, worktreeId)
+  return {
+    isUnread: row && Boolean(row.isUnread),
+    hostId: folderRow
+      ? getFolderWorkspaceHostId(folderRow, state.projectGroups)
+      : getResolvedExecutionHostIdForWorktree(state, worktreeId)
+  }
 }
 
 /** The folder row on `host`, or the first same-id row when no host is named. */

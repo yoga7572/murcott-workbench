@@ -40,6 +40,7 @@ export function useComposerExternalSync(target: ComposerTargetState): ComposerEx
     selectedRepo: target.runtimeTargetSelection.selectedRepo,
     selectedRepoConnectionId: target.runtimeTargetSelection.selectedRepoConnectionId,
     selectedRepoGitHubSourceContext: target.sourceContextState.selectedRepoGitHubSourceContext,
+    selectedRepoHookContextKey: target.runtimeTargetSelection.selectedRepoHookContextKey,
     selectedRepoIsGit: target.runtimeTargetSelection.selectedRepoIsGit,
     selectedRepoSshStatus: target.runtimeTargetSelection.selectedRepoSshStatus,
     setLinkDebouncedQuery: target.asyncComposerState.setLinkDebouncedQuery,

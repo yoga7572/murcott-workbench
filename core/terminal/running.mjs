@@ -2,6 +2,7 @@
 // true, false or null; null is "cannot be told", and is never to be read as false.
 // `fact` is what inspect() in herdr.mjs says; `list` is what processes() below says, or null.
 import { execFile } from 'node:child_process'
+import { statSync } from 'node:fs'
 import { basename } from 'node:path'
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh', 'nu', 'xonsh', 'elvish', 'pwsh'])
@@ -53,4 +54,25 @@ export function holdsWork(fact, list, { agent = null } = {}) {
   if (front !== own) return !atPrompt(argv)
   if (!agent) return isShell(fact.argv?.[0]) && !isShell(argv[0])
   return list ? beside(list, own).some(p => nameOf(p.name) !== agent) : null
+}
+
+// A program's name and nothing else. One that writes its own title (npm, redis) has its arguments in the
+// name ps gives, so a path ends where the file does, and any other name at its first space.
+function programName(name) {
+  const words = String(name).trim().split(' ')
+  if (name.startsWith('/')) for (let n = 1; n <= words.length; n++) {
+    const file = words.slice(0, n).join(' ')
+    try { if (statSync(file).isFile()) return basename(file) } catch {}
+  }
+  return nameOf(words[0])
+}
+// The names of the programs that hold this terminal now, the CLI of an agent's among them; [] for a shell
+// that waits for a command. As above, a job sent to the background is not seen. Null: cannot be told.
+export function programsIn(fact, list) {
+  if (fact?.alive === false) return []
+  const front = pidOf(fact?.foreground), argv = fact?.foreground?.argv, at = front !== null && list?.find(p => p.pid === front)
+  if (fact?.alive !== true || !at) return null
+  const names = list.filter(p => p.pgid === at.pgid && !isShell(p.name)).map(p => programName(p.name))
+  if (names.length) return [...new Set(names)]
+  return argv?.length ? atPrompt(argv) ? [] : [nameOf(at.name)] : null
 }

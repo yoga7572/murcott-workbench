@@ -176,9 +176,54 @@ test('before a deletion: ignored files kept nowhere else, and commits that were 
   commit(one.path, 'c.txt')
   assert.equal((await ask()).unpushed, undefined)
   withRemote(it)
-  assert.deepEqual((await ask()).unpushed, { count: 1, branch: true })
+  const id = place.git(one.path, 'rev-parse', '--short', 'HEAD')
+  assert.deepEqual((await ask()).unpushed, { count: 1, branch: true, commits: [{ id, subject: 'c.txt' }] })
   place.git(one.path, 'push', '-q', 'origin', 'one')
   assert.equal((await ask()).unpushed, undefined)
+})
+
+test('before a deletion: the newest ten commits that were never pushed are named, and all are counted', async t => {
+  const it = await opened(t), { create, commit, page } = it
+  withRemote(it)
+  const one = (await create('one', { baseBranch: 'origin/main' })).worktree
+  for (let n = 1; n <= 12; n++) commit(one.path, `c${n}.txt`)
+  const { unpushed } = await page.ask('git.atRiskLocalFiles', { worktree: 'id:' + one.id })
+  assert.equal(unpushed.count, 12)
+  assert.deepEqual(unpushed.commits.map(c => c.subject), [12, 11, 10, 9, 8, 7, 6, 5, 4, 3].map(n => `c${n}.txt`))
+})
+
+test('before a deletion: the programs it would end are named, and where that cannot be told it is said', async t => {
+  let answer = { names: [], complete: true }
+  const asked = [], it = await opened(t, { programs: async id => { asked.push(id); return typeof answer === 'function' ? answer() : answer } })
+  const one = (await it.create('one')).worktree, ask = async () => (await it.page.ask('git.atRiskLocalFiles', { worktree: 'id:' + one.id })).running
+  assert.equal(await ask(), undefined)
+  assert.deepEqual(asked, [one.id])
+  answer = { names: ['claude', 'node'], complete: true }
+  assert.deepEqual(await ask(), answer)
+  answer = () => { throw new Error('the backend is away') }
+  assert.deepEqual(await ask(), { names: [], complete: false })
+})
+
+test('a workspace about to start from a remote branch: what the local one has beyond it is said', async t => {
+  const it = await opened(t), { place, root, repo, commit, create, page, set } = it
+  withRemote(it)
+  const ask = async startFrom => (await page.ask('repo.baseRefDefault', { repo: repo.id, startFrom })).unpushed
+  assert.equal(await ask(''), undefined)
+  commit(root, 'mine.txt'); commit(root, 'more.txt')
+  const behind = { base: 'origin/main', branch: 'main', ref: 'refs/heads/main', count: 2 }
+  assert.deepEqual(await ask(''), behind)
+  assert.deepEqual(await ask('origin/main'), behind)
+  // Only asked for by a page that is about to make one.
+  assert.equal('unpushed' in await page.ask('repo.baseRefDefault', { repo: repo.id }), false)
+  // From the local branch it has them, and there is nothing to say.
+  assert.equal(await ask(behind.ref), undefined)
+  assert.equal(existsSync((await create('with', { baseBranch: behind.ref })).worktree.path + '/more.txt'), true)
+  assert.equal(existsSync((await create('without', { baseBranch: behind.base })).worktree.path + '/more.txt'), false)
+  await set({ worktreeBaseRef: 'main' })
+  assert.equal(await ask(''), undefined)
+  assert.equal(await ask('none-such'), undefined)
+  place.git(root, 'push', '-q', '--force', 'origin', 'main')
+  assert.equal(await ask('origin/main'), undefined)
 })
 
 /** Stands in for the tab book: remembers what it was asked to open. */

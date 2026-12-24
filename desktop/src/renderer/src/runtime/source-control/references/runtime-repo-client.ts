@@ -1,4 +1,7 @@
-import type { BaseRefSearchResult } from '../../../../../shared/repository/repo-types'
+import type {
+  BaseRefSearchResult,
+  UnpushedBehindBase
+} from '../../../../../shared/repository/repo-types'
 import { legacyBaseRefSearchResult } from '../../../../../shared/worktree/base-refs/base-ref-search-result'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../../rpc/targets/runtime-client-target'
@@ -20,26 +23,29 @@ export type RuntimeRepoBaseRefDefault = {
   defaultBaseRef: string | null
   remoteCount: number
   refusedWslDistro?: string
+  unpushed?: UnpushedBehindBase
 }
 
 export async function getRuntimeRepoBaseRefDefault(
   hostId: ExecutionHostId,
   repoId: string,
   /** A user act (the picker's Retry): it may start this machine's stopped WSL distro. */
-  options: { wakeWslDistro?: boolean } = {}
+  options: { wakeWslDistro?: boolean; startFrom?: string } = {}
 ): Promise<RuntimeRepoBaseRefDefault> {
   const target = repoHostTarget(hostId)
+  const startFrom = options.startFrom === undefined ? {} : { startFrom: options.startFrom }
   if (target.kind !== 'environment') {
     return window.api.repos.getBaseRefDefault({
       repoId,
       hostId,
+      ...startFrom,
       ...(options.wakeWslDistro ? { wakeWslDistro: true } : {})
     })
   }
   return callRuntimeRpc<RuntimeRepoBaseRefDefault>(
     target,
     'repo.baseRefDefault',
-    { repo: repoId },
+    { repo: repoId, ...startFrom },
     { timeoutMs: 15_000 }
   )
 }

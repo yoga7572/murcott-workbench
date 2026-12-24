@@ -4,6 +4,11 @@ import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
 import { getDefaultNativeChatSettings } from './default-native-chat-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT
+} from '../terminal-themes/terminal-theme-defaults'
+import { DEFAULT_TERMINAL_FONT_SIZE } from '../terminal/appearance/terminal-font-size-default'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
 import { getDefaultTerminalQuickCommands } from '../terminal/quick-commands/terminal-quick-commands'
 import { TASK_PROVIDERS } from '../work-items/task-providers'
@@ -82,7 +87,7 @@ export function buildDefaultSettings(args: {
     primarySelectionMiddleClickPasteDefaultedForLinux: args.primarySelectionDefaultedForLinux,
     primarySelectionMiddleClickPasteDefaultedForTerminalDefaults:
       args.primarySelectionMiddleClickPaste,
-    terminalFontSize: 14,
+    terminalFontSize: DEFAULT_TERMINAL_FONT_SIZE,
     terminalFontFamily: args.terminalFontFamily,
     terminalFontWeight: args.terminalFontWeight,
     terminalFontWeightWindowsRegular: args.terminalFontWeightWindowsRegular,
@@ -102,11 +107,11 @@ export function buildDefaultSettings(args: {
     terminalCursorStyle: 'block',
     terminalCursorStyleDefaultedToBlock: true,
     terminalCursorBlink: true,
-    terminalThemeDark: 'Ghostty Default Style Dark',
+    terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,
     terminalDividerColorDark: '#3f3f46',
     terminalUseSeparateLightTheme: true,
     terminalColorOverridesSplit: true,
-    terminalThemeLight: 'Builtin Tango Light',
+    terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
     claudeCodeThemeSync: false,
     terminalCustomThemes: [],
     terminalDividerColorLight: '#d4d4d8',

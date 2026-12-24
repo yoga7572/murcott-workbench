@@ -1,11 +1,18 @@
-import { getTheme, getThemeNames } from './terminal-themes-data'
+import './terminal-themes-data'
+import { getOfferedTerminalThemes } from '../../../../../shared/terminal-themes/terminal-theme-files'
 import {
+  inferTerminalThemeMode,
   makeCustomTerminalThemeSelection,
   normalizeTerminalCustomThemes,
   terminalCustomThemeToXtermTheme
 } from '../../../../../shared/terminal-themes/terminal-custom-themes'
+import type { TerminalThemeFiles } from '../../../../../shared/terminal-themes/terminal-theme-file'
 import type { TerminalCustomTheme } from '../../../../../shared/terminal-themes/terminal-custom-themes'
-import { resolveTerminalPalette } from '../../../../../shared/terminal-themes/terminal-theme-selection'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT,
+  resolveTerminalPalette
+} from '../../../../../shared/terminal-themes/terminal-theme-selection'
 import type { TerminalPaletteSettings } from '../../../../../shared/terminal-themes/terminal-theme-selection'
 import {
   disambiguatedContentPluginNames,
@@ -22,8 +29,10 @@ import {
   type ForcedColorsPalette
 } from './forced-colors-terminal-theme'
 import { resolveTerminalMinimumContrastRatio } from '../../../../../shared/terminal-themes/terminal-contrast-correction'
-
-export const BUILTIN_TERMINAL_THEME_NAMES = getThemeNames()
+import {
+  MIN_TERMINAL_CONTRAST_RATIO,
+  normalizeTerminalMinimumContrastRatio
+} from '../../../../../shared/terminal-themes/terminal-minimum-contrast-settings'
 
 export const DEFAULT_TERMINAL_DIVIDER_DARK = '#3f3f46'
 export const DEFAULT_TERMINAL_DIVIDER_LIGHT = '#d4d4d8'
@@ -36,12 +45,20 @@ export type EffectiveTerminalAppearance = {
   theme: ITheme | null
   systemPrefersDark: boolean
   forcedColors: boolean
+  fromThemeFile: boolean
 }
+
+/** What decides how far xterm may lift a text colour off its background. */
+export type TerminalContrastAppearance = Pick<
+  EffectiveTerminalAppearance,
+  'mode' | 'forcedColors' | 'fromThemeFile'
+>
 
 export type TerminalThemeOption = {
   value: string
   label: string
-  group: 'built-in' | 'imported' | 'plugin'
+  /** `built-in` came with Murcott, `own` is a file in the person's themes folder. */
+  group: 'built-in' | 'own' | 'imported' | 'plugin'
   sourceLabel?: string
   mode?: TerminalCustomTheme['mode']
   previewTheme: ITheme | null
@@ -57,14 +74,18 @@ export function getSystemPrefersDark(): boolean {
 export function getAvailableTerminalThemeOptions(
   settings: Pick<GlobalSettings, 'terminalCustomThemes' | 'terminalPluginPalettes'>,
   pluginThemes: readonly PluginTerminalThemeRegistration[] = [],
-  t?: Translate
+  t?: Translate,
+  files?: TerminalThemeFiles
 ): TerminalThemeOption[] {
-  const builtinOptions = BUILTIN_TERMINAL_THEME_NAMES.map((name) => ({
-    value: name,
-    label: name,
-    group: 'built-in' as const,
-    previewTheme: getTheme(name)
-  }))
+  const fileOptions = getOfferedTerminalThemes(files)
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .map(({ name, place, colors }) => ({
+      value: name,
+      label: name,
+      group: place === 'own' ? ('own' as const) : ('built-in' as const),
+      mode: inferTerminalThemeMode(colors.background),
+      previewTheme: colors
+    }))
   const customOptions = normalizeTerminalCustomThemes(settings.terminalCustomThemes).map(
     (theme) => ({
       value: makeCustomTerminalThemeSelection(theme.id),
@@ -78,7 +99,7 @@ export function getAvailableTerminalThemeOptions(
   )
   const labels = disambiguatedPluginContentLabels(
     pluginThemes,
-    [...builtinOptions, ...customOptions].map((option) => option.label),
+    [...fileOptions, ...customOptions].map((option) => option.label),
     t
   )
   const pluginNames = disambiguatedContentPluginNames(pluginThemes, t)
@@ -90,7 +111,24 @@ export function getAvailableTerminalThemeOptions(
     mode: theme.mode,
     previewTheme: theme.terminal
   }))
-  return [...builtinOptions, ...customOptions, ...pluginOptions]
+  return [...fileOptions, ...customOptions, ...pluginOptions]
+}
+
+/**
+ * The option a slot's picker shows as chosen: what the terminals are drawn with. A name no file has,
+ * such as one from an earlier release, is drawn as the default. The choice itself stays as it was made,
+ * so a file that comes back is used again.
+ */
+export function shownTerminalThemeSelection(
+  selection: string,
+  options: readonly TerminalThemeOption[],
+  slot: 'dark' | 'light'
+): string {
+  return selection.startsWith('plugin:') || options.some(({ value }) => value === selection)
+    ? selection
+    : slot === 'dark'
+      ? DEFAULT_TERMINAL_THEME_DARK
+      : DEFAULT_TERMINAL_THEME_LIGHT
 }
 
 export function resolveEffectiveTerminalAppearance(
@@ -110,7 +148,7 @@ export function resolveEffectiveTerminalAppearance(
   forcedColors: ForcedColorsPalette | null = getForcedColorsPalette()
 ): EffectiveTerminalAppearance {
   // Why: forced colors pick the mode from the OS canvas and drop plugin palettes; ANSI stays.
-  const { mode, useLightVariant, themeName, theme } = resolveTerminalPalette(
+  const { mode, useLightVariant, themeName, theme, fromThemeFile } = resolveTerminalPalette(
     forcedColors
       ? {
           ...settings,
@@ -131,17 +169,22 @@ export function resolveEffectiveTerminalAppearance(
     dividerColor,
     theme: forcedColors ? withForcedColors(theme, forcedColors) : theme,
     systemPrefersDark,
-    forcedColors: forcedColors !== null
+    forcedColors: forcedColors !== null,
+    fromThemeFile
   }
 }
 
+/** Without a setting a theme file is drawn in its own colours; other palettes keep the automatic floor. */
 export function resolveAppearanceMinimumContrastRatio(
-  appearance: Pick<EffectiveTerminalAppearance, 'mode' | 'forcedColors'>,
+  appearance: TerminalContrastAppearance,
   background: string | undefined,
   override: unknown
 ): number {
-  return appearance.forcedColors
-    ? FORCED_COLORS_MINIMUM_CONTRAST_RATIO
+  if (appearance.forcedColors) {
+    return FORCED_COLORS_MINIMUM_CONTRAST_RATIO
+  }
+  return appearance.fromThemeFile
+    ? (normalizeTerminalMinimumContrastRatio(override) ?? MIN_TERMINAL_CONTRAST_RATIO)
     : resolveTerminalMinimumContrastRatio(background, appearance.mode, override)
 }
 

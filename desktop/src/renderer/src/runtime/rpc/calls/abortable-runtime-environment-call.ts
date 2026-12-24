@@ -24,7 +24,9 @@ export async function callAbortableRuntimeEnvironment(
   expectedEnvironmentRuntimeId?: string,
   background?: boolean,
   wake?: boolean,
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  /** Sees each good answer first; true means more is coming, so the request stays open. */
+  onInterim?: (result: unknown) => boolean
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (signal.aborted) {
     throw createRuntimeRpcAbortError()
@@ -75,7 +77,13 @@ export async function callAbortableRuntimeEnvironment(
           ...(wake ? { wake: true } : {})
         },
         {
-          onResponse: (response) => finish(() => resolve(response)),
+          onResponse: (response) => {
+            // Nothing that still arrives after the end is shown.
+            if (!settled && response.ok && onInterim?.(response.result)) {
+              return
+            }
+            finish(() => resolve(response))
+          },
           onError: (error) => finish(() => reject(new Error(error.message))),
           onClose: () =>
             finish(() => reject(new Error(`Runtime request closed before ${method} completed`)))

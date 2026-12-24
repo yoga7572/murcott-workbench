@@ -2,7 +2,8 @@ import { toast } from 'sonner'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionQueuedMessage,
-  AgentSessionQueuedMessageDeleteResult
+  AgentSessionQueuedMessageDeleteResult,
+  AgentSessionQueuedMessagesResumeResult
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { StructuredAgentSessionOptimisticMessage } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { handedOffQueuedMessageIds } from '../../../../../shared/agent-session/view/structured-agent-session-draft-hand-off'
@@ -178,6 +179,27 @@ export function alreadySentQueuedMessageNotice(): void {
   toast.error(
     translate('components.native-chat.queuedMessages.alreadySent', 'This message was already sent.')
   )
+}
+
+/** Whether the queue goes on; where it was paused anew during the press, the person is told. */
+export async function resumeQueuedMessages(
+  mutate: StructuredAgentSessionMutate,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  const result = await mutate<AgentSessionQueuedMessagesResumeResult>(
+    'agentSession.queuedMessagesResume',
+    'agentSession.queuedMessagesResume',
+    {}
+  )
+  if (result?.pausedAgain && isCurrent()) {
+    toast.error(
+      translate(
+        'components.native-chat.queuedMessages.pausedAgain',
+        'Something went wrong again just now. Read the reason, then press Resume once more.'
+      )
+    )
+  }
+  return result?.resumed === true
 }
 
 export async function sendQueuedMessageCard(args: {

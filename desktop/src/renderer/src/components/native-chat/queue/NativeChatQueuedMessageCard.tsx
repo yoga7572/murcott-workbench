@@ -92,6 +92,10 @@ export function queuedMessageCardCaption(
       }
       return t('components.native-chat.queuedMessages.paused', 'Paused')
     case 'sending':
+      // This pane's own send to the host stays quiet; the host's send to the CLI is what is waited for.
+      return card.state === 'sending'
+        ? t('components.native-chat.queuedMessages.sendingNow', 'Sending…')
+        : null
     case 'turn':
     case 'queue-paused':
       // Plainly queued; a paused queue's header row carries the why.
@@ -223,7 +227,8 @@ export function NativeChatQueuedMessageCard({
       </p>
     ) : null
   const editable = card.hold !== 'sending' && !card.notEditable && onEdit !== undefined
-  const toolCount = editable ? 2 : 1
+  // The host is typing it into the CLI: nothing can be done to it any more.
+  const toolCount = card.state === 'sending' ? 0 : editable ? 2 : 1
   const toolStyle: React.CSSProperties & {
     '--queued-tools-mask': string
     '--queued-tools-width': string

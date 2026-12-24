@@ -13,6 +13,7 @@ import { homeOf, placesOf } from './home.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../..')
 const env = process.env
+const icon = path.join(repo, 'web/icon-512.png')
 const hidden = env.MURCOTT_WINDOW_HIDDEN === '1'
 const stateDir = env.MURCOTT_WINDOW_STATE ?? placesOf(homeOf(env)).window
 mkdirSync(stateDir, { recursive: true, mode: 0o700 })
@@ -99,10 +100,13 @@ async function open() {
     })
   }
 
+  // A title bar on macOS has no picture; the Dock and Cmd+Tab have this one instead of Electron's.
+  app.dock?.setIcon(icon)
   window = new BrowserWindow({
     width: 1440,
     height: 900,
     title: 'Murcott',
+    icon,
     show: !hidden,
     webPreferences: { backgroundThrottling: !hidden, spellcheck: false, preload: path.join(here, 'preload.cjs') }
   })

@@ -19,36 +19,28 @@ import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentatio
 const PR_GROUP_META: Record<
   PRGroupKey,
   {
-    label: string
+    label: (t: Translate) => string
     icon: React.ComponentType<{ className?: string }>
     tone: string
   }
 > = {
   done: {
-    get label() {
-      return translate('auto.components.sidebar.worktree.list.groups.5076efc3d2', 'Done')
-    },
+    label: (t) => t('auto.components.sidebar.worktree.list.groups.5076efc3d2', 'Done'),
     icon: ConductorDoneIcon,
     tone: 'text-workspace-status-done'
   },
   'in-review': {
-    get label() {
-      return translate('auto.components.sidebar.worktree.list.groups.6798dc7c94', 'In review')
-    },
+    label: (t) => t('auto.components.sidebar.worktree.list.groups.6798dc7c94', 'In review'),
     icon: ConductorReviewIcon,
     tone: 'text-workspace-status-review'
   },
   'in-progress': {
-    get label() {
-      return translate('auto.components.sidebar.worktree.list.groups.7c2f009786', 'In progress')
-    },
+    label: (t) => t('auto.components.sidebar.worktree.list.groups.7c2f009786', 'In progress'),
     icon: ConductorProgressIcon,
     tone: 'text-workspace-status-progress'
   },
   closed: {
-    get label() {
-      return translate('auto.components.sidebar.worktree.list.groups.682ed5d551', 'Closed')
-    },
+    label: (t) => t('auto.components.sidebar.worktree.list.groups.682ed5d551', 'Closed'),
     icon: CircleX,
     tone: 'text-zinc-600 dark:text-zinc-300'
   }
@@ -94,7 +86,7 @@ type SidebarHeaderVisual = {
 export function getSidebarHeaderVisual(
   icon: SidebarHeaderIcon,
   workspaceStatuses: readonly WorkspaceStatusDefinition[],
-  t?: Translate
+  t: Translate = translate
 ): SidebarHeaderVisual {
   switch (icon.kind) {
     case 'pinned':
@@ -105,8 +97,10 @@ export function getSidebarHeaderVisual(
       return OTHER_WINDOWS_GROUP_META
     case 'project':
       return PROJECT_GROUP_META
-    case 'pr-status':
-      return PR_GROUP_META[icon.prGroup]
+    case 'pr-status': {
+      const meta = PR_GROUP_META[icon.prGroup]
+      return { ...meta, label: meta.label(t) }
+    }
     case 'workspace-status': {
       const { icon: statusIcon, tone } = getWorkspaceStatusVisualMeta(
         workspaceStatuses.find((status) => status.id === icon.status) ?? icon.status,

@@ -3,7 +3,6 @@ import { useContext, useState } from 'react'
 import {
   Activity,
   BookOpen,
-  Bot as BotIcon,
   Brain,
   Eye,
   Laptop,
@@ -11,7 +10,6 @@ import {
   Plug,
   Server,
   Share2,
-  Shield,
   Smile,
   Trash2,
   Users,
@@ -23,8 +21,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
-import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
@@ -38,7 +34,6 @@ import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-settin
 import { BotNameInlineEdit } from '../BotNameInlineEdit'
 import { BotPictureButton } from '../BotPictureButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
-import { botAgentLabel } from '../bot-presentation'
 import {
   countValue,
   lookAroundValue,
@@ -57,6 +52,7 @@ import type { BotSettingsPage } from './bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { BotSetupRows } from './BotSetupRows'
 import { appStoreActions } from '@/store/actions'
 import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
@@ -238,6 +234,8 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
   )
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   const muteLabel = t('settings.bots.muteNotifications', 'Mute notifications')
+  const switches = useBotNotificationToggles(bot)
+  const toggles = isBuilt('bots.notifyWhich') ? switches : []
   return (
     <SettingsInsetGroup title={t('settings.bots.notifications', 'Notifications')}>
       <SettingsInsetRow
@@ -255,7 +253,7 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
           />
         }
       />
-      {useBotNotificationToggles(bot).map((toggle) => (
+      {toggles.map((toggle) => (
         <SettingsInsetRow
           key={toggle.key}
           title={toggle.label}
@@ -294,9 +292,6 @@ export function BotSettingsRoot({
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerName(bot)
-  const agent = botAgentLabel(bot.agent)
-  const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
-  const permissionValue = useBotPermissionRowValue(bot, computer)
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
@@ -351,20 +346,7 @@ export function BotSettingsRoot({
         </div>
       </div>
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
-        <SettingsInsetRow
-          icon={<BotIcon />}
-          title={t('bots.settingsView.agent', 'Agent and model')}
-          value={model ? `${agent} · ${model}` : agent}
-          page="agent"
-          onOpen={() => open('agent')}
-        />
-        <SettingsInsetRow
-          icon={<Shield />}
-          title={t('settings.bots.permissions', 'Permissions')}
-          value={permissionValue}
-          page="permissions"
-          onOpen={() => open('permissions')}
-        />
+        {isBuilt('bots.setup') ? <BotSetupRows bot={bot} computer={computer} open={open} /> : null}
         <SettingsInsetRow
           icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
           title={t('bots.settingsView.computer', 'Computer')}
@@ -384,15 +366,15 @@ export function BotSettingsRoot({
           }
         />
       </SettingsInsetGroup>
-      <SettingsInsetGroup>
-        <BotProjectBindingGroup bot={bot} update={update} />
-      </SettingsInsetGroup>
+      {isBuilt('bots.project') ? (
+        <SettingsInsetGroup>
+          <BotProjectBindingGroup bot={bot} update={update} />
+        </SettingsInsetGroup>
+      ) : null}
       {isBuilt('bots.schedule') && tidyUpSupported(bot.agent) ? (
         <ScheduleGroup bot={bot} update={update} open={open} />
       ) : null}
-      <SettingsInsetGroup>
-        <BotItemsSettingsGroup bot={bot} update={update} />
-      </SettingsInsetGroup>
+      {isBuilt('bots.itemsStale') ? <BotItemsSettingsGroup bot={bot} update={update} /> : null}
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       {ACCESS_ROWS.some((id) => isBuilt(id)) ? <AccessGroup bot={bot} open={open} /> : null}
       {isBuilt('bots.share') ? <BotSharingGroup bot={bot} open={open} /> : null}

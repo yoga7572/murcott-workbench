@@ -22,6 +22,7 @@ import {
   SettingsSwitchRow
 } from '../../form-controls/SettingsFormControls'
 import { ThemePicker } from './TerminalThemePicker'
+import { TerminalThemeFolderNote } from './TerminalThemeFolderNote'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
@@ -31,9 +32,11 @@ import { WarpThemeImportButton } from './WarpThemeImportButton'
 import { YamlThemeImportButton } from './YamlThemeImportButton'
 import {
   getAvailableTerminalThemeOptions,
-  resolveEffectiveTerminalAppearance
+  resolveEffectiveTerminalAppearance,
+  shownTerminalThemeSelection
 } from '@/lib/terminal/appearance/terminal-theme'
 import type { TerminalThemeOption } from '@/lib/terminal/appearance/terminal-theme'
+import { useFreshTerminalThemeFiles } from '@/lib/terminal/themes/use-terminal-theme-files'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
@@ -115,15 +118,25 @@ export function TerminalThemeCatalogSection({
     rememberTerminalThemeTarget(nextTarget)
     setTargetState(nextTarget)
   }
+  const themeFiles = useFreshTerminalThemeFiles()
   const pluginTerminalThemes = usePluginTerminalThemes()
-  const themeOptions = getAvailableTerminalThemeOptions(settings, pluginTerminalThemes, t)
+  const themeOptions = getAvailableTerminalThemeOptions(
+    settings,
+    pluginTerminalThemes,
+    t,
+    themeFiles
+  )
   const isLightTarget = target === 'light'
   const matchDarkMode = !settings.terminalUseSeparateLightTheme
   const lightModeMatchesDark = isLightTarget && matchDarkMode
   const showCustomControls = !lightModeMatchesDark
   // Light mode that matches dark paints the dark slot, so its overrides are the ones the preview shows.
   const advancedContent = renderAdvancedContent?.(lightModeMatchesDark ? 'dark' : target)
-  const selectedTheme = isLightTarget ? settings.terminalThemeLight : settings.terminalThemeDark
+  const selectedTheme = shownTerminalThemeSelection(
+    isLightTarget ? settings.terminalThemeLight : settings.terminalThemeDark,
+    themeOptions,
+    target
+  )
   const deleteImportedTheme = (theme: TerminalThemeOption): void => {
     const themeId = parseCustomTerminalThemeSelection(theme.value)
     if (!themeId) {
@@ -328,6 +341,7 @@ export function TerminalThemeCatalogSection({
               onDeleteImportedTheme={deleteImportedTheme}
               importedHighlightSignal={showCustomControls ? importedHighlightSignal : undefined}
             />
+            <TerminalThemeFolderNote files={themeFiles} />
           </SearchableSetting>
 
           <SearchableSetting

@@ -3,7 +3,7 @@ import { RpcError } from '../rpc/host.mjs'
 import { FETCH_TIMEOUT } from './base.mjs'
 import { gitReason } from './git.mjs'
 import { branchCleanup, capabilities } from './lib/repo-lib.generated.mjs'
-import { defaultBase, remoteNames } from './refs.mjs'
+import { defaultBase, remoteNames, splitRemoteRef } from './refs.mjs'
 import { listGitWorktrees } from './worktrees.mjs'
 
 const known = new capabilities.GitCapabilityCache()
@@ -77,10 +77,27 @@ export async function dropAnyway(git, repo, { branchName, expectedHead }) {
   await drop(git, repo.path, branchName, expectedHead)
 }
 
-/** Commits of this workspace that are on no remote: { count, branch }, or null in a project without remotes. */
+// How many commits are named one by one.
+const NAMED = 10
+/** Commits of this workspace that are on no remote: { count, branch, commits }, or null in a project without
+ *  remotes. `commits`: the newest of them, { id, subject }. */
 export async function unpushed(git, root) {
+  const count = await countUnpushed(git, root, 'HEAD')
+  if (count === null) return null
+  const text = count ? (await git(root, ['log', '-' + NAMED, '--no-show-signature', '--format=%h%x00%s', 'HEAD', '--not', '--remotes'])).stdout : ''
+  const commits = text.split('\n').filter(Boolean).map(line => { const [id, subject] = line.split('\0'); return { id, subject: subject.slice(0, 200) } })
+  return { count, branch: (await git(root, ['symbolic-ref', '--quiet', 'HEAD'])).code === 0, commits }
+}
+async function countUnpushed(git, root, ref) {
   if (!(await remoteNames(git, root)).length) return null
-  const answer = await git(root, ['rev-list', '--count', 'HEAD', '--not', '--remotes'])
-  if (answer.code !== 0) return null
-  return { count: Number(answer.stdout), branch: (await git(root, ['symbolic-ref', '--quiet', 'HEAD'])).code === 0 }
+  const answer = await git(root, ['rev-list', '--count', ref, '--not', '--remotes'])
+  return answer.code === 0 ? Number(answer.stdout) : null
+}
+/** What a workspace that starts from the remote branch `ref` goes without: commits of the local branch of
+ *  that name that were never pushed. → { base, branch, ref, count } or null; `ref` is the local branch in full. */
+export async function leftBehind(git, repoPath, ref) {
+  if (!ref.startsWith('refs/remotes/')) return null
+  const { branch } = splitRemoteRef(ref, await remoteNames(git, repoPath)), local = 'refs/heads/' + branch
+  const count = await headOf(git, repoPath, branch) && await countUnpushed(git, repoPath, local)
+  return count ? { base: ref.slice('refs/remotes/'.length), branch, ref: local, count } : null
 }

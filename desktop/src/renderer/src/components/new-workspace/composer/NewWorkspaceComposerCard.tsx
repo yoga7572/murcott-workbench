@@ -20,6 +20,7 @@ import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-adm
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
 import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvancedSection'
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
+import { ComposerProjectSettings } from './ComposerProjectSettings'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
 import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
@@ -260,6 +261,11 @@ export default function NewWorkspaceComposerCard(
   )
 
   const isFolderWorkspaceTarget = selectedProject?.kind === 'project-group'
+  const showProjectSettings =
+    !isFolderWorkspaceTarget &&
+    selectedRepoIsGit &&
+    props.branchesEnabled !== false &&
+    !props.selectedRepoRequiresConnection
   const workspaceComposerKind = !isFolderWorkspaceTarget && selectedRepoIsGit ? 'git' : 'folder'
 
   return (
@@ -331,6 +337,17 @@ export default function NewWorkspaceComposerCard(
           {...props}
           onSparseDraftStateChange={setSparseDraftState}
           sparseDraftState={sparseDraftState}
+          projectSettings={
+            showProjectSettings && selectedRepo ? (
+              <ComposerProjectSettings
+                key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
+                repo={selectedRepo}
+                setupConfig={setupConfig}
+                setupChecked={!props.shouldWaitForSetupCheck}
+                handleRef={props.projectSettingsRef}
+              />
+            ) : undefined
+          }
           branchNameInputId={branchNameInputId}
           showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
           parentWorktreeId={parentWorktreeId}

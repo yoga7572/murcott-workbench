@@ -19,6 +19,14 @@ import {
   PROPERTY_OPTIONS
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
+
+const LINK_PROPERTIES: ReadonlySet<WorktreeCardProperty> = new Set([
+  'issue',
+  'linear-issue',
+  'jira-issue',
+  'pr'
+])
 
 type CardMenuItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -134,7 +142,11 @@ export function WorktreeCardPropertiesMenuItem({
         className="w-48"
         data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
       >
-        {PROPERTY_OPTIONS.map((opt) => (
+        {PROPERTY_OPTIONS.filter(
+          (opt) =>
+            (opt.id !== 'ports' || isBuilt('statusBar.ports')) &&
+            (!LINK_PROPERTIES.has(opt.id) || isBuilt('workspace.links'))
+        ).map((opt) => (
           <DropdownMenuCheckboxItem
             key={opt.id}
             checked={worktreeCardProperties.includes(opt.id)}

@@ -1114,6 +1114,28 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "側邊欄區塊",
+      "hide": "隱藏這個區塊",
+      "customize": "自訂側邊欄",
+      "open": "側邊欄設定",
+      "intro": {
+        "title": "把側邊欄調成你要的樣子",
+        "body": "只顯示你會用的區塊：專案、Bots 或新的討論串檢視。",
+        "notNow": "先不用",
+        "preview": "試試看",
+        "previewTitle": "選擇要顯示的區塊",
+        "previewBody": "切換時側邊欄會跟著變。返回可以復原變更。",
+        "failed": "無法儲存側邊欄設定。請再試一次。",
+        "laterTitle": "側邊欄維持原樣",
+        "laterDescription": "你可以隨時在「設定 › 外觀」顯示或隱藏區塊。",
+        "keptTitle": "側邊欄區塊已儲存",
+        "keptDescription": "你可以隨時在「設定 › 外觀」變更。"
+      },
+      "description": "至少要保留一個區塊。",
+      "projects": "專案和工作區",
+      "botsUnavailable": "Bots 已關閉。"
+    },
     "hostCopy": {
       "notKept": "無法儲存你的設定"
     },
@@ -7862,7 +7884,7 @@
                   "sessionsGroupedByWorkspace": "終端機工作階段依工作區分組。",
                   "noTerminalSessions": "暫無終端機工作階段。",
                   "ariaLabel": "資源管理員，{{sessions}}",
-                  "ariaLabelWithSpaceScan": "資源管理員，{{sessions}}，{{spaceScan}}"
+                  "nameWithSpaceScan": "{{name}}，{{spaceScan}}"
                 }
               }
             }
@@ -15652,7 +15674,7 @@
         "contrast": {
           "description": "提升可讀性或保留應用程式的原始配色。",
           "ratio": "對比目標",
-          "autoDescription": "平衡可讀性與終端機主題。建議使用。",
+          "autoDescription": "主題檔照它原本的顏色顯示；匯入的和外掛的主題會調整到看得清楚。",
           "offDescription": "保持程式顏色不變，包括暗淡文字和 Powerline 分隔符號。",
           "customDescription": "選擇文字與其背景之間對比的增加程度。",
           "auto": "自動的",
@@ -17226,7 +17248,7 @@
             "2fe2a67580": "更多筆記動作",
             "eae2d051af": "複製所有筆記",
             "cc474e0b8c": "筆記",
-            "e131cd7128": "原始碼控制僅適用於 Git 存放庫",
+            "e131cd7128": "這個資料夾不是 git 倉庫，所以沒有變更可看。",
             "c07b236287": "選擇一個工作區以檢視變更",
             "discardStagedFailed": "無法捨棄已暫存的變更",
             "8a5ba6a988": "無法載入提交差異",
@@ -23414,6 +23436,8 @@
         "otherDevice": "其他裝置"
       },
       "notices": {
+        "toTerminal": "到終端",
+        "cliStartUnreported": "CLI 重開了一陣子，還沒說它準備好。到終端分頁看一眼它停在哪裡；準備好之後，排著的話會照順序送出。",
         "contextCleared": "上下文已清除",
         "compaction": "已壓縮上下文",
         "details": "詳情",
@@ -24345,7 +24369,11 @@
         "pausedTimeout": "上一個回合等模型回應太久，這些還沒送。按「繼續」就照順序送出。",
         "pausedCancelled": "上一個回合被中斷了，這些還沒送。按「繼續」就照順序送出。",
         "pausedEnded": "CLI 已經不在了，這些還沒送。按「繼續」會把它重新開起來、接著原來的對話，再照順序送出。",
-        "pausedRestarted": "CLI 重新開過了，這些還沒送。按「繼續」就照順序送出。"
+        "pausedRestarted": "CLI 重新開過了，這些還沒送。按「繼續」就照順序送出。",
+        "sendingNow": "正在送出",
+        "restarting": "正在重開 CLI…",
+        "cliGone": "CLI 現在沒有在跑；按「繼續」會重開它並接續原來的對話。",
+        "pausedAgain": "剛剛又出了一次狀況，請看一下原因再按一次。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -26576,7 +26604,13 @@
       "terminalThemes": {
         "serverDescription": "{{host}} 用於手機與無頭終端機的終端機佈景主題。",
         "serverLoadFailed": "無法從 {{host}} 載入終端機佈景主題。",
-        "retry": "重試"
+        "retry": "重試",
+        "ownFiles": "你自己放的主題檔",
+        "folder": "想加主題，就把主題檔（Ghostty 用的那種格式）放進這個資料夾：",
+        "unreadable": "這幾個檔用不了，所以沒有列進清單：",
+        "fileNotOpened": "打不開",
+        "fileWithoutColors": "裡面沒有主題顏色",
+        "fileMissingColors": "缺少 {{colors}}"
       },
       "mobile": {
         "remote": {
@@ -26696,6 +26730,20 @@
         "yamlSource": "murcott.yaml",
         "bothSources": "murcott.yaml + 本機",
         "localSource": "本機設定"
+      },
+      "unpushed": {
+        "included_one": "新工作樹現在從本地 {{branch}} 開始，包含那 {{count}} 筆還沒推送的提交。",
+        "included_other": "新工作樹現在從本地 {{branch}} 開始，包含那 {{count}} 筆還沒推送的提交。",
+        "left_one": "本地 {{branch}} 有 {{count}} 筆還沒推送的提交，新工作樹從 {{base}} 開始，不含它們。",
+        "left_other": "本地 {{branch}} 有 {{count}} 筆還沒推送的提交，新工作樹從 {{base}} 開始，不含它們。",
+        "undo": "改回 {{base}}",
+        "startLocal": "改成從本地 {{branch}} 開始"
+      },
+      "projectSettings": {
+        "sharedPaths": "共用路徑",
+        "noSharedPaths": "沒有",
+        "replacesShared": "murcott.yaml 已經有設定指令碼；在這裡寫了，就改跑這裡的。",
+        "note": "這是專案的設定，之後新建的工作樹也會用。"
       }
     },
     "JiraIssueWorkspace": {
@@ -28757,7 +28805,16 @@
       "taskBatchDescription": "從 Murcott 移除這些工作區，並刪除其 Git worktree（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskDescription": "從磁碟刪除此工作區中的所有 worktree（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskChanges": "刪除前請先提交或儲藏每個存放庫中的變更。",
-      "taskUnavailable": "Murcott 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。"
+      "taskUnavailable": "Murcott 無法檢查每個存放庫。請將缺少的檢出還原到原始路徑後重試。",
+      "running": {
+        "unknown": "看不出這裡還有沒有程式在跑。刪除會先結束它的終端機裡的程式。",
+        "names": "這裡還有程式在跑：{{names}}。刪除會先結束它們。",
+        "more": "另有終端機看不出在跑什麼。"
+      },
+      "unpushed": {
+        "title": "還沒推送的提交",
+        "more": "還有 {{count}} 筆"
+      }
     },
     "archiveTrust": {
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
@@ -28907,6 +28964,7 @@
       "unlink": "從工作區取消連結",
       "details": "工作區詳情",
       "description": "為此工作區關聯審查和任務，並保留筆記。",
+      "descriptionNameAndNotes": "幫這個工作區取名字、寫備註。",
       "commentHelp": "支援 Markdown。按 Enter 或 {{shortcut}} 儲存 · Shift+Enter 換行。",
       "kind": {
         "github_pr": "GitHub PR",
@@ -29389,7 +29447,6 @@
     "ptys": "PTY",
     "memory": "記憶體",
     "trackedMemoryOfCapacity": "已統計 {{tracked}}，實體記憶體總容量為 {{capacity}}",
-    "countUnavailable": "無法取得終端機數量",
     "openToObserve": "開啟「資源」以查看終端機工作階段。",
     "refresh": "重新整理",
     "killFailed": "無法結束終端機。將保留上次觀察到的工作階段。",
@@ -32629,7 +32686,8 @@
       "kindConnector": "{{source}} 聊天",
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更多名稱內容來縮小搜尋範圍。",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
-      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。"
+      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。",
+      "emptyHintChats": "新的聊天會顯示在這裡。"
     },
     "needs": {
       "access": "{{person}} 申請了存取權限",
@@ -36141,5 +36199,14 @@
     "failedNotFound": "Murcott 在這台電腦上找不到 {{agent}}。",
     "failedVersion": "此版本的 {{agent}} 不支援即時狀態。",
     "failedSave": "Murcott 無法儲存你的設定。"
+  },
+  "projectSwitcher": {
+    "waiting": "有代理程式在等你",
+    "finished": "這個專案有你還沒看的內容",
+    "filter": "尋找或新建專案…",
+    "notShown": "已經有「{{name}}」這個專案了，只是側邊欄現在沒有顯示它。",
+    "create": "新建專案「{{name}}」…",
+    "none": "選擇專案",
+    "label": "切換專案：{{name}}"
   }
 }

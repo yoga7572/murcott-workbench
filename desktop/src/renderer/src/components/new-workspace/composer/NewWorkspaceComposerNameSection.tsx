@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldShowComposerBaseRefPicker } from '../branch-selection/base-ref-picker-visibility'
 import { ComposerBaseRefPicker } from '../branch-selection/ComposerBaseRefPicker'
+import { ComposerUnpushedNotice } from '../branch-selection/ComposerUnpushedNotice'
 import { ComposerBranchChoice } from '../branch-selection/ComposerBranchChoice'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
@@ -101,6 +102,14 @@ export function NewWorkspaceComposerNameSection({
       smartNameMode: smartNameMode ?? 'smart',
       smartNameSelectionKind: smartNameSelection?.kind ?? null
     })
+  // A PR or MR brings its own commits, and a reused branch is opened as it is.
+  const startsNewBranch =
+    selectedRepoIsGit &&
+    branchesEnabled &&
+    !selectedRepoRequiresConnection &&
+    smartNameSelection?.kind !== 'github-pr' &&
+    smartNameSelection?.kind !== 'gitlab-mr' &&
+    !(canReuseSelectedBranch && reuseSelectedBranch)
   return (
     <div className="min-w-0 space-y-1" data-contextual-tour-target="workspace-creation-name">
       <div className="flex items-center justify-between gap-2">
@@ -158,6 +167,14 @@ export function NewWorkspaceComposerNameSection({
         onActiveSourceModeChange={onSmartNameModeChange}
         onPlainEnter={onNamePlainEnter}
       />
+      {startsNewBranch ? (
+        <ComposerUnpushedNotice
+          key={repoId}
+          repoId={repoId}
+          baseBranch={baseBranch}
+          onBaseBranchChange={showBaseRefPicker ? onBaseBranchChange : undefined}
+        />
+      ) : null}
       {forkPushWarning ? (
         <p className="flex items-start gap-1.5 text-[11px] text-yellow-600 dark:text-yellow-500">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />

@@ -136,8 +136,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalActivePaneOpacity: number
   terminalPaneOpacityTransitionMs: number
   terminalBackgroundOpacity?: number
-  /** xterm minimumContrastRatio floor for terminal panes (#10754). Undefined keeps the automatic,
-   *  background-luminance-gated floor (3 dark / 4.5 light); 1 disables contrast correction so TUIs
+  /** xterm minimumContrastRatio floor for terminal panes (#10754). Undefined draws a theme file in its
+   *  own colours and gives every other palette the automatic, background-luminance-gated floor
+   *  (3 dark / 4.5 light); 1 disables contrast correction so TUIs
    *  that rely on deliberately low contrast (Powerline seams, dimmed secondary text) render as sent. */
   terminalMinimumContrastRatio?: number
   terminalPaddingX?: number
@@ -334,6 +335,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalHiddenOutputTailReplay?: boolean
   /** New-workspace agent: null chooses first detected, blank launches no agent, otherwise select that TuiAgent. */
   defaultTuiAgent: TuiAgent | 'blank' | null
+  /** The agent picked last in the new-workspace dialog, and the default it was picked over; a changed default wins again. */
+  newWorkspaceAgent?: { agent: TuiAgent | 'blank'; over: TuiAgent | 'blank' | null }
   /** @deprecated Retained for older peers; setup-only is now a per-create choice. */
   newWorkspaceSetupOnly?: boolean
   /** Agents hidden from picker/auto-launch; detection stays a raw PATH snapshot. */

@@ -7,10 +7,27 @@ import type { QueuedMessagesPendingAction } from './use-structured-agent-session
 import { NativeChatPendingIcon } from './NativeChatPendingIcon'
 import {
   queueBatchBlockText,
-  type AgentSessionQueueBatchBlock
+  type AgentSessionQueueBatchBlock,
+  type ShownQueuePause
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 
-/** Why the queue waits for the person, where the host says more than that it does. */
+/** What the host says of the pause: that Resume is at work, or why the queue waits for the person. */
+function queuePauseLines(pause: ShownQueuePause | null, t: Translate): (string | null)[] {
+  if (pause?.restarting) {
+    return [t('components.native-chat.queuedMessages.restarting', 'Starting the CLI again…')]
+  }
+  return [
+    queuePauseReason(pause?.reason, t),
+    // The reason `ended` says this itself.
+    pause?.cliGone && pause.reason !== 'ended'
+      ? t(
+          'components.native-chat.queuedMessages.cliGone',
+          'The CLI is not running now; Resume starts it again and goes on with this conversation.'
+        )
+      : null
+  ]
+}
+
 function queuePauseReason(reason: string | undefined, t: Translate): string | null {
   switch (reason) {
     case 'stopped':
@@ -86,7 +103,7 @@ export function NativeChatQueueHeader({
   foldRef: Ref<HTMLButtonElement>
   count: number
   attentionCaption: string | null
-  pause: { reason: string } | null
+  pause: ShownQueuePause | null
   queuePending: QueuedMessagesPendingAction | null
   clearCapable: boolean
   expanded: boolean
@@ -105,7 +122,9 @@ export function NativeChatQueueHeader({
   const state = pause
     ? t('components.native-chat.queuedMessages.paused', 'Paused')
     : t('components.native-chat.queuedMessages.queued', 'Queued')
-  const pauseReason = queuePauseReason(pause?.reason, t)
+  const pauseLines = queuePauseLines(pause, t).filter((line) => line !== null)
+  // The press goes on until the first card is sent, also after the host has answered it.
+  const resuming = queuePending === 'resume' || pause?.restarting === true
   // Rows already show how many are queued; only a collapsed list needs the count.
   const hiddenCount = t('components.native-chat.queuedMessages.queuedCount', '{{count}} queued', {
     count,
@@ -175,7 +194,7 @@ export function NativeChatQueueHeader({
               type="button"
               variant="chat-tool"
               size="xs"
-              disabled={!clearCapable || queuePending !== null}
+              disabled={!clearCapable || queuePending !== null || resuming}
               onClick={onClearAll}
             >
               <NativeChatPendingIcon pending={queuePending === 'clear'} className="size-3">
@@ -187,10 +206,10 @@ export function NativeChatQueueHeader({
               type="button"
               variant="default"
               size="xs"
-              disabled={queuePending !== null}
+              disabled={queuePending !== null || resuming}
               onClick={onResume}
             >
-              <NativeChatPendingIcon pending={queuePending === 'resume'} className="size-3">
+              <NativeChatPendingIcon pending={resuming} className="size-3">
                 <Play className="size-3" />
               </NativeChatPendingIcon>
               {t('components.native-chat.queuedMessages.resume', 'Resume')}
@@ -198,10 +217,12 @@ export function NativeChatQueueHeader({
           </>
         ) : null}
       </div>
-      {pauseReason ? (
-        <p className={cn('px-3 text-xs text-muted-foreground', !expanded && 'pb-1')}>
-          {pauseReason}
-        </p>
+      {pauseLines.length > 0 ? (
+        <div className={cn('px-3 text-xs text-muted-foreground', !expanded && 'pb-1')}>
+          {pauseLines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
       ) : null}
       {batchReason ? (
         <p id={reasonId} className={cn('px-3 text-xs text-muted-foreground', !expanded && 'pb-1')}>

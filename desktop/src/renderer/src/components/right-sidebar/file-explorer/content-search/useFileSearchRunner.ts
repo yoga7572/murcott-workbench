@@ -24,6 +24,7 @@ import {
   isFileSearchRequestSnapshotCurrent,
   takeFileSearchRequestSnapshot
 } from './file-search-request-snapshot'
+import { showSearchParts } from './search-result-parts'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -224,14 +225,16 @@ export function useFileSearchRunner({
         })
         const controller = new AbortController()
         searchControllerRef.current = controller
-        const state = useAppStore.getState()
-        const activeSearchState = state.fileSearchStateByWorktree[activeWorktreeId]
+        const activeSearchState = useAppStore.getState().fileSearchStateByWorktree[activeWorktreeId]
         const snapshot = takeFileSearchRequestSnapshot(query, activeSearchState, admittedRevision)
         const canPublish = (): boolean =>
           latestSearchIdRef.current === searchId &&
           isFileSearchRequestSnapshotCurrent(snapshot, activeWorktreeId) &&
           getExecutionHostIdForWorktree(useAppStore.getState(), activeWorktreeId) ===
             executionHostId
+        const parts = showSearchParts(canPublish, (results) =>
+          updateActiveSearchState({ results, resultOwner })
+        )
         await runWithFinally(
           async () => {
             try {
@@ -271,13 +274,13 @@ export function useFileSearchRunner({
                   excludePattern: activeSearchState?.excludePattern || undefined,
                   maxResults: SEARCH_MAX_RESULTS
                 },
-                controller.signal
+                controller.signal,
+                parts.add
               )
-              if (canPublish()) {
-                updateActiveSearchState({ results, resultOwner })
-              }
+              parts.settle(results)
             } catch (err) {
-              if (controller.signal.aborted) {
+              // Why: the host's own time limit also keeps what it found, so ours must not take it away.
+              if (controller.signal.aborted || parts.keptAtDeadline(err)) {
                 return
               }
               const timedOut = err instanceof RuntimeRpcDeadlineError

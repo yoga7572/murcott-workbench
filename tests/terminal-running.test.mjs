@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { holdsCli, holdsWork, processes } from '../core/terminal/running.mjs'
+import { holdsCli, holdsWork, processes, programsIn } from '../core/terminal/running.mjs'
 
 const LINE = ['/bin/zsh', '-ilc', 'claude "$@"', 'claude']
 const p = (pid, ppid, pgid, name) => ({ pid, ppid, pgid, name }), zsh = p(7, 1, 7, '/bin/zsh')
@@ -32,6 +32,20 @@ test('does a program of the person hold the terminal', () => {
     [true, 'a shell that became something else', at(7, ['vim'], plain), null],
     [false, 'over', { alive: false }, null], [null, 'the backend does not say', { alive: true }, [zsh]]
   ]) assert.equal(holdsWork(fact, list, how), want, why)
+})
+test('the names of the programs in a terminal, and never what they were started with', () => {
+  const plain = ['/bin/zsh', '-l'], shell = p(7, 1, 7, '-zsh')
+  for (const [want, why, fact, list] of [
+    [['claude'], 'the CLI in the shell that started it', mine, [zsh, p(8, 7, 7, 'claude')]],
+    [['node'], 'a server', at(9, ['node', 'server.js', '--key=k'], plain), [shell, p(9, 7, 9, '/usr/bin/node')]],
+    [['npm', 'node'], 'one that wrote its own title', at(9, ['npm'], plain), [shell, p(9, 7, 9, 'npm run dev --token=a/secret'), p(10, 9, 9, 'node')]],
+    [['redis-server'], 'a path with something behind it', at(9, ['x'], plain), [shell, p(9, 7, 9, '/none/redis-server 127.0.0.1:6379/pass')]],
+    [['bash'], 'a script', at(9, ['bash', 'deploy.sh', 'pass'], plain), [shell, p(9, 7, 9, 'bash')]],
+    [[], 'a shell at its prompt', at(7, ['-zsh'], plain), [shell, p(20, 7, 20, 'gitstatusd')]],
+    [[], 'the terminal is over', { alive: false }, null],
+    [null, 'no list', mine, null], [null, 'it left in between', at(9, ['node'], plain), [shell]],
+    [null, 'the backend does not say', { alive: true }, [zsh]], [null, 'the backend does not answer', { alive: null }, [zsh]]
+  ]) assert.deepEqual(programsIn(fact, list), want, why)
 })
 test('the processes of this machine, this one among them', async () => {
   const own = (await processes()).find(p => p.pid === process.pid)

@@ -13,6 +13,7 @@ import {
   textInputOwnsComposition
 } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 import type { BotItemStepDirection } from './BotItemStepper'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 /** What had focus when a step started: an arrow, the comment editor, or something else. */
 export type BotItemStepOrigin = BotItemStepDirection | 'editor' | null
@@ -24,6 +25,9 @@ export function useBotItemChords(
   const back = useLatestHandler(handlers.back)
   const step = useLatestHandler(handlers.step)
   useEffect(() => {
+    if (!isBuilt('bots.items')) {
+      return
+    }
     const platform = getShortcutPlatform()
     const onKeyDown = (event: KeyboardEvent): void => {
       const node = root.current

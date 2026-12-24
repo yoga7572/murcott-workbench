@@ -28,13 +28,17 @@ export function agentRowDotState(
 /** Use a child’s own verdict; otherwise prefer main-agent stop/failure, including failure while subagents still work. */
 export function agentRowDisplayDotState(agent: {
   state: AgentRowState
-  entry: Pick<AgentStatusEntry, 'state' | 'interrupted' | 'mainAgent' | 'workingMode'>
+  entry: Pick<AgentStatusEntry, 'state' | 'interrupted' | 'mainAgent' | 'workingMode'> &
+    Partial<Pick<AgentStatusEntry, 'sessionBoundary'>>
   childRow?: Pick<AgentChildRowModel, 'displayState'>
 }): AgentDotState {
   if (agent.childRow) {
     return agent.childRow.displayState
   }
-  return (
-    agentVerdictDisplayMark(agent.entry) ?? agentRowDotState(agent.state, agent.entry.workingMode)
-  )
+  const mark = agentVerdictDisplayMark(agent.entry)
+  // At a session boundary nothing was finished, so the row is idle and not done.
+  if (mark === null && agent.state === 'done' && agent.entry.sessionBoundary === true) {
+    return 'idle'
+  }
+  return mark ?? agentRowDotState(agent.state, agent.entry.workingMode)
 }

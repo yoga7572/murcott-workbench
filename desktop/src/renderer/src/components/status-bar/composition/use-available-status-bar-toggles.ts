@@ -16,6 +16,11 @@ const NOT_USAGE: ReadonlySet<StatusBarItem> = new Set([
   'git-blame'
 ])
 
+/** False for an indicator this version does not have, whatever is installed. */
+export function isStatusBarToggleBuilt(id: StatusBarItem): boolean {
+  return (isBuilt('statusBar.usage') || NOT_USAGE.has(id)) && isBuilt(`statusBar.${id}`)
+}
+
 /** Keep CLI toggles visible until detection proves their agent missing; remote hosts have their own PATH. */
 export function useAvailableStatusBarToggles<T extends { id: StatusBarItem }>(
   toggles: readonly T[]
@@ -45,10 +50,7 @@ export function useAvailableStatusBarToggles<T extends { id: StatusBarItem }>(
   )
   const effectiveDetectedAgentIds = hasRemoteEnvironments ? null : detectedAgentIds
   return toggles.filter((t) => {
-    if (!isBuilt('statusBar.usage') && !NOT_USAGE.has(t.id)) {
-      return false
-    }
-    if (!isBuilt(`statusBar.${t.id}`)) {
+    if (!isStatusBarToggleBuilt(t.id)) {
       return false
     }
     if (t.id === 'antigravity') {

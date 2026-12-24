@@ -5,6 +5,7 @@ import type { SettingsSearchEntry } from '../../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { searchKeywordTranslator } from '../../search/settings-search-keywords'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 export function getRepositoryHookScriptDescription(
   repo: Pick<Repo, 'kind' | 'displayName'>,
@@ -260,6 +261,6 @@ export function getRepositoryGitHooksSearchEntries(
     ...(options.showArchive === false ? [] : [parts.archive]),
     parts.advanced,
     parts.whenToRunSetup,
-    ...(isFolderRepo(repo) ? [] : [parts.githubIssueCommand])
+    ...(isFolderRepo(repo) || !isBuilt('project.issueCommand') ? [] : [parts.githubIssueCommand])
   ]
 }

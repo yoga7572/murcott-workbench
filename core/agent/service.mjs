@@ -68,7 +68,7 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
     if (closed || cancel || !seated.size) return
     cancel = after(everyMs, async () => { await round(); cancel = null; wake() })
   }
-  // What the CLI of a seat has told so far: what it runs, and how its last turn failed.
+  // What the CLI of a seat has told so far: what it runs, how its last turn failed, and whether it was stopped.
   function heard(id) {
     let { last = 0, runs = {}, turn = {} } = told.get(id) ?? {}, events
     do {
@@ -77,10 +77,12 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
     } while (events.length === 256)
     told.set(id, { last, runs, turn })
     const seat = store.seat(id), now = clock()
-    // The chat has also read the CLI's own file, which knows more of a failure than the hook.
-    const said = turn.failed && moreOf(id), stop = stopOf(seat, said || turn.failed, now, !!said)
+    // The chat has also read the CLI's own file, which knows more of a failure than the hook. And it kept
+    // the one of the seat before this one, for as long as this one has not begun a turn of its own.
+    const carried = !turn.failed && turn.on === undefined
+    const said = (turn.failed || carried) && moreOf(id), stop = stopOf(seat, said || turn.failed, now, !!said, carried)
     if (stop?.held && stop.kind === 'usage' && stop.resetsAt) resets.add(id); else resets.delete(id)
-    return [saidRuns(runs, started.get(id)), stop]
+    return [saidRuns(runs, started.get(id)), stop, turn.stopped]
   }
   function look(id) {
     if (closed || !shown.has(id)) return

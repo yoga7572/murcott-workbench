@@ -27,7 +27,14 @@ export type AgentSessionQueuePause = {
     | 'not_sent'
     | 'unconfirmed'
     | 'terminal'
+  /** Resume was pressed and the host is starting the CLI again; the first card follows once it is up. */
+  restarting?: true
+  /** The CLI is not running, whatever `reason` says; Resume starts it again. */
+  cliGone?: true
 }
+
+/** A pause as shown: a newer host may give a reason this client does not know. */
+export type ShownQueuePause = Omit<AgentSessionQueuePause, 'reason'> & { reason: string }
 
 /** What rides beside a frame's `queuedMessages`, published together with the list. */
 export type AgentSessionQueuePublicationFields = {
@@ -40,6 +47,8 @@ export type AgentSessionQueuePublicationFields = {
 export type AgentSessionQueuedMessagesResumeResult = {
   /** False when nothing was paused, and on a replay of an already-run Resume. */
   resumed: boolean
+  /** Not resumed: something else has made the queue wait since the press. */
+  pausedAgain?: true
 }
 
 export type AgentSessionQueueBatch = {
@@ -96,7 +105,8 @@ export type AgentSessionQueuedMessage = {
   messageId: string
   position: number
   body: AgentJournalMessageItem
-  state: 'waiting' | 'returned'
+  /** `sending`: the host is typing it into the CLI's terminal just now, and it can no longer be changed. */
+  state: 'waiting' | 'sending' | 'returned'
   /** Host queue revision, present on the first published card when batch send is supported. */
   batchRevision?: string
   /** Batch blocker on the first card, excluding waiting mail the client may draw outside the queue. */

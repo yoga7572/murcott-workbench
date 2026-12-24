@@ -15,6 +15,7 @@ import { DeleteWorktreeDialogFooter } from './DeleteWorktreeDialogFooter'
 import { DeleteWorktreeDialogHeading } from './DeleteWorktreeDialogDescription'
 import { DeleteWorktreeTargetPreview } from './DeleteWorktreeTargetPreview'
 import { DeleteWorktreeChangesSummary } from './DeleteWorktreeChangesSummary'
+import { DeleteWorktreeBeforehand } from './DeleteWorktreeBeforehand'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { persistDeleteWorktreeConfirmSkipPreference } from './delete-worktree-preference-toast'
 import {
@@ -47,7 +48,6 @@ import { appStoreActions } from '@/store/actions'
 const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStoreKey('activeModal')
   const modalData = useAppStoreKey('modalData')
   const { closeModal, removeWorktree, clearWorktreeDeleteState } = appStoreActions
   const { updateSettingsOrThrow, openSettingsTarget, openSettingsPage } = appStoreActions
@@ -59,7 +59,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
     [hostOptions, t]
   )
-  const isOpen = activeModal === 'delete-worktree'
+  const isOpen = useAppStoreKey('activeModal', (modal) => modal === 'delete-worktree')
   const worktreeId = typeof modalData.worktreeId === 'string' ? modalData.worktreeId : ''
   const worktreeIds = useMemo(
     () =>
@@ -316,7 +316,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     },
     t
   )
-  const error = dialogError ? <DeleteWorktreeError {...dialogError} /> : null
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
@@ -374,8 +373,9 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           />
         ) : null}
 
+        <DeleteWorktreeBeforehand targets={deleteTargets} states={atRiskLocalFilesByIdentity} />
         {taskWarning ? <DialogWarning>{taskWarning}</DialogWarning> : null}
-        {error}
+        {dialogError ? <DeleteWorktreeError {...dialogError} /> : null}
 
         <DeleteWorktreeDialogFooter
           start={

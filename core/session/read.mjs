@@ -89,9 +89,10 @@ export function createReads({store,driver,describeSession,permissionOf = () => n
         applied = p.liveCursor
         frame = {type:reset ? 'reset' : 'snapshot',...(reset ? {reset} : {}),sessionId,page:p,fence:current.fence,commands:COMMANDS,...queueOf(current)}
       } else {
+        // A page that has read the history opens here, and the history does not say what it can send.
         const batch = delta(current,applied.sequence,REPLAY)
         applied = batch.cursor
-        frame = {type:'batch',sessionId,batch,fence:current.fence,working:current.working,...queueOf(current)}
+        frame = {type:'batch',sessionId,batch,fence:current.fence,working:current.working,...(open ? {commands:COMMANDS} : {}),...queueOf(current)}
       }
       emit(frame)
     }

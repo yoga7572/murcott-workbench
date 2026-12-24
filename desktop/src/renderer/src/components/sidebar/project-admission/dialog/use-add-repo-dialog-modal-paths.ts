@@ -28,8 +28,11 @@ function readModalEntryRequest(value: unknown): AddRepoDialogEntryRequest | null
     (record.kind === 'clone' || record.kind === 'create' || record.kind === 'browse-runtime') &&
     (record.hostId === null || isExecutionHostId(record.hostId))
   ) {
-    return record.kind === 'clone' && typeof record.cloneUrl === 'string'
-      ? { id: record.id, kind: record.kind, hostId: record.hostId, cloneUrl: record.cloneUrl }
+    if (record.kind === 'clone' && typeof record.cloneUrl === 'string') {
+      return { id: record.id, kind: 'clone', hostId: record.hostId, cloneUrl: record.cloneUrl }
+    }
+    return record.kind === 'create' && typeof record.projectName === 'string'
+      ? { id: record.id, kind: 'create', hostId: record.hostId, projectName: record.projectName }
       : { id: record.id, kind: record.kind, hostId: record.hostId }
   }
   if (!isExecutionHostId(record.hostId)) {

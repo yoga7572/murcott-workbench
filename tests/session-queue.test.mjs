@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { until } from './patience.mjs'
 import { harness, sendRequest } from './session-fixtures/harness.mjs'
 import { mutation, sentAgain } from '../core/session/lib/session-lib.generated.mjs'
 import { bodyHash, message } from '../core/session/journal.mjs'
@@ -135,6 +136,42 @@ for (const how of ['一直沒有回報','主機重開']) test('打進去了但�
   await w.press('queuedMessagesResume', {}); await w.x.tick(); assert.deepEqual(w.typed(), ['第一句','B','C']); assert.equal(w.state('two'), 'unknown')
 })
 
+// The terminal takes its time with a line: `take()` answers for it, `refuse()` says that nothing was typed.
+function slowTerminal(w) {
+  const send = w.x.terminal.send, slow = {}
+  w.x.terminal.send = (...a) => new Promise((done, no) => {
+    slow.take = () => done(send(...a)); slow.refuse = () => no(Object.assign(Error('refused'), { notSent:true }))
+  })
+  return slow
+}
+const states = w => w.page().queuedMessages.map(m => m.body.blocks[0].text + ':' + m.state)
+test('輪到的那張在主機打進終端的那段時間是「正在送出」：還是一張卡，改不了也刪不掉；打完才成為聊天裡的一句', async t => {
+  const w = await chat(t), frames = [], stop = w.j.subscribe({ sessionId:id }, f => frames.push(f)); t.after(() => stop())
+  w.send('two', 'B'); w.send('three', 'C'); assert.deepEqual(states(w), ['B:waiting','C:waiting'])
+  await w.hook('Stop', { prompt_id:'p1', last_assistant_message:'好了' }); w.idle()
+  const slow = slowTerminal(w), round = w.x.tick(); await until(() => slow.take)
+  assert.deepEqual(frames.at(-1).queuedMessages.map(m => [m.messageId, m.position, m.state]), [['two',0,'sending'],['three',1,'waiting']])
+  assert.deepEqual([w.state('two'), w.said().includes('B'), w.pause()], [undefined, false, null], 'in one place at a time')
+  assert.equal(w.edit('two', 'B', 'B2').value.status, 'gone'); assert.equal(w.press('queuedMessageDelete', { messageId:'two' }).value.disposition, 'dispatched')
+  slow.take(); await round
+  assert.deepEqual([states(w), w.state('two'), w.said().at(-1), w.typed()], [['C:waiting'], 'pending', 'B', ['第一句','B']])
+})
+
+test('正在送出卻沒打進去：卡變成聊天裡「沒送到」的那句，後面的暫停', async t => {
+  const w = await chat(t); w.send('two', 'B'); w.send('three', 'C'); await w.hook('Stop', { prompt_id:'p1', last_assistant_message:'好了' }); w.idle()
+  const slow = slowTerminal(w), round = w.x.tick(); await until(() => slow.refuse); assert.deepEqual(states(w), ['B:sending','C:waiting'])
+  slow.refuse(); await round
+  assert.deepEqual([states(w), w.state('two'), w.pause()], [['C:waiting'], 'rejected', 'not_sent'])
+})
+
+test('正在送出時席位被換掉：那句不會不見，留在聊天裡等結果，之後標成無法確認', async t => {
+  const w = await chat(t); w.send('two', 'B'); await w.hook('Stop', { prompt_id:'p1', last_assistant_message:'好了' }); w.idle()
+  const slow = slowTerminal(w), round = w.x.tick(); await until(() => slow.take); assert.deepEqual(states(w), ['B:sending'])
+  w.x.add('a2'); w.h.names.delete('a'); w.h.names.set('a2', id); w.j.sync()
+  assert.deepEqual([states(w), w.state('two'), w.said().at(-1)], [[], 'pending', 'B'])
+  slow.take(); await round; w.x.states.get('a').alive = false; await w.x.tick(); w.j.sync(); assert.equal(w.state('two'), 'unknown')
+})
+
 test('主機關著時 CLI 已回報收到：重開後是送到了，不是無法確認', async t => {
   const w = await chat(t); w.send('two', 'B'); await w.done('p1')
   w.x.put('UserPromptSubmit', { prompt_id:'p2', prompt:'B' }); w.restart(); await w.x.tick()
@@ -228,6 +265,8 @@ test('卡在後端忙、還沒打進去就被殺掉的 CLI：那句留在佇列�
   w.send('two', 'B'); await w.x.tick(); assert.deepEqual(w.cards(), ['B'])
   w.x.terminal.inspect = async () => ({ alive:false }); await w.x.tick(); await w.x.tick()
   assert.deepEqual([w.typed(), w.cards(), w.pause(), w.state('two')], [['第一句'], ['B'], 'ended', undefined])
+  // As with a member of a room, this host cannot start that CLI again, so it does not say that "Resume" does.
+  assert.deepEqual(w.page().queuePause, { reason:'ended' })
 })
 
 test('先無法確認、之後才說的話：遲到的回報併回那一句，但暫停不會自己解除', async t => {
@@ -269,7 +308,8 @@ test('「繼續」進行到一半又有回合出錯：那個新的暫停不被�
   const w = await chat(t), look = w.x.terminal.inspect; w.send('two', 'B'); await w.hook('StopFailure', { prompt_id:'p1', error:'server_error' })
   await w.got('own', '在終端打的'); w.idle()
   w.x.terminal.inspect = async h => { w.x.terminal.inspect = look; w.x.put('StopFailure', { prompt_id:'own', error:'server_error' }); return look(h) }
-  assert.deepEqual((await w.press('queuedMessagesResume', {})).value, { resumed:false })
+  // Told apart from a press where nothing was paused any more: the page has to say something here.
+  assert.deepEqual((await w.press('queuedMessagesResume', {})).value, { resumed:false, pausedAgain:true })
   await w.x.tick(); assert.deepEqual([w.typed(), w.cards(), w.pause()], [['第一句'], ['B'], 'error'])
   assert.deepEqual((await w.press('queuedMessagesResume', {})).value, { resumed:true }); await w.x.tick(); assert.deepEqual(w.typed(), ['第一句','B'])
 })

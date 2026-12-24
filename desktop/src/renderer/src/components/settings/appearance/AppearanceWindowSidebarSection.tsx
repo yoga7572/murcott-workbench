@@ -15,6 +15,7 @@ import {
 import { useAvailableStatusBarToggles } from '../../status-bar/composition/use-available-status-bar-toggles'
 import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearance-search'
 import {
+  getSidebarButtonEntries,
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
   getShowPinnedWorktreesInGroupsEntry
@@ -75,6 +76,7 @@ export function AppearanceWindowSidebarSection({
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
   const sidebarEntries = getSidebarEntries()
+  const sidebarButtons = getSidebarButtonEntries()
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry(t)
   const statusBarTitle = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
@@ -269,69 +271,78 @@ export function AppearanceWindowSidebarSection({
                 </SearchableSetting>
               ) : null}
 
-              <SearchableSetting
-                title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show Tasks button')}
-                description={sidebarEntries[0]?.description}
-                keywords={sidebarEntries[0]?.keywords}
-              >
-                <SettingsSwitchRow
-                  label={t(
+              {isBuilt('page.tasks') ? (
+                <SearchableSetting
+                  title={t(
                     'auto.components.settings.AppearancePane.e0f9902e18',
                     'Show Tasks button'
                   )}
-                  checked={settings.showTasksButton !== false}
-                  onChange={() =>
-                    updateSettings({ showTasksButton: !(settings.showTasksButton !== false) })
-                  }
-                />
-              </SearchableSetting>
+                  description={sidebarButtons.tasks.description}
+                  keywords={sidebarButtons.tasks.keywords}
+                >
+                  <SettingsSwitchRow
+                    label={t(
+                      'auto.components.settings.AppearancePane.e0f9902e18',
+                      'Show Tasks button'
+                    )}
+                    checked={settings.showTasksButton !== false}
+                    onChange={() =>
+                      updateSettings({ showTasksButton: !(settings.showTasksButton !== false) })
+                    }
+                  />
+                </SearchableSetting>
+              ) : null}
 
-              <SearchableSetting
-                title={t(
-                  'auto.components.settings.AppearancePane.7be0027489',
-                  'Show Automations button'
-                )}
-                description={sidebarEntries[1]?.description}
-                keywords={sidebarEntries[1]?.keywords}
-              >
-                <SettingsSwitchRow
-                  label={t(
+              {isBuilt('page.automations') ? (
+                <SearchableSetting
+                  title={t(
                     'auto.components.settings.AppearancePane.7be0027489',
                     'Show Automations button'
                   )}
-                  checked={settings.showAutomationsButton !== false}
-                  onChange={() =>
-                    updateSettings({
-                      showAutomationsButton: !(settings.showAutomationsButton !== false)
-                    })
-                  }
-                />
-              </SearchableSetting>
+                  description={sidebarButtons.automations.description}
+                  keywords={sidebarButtons.automations.keywords}
+                >
+                  <SettingsSwitchRow
+                    label={t(
+                      'auto.components.settings.AppearancePane.7be0027489',
+                      'Show Automations button'
+                    )}
+                    checked={settings.showAutomationsButton !== false}
+                    onChange={() =>
+                      updateSettings({
+                        showAutomationsButton: !(settings.showAutomationsButton !== false)
+                      })
+                    }
+                  />
+                </SearchableSetting>
+              ) : null}
 
-              <SearchableSetting
-                title={t(
-                  'auto.components.settings.AppearancePane.d2b4ddbea0',
-                  'Show Murcott Mobile button'
-                )}
-                description={sidebarEntries[2]?.description}
-                keywords={sidebarEntries[2]?.keywords}
-              >
-                <SettingsSwitchRow
-                  label={t(
+              {isBuilt('page.mobile') ? (
+                <SearchableSetting
+                  title={t(
                     'auto.components.settings.AppearancePane.d2b4ddbea0',
                     'Show Murcott Mobile button'
                   )}
-                  // Explain the remaining Toolbox route so hiding the shortcut cannot imply feature removal.
-                  description={t(
-                    'auto.components.settings.AppearancePane.61d842eca0',
-                    'Murcott Mobile stays in Toolbox when hidden from the sidebar.'
-                  )}
-                  checked={settings.showMobileButton === true}
-                  onChange={() =>
-                    updateSettings({ showMobileButton: settings.showMobileButton !== true })
-                  }
-                />
-              </SearchableSetting>
+                  description={sidebarButtons.mobile.description}
+                  keywords={sidebarButtons.mobile.keywords}
+                >
+                  <SettingsSwitchRow
+                    label={t(
+                      'auto.components.settings.AppearancePane.d2b4ddbea0',
+                      'Show Murcott Mobile button'
+                    )}
+                    // Explain the remaining Toolbox route so hiding the shortcut cannot imply feature removal.
+                    description={t(
+                      'auto.components.settings.AppearancePane.61d842eca0',
+                      'Murcott Mobile stays in Toolbox when hidden from the sidebar.'
+                    )}
+                    checked={settings.showMobileButton === true}
+                    onChange={() =>
+                      updateSettings({ showMobileButton: settings.showMobileButton !== true })
+                    }
+                  />
+                </SearchableSetting>
+              ) : null}
 
               <SearchableSetting
                 title={getShowPinnedWorktreesInGroupsEntry().title}

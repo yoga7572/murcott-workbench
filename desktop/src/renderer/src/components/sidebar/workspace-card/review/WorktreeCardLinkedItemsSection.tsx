@@ -35,6 +35,7 @@ import type {
 } from '../metadata/worktree-card-meta-types'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 function getLinkedTaskState(
   detail: WorkspaceReferenceDetails | undefined,
@@ -114,7 +115,16 @@ export function WorktreeCardLinkedItemsSection({
         ]
       : [])
   ].filter((group) => group.rows.length)
-  if (!showItems && (rows.length > 0 || review || issue || linearIssue || jiraIssue || !onManage)) {
+  if (
+    !showItems &&
+    (rows.length > 0 ||
+      review ||
+      issue ||
+      linearIssue ||
+      jiraIssue ||
+      !onManage ||
+      !isBuilt('workspace.links'))
+  ) {
     return null
   }
   const open = (item: WorkspaceAttachment, event: React.MouseEvent): void => {
@@ -200,7 +210,7 @@ export function WorktreeCardLinkedItemsSection({
             </div>
           ))
         : null}
-      {!rows.length && onManage ? (
+      {isBuilt('workspace.links') && !rows.length && onManage ? (
         <DetailHeader
           icon={<Link2 className="size-3" />}
           label={t('workspace.links.title', 'Linked work')}

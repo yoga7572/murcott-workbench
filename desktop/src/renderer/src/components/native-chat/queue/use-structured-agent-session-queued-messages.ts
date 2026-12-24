@@ -10,8 +10,8 @@ import { mapSettledWithConcurrency } from '../../../../../shared/concurrency/map
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuedMessageDeleteResult,
-  AgentSessionQueuedMessagesResumeResult,
-  AgentSessionQueuePause
+  AgentSessionQueuePause,
+  ShownQueuePause
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { useStructuredAgentSessionQueuedEdit } from './editing/use-structured-agent-session-queued-edit'
 import type { QueuedEditTransport } from './editing/native-chat-queued-edit-session'
@@ -26,6 +26,7 @@ import {
   alreadySentQueuedMessageNotice,
   deleteQueuedMessageCard,
   pendingQueueSendsOnTheirWay,
+  resumeQueuedMessages,
   sendQueuedMessageCard,
   sendingQueuedMessageCards
 } from './structured-agent-session-sending-queued-cards'
@@ -43,7 +44,7 @@ export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
   OptionalQueueControls | 'pause'
 > &
-  Partial<Pick<QueueController, OptionalQueueControls>> & { pause: { reason: string } | null }
+  Partial<Pick<QueueController, OptionalQueueControls>> & { pause: ShownQueuePause | null }
 
 export type QueuedMessagesPendingAction = 'send' | 'delete' | 'resume' | 'clear' | 'sendAll'
 
@@ -220,15 +221,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 
   const resume = useCallback(
     (): Promise<boolean> =>
-      run([QUEUE_KEY], 'resume', async () => {
-        const result = await mutate<AgentSessionQueuedMessagesResumeResult>(
-          'agentSession.queuedMessagesResume',
-          'agentSession.queuedMessagesResume',
-          {}
-        )
-        return result?.resumed === true
-      }),
-    [mutate, run]
+      run([QUEUE_KEY], 'resume', () => resumeQueuedMessages(mutate, capturePresentation())),
+    [capturePresentation, mutate, run]
   )
 
   const pending = useCallback(

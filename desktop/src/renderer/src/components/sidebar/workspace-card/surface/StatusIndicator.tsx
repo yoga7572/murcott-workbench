@@ -8,6 +8,7 @@ import {
   StateIndicatorTooltip,
   type StateIndicatorTooltipSide
 } from '@/components/agent/status/StateIndicatorTooltip'
+import { useTranslate } from '@/i18n/use-translate'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 
@@ -47,8 +48,11 @@ const StatusIndicator = React.memo(function StatusIndicator({
   tooltipSide,
   ...rest
 }: StatusIndicatorProps) {
+  const t = useTranslate()
   const tooltipLabel =
-    showTooltip && AGENT_STATUS_TOOLTIP_STATUSES.has(status) ? getWorktreeStatusLabel(status) : null
+    showTooltip && AGENT_STATUS_TOOLTIP_STATUSES.has(status)
+      ? getWorktreeStatusLabel(status, t)
+      : null
   const glyphInk = STATUS_GLYPH_INK[status]
   let indicator: React.JSX.Element
 

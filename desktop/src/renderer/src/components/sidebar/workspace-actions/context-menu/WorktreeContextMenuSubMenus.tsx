@@ -26,6 +26,7 @@ import {
   getWorktreeParentPickerLabel,
   isWorktreeParentPickerDisabled
 } from './worktree-context-menu-policy'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 export function WorktreeCopySubMenu({ model }: { model: WorktreeContextMenuModel }) {
   const t = useTranslate()
@@ -61,10 +62,11 @@ export function WorktreeLineageSubMenu({ model }: { model: WorktreeContextMenuMo
   // Parenting is a git worktree concept; a folder workspace is only ever a parent.
   const offersParentPicker = !model.folderWorkspaceId && !(model.repo && isFolderRepo(model.repo))
   if (
-    !model.canCreateChildWorktree &&
-    !offersParentPicker &&
-    !validParentWorktreeId &&
-    !hasParentLink
+    !isBuilt('workspace.lineage') ||
+    (!model.canCreateChildWorktree &&
+      !offersParentPicker &&
+      !validParentWorktreeId &&
+      !hasParentLink)
   ) {
     return null
   }

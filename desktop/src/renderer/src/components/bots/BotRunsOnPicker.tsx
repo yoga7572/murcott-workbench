@@ -25,6 +25,7 @@ import type { BotPermissionIntent } from './use-bot-agent-setup'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import { BotWslSetupCard } from './BotWslSetupCard'
 import { BotWslNoAgentHint } from './BotWslNoAgentHint'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 function computerErrorLabel(blocked: BotCreateHostBlock, updatable: boolean, t: Translate): string {
   switch (blocked) {
@@ -122,29 +123,34 @@ export function BotRunsOnPicker({
   const agentInvalid = showSubmitFeedback && !host.blocked && noAgents && !settingUp
   const findingAgents = showSubmitFeedback && !host.blocked && model.state === 'loading'
   const agentLabel = t('bots.new.agent', 'Agent')
+  // With this computer alone there is nothing to pick; what stands in the way of a bot here still shows.
+  const withComputer = isBuilt('settings.servers') || Boolean(computerHint)
+  const computerField = (
+    <div className="min-w-0 space-y-1">
+      <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
+      <div ref={computerRef}>
+        <BotComputerPicker
+          hostChoice={hostChoice}
+          onAddHost={onAddHost}
+          onManageHosts={onManageHosts}
+          errorId={computerError ? computerErrorId : undefined}
+          disabled={disabled}
+        />
+      </div>
+      {computerHint ? (
+        <p
+          id={computerError ? computerErrorId : undefined}
+          role={computerError ? 'alert' : undefined}
+          className={cn('text-2xs', computerError ? 'text-destructive' : 'text-muted-foreground')}
+        >
+          {computerHint}
+        </p>
+      ) : null}
+    </div>
+  )
   const controls = (
     <>
-      <div className="min-w-0 space-y-1">
-        <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
-        <div ref={computerRef}>
-          <BotComputerPicker
-            hostChoice={hostChoice}
-            onAddHost={onAddHost}
-            onManageHosts={onManageHosts}
-            errorId={computerError ? computerErrorId : undefined}
-            disabled={disabled}
-          />
-        </div>
-        {computerHint ? (
-          <p
-            id={computerError ? computerErrorId : undefined}
-            role={computerError ? 'alert' : undefined}
-            className={cn('text-2xs', computerError ? 'text-destructive' : 'text-muted-foreground')}
-          >
-            {computerHint}
-          </p>
-        ) : null}
-      </div>
+      {withComputer ? computerField : null}
       <div className="min-w-0 space-y-1">
         <Label variant="settings">{agentLabel}</Label>
         <div
@@ -227,7 +233,8 @@ export function BotRunsOnPicker({
     <div className={cn('space-y-2', stackWhenNarrow && '@container/import-host')}>
       <div
         className={cn(
-          'grid grid-cols-2 gap-2',
+          'grid gap-2',
+          withComputer && 'grid-cols-2',
           stackWhenNarrow && '@max-[22rem]/import-host:grid-cols-1'
         )}
       >

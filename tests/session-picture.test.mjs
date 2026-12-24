@@ -97,7 +97,7 @@ test('重放錄下的許可：在終端解除後繼續，主機不猜選項或�
 test('卡在信任視窗只提示，解除後重訂也會清掉狀態列',async t => {
   const h = harness(t), ui = screen(h); await h.hook('SessionStart')
   Object.assign(h.x.states.get('a'),{status:'blocked',idle:false}); await h.x.tick()
-  assert.deepEqual(ui.read().items.map(r => r.body),[{kind:'status',text:'這位成員的 CLI 在終端裡等你回答'}])
+  assert.deepEqual(ui.read().items.map(r => r.body),[{kind:'status',text:'這位成員的 CLI 在終端裡等你回答',terminalTabId:'a'}])
   ui.disconnect(); Object.assign(h.x.states.get('a'),{status:'idle',idle:true}); await h.x.tick()
   ui.connect(); assert.deepEqual(ui.read().items,[]); assert.equal(h.x.sent.length,0); ui.agrees()
 })

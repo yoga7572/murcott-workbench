@@ -60,7 +60,7 @@ function AgentTerminalFrame({
         {title}
         <span className="shrink-0 text-[11px] text-muted-foreground">
           {formatAgentTypeLabel(card.agentType)} ·{' '}
-          {agentStateLabel(dashboardCardDisplayState(card))}
+          {agentStateLabel(dashboardCardDisplayState(card), t)}
         </span>
         <Button
           type="button"

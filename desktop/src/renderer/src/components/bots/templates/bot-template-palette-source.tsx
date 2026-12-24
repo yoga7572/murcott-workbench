@@ -10,6 +10,7 @@ import { BOT_TEMPLATES } from '../../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../../shared/bots/bot-template-text'
 import { BotTemplateMascot } from './BotTemplateMascot'
 import { openBotTemplates } from './bot-templates-open'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 /** Bot templates in Cmd+J, for a typed query only; Enter opens the Bot templates dialog on that template. */
 export function useBotTemplatePaletteSource({
@@ -20,7 +21,7 @@ export function useBotTemplatePaletteSource({
   visible: boolean
 }): PaletteExtraSource | null {
   const t = useTranslate()
-  const shown = useBotsEnabled()
+  const shown = useBotsEnabled() && isBuilt('bots.templates')
   const results = useMemo((): PaletteExtraResult[] => {
     if (!shown || !visible || !query.trim()) {
       return []

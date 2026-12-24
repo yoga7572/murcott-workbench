@@ -12,6 +12,7 @@ type LinkedItemLookupEffectsInput = Pick<
   | 'selectedRepo'
   | 'selectedRepoConnectionId'
   | 'selectedRepoGitHubSourceContext'
+  | 'selectedRepoHookContextKey'
   | 'selectedRepoIsGit'
   | 'selectedRepoSshStatus'
   | 'setLinkDebouncedQuery'
@@ -48,6 +49,7 @@ export function useLinkedItemLookupEffects(input: LinkedItemLookupEffectsInput) 
     selectedRepo,
     selectedRepoConnectionId,
     selectedRepoGitHubSourceContext,
+    selectedRepoHookContextKey,
     selectedRepoIsGit,
     selectedRepoSshStatus,
     setLinkDebouncedQuery,
@@ -99,11 +101,20 @@ export function useLinkedItemLookupEffects(input: LinkedItemLookupEffectsInput) 
     selectedRepoIsGit
   ])
 
+  // The project's settings can be edited in the dialog, and each save brings a new config object.
+  // Only another project or policy, or a script appearing or going away, may undo the person's choice.
+  const hasSetupConfig = Boolean(setupConfig)
   useEffect(() => {
     setSetupDecision(
-      shouldWaitForSetupCheck ? null : getDefaultSetupDecision(Boolean(setupConfig), setupPolicy)
+      shouldWaitForSetupCheck ? null : getDefaultSetupDecision(hasSetupConfig, setupPolicy)
     )
-  }, [setupConfig, setupPolicy, shouldWaitForSetupCheck, setSetupDecision])
+  }, [
+    hasSetupConfig,
+    selectedRepoHookContextKey,
+    setupPolicy,
+    shouldWaitForSetupCheck,
+    setSetupDecision
+  ])
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setLinkDebouncedQuery(linkQuery), 250)

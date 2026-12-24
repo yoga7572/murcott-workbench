@@ -232,12 +232,16 @@ export function useStructuredAgentSessionHostEditsQueuedMessages(
 }
 
 /** Whether the host types sends into the CLI's terminal, one at a time and only while it is at rest:
- *  no send steers, and the CLI's slash commands belong in the terminal, `/clear` aside. */
+ *  no send steers, and the CLI's slash commands belong in the terminal, `/clear` aside. True until the
+ *  host has said otherwise: a chat is shown before that answer is in, and must not offer what may be refused. */
 export function useStructuredAgentSessionHostTypesAtRest(target: RuntimeClientTarget): boolean {
-  return useStructuredAgentSessionHostCapability(
-    target,
-    AGENT_SESSION_TYPED_AT_REST_RUNTIME_CAPABILITY,
-    true
+  return (
+    useStructuredAgentSessionHostCapabilityState(
+      target,
+      AGENT_SESSION_TYPED_AT_REST_RUNTIME_CAPABILITY,
+      false,
+      true
+    ) !== 'unsupported'
   )
 }
 

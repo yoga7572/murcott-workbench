@@ -323,7 +323,7 @@ export function NewBotDialogBody({
                 />
               ) : null}
             </NewBotPictureButton>
-            {fromShare ? null : (
+            {fromShare || !isBuilt('bots.templates') ? null : (
               <NewBotPurposeField
                 value={shown.purpose}
                 prefilled={shownIdentity}

@@ -331,7 +331,8 @@ function GeneralRootSettings({
         </SettingsGroup>
       ) : null}
       <GeneralConfirmationsSection settings={settings} updateSettings={updateSettings} />
-      {matchesSettingsSearch(query, getGeneralCliSearchEntries()) ? (
+      {isBuilt('settings.cliCommand') &&
+      matchesSettingsSearch(query, getGeneralCliSearchEntries()) ? (
         <CliSection
           currentPlatform={getDesktopPlatformFromUserAgent(navigator.userAgent)}
           settings={settings}

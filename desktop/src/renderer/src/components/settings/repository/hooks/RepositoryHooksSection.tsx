@@ -46,6 +46,7 @@ import {
   getRepositoryGitHooksSearchParts,
   getRepositoryHookScriptDescription
 } from './repository-git-hooks-search-entries'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 type RepositoryHooksSectionProps = {
   repo: WorkspaceHookOwner
@@ -299,7 +300,7 @@ export function RepositoryHooksSection({
             />
           </div>
         ) : null}
-        {gitRepo && !isFolder ? (
+        {isBuilt('project.issueCommand') && gitRepo && !isFolder ? (
           <RepositoryIssueCommandRow
             repo={gitRepo}
             repoHostIdentity={repoHostIdentity}

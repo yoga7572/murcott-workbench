@@ -50,7 +50,7 @@ describe('terminal appearance under OS forced colors', () => {
       cursorAccent: '#000000',
       selectionBackground: '#1aebff',
       selectionForeground: '#000000',
-      red: '#cc6666'
+      red: '#f38ba8'
     })
     expect(resolveAppearanceMinimumContrastRatio(appearance, '#000000', 1)).toBe(7)
     expect(terminalSettingsUnderForcedColors(settings, appearance)).toMatchObject({

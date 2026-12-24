@@ -40,7 +40,8 @@ export function createAgentPaneActivityFlags(): AgentPaneActivityFlags {
 
 export function applyAgentPaneActivityFlags(
   flags: AgentPaneActivityFlags,
-  entry: Pick<AgentStatusEntry, 'state' | 'workingMode' | 'interrupted' | 'mainAgent'>
+  entry: Pick<AgentStatusEntry, 'state' | 'workingMode' | 'interrupted' | 'mainAgent'> &
+    Partial<Pick<AgentStatusEntry, 'sessionBoundary'>>
 ): void {
   const mark = agentVerdictDisplayMark(entry)
   if (entry.state === 'blocked' || entry.state === 'waiting') {
@@ -69,7 +70,8 @@ export function applyAgentPaneActivityFlags(
     } else {
       flags.hasLiveWorking = true
     }
-  } else if (entry.state === 'done') {
+  } else if (entry.state === 'done' && entry.sessionBoundary !== true) {
+    // At a session boundary nothing was finished: the agent is only there, idle.
     flags.hasLiveDone = true
   }
 }

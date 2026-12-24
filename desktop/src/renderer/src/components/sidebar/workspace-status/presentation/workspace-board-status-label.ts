@@ -31,9 +31,10 @@ export function translateWorkspaceBoardStatusLabel(
 /** Status lane headers arrive in English from the shared emitter; shipped defaults localize here. */
 export function translateWorkspaceStatusHeaderLabel(
   statusId: string | null,
-  label: string
+  label: string,
+  t: Translate = translate
 ): string {
-  return statusId ? translateWorkspaceBoardStatusLabel({ id: statusId, label }) : label
+  return statusId ? translateWorkspaceBoardStatusLabel({ id: statusId, label }, t) : label
 }
 
 export function newWorkspaceInStatusTooltip(statusLabel: string): string {

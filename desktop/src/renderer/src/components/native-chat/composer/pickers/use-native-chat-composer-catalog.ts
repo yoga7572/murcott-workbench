@@ -72,8 +72,8 @@ export function useNativeChatComposerCatalog(
     typesAtRest
   ])
   const sessionSkills = useMemo(
-    () => nativeChatSessionSkills(menuAgent, reported),
-    [menuAgent, reported]
+    () => (typesAtRest ? [] : nativeChatSessionSkills(menuAgent, reported)),
+    [menuAgent, reported, typesAtRest]
   )
   return { agentCommands, sessionSkills }
 }

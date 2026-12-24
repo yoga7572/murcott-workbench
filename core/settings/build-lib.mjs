@@ -23,6 +23,7 @@ export const MODULES = {
   AgentLaunchSettingsMutation: ['shared/rpc-contract/agent-launch/agent-launch-settings-params', 'AgentLaunchSettingsMutation'],
   TerminalQuickCommandsUpdate: ['shared/rpc-contract/terminal/terminal-quick-command-params', 'TerminalQuickCommandsUpdate'],
   SettingsUpdate: ['shared/rpc-contract/client-ui/client-settings-params', 'SettingsUpdate'],
+  parseTerminalThemeFile: ['shared/terminal-themes/terminal-theme-file', 'parseTerminalThemeFile'],
   PRBotAuthorOverrideUpdate: ['shared/rpc-contract/client-ui/client-settings-params', 'PRBotAuthorOverrideUpdate']
 }
 

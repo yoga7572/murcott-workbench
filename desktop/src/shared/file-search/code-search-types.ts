@@ -18,6 +18,8 @@ export type SearchResult = {
   files: SearchFileResult[]
   totalMatches: number
   truncated: boolean
+  /** The host is still looking: these are the files found so far, or since the last part. */
+  incomplete?: true
 }
 
 export type SearchLane = 'sidebar' | 'navigation' | 'quick-open'

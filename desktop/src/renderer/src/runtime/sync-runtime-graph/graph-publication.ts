@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_FONT_SIZE } from '../../../../shared/terminal/appearance/terminal-font-size-default'
 import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
 import { warnTerminalLifecycleAnomaly } from '@/components/terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
@@ -65,7 +66,7 @@ export async function syncRuntimeGraph(): Promise<void> {
     ambiguousTerminalTabIds
   )
   const publication = partitionMobileSessionPublication(mobileSessionTabs)
-  const fontSize = state.settings?.terminalFontSize ?? 14
+  const fontSize = state.settings?.terminalFontSize ?? DEFAULT_TERMINAL_FONT_SIZE
   const gridSizes = getCachedTerminalGroupGridSizes(fontSize, state.settings)
   // Switch point: main answers mobileRelay.projectSections from its own catalog.
   const projectSectionCatalog = MURCOTT_SIDEBAR_INPUTS_IS_MAIN

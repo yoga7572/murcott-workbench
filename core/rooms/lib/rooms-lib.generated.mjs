@@ -8354,6 +8354,7 @@ var KnownItemBody = discriminatedUnion("kind", [
     failure: AgentSessionFailureFactSchema.optional(),
     murcottStop: object({ cause: string2().min(1) }).optional(),
     seatStop: AgentSessionSeatStopSchema.optional(),
+    terminalTabId: string2().optional(),
     forkedFrom: object({
       sessionId: string2().min(1),
       sourceForked: literal(true).optional(),

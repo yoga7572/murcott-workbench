@@ -32,14 +32,15 @@ test('every page of the rail and every section of Settings is either answered he
   assert.deepEqual(Object.keys(BEHIND).filter(id => !known.has(id) || !isBuilt(id)), [], 'these are not shown')
   // A line that names nothing hides nothing.
   const source = ['page', 'settings'].map(kind => UNBUILT_ENTRY_IDS.filter(id => id.startsWith(kind + '.'))).flat()
-  assert.deepEqual(source.filter(id => !known.has(id) && !['settings.updates', 'settings.apiBudget'].includes(id)), [])
+  assert.deepEqual(source.filter(id => !known.has(id) && !['settings.updates', 'settings.apiBudget', 'settings.cliSkill', 'settings.cliCommand'].includes(id)), [])
 })
 
 test('each entry that is not built is asked for where it would be drawn', () => {
   const places = {
     'setupGuide': ['sidebar/chrome/SidebarNav.tsx', 'sidebar/chrome/SidebarSettingsHelpMenu.tsx', 'app-rail/AppRail.tsx', 'settings/navigation/SettingsSidebar.tsx'],
-    'statusBar.usage': ['status-bar/StatusBarSurface.tsx', 'status-bar/composition/StatusBarVisibilityMenu.tsx', 'status-bar/composition/use-available-status-bar-toggles.ts', 'settings/appearance/AppearanceWindowSidebarSection.tsx'],
-    'statusBar.ports': ['status-bar/StatusBarSurface.tsx', 'status-bar/composition/StatusBarVisibilityMenu.tsx'],
+    'statusBar.usage': ['status-bar/StatusBarSurface.tsx', 'status-bar/composition/StatusBarVisibilityMenu.tsx', 'status-bar/composition/use-available-status-bar-toggles.ts', 'settings/appearance/AppearanceWindowSidebarSection.tsx', 'settings/appearance/appearance-search.ts'],
+    'statusBar.ports': ['status-bar/StatusBarSurface.tsx', 'status-bar/composition/StatusBarVisibilityMenu.tsx', 'sidebar/workspace-card/surface/worktree-card-display-menu.tsx',
+      'sidebar/workspace-card/surface/worktree-card-option-items.tsx', 'sidebar/workspace-card/template/WorktreeCardDisplayTiles.tsx'],
     'statusBar.ssh': ['status-bar/StatusBarSurface.tsx', 'status-bar/composition/StatusBarVisibilityMenu.tsx'],
     'help.feedback': ['sidebar/chrome/HelpMenuItems.tsx', 'terminal-pane/errors/TerminalErrorToast.tsx'],
     'help.links': ['sidebar/chrome/HelpMenuItems.tsx', 'onboarding/landing/Landing.tsx'],
@@ -49,12 +50,27 @@ test('each entry that is not built is asked for where it would be drawn', () => 
     'bots.share': ['bots/BotPanelHeader.tsx', 'bots/BotSidebarNewMenu.tsx', 'bots/settings-view/BotSettingsRoot.tsx', 'bots/templates/BotTemplatesDialog.tsx'],
     'bots.tools': ['bots/settings-view/BotSettingsRoot.tsx'],
     'bots.import': ['bots/BotSidebarNewMenu.tsx', 'bots/NewBotDialog.tsx'],
+    'bots.templates': ['bots/BotSidebarNewMenu.tsx', 'bots/NewBotDialogFooter.tsx', 'bots/NewBotDialog.tsx', 'bots/templates/bot-template-palette-source.tsx', 'worktree-jump/worktree-jump-palette-bot-scope-entries.ts'],
+    'bots.setup': ['bots/settings-view/BotSettingsRoot.tsx', 'bots/bot-settings-open.ts'],
+    'bots.project': ['bots/settings-view/BotSettingsRoot.tsx', 'bots/BotProjectPicker.tsx'],
+    'bots.notifyWhich': ['bots/settings-view/BotSettingsRoot.tsx'],
+    'bots.pictureUpload': ['bots/BotPicturePicker.tsx', 'bots/use-bot-avatar-intake.ts', 'bots/settings-view/use-bot-picture-paste.ts'],
+    'bots.memoryEdit': ['settings/bots/BotMemoryList.tsx'],
+    'bots.items': ['settings/shortcuts/shortcut-groups.ts', 'bots/items/use-bot-item-chords.ts'],
+    'browser.tabs': ['settings/shortcuts/shortcut-groups.ts', 'terminal/keyboard-shortcuts/terminal-workspace-keydown.ts'],
+    'settings.servers': ['bots/BotRunsOnPicker.tsx'],
+    'settings.cliCommand': ['settings/general/GeneralPane.tsx', 'settings/general/general-search.ts'],
+    'bots.itemsStale': ['bots/settings-view/BotSettingsRoot.tsx'],
+    'bots.memoryHistory': ['settings/bots/BotMemoryPanel.tsx'],
     'bots.handWorkspace': ['bots/hand-to-bot/WorktreeHandToBotMenuItem.tsx'],
     'agent.handOff': ['terminal-pane/session-continuation/terminal-agent-session-continuation.ts', 'native-chat/pane/actions/use-native-chat-hand-off.tsx', 'native-chat/usage/NativeChatUsageLimitActions.tsx'],
     'agent.fork': ['terminal-pane/context-menu/TerminalContextMenu.tsx'],
     'workspace.sources': ['new-workspace/source-search/use-smart-workspace-field-availability.ts', 'new-workspace/source-search/use-work-item-source-search.ts', 'new-workspace/source-search/use-work-item-source-foundation.ts', 'new-workspace/name-field/smart-workspace-name-field-copy.ts'],
+    'workspace.lineage': ['sidebar/worktree-list/drag/worktree-lineage-drag-drop.ts', 'sidebar/workspace-actions/context-menu/WorktreeContextMenuSubMenus.tsx', 'settings/shortcuts/shortcut-groups.ts'],
+    'workspace.links': ['sidebar/workspace-card/surface/worktree-card-display-menu.tsx', 'sidebar/workspace-card/surface/worktree-card-option-items.tsx', 'sidebar/workspace-card/template/WorktreeCardDisplayTiles.tsx', 'sidebar/workspace-card/metadata/WorktreeMetaDialogDraft.tsx', 'sidebar/workspace-card/review/WorktreeCardLinkedItemsSection.tsx', 'sidebar/workspace-card/details/WorktreeCardMeta.tsx'],
+    'project.issueCommand': ['settings/repository/hooks/RepositoryHooksSection.tsx', 'settings/repository/hooks/repository-git-hooks-search-entries.ts'],
     'workspace.sleep': ['sidebar/workspace-actions/sleep/WorkspaceSleepMenuItems.tsx'],
-    'window.second': ['sidebar/workspace-actions/context-menu/WorktreeWindowMenuItems.tsx', 'sidebar/workspace-actions/context-menu/WorktreeContextMenuPopup.tsx', 'bots/BotRowContextMenu.tsx', 'bots/BotBatchContextMenu.tsx', 'tab-bar/pane-actions/tab-window-menu-model.ts'],
+    'window.second': ['sidebar/worktree-list/rows/RepoHeaderWindowMenuItems.tsx', 'sidebar/workspace-actions/context-menu/WorktreeWindowMenuItems.tsx', 'sidebar/workspace-actions/context-menu/WorktreeContextMenuPopup.tsx', 'bots/BotRowContextMenu.tsx', 'bots/BotBatchContextMenu.tsx', 'tab-bar/pane-actions/tab-window-menu-model.ts'],
     'project.sourceControl': ['settings/repository/project/ProjectSettingsHub.tsx', 'settings/repository/repository-search.ts'],
     'settings.mcp-servers': ['settings/repository/project/ProjectSettingsHub.tsx', 'settings/repository/repository-search.ts'],
     'settings.browser': ['settings/repository/project/ProjectSettingsHub.tsx', 'settings/repository/project/ProjectSettingsSubpageView.tsx', 'settings/repository/RepositoryIdentitySearchRows.tsx', 'settings/repository/repository-search.ts'],
@@ -62,7 +78,16 @@ test('each entry that is not built is asked for where it would be drawn', () => 
     'settings.murcott-account': ['bots/settings-view/BotComputerPage.tsx'],
     'bots.connections': ['bots/settings-view/BotSettingsRoot.tsx', 'settings/bots/BotSettingsGroups.tsx', 'settings/bots/BotsSettingsPane.tsx'],
     'chat.modelMenu': ['native-chat/session/options/controls/NativeChatSessionOptionPickers.tsx'],
-    'settings.updates': ['sidebar/chrome/HelpMenuItems.tsx', 'settings/general/GeneralPane.tsx', 'settings/agents/AgentsPane.tsx'],
+    'settings.updates': ['sidebar/chrome/HelpMenuItems.tsx', 'settings/general/GeneralPane.tsx', 'settings/agents/AgentsPane.tsx', 'settings/general/general-search.ts'],
+    'settings.cliSkill': ['settings/cli/install/CliSection.tsx', 'settings/general/general-search.ts'],
+    'settings.voice': ['settings/shortcuts/shortcut-groups.ts'],
+    'page.tasks': ['settings/appearance/AppearanceWindowSidebarSection.tsx', 'settings/appearance/appearance-sidebar-search.ts', 'settings/shortcuts/shortcut-groups.ts', '../lib/app-commands/app-command-handlers.ts'],
+    'page.plugins': ['settings/shortcuts/shortcut-groups.ts', '../lib/app-commands/plugin-settings-shortcut-handler.ts'],
+    'page.automations': ['bots/BotChatsPanel.tsx', 'settings/appearance/AppearanceWindowSidebarSection.tsx', 'settings/appearance/appearance-sidebar-search.ts', 'settings/general/general-confirmations-search.ts'],
+    'page.artifacts': ['settings/general/general-confirmations-search.ts'],
+    'page.mobile': ['settings/appearance/AppearanceWindowSidebarSection.tsx', 'settings/appearance/appearance-sidebar-search.ts', 'settings/general/general-confirmations-search.ts'],
+    'panel.checks': ['settings/shortcuts/shortcut-groups.ts'],
+    'panel.ports': ['settings/shortcuts/shortcut-groups.ts'],
     'settings.apiBudget': ['settings/page/settings-git-task-section-renderers.tsx']
   }
   for (const [id, files] of Object.entries(places)) for (const file of files) assert.ok(page(file).includes(`isBuilt('${id}')`), `${file}: ${id}`)

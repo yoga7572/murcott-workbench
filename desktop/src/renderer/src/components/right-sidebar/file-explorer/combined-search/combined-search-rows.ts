@@ -17,7 +17,8 @@ export function getCombinedSearchOptionId(index: number): string {
 }
 
 export type CombinedSearchHeadRow =
-  | { type: 'section'; section: 'files' | 'text'; count: string }
+  /** `searching`: the rows below are what was found so far. */
+  | { type: 'section'; section: 'files' | 'text'; count: string; searching?: true }
   | { type: 'name'; match: NameMatch }
   | { type: 'show-all'; total: number }
   | { type: 'no-results' }
@@ -111,9 +112,12 @@ export function createCombinedSearchRows({
   const head: CombinedSearchHeadRow[] = []
   const namesSettledEmpty =
     names !== null && !nameQuerySkipped && !namesError && names.total === 0 && !names.truncated
+  // The running scan's own first files; an earlier generation's result is never marked so.
+  const searching = textPending && textResult?.incomplete === true && textRows.length > 0
   // Pending dominates: no earlier generation's rows or messages show while a scan runs.
   const textMessage = textPending ? null : (textError ?? textNotice)
-  const tail = !textPending && !textMessage && textResult && textRows.length > 0 ? textRows : []
+  const tail =
+    (!textPending || searching) && !textMessage && textResult && textRows.length > 0 ? textRows : []
   const textSettledEmpty =
     !textPending &&
     !textMessage &&
@@ -153,7 +157,14 @@ export function createCombinedSearchRows({
     head.push({ type: 'empty', section: 'files' })
   }
 
-  if (textPending) {
+  if (searching && textResult) {
+    head.push({
+      type: 'section',
+      section: 'text',
+      count: formatTextMatchCount(textResult),
+      searching: true
+    })
+  } else if (textPending) {
     head.push({ type: 'text-pending' })
   } else if (textMessage) {
     head.push({ type: 'section', section: 'text', count: '' })

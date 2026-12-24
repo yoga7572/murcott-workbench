@@ -7,6 +7,7 @@ import {
   type VisiblePaletteExtraSection
 } from './results/worktree-jump-palette-extra-list-entries'
 import { botScopeRecoveryText } from './use-worktree-jump-palette-bot-scope'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 export type WorktreeJumpPaletteBotScopeEntries = {
   /** The whole list while showing only bots; null otherwise. */
@@ -67,12 +68,14 @@ export function buildBotScopeEntries({
   let note: string | null = null
   const text = query.trim()
   if (botCatalogSize === 0) {
-    entries.push({
-      id: '__bot_scope_browse_templates__',
-      type: 'bot-scope-action',
-      action: 'browse-templates',
-      label: t('bots.templates.browse', 'Browse templates')
-    })
+    if (isBuilt('bots.templates')) {
+      entries.push({
+        id: '__bot_scope_browse_templates__',
+        type: 'bot-scope-action',
+        action: 'browse-templates',
+        label: t('bots.templates.browse', 'Browse templates')
+      })
+    }
     return { entries, note: t('bots.palette.noBotsYet', 'No bots yet') }
   }
   const botSections = visibleExtraSections.filter(

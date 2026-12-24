@@ -19,7 +19,7 @@ export function registerBotsRpc(host, bots, { chats = null } = {}) {
     'folderWorkspace.list': p => listing(p, bots.folders, 'folderWorkspaces'),
     ...folderMethods(bots, { renamed: chats?.folderRenamed }),
     'projectGroup.list': p => listing(p, bots.groups, 'groups'),
-    ...(chats && { 'bots.chat.open': chats.open }),
+    ...(chats && { 'bots.chat.open': async p => ({ sessionId: (await chats.open(p)).sessionId }) }),
     ...nothing(bots)
   }
   for (const [name, handle] of Object.entries(endpoints)) host.method(name, (params, ctx) => {

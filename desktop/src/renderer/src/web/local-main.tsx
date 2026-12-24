@@ -2,6 +2,7 @@ import '../assets/renderer.css'
 
 import { toast } from 'sonner'
 import { installOsFileDropCancellationGuard } from '../lib/files/drop/os-file-drop-cancellation-guard'
+import { installTerminalThemeSource } from '../lib/terminal/themes/terminal-theme-source'
 import { installBodyOverlayAttributes } from '../lib/overlay-interaction/body-overlay-attributes'
 import { installAppKeyboardRouter } from '../lib/keyboard/app-keyboard-router'
 import { installLocalRuntimeEnvironment, takeLocalHostToken } from './local-runtime-environment'
@@ -28,7 +29,10 @@ async function start(): Promise<void> {
   const token = takeLocalHostToken(window)
   if (token) {
     installLocalRuntimeEnvironment(window.location.host, token)
-    await installHostCopy(callRuntimeResult, sayNotKept)
+    await Promise.all([
+      installHostCopy(callRuntimeResult, sayNotKept),
+      installTerminalThemeSource(callRuntimeResult)
+    ])
     installWebPreloadApi()
     // Why: imported after the preload API, which the app store reads.
     void import('./window-shortcuts').then((shortcuts) => shortcuts.installWindowShortcuts())

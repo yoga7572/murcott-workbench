@@ -30,6 +30,9 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     settingsCapabilities = SETTINGS_CAPABILITIES
     closing.push(() => settings.close())
   }
+  // The colours of the terminals: files of ours, and the person's own in the state folder.
+  const { ownThemes, registerThemesRpc } = await import('../settings/themes.mjs')
+  registerThemesRpc(host, { own: ownThemes(stateDir) })
 
   // Bots and group chat rooms: who exists, what was said, and a folder for each. Kept in the state
   // folder, so without one they stay absent. A bot here is a name and a kind of CLI; nothing is
@@ -51,7 +54,8 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const { registerRepoRpc } = await import('../repo/rpc.mjs')
     projects = registerRepoRpc(host, { db: file('repo.sqlite'), events, workspaces: settings.workspaces, launchDefaults: settings.launchDefaults, folderOf: id => bots?.homes.pathOf(id) ?? null,
       // The terminals come further down; without a backend nothing runs that would have to end.
-      vacate: async of => tabs ? tabs.vacate(of) : { release() {}, forget() {} } })
+      vacate: async of => tabs ? tabs.vacate(of) : { release() {}, forget() {} },
+      programs: async id => tabs ? tabs.programs({ worktree: id }) : { names: [], complete: true } })
     fileCapabilities = [...(await import('../repo/write.mjs')).FILE_CAPABILITIES, ...(await import('../repo/actions.mjs')).GIT_CAPABILITIES]
     closing.push(() => projects.close())
     // Finder, the person's editor, and the app a file belongs to: the files are on this computer.

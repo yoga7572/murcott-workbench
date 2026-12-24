@@ -236,6 +236,7 @@ export function PaletteWorktreeStatusDot({
   const paneForegroundAgentByPaneKey = useAppStore((s) =>
     selectPaneForegroundAgentsForWorktree(s, worktree.id)
   )
+  const t = useTranslate()
   if (!live) {
     return null
   }
@@ -256,7 +257,7 @@ export function PaletteWorktreeStatusDot({
   return (
     <>
       <StatusIndicator status={status} aria-hidden="true" />
-      <span className="sr-only">{getWorktreeStatusLabel(status)}</span>
+      <span className="sr-only">{getWorktreeStatusLabel(status, t)}</span>
     </>
   )
 }
@@ -292,7 +293,7 @@ export function PaletteRecentTabStatusDot({
     badge === 'unread'
       ? // Reuse the translated tab-bar label for the same unread signal.
         t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
-      : getWorktreeStatusLabel(badge)
+      : getWorktreeStatusLabel(badge, t)
   // Why: the outer hit target owns the tooltip because the overlaid pip ignores pointer events.
   return (
     <StateIndicatorTooltip label={statusLabel}>

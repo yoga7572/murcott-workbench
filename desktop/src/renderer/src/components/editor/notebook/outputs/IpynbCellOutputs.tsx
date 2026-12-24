@@ -39,13 +39,13 @@ const ANSI_PALETTE_KEYS = [
 ] as const satisfies readonly (keyof ITheme)[]
 
 // Why: the default terminal themes already carry ANSI palettes tuned for Murcott's dark and light surfaces.
-const ANSI_PALETTES = {
-  dark: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_DARK)?.[key]),
-  light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
+function ansiPalette(dark: boolean): (string | undefined)[] {
+  const theme = getTheme(dark ? DEFAULT_TERMINAL_THEME_DARK : DEFAULT_TERMINAL_THEME_LIGHT)
+  return ANSI_PALETTE_KEYS.map((key) => theme?.[key])
 }
 
 function AnsiText({ text }: { text: string }): React.JSX.Element {
-  const palette = ANSI_PALETTES[useDocumentDarkTheme() ? 'dark' : 'light']
+  const palette = ansiPalette(useDocumentDarkTheme())
   const resolve = (color: AnsiColor | undefined): string | undefined =>
     typeof color === 'number' ? palette[color] : color
   return (

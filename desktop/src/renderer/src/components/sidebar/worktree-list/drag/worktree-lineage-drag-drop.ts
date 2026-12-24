@@ -1,5 +1,6 @@
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 const WORKTREE_CARD_CONTENT_TARGET_SELECTOR = '[data-worktree-card-parent-content]'
 const WORKTREE_DRAG_ROW_SELECTOR = '[data-worktree-drag-id]'
@@ -32,6 +33,10 @@ export function getWorktreeLineageDropTargetIdentity(args: {
   target: Element
   pointerY: number
 }): string | null {
+  // The host refuses a parent, so the middle of a card is a place to reorder like its edges.
+  if (!isBuilt('workspace.lineage')) {
+    return null
+  }
   const rowTarget = args.target.closest<HTMLElement>(LINEAGE_DROP_ROW_SELECTOR)
   if (!rowTarget || !args.container.contains(rowTarget)) {
     return null

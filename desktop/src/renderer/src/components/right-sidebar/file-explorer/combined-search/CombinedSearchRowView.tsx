@@ -138,7 +138,14 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
           <span className="min-w-0 truncate" title={fullHeading}>
             {heading}
           </span>
-          <span className="shrink-0 tabular-nums">{row.count}</span>
+          <span className="shrink-0 tabular-nums">
+            {row.searching ? (
+              <span className="pr-1.5 font-normal" data-combined-search-still-searching="">
+                {t('fileExplorer.combinedSearch.searching', 'Searching…')}
+              </span>
+            ) : null}
+            {row.count}
+          </span>
         </div>
       )
     }

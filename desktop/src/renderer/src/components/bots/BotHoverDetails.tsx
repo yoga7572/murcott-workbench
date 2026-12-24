@@ -81,7 +81,7 @@ export function BotHoverDetails({
       ? t('bots.row.paused', 'Paused')
       : liveStatus === 'active'
         ? t('bots.row.idle', 'Idle')
-        : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
+        : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus, t)
   const StatusIcon =
     down === 'connecting'
       ? Loader2

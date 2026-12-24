@@ -61,7 +61,8 @@ export function createCrawler({ tool = findSearchTool(), idle = 5 * 60_000, time
     rest.unref()
     const id = ++count, by = worker
     return new Promise((resolve, reject) => {
-      const give = () => { if (asked.delete(id)) reject(cancelled()) }
+      // Nobody waits for it any more: the thread turns to the next question.
+      const give = () => { if (asked.delete(id)) { by.postMessage({ giveUp: id }); reject(cancelled()) } }
       signal?.addEventListener('abort', give, { once: true })
       const done = settle => value => { signal?.removeEventListener('abort', give); settle(value) }
       asked.set(id, { by, resolve: done(resolve), reject: done(reject) })
@@ -69,20 +70,24 @@ export function createCrawler({ tool = findSearchTool(), idle = 5 * 60_000, time
     })
   }
 
-  /** The lines that match, as { lines, stopped }. `keeps(file)` says which files count. */
-  function search(root, p, { exclude, keeps, most, timeout, signal }) {
+  /**
+   * Gives the lines that match to `found`, one file's at a time and as they are found → { stopped }.
+   * `keeps(file)` says which files count.
+   */
+  function search(root, p, { exclude, keeps, found, most, timeout, signal }) {
     if (closed) return Promise.reject(new RpcError('cancelled', 'Murcott is closing.'))
     if (signal?.aborted) return Promise.reject(cancelled())
     return new Promise((resolve, reject) => {
       const child = spawn(tool, searchArguments(p, exclude), { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
-      const lines = [], perFile = new Map()
-      let stopped, waiting = [], size = 0, errors = '', over = false
+      const perFile = new Map()
+      let lines = 0, stopped, waiting = [], size = 0, errors = '', over = false
       const stop = why => { if (!stopped) { stopped = why; child.kill('SIGTERM') } }
       const abort = () => stop('cancelled'), timer = setTimeout(() => stop('timeout'), timeout)
       signal?.addEventListener('abort', abort, { once: true })
       let leave
       const entry = { stop: abort, gone: new Promise(done => { leave = done }) }
       searching.add(entry)
+      const give = rows => { if (rows?.length) { lines += rows.length; found(rows) } }
       function record(text) {
         const { type, data } = JSON.parse(text), file = data.path?.text?.replace(/^\.\//, '')
         if (file === undefined || !keeps(file)) return
@@ -91,9 +96,9 @@ export function createCrawler({ tool = findSearchTool(), idle = 5 * 60_000, time
           perFile.get(file).push({ file, line: data.line_number, text: data.lines.text.replace(/\r?\n$/, '') })
         } else if (type === 'end') {
           // A zero byte further down: not a text file after all.
-          if (data.binary_offset === null) lines.push(...perFile.get(file) ?? [])
+          if (data.binary_offset === null) give(perFile.get(file))
           perFile.delete(file)
-          if (lines.length >= most) stop('enough')
+          if (lines >= most) stop('enough')
         }
       }
       child.stdout.on('data', chunk => {
@@ -119,14 +124,13 @@ export function createCrawler({ tool = findSearchTool(), idle = 5 * 60_000, time
       child.on('close', finish(code => {
         if (stopped === 'cancelled') return reject(cancelled())
         // Of the files cut off halfway, what was found is kept.
-        for (const found of perFile.values()) lines.push(...found)
+        for (const rows of perFile.values()) give(rows)
         // 0 found, 1 nothing, 2 something could not be read or the expression is not one.
         if (!stopped && code !== 0 && code !== 1) {
-          if (!lines.length && /regex|parse error|PCRE2/i.test(errors)) return reject(new RpcError('invalid_search', 'This is not a valid regular expression.'))
+          if (!lines && /regex|parse error|PCRE2/i.test(errors)) return reject(new RpcError('invalid_search', 'This is not a valid regular expression.'))
           stopped = 'failed'
         }
-        lines.sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line)
-        resolve({ lines: lines.slice(0, most), stopped: stopped ?? (lines.length > most ? 'enough' : undefined) })
+        resolve({ stopped })
       }))
     })
   }

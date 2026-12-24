@@ -2,6 +2,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export const getSidebarSectionsEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('settings.sidebarSections.title', 'Sidebar sections'),
@@ -135,8 +136,9 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
-export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
+/** The switches of the buttons at the top of the left sidebar, by the page each one opens. */
+export const getSidebarButtonEntries = createLocalizedCatalog(() => ({
+  tasks: {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
     description: translate(
       'auto.components.settings.appearance.search.9a248333c7',
@@ -152,7 +154,7 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
       ...translateSearchKeyword('auto.components.settings.appearance.search.6b846424cc', 'linear')
     ]
   },
-  {
+  automations: {
     title: translate(
       'auto.components.settings.appearance.search.7f5d534f81',
       'Show Automations button'
@@ -180,7 +182,7 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
       ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show')
     ]
   },
-  {
+  mobile: {
     title: translate(
       'auto.components.settings.appearance.search.1b404ee6ad',
       'Show Murcott Mobile button'
@@ -198,7 +200,13 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
       ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show'),
       ...translateSearchKeyword('auto.components.settings.appearance.search.839fb1e3ed', 'toolbox')
     ]
-  },
+  }
+}))
+
+export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  ...(isBuilt('page.tasks') ? [getSidebarButtonEntries().tasks] : []),
+  ...(isBuilt('page.automations') ? [getSidebarButtonEntries().automations] : []),
+  ...(isBuilt('page.mobile') ? [getSidebarButtonEntries().mobile] : []),
   getSidebarSectionsEntry(),
   getLeftSidebarAppearanceEntry(),
   getShowPinnedWorktreesInGroupsEntry()

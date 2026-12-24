@@ -9,6 +9,7 @@ import type {
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { localizeKeybindingDefinition } from './keybinding-title-copy'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export type ShortcutGroup = {
   title: string
@@ -21,6 +22,27 @@ export function disabledAgentTabActionIds(
   disabledTuiAgents: readonly TuiAgent[]
 ): KeybindingActionId[] {
   return normalizeDisabledTuiAgents(disabledTuiAgents).map((agent) => agentTabActionId(agent))
+}
+
+const BROWSER_ACTION_IDS = KEYBINDING_DEFINITIONS.map((definition) => definition.id).filter(
+  (id) => id.startsWith('browser.') || id.startsWith('tab.newBrowser')
+)
+const BOT_ITEM_ACTION_IDS = KEYBINDING_DEFINITIONS.map((definition) => definition.id).filter((id) =>
+  id.startsWith('botItem.')
+)
+
+/** Shortcuts that lead to a page, a panel or a function that is not there yet. */
+export function unbuiltShortcutActionIds(): KeybindingActionId[] {
+  return [
+    ...(isBuilt('page.tasks') ? [] : (['view.tasks'] as const)),
+    ...(isBuilt('page.plugins') ? [] : (['view.plugins'] as const)),
+    ...(isBuilt('panel.checks') ? [] : (['sidebar.checks.toggle'] as const)),
+    ...(isBuilt('panel.ports') ? [] : (['sidebar.ports.toggle'] as const)),
+    ...(isBuilt('workspace.lineage') ? [] : (['sidebar.childWorkspaces.toggle'] as const)),
+    ...(isBuilt('settings.voice') ? [] : (['voice.dictation'] as const)),
+    ...(isBuilt('browser.tabs') ? [] : BROWSER_ACTION_IDS),
+    ...(isBuilt('bots.items') ? [] : BOT_ITEM_ACTION_IDS)
+  ]
 }
 
 export function groupDefinitions(

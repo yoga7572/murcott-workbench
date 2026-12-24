@@ -29,7 +29,7 @@ import { botErrorMessage } from './bot-presentation'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotPictureButton } from './BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
-import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
+import { botLastTurnFailed, BotRowLineText, useBotRowLine } from './BotRowActivityLine'
 import { BotShareFlow } from './sharing/BotShareFlow'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
@@ -107,26 +107,14 @@ function BotNowLine({
   // Paused and an asking chat's words still come first; its count is the Items tab's.
   const rowLine = useBotRowLine(bot, home, needsYou)
   const { line, now, status } = rowLine
-  const t = useTranslate()
   // A running automation is live work: its line beats another session's stop, as its mark does.
   const limit = quiet.running === null ? rowLine.limit : null
-  // Its last turn failed and nothing of it has gone on since: neither idle nor its next run says so.
-  if (
-    status === 'failed' &&
-    !limit &&
-    quiet.running === null &&
-    (!line || line.kind === 'activity' || line.kind === 'wait')
-  ) {
+  // Neither idle nor its next run says that its last turn failed.
+  const failed = quiet.running === null && botLastTurnFailed({ line, limit, status })
+  if (line || limit || failed) {
     return (
       <BotPanelHostLine hostId={bot.hostId} offline={offline}>
-        {() => t('sidebar.cardSlot.failedLabel', 'Last turn failed')}
-      </BotPanelHostLine>
-    )
-  }
-  if (line || limit) {
-    return (
-      <BotPanelHostLine hostId={bot.hostId} offline={offline}>
-        {() => <BotRowLineText line={line} limit={limit} now={now} />}
+        {() => <BotRowLineText line={line} limit={limit} failed={failed} now={now} />}
       </BotPanelHostLine>
     )
   }
@@ -150,9 +138,11 @@ function BotNowLine({
 
 const NOTHING_RUNS: BotQuietFacts = { running: null, next: null }
 
-/** The picture's corner while nothing waits or runs: the stopped mark when a chat, worker or run is
- *  held at its usage limit, the failed one when its last turn failed, else Idle, so a stopped bot
- *  never reads as fine. */
+const LIVE_DOTS = { working: 'working', monitoring: 'monitoring', permission: 'waiting' } as const
+
+/** The picture's corner while no item waits or runs: what its Home does, as the line under the name says
+ *  it; the stopped mark when a chat, worker or run is held at its usage limit, the failed one when its
+ *  last turn failed, else Idle, so a stopped bot never reads as fine. */
 function QuietMark({ bot, home }: { bot: Bot; home: FolderWorkspace }): React.JSX.Element {
   const statusWorkers = useBotStatusWorkerWorkspaces(bot, home)
   const workspaces = useMemo(
@@ -161,6 +151,9 @@ function QuietMark({ bot, home }: { bot: Bot; home: FolderWorkspace }): React.JS
   )
   const [stop] = useBotUsageLimitStops(bot, workspaces)
   const status = useBotHomeStatus(bot, folderWorkspaceKey(home.id))
+  if (status === 'working' || status === 'monitoring' || status === 'permission') {
+    return <AgentStateDot state={LIVE_DOTS[status]} />
+  }
   return stop ? (
     <UsageLimitStopMark stop={stop} className="size-2.5" />
   ) : (

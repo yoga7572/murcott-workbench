@@ -145,7 +145,8 @@ export function renderWorktreeSectionHeaderRow(
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
   const label = translateWorkspaceStatusHeaderLabel(
     headerWorkspaceStatus,
-    row.label ?? headerVisual.label ?? ''
+    row.label ?? headerVisual.label ?? '',
+    t
   )
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined

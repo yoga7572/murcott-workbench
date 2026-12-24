@@ -49,6 +49,9 @@ export const NATIVE_CHAT_NOTICE_COPY = {
   plan: 'Plan'
 } as const
 
+/** On the row about a CLI that was started again and has not reported that it is up. */
+export const CLI_START_UNREPORTED_PRESENTATION = 'cli-start-unreported'
+
 export type NativeChatNoticeTone = 'warning' | 'error' | 'notice'
 
 export type NativeChatNoticeLook =
@@ -109,6 +112,7 @@ export function nativeChatNoticeBlock(
       ((block.presentation !== undefined &&
         block.presentation !== NATIVE_CHAT_ADVISOR_PRESENTATION) ||
         block.tone !== undefined ||
+        block.terminalTabId !== undefined ||
         (block.presentation === undefined &&
           block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE))
   )

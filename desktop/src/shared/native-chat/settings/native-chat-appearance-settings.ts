@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_FONT_SIZE } from '../../terminal/appearance/terminal-font-size-default'
 import type { NativeChatProviderChoices } from './native-chat-providers'
 
 export type NativeChatAppearanceSettings = {
@@ -190,7 +191,7 @@ export function resolveNativeChatFontSizes(
 ): { fontSize: number; codeFontSize: number; lineHeightPx: number; matching: boolean } {
   const appearance = resolveNativeChatAppearanceSettings(settings?.nativeChatAppearance)
   const matching = appearance.matchTerminalInterface
-  const terminalFontSize = settings?.terminalFontSize ?? 14
+  const terminalFontSize = settings?.terminalFontSize ?? DEFAULT_TERMINAL_FONT_SIZE
   const fontSize = matching ? terminalFontSize : appearance.fontSize
   const codeFontSize = matching ? terminalFontSize : appearance.codeFontSize
   return {

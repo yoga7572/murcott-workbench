@@ -9,8 +9,13 @@ import {
   disambiguatedContentPluginNames,
   disambiguatedPluginContentLabels
 } from '../plugins/presentation/plugin-name-disambiguation'
-import { resolveTerminalPalette } from '../../../../shared/terminal-themes/terminal-theme-selection'
-import { TERMINAL_THEME_CATALOG } from '../../../../shared/terminal-themes/terminal-theme-catalog'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT,
+  resolveTerminalPalette
+} from '../../../../shared/terminal-themes/terminal-theme-selection'
+import { inferTerminalThemeMode } from '../../../../shared/terminal-themes/terminal-custom-themes'
+import { getTheme, getThemeNames } from '@/lib/terminal/appearance/terminal-themes-data'
 import type { Translate } from '../../i18n/use-translate'
 import { paintableThemeColorOr } from '../../../../shared/theme/theme-color-value-policy'
 import { pluginTerminalFor } from '../plugins/state/plugin-theme-apply'
@@ -54,30 +59,6 @@ export type ThemeLook = {
     }
   | { kind: 'terminal'; terminalThemeName: string }
 )
-
-// Popular community palettes Murcott ships; Match Terminal turns each into a whole-app theme.
-const TERMINAL_LOOKS: Record<ThemeLookBase, readonly string[]> = {
-  dark: [
-    'Catppuccin Mocha',
-    'Tokyo Night',
-    'Dracula',
-    'Rose Pine',
-    'Gruvbox Dark',
-    'One Dark',
-    'Everforest Dark',
-    'Night Owl',
-    'Solarized Dark'
-  ],
-  light: [
-    'Catppuccin Latte',
-    'Rose Pine Dawn',
-    'Tokyo Night Light',
-    'Gruvbox Light',
-    'One Light',
-    'Everforest Light',
-    'Solarized Light'
-  ]
-}
 
 // Why literal colors: previews show main.css's built-in tokens while the other mode is painted.
 const BUILT_IN_CHROME: Record<ThemeLookBase, Omit<ThemeLookPalette, 'terminal'>> = {
@@ -136,8 +117,9 @@ function currentTerminal(
   settings: GlobalSettings,
   base: ThemeLookBase
 ): ThemeLookPalette['terminal'] {
-  const fallback =
-    TERMINAL_THEME_CATALOG[base === 'dark' ? 'Ghostty Default Style Dark' : 'Builtin Tango Light']
+  const fallback = getTheme(
+    base === 'dark' ? DEFAULT_TERMINAL_THEME_DARK : DEFAULT_TERMINAL_THEME_LIGHT
+  )
   return (
     terminalPalette(resolveTerminalPalette({ ...settings, theme: base }, base === 'dark').theme) ??
     terminalPalette(fallback)!
@@ -203,7 +185,7 @@ function paintableAppPalette(palette: AppPalette): AppPalette {
 }
 
 function terminalLook(name: string, base: ThemeLookBase, source: string): ThemeLook | null {
-  const terminal = terminalPalette(TERMINAL_THEME_CATALOG[name])
+  const terminal = terminalPalette(getTheme(name))
   if (!terminal) {
     return null
   }
@@ -230,7 +212,7 @@ function terminalLook(name: string, base: ThemeLookBase, source: string): ThemeL
 }
 
 /** Every look the theme step offers for one mode: Murcott's own first, then installed plugin
- *  themes, then popular terminal palettes painted through Match Terminal. */
+ *  themes, then the terminal themes painted through Match Terminal. */
 export function buildThemeLooks(
   options: {
     base: ThemeLookBase
@@ -259,8 +241,8 @@ export function buildThemeLooks(
       source: pluginNames.get(theme.pluginKey) ?? theme.pluginName
     })
   )
-  const terminals = TERMINAL_LOOKS[base].flatMap(
-    (name) => terminalLook(name, base, labels.community) ?? []
-  )
+  const terminals = getThemeNames()
+    .filter((name) => inferTerminalThemeMode(getTheme(name)?.background) === base)
+    .flatMap((name) => terminalLook(name, base, labels.community) ?? [])
   return [builtIn, ...plugins, ...terminals]
 }

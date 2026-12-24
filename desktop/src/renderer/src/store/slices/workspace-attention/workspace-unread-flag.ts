@@ -1,4 +1,3 @@
-import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -20,7 +19,12 @@ import type { WorkspaceAttentionGet, WorkspaceAttentionSet } from './workspace-a
 import { workspaceHasLiveMarkerForHost } from './workspace-marker-host'
 import { MURCOTT_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ownerHostOwnsSidebarInputs } from '../worktrees/listing/owner-host-sidebar-inputs'
-import { folderRowOnHost, folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-reads'
+import {
+  flaggedRow,
+  folderRowOnHost,
+  folderRowToMark,
+  isWorkspaceFlagSet
+} from './workspace-unread-flag-reads'
 
 // The persisted workspace flag `isUnread`. Only the workspace-attention module writes it.
 
@@ -85,16 +89,8 @@ function noteMarkerRaise(
   worktreeId: string
 ): void {
   const state = get()
-  const workspaceScope = parseWorkspaceKey(worktreeId)
-  const folderRow =
-    workspaceScope?.type === 'folder'
-      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId)
-      : undefined
-  const row = folderRow ?? findKnownWorktreeById(state, worktreeId)
-  const hostId = folderRow
-    ? getFolderWorkspaceHostId(folderRow, state.projectGroups)
-    : getResolvedExecutionHostIdForWorktree(state, worktreeId)
-  if (!row || row.isUnread || !hostId) {
+  const { isUnread, hostId } = flaggedRow(state, worktreeId)
+  if (isUnread !== false || !hostId) {
     return
   }
   const identity = composeWorktreeHostIdentity(hostId, worktreeId)

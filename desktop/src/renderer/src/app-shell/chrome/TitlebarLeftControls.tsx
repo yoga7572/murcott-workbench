@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, LogIn, MoreHorizontal } from 'lucide-react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
-import logo from '../../../../../resources/logo.svg'
+import murcottIcon from '../../../../../../web/icon.svg'
+import { ProjectSwitcher } from '@/components/project-switcher/ProjectSwitcher'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
@@ -154,7 +155,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         leftTitlebarChromeLayout.isFloating ? ' w-max' : ' w-full'
       }`}
     >
-      <div className="flex h-full items-center">
+      <div className="flex h-full shrink-0 items-center">
         {hasMacTrafficLights && !isFullScreen ? (
           <div className="titlebar-traffic-light-pad" />
         ) : hasCustomTitleBar ? (
@@ -162,7 +163,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           <>
             {/* Clears native buttons the desktop layout puts on the left (e.g. GNOME "close:"). */}
             <div className="window-controls-leading-spacer" aria-hidden />
-            <img src={logo} alt="" aria-hidden className="titlebar-logo" />
+            <img src={murcottIcon} alt="" aria-hidden className="mr-1 ml-2.5 size-4 shrink-0" />
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -189,6 +190,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           <ContextMenu onOpenChange={setAppNameMenuOpen}>
             <ContextMenuTrigger asChild>
               <div className="titlebar-app-name" aria-label="Murcott">
+                <img src={murcottIcon} alt="" aria-hidden className="size-4 shrink-0" />
                 <span className="titlebar-app-name-main">Murcott</span>
               </div>
             </ContextMenuTrigger>
@@ -249,10 +251,24 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           </Tooltip>
         )}
       </div>
+      {/* After the fixed buttons, so a long project name moves none of them. */}
+      {showSidebar && !isSecondaryWindow ? (
+        <div
+          className={
+            leftTitlebarChromeLayout.shouldMount && !leftTitlebarChromeLayout.isFloating
+              ? // The column grows to what this row needs: a fixed share keeps the name readable in a
+                // narrow sidebar, and keeps the column from changing width with the project.
+                'flex w-0 min-w-20 flex-1'
+              : 'flex max-w-48 min-w-0'
+          }
+        >
+          <ProjectSwitcher />
+        </div>
+      ) : null}
       {/* Show shared workspace/page history wherever its shortcut is available. */}
       {shouldShowWorktreeHistoryControls(activeView) && !isTabWindow() && (
         // Collapsed headers shrink-wrap, so ml-auto alone cannot leave a history-button gutter.
-        <div className="ml-auto mr-3 flex items-center pl-2">
+        <div className="ml-auto mr-3 flex shrink-0 items-center pl-2">
           <Tooltip>
             <TooltipTrigger asChild>
               <button

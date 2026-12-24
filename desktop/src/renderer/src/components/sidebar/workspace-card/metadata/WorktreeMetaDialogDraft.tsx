@@ -34,6 +34,7 @@ import type { WorkspaceAttachment } from '../../../../../../shared/worktree/type
 import { WorktreeDisplayNameField } from './WorktreeDisplayNameField'
 import { WorktreeLinkedItemsField } from './WorktreeLinkedItemsField'
 import { buildWorkspaceAttachmentEdits } from './worktree-attachment-editing'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import { resizeCommentTextarea } from './worktree-comment-textarea-sizing'
 import {
   isImeOwnedKeyboardEvent,
@@ -220,10 +221,15 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         <DialogHeader>
           <DialogTitle>{t('workspace.links.details', 'Workspace details')}</DialogTitle>
           <DialogDescription>
-            {t(
-              'workspace.links.description',
-              'Attach reviews and tasks, and keep notes for this workspace.'
-            )}
+            {isBuilt('workspace.links')
+              ? t(
+                  'workspace.links.description',
+                  'Attach reviews and tasks, and keep notes for this workspace.'
+                )
+              : t(
+                  'workspace.links.descriptionNameAndNotes',
+                  'Name this workspace and keep notes for it.'
+                )}
           </DialogDescription>
         </DialogHeader>
         {/* Why: overflow clips the fields' 3px focus ring; -mx-1/px-1 makes room without shifting them. */}
@@ -239,35 +245,38 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
             portalContainer={dialogElement}
             value={displayNameInput}
           />
-          <WorktreeLinkedItemsField
-            key={`${worktreeId}:${isOpen}`}
-            items={items}
-            onItemsChange={setItems}
-            onSave={handleSave}
-            repo={repo}
-            workspace={worktree}
-            isFolderWorkspace={isFolderWorkspace}
-            inputRef={linkInputRef}
-            initialInput={
-              suggestedReviewNumber !== null &&
-              !items.some(
-                (item) =>
-                  item.provider === suggestedReviewProvider &&
-                  item.type !== 'issue' &&
-                  item.number === suggestedReviewNumber
-              )
-                ? String(suggestedReviewNumber)
-                : ''
-            }
-            initialKind={
-              focusField === 'pr'
-                ? modalData.reviewProvider === 'gitlab'
-                  ? 'gitlab-mr'
-                  : 'github-pr'
-                : 'github-issue'
-            }
-            disabled={saving}
-          />
+          {/* Links kept from before stay listed, so they can be taken off. */}
+          {isBuilt('workspace.links') || items.length > 0 ? (
+            <WorktreeLinkedItemsField
+              key={`${worktreeId}:${isOpen}`}
+              items={items}
+              onItemsChange={setItems}
+              onSave={handleSave}
+              repo={repo}
+              workspace={worktree}
+              isFolderWorkspace={isFolderWorkspace}
+              inputRef={linkInputRef}
+              initialInput={
+                suggestedReviewNumber !== null &&
+                !items.some(
+                  (item) =>
+                    item.provider === suggestedReviewProvider &&
+                    item.type !== 'issue' &&
+                    item.number === suggestedReviewNumber
+                )
+                  ? String(suggestedReviewNumber)
+                  : ''
+              }
+              initialKind={
+                focusField === 'pr'
+                  ? modalData.reviewProvider === 'gitlab'
+                    ? 'gitlab-mr'
+                    : 'github-pr'
+                  : 'github-issue'
+              }
+              disabled={saving}
+            />
+          ) : null}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               {notesOpen ? (

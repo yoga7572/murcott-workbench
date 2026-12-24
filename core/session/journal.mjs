@@ -4,7 +4,7 @@ import { isCommand,typed } from '../seat/driver.mjs'
 import { itemKey, mutation, sentAgain } from './lib/session-lib.generated.mjs'
 import { createWrites } from './write.mjs'
 import { createAnswers } from './answers.mjs'
-import { createQueue,isCard,WITHDRAWN } from './queue.mjs'
+import { createQueue,isCard,WAITS,WITHDRAWN } from './queue.mjs'
 import { modeName,pickOf } from '../agent/options.mjs'
 import { runsAfter,runsSince,saidRuns } from '../agent/runs.mjs'
 import { COMMANDS,createReads,unavailable } from './read.mjs'
@@ -41,6 +41,7 @@ const HALTED = {screen:'這個指令在終端分頁開了一個畫面。看完�
   unconfirmed:'不確定上一句話有沒有送到 CLI。先到終端分頁看一眼，再按「重新收話」。上一句不會重送。',
   replaced:'CLI 換了一個對話，上一句的結果不明。按「重新收話」後，之後的話會送進新的對話。',
   look:'席位停下來了。先到終端分頁看一眼，再按「重新收話」。'}
+const SILENT = 'CLI 重開了一陣子，還沒說它準備好。到終端分頁看一眼它停在哪裡；準備好之後，排著的話會照順序送出。'
 const HALT = {panel_open:'screen',event_timeout:'unconfirmed',send_uncertain:'unconfirmed',ambiguous_ack:'unconfirmed',
   interrupted_send:'unconfirmed',session_replaced:'replaced'}
 // Told elsewhere: by the failed turn's own row, by the message that was not sent, by the CLI's end. The
@@ -193,8 +194,9 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     if (row) store.putReceipt(s,{...row,sentAgain:now})
   }
   // `late`: the CLI's file still has something to say about the turn before, so what was typed since
-  // must not be written down above it yet.
-  function receipts(s,boxes,late = false) {
+  // must not be written down above it yet. `left`: the seat is no longer the conversation's, so a card that
+  // was being typed there is one no longer: the chat keeps it as a message whose outcome comes later.
+  function receipts(s,boxes,late = false,left = false) {
     commands(s,boxes)
     let waits = 0
     for (const b of boxes) {
@@ -202,7 +204,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       if (typeof id !== 'string' || !id) continue
       copied(s,id,b)
       const mine = b.origin.kind === 'session' && b.origin.sessionId === s.id, card = isCard(s,b)
-      if (card && b.status === 'queued') {
+      if (card && !left && WAITS[b.status]) {
         writes.admitted(s,b,{clientMessageId:id,fence:b.origin.fence},{messageId:id,position:waits++,state:'waiting'}); continue
       }
       if (card && b.status === 'cancelled' && b.reason === WITHDRAWN) continue // the person took it back
@@ -238,7 +240,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
   function late(s,seat) {
     const seats = store.q(`SELECT DISTINCT o.seat FROM operations o JOIN receipts r ON r.sid=o.sid AND r.key=o.op
       WHERE o.sid=? AND o.seat<>? AND json_extract(r.value,'$.dispatchState')='pending'`).all(s.id,seat)
-    for (const old of seats) receipts(s,driver.outbox(old.seat))
+    for (const old of seats) receipts(s,driver.outbox(old.seat),false,true)
   }
   // The conversation as it can be read now. One whose CLI is gone, and can be started again, is at rest.
   function readable(id) {
@@ -282,11 +284,18 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       const initial = s.head
       if (s.host !== host || s.seat !== seat.id) {
         if (s.seat !== seat.id) {
-          if (s.seat) drain(s,s.seat,driver.outbox(s.seat),true) // nobody comes back to what still waited there
+          if (s.seat) {
+            const old = driver.outbox(s.seat)
+            drain(s,s.seat,old,true) // nobody comes back to what still waited there
+            receipts(s,old,false,true)
+          }
           helpersChanged(s,settleHelpers(s.helpers ??= {},clock()))
           steps.closeAll(s,clock())
           prompts.settle(s,clock(),true); endTurn(s,'unverifiable',clock()); s.parent = null
           if (s.blocked) { store.remove(s,s.blocked); s.blocked = null }
+          // Another CLI goes on with the conversation; its last turn failed all the same, and the person has
+          // not seen to that. What was wrong with the old terminal itself is over with that terminal.
+          if (s.stop?.kind) s.stop = {...s.stop,seat:seat.id,carried:true}
         }
         s.host = host; s.seat = seat.id; s.fence = nextFence(); store.change(s,'frame','',null)
       }
@@ -294,7 +303,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       s.runs ??= runsSince((after,n) => driver.eventsAfter(seat.id,after,n),{},pos?.last ?? 0).runs
       const boxes = driver.outbox(seat.id), held = drain(s,seat.id,boxes,gone(seat))
       if (gone(seat)) { lost(s,seat.updatedAt,GONE); helpersChanged(s,settleHelpers(s.helpers ??= {},seat.updatedAt)); steps.closeAll(s,seat.updatedAt); endTurn(s,'unverifiable',seat.updatedAt) }
-      if (s.stop && (s.stop.seat !== seat.id || seat.fault !== (s.stop.fault ?? 'stop_failure') && !gone(seat))) takesAgain(s,clock())
+      if (s.stop && (s.stop.seat !== seat.id || seat.fault !== (s.stop.fault ?? 'stop_failure') && !gone(seat) && !(s.stop.carried && !seat.fault))) takesAgain(s,clock())
       commands(s,boxes) // before the card that says what one of them opened
       prompts.settle(s,seat.updatedAt,gone(seat))
       const halt = gone(seat) || s.stop ? null : haltOf(seat.fault,boxes)
@@ -303,10 +312,12 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
         store.set(s,s.stop.key,{kind:'status',tone:'warning',text:HALTED[halt],seatStop:{kind:halt,held:true}},seat.stateSince ?? seat.updatedAt)
       }
       const elsewhere = !gone(seat) && prompts.elsewhere(seat)
-      if (elsewhere && !s.blocked) {
-        s.blocked = keyOf(seat.id,s.head+1,'block')
-        store.set(s,s.blocked,{kind:'status',text:'這位成員的 CLI 在終端裡等你回答'},seat.stateSince ?? seat.updatedAt,s.turn)
-      } else if (!elsewhere && s.blocked) { store.remove(s,s.blocked); s.blocked = null }
+      const look = elsewhere ? {text:'這位成員的 CLI 在終端裡等你回答'}
+        : queue.startOf(s,seat,boxes) === 'silent' ? {text:SILENT,presentation:'cli-start-unreported'} : null
+      if (look) {
+        s.blocked ??= keyOf(seat.id,s.head+1,'block')
+        store.set(s,s.blocked,{kind:'status',...look,terminalTabId:seat.id},seat.stateSince ?? seat.updatedAt,s.turn)
+      } else if (s.blocked) { store.remove(s,s.blocked); s.blocked = null }
       receipts(s,boxes,held); late(s,seat.id); queue.publish(s,seat,boxes)
       const busy = working(seat) || held // what ended the turn is known, but not yet written here
       if (s.working !== busy) { s.working = busy; store.change(s,'frame','',null) }
@@ -348,7 +359,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     })
   }
   // The file grows between two events, and nothing tells of it. Looked at only while a CLI works, or while
-  // an event waits for it.
+  // an event waits for it. Nor does anything tell that a CLI has been too long in starting.
   function lookAgain(watched) {
     clearTimeout(timer); timer = null
     const failing = [...stuck.values()].filter(b => b.failing)
@@ -356,7 +367,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     timer = setTimeout(() => {
       timer = null
       if (closed) return
-      try { if (failing.some(b => !resting(b)) || watched.some(({s,held}) => held || said.waiting(s))) sync(); else lookAgain(watched) }
+      try { if (failing.some(b => !resting(b)) || watched.some(({s,held}) => held || said.waiting(s) || queue.overdue(s.id))) sync(); else lookAgain(watched) }
       catch (err) { console.error('murcott chat: ' + String(err?.message ?? err)); lookAgain(watched) }
     },watched.length ? LOOK : REST)
     timer.unref?.()
@@ -370,7 +381,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       seen.add(id)
       const now = reconcileAlone(id,seat)
       if (!now) continue
-      if (now.held || now.s.file && (now.s.working || said.waiting(now.s))) watched.push(now)
+      if (now.held || queue.starts(id) || now.s.file && (now.s.working || said.waiting(now.s))) watched.push(now)
     }
     for (const [id,b] of stuck) if (!seen.has(id)) b.failing = false // no seat speaks for it now
     lookAgain(watched)
@@ -391,8 +402,8 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     sync()
   }
   const writes = createWrites({store,seatFor,chatOf,driver,sync,gone,attachments})
-  const answers = createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionOf,clock})
-  const queue = createQueue({store,seatFor,driver,sync,spoken,bodyHash,attachments,once:answers.once,awake:answers.awake,gone})
+  const answers = createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionOf,clock,takesAgain})
+  const queue = createQueue({store,seatFor,chatOf,driver,sync,spoken,bodyHash,attachments,once:answers.once,awake:answers.awake,gone,clock})
   const off = driver.subscribe(sync)
   function close() {
     if (closed) return
@@ -434,7 +445,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
   // How the last turn of this seat failed, as its row in the chat says it, while that row has its button.
   function stopOf(seatId) {
     const id = sessionOf(seatId), stop = typeof id === 'string' && store.get(id)?.stop
-    return stop?.seat === seatId ? {kind:stop.kind,...(stop.resetsAt ? {resetsAt:stop.resetsAt} : {})} : null
+    return stop?.kind && stop.seat === seatId ? {kind:stop.kind,...(stop.resetsAt ? {resetsAt:stop.resetsAt} : {})} : null
   }
   const modelCatalog = () => ({origin:'unknown'})
   const {once:_once,awake:_awake,...pressed} = answers

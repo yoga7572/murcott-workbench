@@ -18,7 +18,7 @@ import {
   terminalCustomThemeToXtermTheme
 } from './terminal-custom-themes'
 import type { TerminalOscColorQueryReplyColors } from '../terminal/protocol/queries/terminal-osc-color-reply'
-import { TERMINAL_THEME_CATALOG } from './terminal-theme-catalog'
+import { findTerminalThemeFile, isTerminalThemeFilePalette } from './terminal-theme-files'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
@@ -57,7 +57,7 @@ export type TerminalThemeLookupSettings = Pick<
 > &
   Partial<Pick<GlobalSettings, 'pluginSystemEnabled' | 'disabledPlugins'>>
 
-/** A selection names a plugin, user-imported or built-in theme; one lookup for all three. */
+/** A selection names a plugin, a user-imported theme or a theme file; one lookup for all three. */
 export function lookupTerminalTheme(
   settings: TerminalThemeLookupSettings | undefined,
   selection: string
@@ -76,11 +76,7 @@ export function lookupTerminalTheme(
           ({ id }) => id === customId
         )
       : undefined
-  return custom
-    ? terminalCustomThemeToXtermTheme(custom)
-    : Object.hasOwn(TERMINAL_THEME_CATALOG, selection)
-      ? TERMINAL_THEME_CATALOG[selection]
-      : null
+  return custom ? terminalCustomThemeToXtermTheme(custom) : findTerminalThemeFile(selection)
 }
 
 // Why re-validate: settings are persisted and synced, so a snapshot is untrusted input here.
@@ -126,7 +122,11 @@ export type TerminalPaletteSettings = TerminalThemeSelectionSettings &
   TerminalThemeLookupSettings &
   TerminalColorOverrideSettings
 
-export type TerminalPalette = TerminalThemeSelection & { theme: ITheme | null }
+export type TerminalPalette = TerminalThemeSelection & {
+  theme: ITheme | null
+  /** The slot's theme is a theme file, whose colours are drawn as the file has them. */
+  fromThemeFile: boolean
+}
 
 /** The one place a mode's terminal palette is composed: its slot's theme (or that slot's default) plus the slot's overrides. */
 export function resolveTerminalPalette(
@@ -138,6 +138,7 @@ export function resolveTerminalPalette(
   const base = lookupTerminalSlotTheme(settings, slot)
   return {
     ...selection,
+    fromThemeFile: base !== null && isTerminalThemeFilePalette(base),
     theme: base && withTerminalColorOverrides(base, terminalColorOverridesForSlot(settings, slot))
   }
 }

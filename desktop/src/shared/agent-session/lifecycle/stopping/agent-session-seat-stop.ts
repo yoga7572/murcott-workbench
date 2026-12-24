@@ -19,4 +19,6 @@ export type AgentSessionSeatStop = z.infer<typeof AgentSessionSeatStopSchema>
 export type AgentSessionSeatStopFields = {
   /** On the line about a turn its CLI could not finish; `itemId` is the row its button names. */
   seatStop?: AgentSessionSeatStop & { itemId?: string }
+  /** On the line that says the CLI asks for something in its terminal: the tab its button leads to. */
+  terminalTabId?: string
 }

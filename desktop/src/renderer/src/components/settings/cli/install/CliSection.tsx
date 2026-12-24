@@ -27,6 +27,7 @@ import { useCliRegistrationActions } from './use-cli-registration-actions'
 import { useLocalCliSkillFreshnessName } from '../../../../hooks/skills/freshness/use-local-cli-skill-freshness-name'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 import { getShowInFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
 
@@ -307,7 +308,7 @@ export function CliSection({
           ) : null}
         </div>
 
-        {!isBrowserManaged ? (
+        {isBuilt('settings.cliSkill') && !isBrowserManaged ? (
           <div id={GENERAL_SETTING_ANCHORS.cliSkill}>
             <AgentSkillSetupPanel
               variant="row"

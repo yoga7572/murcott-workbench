@@ -7924,7 +7924,7 @@
                   "sessionsGroupedByWorkspace": "Terminal sessions are grouped by workspace.",
                   "noTerminalSessions": "No terminal sessions yet.",
                   "ariaLabel": "Resource Manager, {{sessions}}",
-                  "ariaLabelWithSpaceScan": "Resource Manager, {{sessions}}, {{spaceScan}}"
+                  "nameWithSpaceScan": "{{name}}, {{spaceScan}}"
                 }
               }
             }
@@ -15718,7 +15718,7 @@
         "contrast": {
           "description": "Improve readability or keep the app’s original colors.",
           "ratio": "Contrast target",
-          "autoDescription": "Balances readability with your terminal theme. Recommended.",
+          "autoDescription": "Theme files keep their own colors. Imported and plugin themes are adjusted to stay readable.",
           "offDescription": "Keeps program colors unchanged, including dim text and Powerline separators.",
           "customDescription": "Choose how much to increase contrast between text and its background.",
           "auto": "Automatic",
@@ -17292,7 +17292,7 @@
             "2fe2a67580": "More note actions",
             "eae2d051af": "Copy all notes",
             "cc474e0b8c": "Notes",
-            "e131cd7128": "Source Control is only available for Git repositories",
+            "e131cd7128": "This folder is not a Git repository, so there are no changes to see.",
             "c07b236287": "Select a workspace to view changes",
             "discardStagedFailed": "Could not discard staged changes",
             "8a5ba6a988": "Failed to load commit diff",
@@ -23484,6 +23484,8 @@
       "notices": {
         "automaticSwitchMoved": "Moved to {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} isn't signed in. Switched to {{to}}",
+        "toTerminal": "Go to terminal",
+        "cliStartUnreported": "The CLI was started again a while ago and has not said that it is ready. See in the terminal tab what it waits for; once it is ready, the waiting messages are sent in order.",
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
@@ -24414,7 +24416,11 @@
         "pausedTimeout": "The model took too long to answer the last turn, so these have not been sent. Resume sends them in order.",
         "pausedCancelled": "The last turn was cut short, so these have not been sent. Resume sends them in order.",
         "pausedEnded": "The CLI is no longer running, so these have not been sent. Resume starts it again, goes on with this conversation and sends them in order.",
-        "pausedRestarted": "The CLI was started again, so these have not been sent. Resume sends them in order."
+        "pausedRestarted": "The CLI was started again, so these have not been sent. Resume sends them in order.",
+        "sendingNow": "Sending…",
+        "restarting": "Starting the CLI again…",
+        "cliGone": "The CLI is not running now; Resume starts it again and goes on with this conversation.",
+        "pausedAgain": "Something went wrong again just now. Read the reason, then press Resume once more."
       },
       "thought": "Thought",
       "thoughtForDuration": "Thought for {{duration}}",
@@ -26668,7 +26674,13 @@
       "terminalThemes": {
         "serverDescription": "Terminal themes used by {{host}} for phones and headless terminals.",
         "serverLoadFailed": "Couldn't load terminal themes from {{host}}.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "ownFiles": "Your theme files",
+        "folder": "To add a theme, put its file (the format Ghostty uses) in this folder:",
+        "unreadable": "These files are not in the list because they cannot be used:",
+        "fileNotOpened": "it could not be opened",
+        "fileWithoutColors": "it has no theme colors in it",
+        "fileMissingColors": "missing {{colors}}"
       },
       "wslHosts": {
         "account": {
@@ -26769,6 +26781,20 @@
         "yamlSource": "murcott.yaml",
         "bothSources": "murcott.yaml + local",
         "localSource": "local settings"
+      },
+      "unpushed": {
+        "included_one": "The new worktree now starts from local {{branch}}, with its {{count}} unpushed commit.",
+        "included_other": "The new worktree now starts from local {{branch}}, with its {{count}} unpushed commits.",
+        "undo": "Go back to {{base}}",
+        "left_one": "Local {{branch}} has {{count}} commit not pushed yet. The new worktree starts from {{base}} and does not include it.",
+        "left_other": "Local {{branch}} has {{count}} commits not pushed yet. The new worktree starts from {{base}} and does not include them.",
+        "startLocal": "Start from local {{branch}} instead"
+      },
+      "projectSettings": {
+        "sharedPaths": "Shared paths",
+        "noSharedPaths": "None",
+        "replacesShared": "murcott.yaml already has a setup script. One written here runs instead of it.",
+        "note": "These are the project's settings. Worktrees you create later use them too."
       }
     },
     "JiraIssueWorkspace": {
@@ -28896,7 +28922,16 @@
       "taskBatchDescription": "Removes these workspaces from Murcott and deletes their Git worktrees, including ignored files. Original repositories and linked folders are kept.",
       "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
       "taskChanges": "Commit or stash changes in each repository before deleting.",
-      "taskUnavailable": "Murcott couldn’t check every repository. Restore missing checkouts to their original paths and try again."
+      "taskUnavailable": "Murcott couldn’t check every repository. Restore missing checkouts to their original paths and try again.",
+      "running": {
+        "unknown": "Couldn't tell whether anything is still running here. Deleting ends whatever its terminals run first.",
+        "names": "Still running here: {{names}}. Deleting ends them first.",
+        "more": "Some of its terminals could not be checked."
+      },
+      "unpushed": {
+        "title": "Commits not pushed yet",
+        "more": "{{count}} more"
+      }
     }
   },
   "projectBoard": {
@@ -29020,6 +29055,7 @@
       "unlink": "Unlink from workspace",
       "details": "Workspace details",
       "description": "Attach reviews and tasks, and keep notes for this workspace.",
+      "descriptionNameAndNotes": "Name this workspace and keep notes for it.",
       "commentHelp": "Markdown supported. Enter or {{shortcut}} to save · Shift+Enter for a new line.",
       "kind": {
         "github_pr": "GitHub PR",
@@ -29781,7 +29817,6 @@
     "ptys": "PTYs",
     "memory": "Memory",
     "trackedMemoryOfCapacity": "{{tracked}} tracked out of {{capacity}} physical RAM",
-    "countUnavailable": "terminal count unavailable",
     "openToObserve": "Open Resources to observe terminal sessions.",
     "refresh": "Refresh",
     "killFailed": "The terminal could not be ended. Last-observed sessions are retained.",
@@ -33986,7 +34021,8 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      "emptyHint": "New chats, automation runs, and their workers will appear here.",
+      "emptyHintChats": "New chats will appear here."
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Murcott",
@@ -36239,5 +36275,14 @@
     "failedNotFound": "Murcott couldn’t find {{agent}} on this computer.",
     "failedVersion": "This {{agent}} version doesn’t support live status.",
     "failedSave": "Murcott couldn’t save your settings."
+  },
+  "projectSwitcher": {
+    "waiting": "An agent is waiting for you",
+    "finished": "Something in this project is unread",
+    "filter": "Find or create a project…",
+    "notShown": "There is already a project named “{{name}}”. The sidebar is not showing it.",
+    "create": "New project “{{name}}”…",
+    "none": "Choose a project",
+    "label": "Switch project: {{name}}"
   }
 }

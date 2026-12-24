@@ -23,6 +23,7 @@ const GENERAL_USE = {
     'hostedReview.forBranch', 'hostedReview.getCreationEligibility'],
   'a terminal and the + menu': ['session.tabs.list', 'session.tabs.listAll', 'session.tabs.subscribe~', 'session.tabs.subscribeAll~', 'session.tabs.createTerminal',
     'terminal.list', 'terminal.multiplex~', 'preflight.detectAgents', 'preflight.refreshAgents'],
+  'the window opens on the tab of an agent that has stopped, which counts as reading it': ['agentActivity.mark'],
   'the chat of a bot': ['bots.list', 'bots.roster', 'bots.groups.list', 'bots.activity', 'bots.chatTree', 'bots.chats.own', 'bots.items.owner.list',
     'bots.upNext.unseen', 'bots.tools.list', 'bots.access.list', 'agentSession.modelCatalog'],
   'the dialog for a new worktree': ['repo.baseRefDefault', 'repo.searchRefs', 'repo.sparsePresets', 'repo.issueCommandRead', 'worktree.listRetiredNames',
@@ -80,6 +81,8 @@ test('the page gets the shape it reads where there is nothing to tell', async t 
   assert.equal((await ask('bitbucket.status')).result.configured, false)
   // Not something the host can say: the page then goes its own way, as with an older host.
   assert.equal((await ask('terminalDaemon.limit')).error.code, 'method_not_found')
+  // What was read is kept with the page's own settings (ui.set), as with a host from before these marks.
+  assert.equal((await ask('agentActivity.mark')).error?.code, 'method_not_found')
 })
 
 // Recorded, and still answered from the recording when asked. No screen of this version asks for them;

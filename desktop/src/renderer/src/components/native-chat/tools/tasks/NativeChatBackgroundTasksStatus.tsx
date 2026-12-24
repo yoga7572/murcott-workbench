@@ -163,7 +163,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             name: view?.name ?? row.agentType ?? workerDockKindLabel(t, row.kind),
             title:
               view?.description ??
-              agentChildRowName(row) ??
+              agentChildRowName(row, t) ??
               agentChildRowDetailText(row, Date.now(), t),
             model: row.model ?? null,
             state,

@@ -24,6 +24,7 @@ import { toast } from 'sonner'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
 import type { BotHomeFile } from './use-bot-home-file'
 import { useSaveOnClose } from './use-save-on-close'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 function shortDate(date: string, formatter: Intl.DateTimeFormat): string {
   const [year, month, day] = date.split('-').map(Number)
@@ -75,6 +76,7 @@ export function BotMemoryList({
   const [editing, setEditing] = useState<BotMemoryFact | null>(null)
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
+  const editable = isBuilt('bots.memoryEdit')
   const facts = parseBotMemoryFacts(file.disk)
   const lines = countBotMemoryLines(file.disk)
   const pct = Math.min(100, (lines / BOT_MEMORY_INDEX_LINE_CAP) * 100)
@@ -191,39 +193,48 @@ export function BotMemoryList({
 
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 shadow-xs transition-colors focus-within:border-ring has-aria-invalid:border-destructive dark:bg-input/50">
-        <Plus className="size-3.5 shrink-0 text-muted-foreground" />
-        <input
-          type="text"
-          aria-label={t('settings.bots.addMemory', 'Add memory')}
-          placeholder={t('settings.bots.addMemoryPlaceholder', 'Remember something new…')}
-          {...addError.props}
-          value={quickAdd}
-          readOnly={saving}
-          onChange={(event) => setQuickAdd(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-              event.preventDefault()
-              void submitQuickAdd()
-            } else if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-              if (quickAdd !== '') {
-                event.preventDefault()
-                event.stopPropagation()
-                setQuickAdd('')
-              }
-              event.currentTarget.blur()
-            }
-          }}
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
-        />
-        {botMemoryFactHasWords(quickAdd) ? (
-          <Button type="button" size="xs" disabled={saving} onClick={() => void submitQuickAdd()}>
-            {t('settings.bots.save', 'Save')}
-          </Button>
-        ) : null}
-      </div>
+      {editable ? (
+        <>
+          <div className="flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 shadow-xs transition-colors focus-within:border-ring has-aria-invalid:border-destructive dark:bg-input/50">
+            <Plus className="size-3.5 shrink-0 text-muted-foreground" />
+            <input
+              type="text"
+              aria-label={t('settings.bots.addMemory', 'Add memory')}
+              placeholder={t('settings.bots.addMemoryPlaceholder', 'Remember something new…')}
+              {...addError.props}
+              value={quickAdd}
+              readOnly={saving}
+              onChange={(event) => setQuickAdd(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  void submitQuickAdd()
+                } else if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+                  if (quickAdd !== '') {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setQuickAdd('')
+                  }
+                  event.currentTarget.blur()
+                }
+              }}
+              className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+            />
+            {botMemoryFactHasWords(quickAdd) ? (
+              <Button
+                type="button"
+                size="xs"
+                disabled={saving}
+                onClick={() => void submitQuickAdd()}
+              >
+                {t('settings.bots.save', 'Save')}
+              </Button>
+            ) : null}
+          </div>
 
-      {addError.hint}
+          {addError.hint}
+        </>
+      ) : null}
       <SettingsInsetGroup
         title={
           <span className="inline-flex items-center gap-1">
@@ -288,13 +299,17 @@ export function BotMemoryList({
                 data-inset-row=""
                 className="group relative px-3 py-2 transition-colors hover:bg-accent/50"
               >
-                <button
-                  type="button"
-                  className="block w-full text-left text-[13px] leading-[18.5px] text-foreground focus-visible:outline-none"
-                  onClick={() => openEdit(fact)}
-                >
-                  {fact.text}
-                </button>
+                {editable ? (
+                  <button
+                    type="button"
+                    className="block w-full text-left text-[13px] leading-[18.5px] text-foreground focus-visible:outline-none"
+                    onClick={() => openEdit(fact)}
+                  >
+                    {fact.text}
+                  </button>
+                ) : (
+                  <p className="text-[13px] leading-[18.5px] text-foreground">{fact.text}</p>
+                )}
                 {fact.date || fact.source ? (
                   <div className="mt-1 flex items-center gap-1.5 text-2xs text-muted-foreground">
                     {fact.date ? (
@@ -306,28 +321,30 @@ export function BotMemoryList({
                     {fact.source ? <FactSource source={fact.source} /> : null}
                   </div>
                 ) : null}
-                <div className="pointer-events-none absolute top-1.5 right-2 flex items-center gap-0.5 rounded-md bg-sidebar/90 pl-1.5 opacity-0 motion-safe:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_150ms_step-end] group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-focus-within:backdrop-blur-xs motion-safe:group-focus-within:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_0ms] group-hover:pointer-events-auto group-hover:opacity-100 group-hover:backdrop-blur-xs motion-safe:group-hover:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_0ms]">
-                  <Button
-                    type="button"
-                    variant="muted-field-icon"
-                    size="icon-xs"
-                    aria-label={editLabel}
-                    title={editLabel}
-                    onClick={() => openEdit(fact)}
-                  >
-                    <Pencil className="size-3" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost-destructive"
-                    size="icon-xs"
-                    aria-label={forgetLabel}
-                    title={forgetLabel}
-                    onClick={() => void run(() => edits.forget(fact.text))}
-                  >
-                    <Trash2 className="size-3" />
-                  </Button>
-                </div>
+                {editable ? (
+                  <div className="pointer-events-none absolute top-1.5 right-2 flex items-center gap-0.5 rounded-md bg-sidebar/90 pl-1.5 opacity-0 motion-safe:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_150ms_step-end] group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-focus-within:backdrop-blur-xs motion-safe:group-focus-within:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_0ms] group-hover:pointer-events-auto group-hover:opacity-100 group-hover:backdrop-blur-xs motion-safe:group-hover:[transition:opacity_150ms_cubic-bezier(0.4,0,0.2,1),backdrop-filter_0ms]">
+                    <Button
+                      type="button"
+                      variant="muted-field-icon"
+                      size="icon-xs"
+                      aria-label={editLabel}
+                      title={editLabel}
+                      onClick={() => openEdit(fact)}
+                    >
+                      <Pencil className="size-3" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost-destructive"
+                      size="icon-xs"
+                      aria-label={forgetLabel}
+                      title={forgetLabel}
+                      onClick={() => void run(() => edits.forget(fact.text))}
+                    >
+                      <Trash2 className="size-3" />
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             )
           )}

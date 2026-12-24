@@ -22,6 +22,8 @@ async function callRuntimeEnvironmentOnce(args: {
   wake?: boolean
   /** An orchestration write's retry key. Not with `signal`: the abortable path carries none. */
   orchestrationRequestId?: string
+  /** Only with `signal`: sees each good answer first; true means more is coming. */
+  onInterim?: (result: unknown) => boolean
 }): Promise<unknown> {
   if (args.signal) {
     return callAbortableRuntimeEnvironment(
@@ -34,7 +36,8 @@ async function callRuntimeEnvironmentOnce(args: {
       args.expectedEnvironmentRuntimeId,
       args.background,
       args.wake,
-      args.responseTimeoutMs
+      args.responseTimeoutMs,
+      args.onInterim
     )
   }
   return window.api.runtimeEnvironments.call({

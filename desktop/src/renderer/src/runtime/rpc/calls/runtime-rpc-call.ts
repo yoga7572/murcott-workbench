@@ -50,6 +50,9 @@ type RuntimeRpcCallOptions = {
   /** A paired host keeps this orchestration write's receipt under this key, as local IPC does.
    *  Not with `signal`: an abortable call carries none. */
   orchestrationRequestId?: string
+  /** An environment call with `signal` may get its answer in parts: sees each good answer first, and
+   *  true means it was not the last one. The deadline still counts from the start. */
+  onInterim?: (result: unknown) => boolean
 }
 
 export async function callRuntimeRpc<TResult>(
@@ -263,7 +266,8 @@ async function callRuntimeRpcResponseOnce<TResult>(
           wake,
           ...(options.orchestrationRequestId
             ? { orchestrationRequestId: options.orchestrationRequestId }
-            : {})
+            : {}),
+          ...(options.onInterim ? { onInterim: options.onInterim } : {})
         })
   return successOf<TResult>(response, target)
 }

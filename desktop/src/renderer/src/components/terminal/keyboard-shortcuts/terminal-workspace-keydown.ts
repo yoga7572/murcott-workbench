@@ -26,6 +26,7 @@ import {
 } from './agent-tab-shortcut-launch'
 import { handleTerminalWorkspaceEditorShortcut } from './terminal-workspace-editor-shortcuts'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export function handleTerminalWorkspaceKeyDown(
   event: KeyboardEvent,
@@ -123,7 +124,7 @@ export function handleTerminalWorkspaceKeyDown(
   if (!activeWorktreeId) {
     return
   }
-  if (!event.repeat && matchTabShortcut('tab.newBrowser')) {
+  if (!event.repeat && isBuilt('browser.tabs') && matchTabShortcut('tab.newBrowser')) {
     event.preventDefault()
     notifyTerminalCapture('tab.newBrowser')
     const browserWorkspaceId = floatingWorkspaceFocused
@@ -139,7 +140,7 @@ export function handleTerminalWorkspaceKeyDown(
     handleNewBrowserTab()
     return
   }
-  if (!event.repeat && matchTabShortcut('tab.newBrowserSplitRight')) {
+  if (!event.repeat && isBuilt('browser.tabs') && matchTabShortcut('tab.newBrowserSplitRight')) {
     event.preventDefault()
     notifyTerminalCapture('tab.newBrowserSplitRight')
     if (

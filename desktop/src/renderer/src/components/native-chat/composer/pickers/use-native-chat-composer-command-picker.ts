@@ -28,6 +28,7 @@ export function useNativeChatComposerCommandPicker(
     | 'onPickerOpened'
     | 'onPickerDemand'
     | 'skillsChecking'
+    | 'commandsOnly'
     | 'persistSkillOrigin'
     | 'launchWorktreeId'
     | 'mentionNameMatches'
@@ -103,6 +104,7 @@ export function useNativeChatComposerCommandPicker(
     onPickerDemand,
     onPickerOpened: onPickerDemand ? undefined : structuredTransport?.refreshCommands,
     persistSkillOrigin: mode !== 'edit',
+    commandsOnly: typesAtRest,
     skillsChecking: pickedAgent
       ? pickedMenu.checking
       : structuredTransport?.commandsChecking === true

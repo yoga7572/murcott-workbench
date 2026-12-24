@@ -144,6 +144,7 @@ export function WorktreeCardPropertiesMenuItem({
       >
         {PROPERTY_OPTIONS.filter(
           (opt) =>
+            (opt.id !== 'automation' || isBuilt('page.automations')) &&
             (opt.id !== 'ports' || isBuilt('statusBar.ports')) &&
             (!LINK_PROPERTIES.has(opt.id) || isBuilt('workspace.links'))
         ).map((opt) => (

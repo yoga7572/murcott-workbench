@@ -12,12 +12,13 @@ export const EDITOR_LINE_HEIGHT_MAX = 3
 /** At or above this a line height is read as pixels, matching Monaco's own `lineHeight` rule. */
 const EDITOR_LINE_HEIGHT_PIXEL_THRESHOLD = 8
 export const EDITOR_REGULAR_FONT_WEIGHT = 400
-const FALLBACK_EDITOR_FONT_SIZE = 13
+/** Its own size, whatever the terminal's is, until the person picks another. */
+export const DEFAULT_EDITOR_FONT_SIZE = 14
 
 export type EditorLigaturesMode = NonNullable<EditorTypographySettings['editorLigatures']>
-/** Editor keys plus the terminal values an unset editor key follows. */
+/** Editor keys plus the terminal font an unset editor font follows. */
 export type EditorTypographyInputs = EditorTypographySettings &
-  Partial<Pick<GlobalSettings, 'terminalFontFamily' | 'terminalFontSize'>>
+  Partial<Pick<GlobalSettings, 'terminalFontFamily'>>
 
 /** Diff gutters render slightly smaller than file editors. */
 export type EditorTypographySurface = 'editor' | 'diff'
@@ -73,8 +74,7 @@ export function resolveEditorBaseFontSize(settings?: EditorTypographyInputs | nu
   if (isPositiveNumber(editorFontSize)) {
     return Math.min(EDITOR_FONT_SIZE_MAX, Math.max(EDITOR_FONT_SIZE_MIN, editorFontSize))
   }
-  const terminalFontSize = settings?.terminalFontSize
-  return isPositiveNumber(terminalFontSize) ? terminalFontSize : FALLBACK_EDITOR_FONT_SIZE
+  return DEFAULT_EDITOR_FONT_SIZE
 }
 
 /**

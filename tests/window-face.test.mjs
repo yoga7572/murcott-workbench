@@ -15,16 +15,16 @@ const ELECTRON = `
 const seen = { }
 const quiet = () => {}
 export const app = { setName: name => { seen.name = name }, setPath: quiet, on: quiet, exit: code => process.exit(code), quit: quiet,
-  commandLine: { appendSwitch: quiet }, requestSingleInstanceLock: () => true, whenReady: async () => {},
+  commandLine: { appendSwitch: quiet }, requestSingleInstanceLock: () => true, getPreferredSystemLanguages: () => ['en'], whenReady: async () => {},
   dock: { setIcon: icon => { seen.dock = icon }, setBadge: quiet } }
 export class BrowserWindow {
   constructor(options) { seen.title = options.title; seen.icon = options.icon }
   webContents = { on: quiet, setWindowOpenHandler: quiet }
   async loadURL() { console.log('SEEN ' + JSON.stringify(seen)); process.exit(0) }
 }
-export const Notification = class {}, dialog = {}, shell = {}, powerSaveBlocker = {}
+export const Menu = {}, Notification = class {}, dialog = {}, shell = {}, powerSaveBlocker = {}
 export const ipcMain = { handle: quiet }
-export const session = { defaultSession: { webRequest: { onBeforeRequest: quiet } } }
+export const session = { defaultSession: { webRequest: { onBeforeRequest: quiet }, setPermissionRequestHandler: quiet, setPermissionCheckHandler: quiet } }
 `
 
 async function opened(t) {

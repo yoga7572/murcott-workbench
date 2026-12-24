@@ -24,7 +24,7 @@ const refused = { code: 'invalid_argument', message: /^[A-Z][^\n]*\s[^\n]*\.$/ }
 test('a setting is kept, said to open pages once, and its default comes back when it is taken away', t => {
   const x = world(t), m = () => x.methods
   assert.equal(m()['settings.get']().settings.terminalFontSize, 12)
-  assert.equal(m()['settings.get']().settings.uiLanguage, 'en')
+  assert.equal(m()['settings.get']().settings.uiLanguage, 'system')
   assert.equal(m()['settings.get']().settings.workspaceDir, '/home/me/murcott/workspaces')
   assert.equal(m()['settings.update']({ terminalFontSize: 19, theme: 'dark' }).settings.terminalFontSize, 19)
   m()['settings.update']({ theme: 'dark' })
@@ -35,6 +35,15 @@ test('a setting is kept, said to open pages once, and its default comes back whe
   assert.equal(m()['settings.get']().settings.terminalFontSize, 12)
   assert.equal(m()['settings.get']().settings.theme, 'dark')
   assert.equal(statSync(x.path).mode & 0o777, 0o600)
+})
+
+test('the line height of a terminal is 1.2 until the person picks one, and a picked 1 stays 1', t => {
+  const x = world(t), height = () => x.methods['settings.get']().settings.terminalLineHeight
+  assert.equal(height(), 1.2)
+  x.methods['settings.update']({ terminalLineHeight: 1 }); x.open()
+  assert.equal(height(), 1)
+  x.methods['settings.update']({ terminalLineHeight: 1.5 }); x.open()
+  assert.equal(height(), 1.5)
 })
 
 test('what the host cannot use is refused and nothing of that request is kept', t => {

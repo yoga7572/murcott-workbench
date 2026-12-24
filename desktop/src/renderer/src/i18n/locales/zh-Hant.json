@@ -12453,6 +12453,7 @@
           "3a05b51211": "深色分隔線顏色"
         },
         "TerminalWindowSection": {
+          "opacityRange": "0 到 1",
           "1705318506": "ANSI 洋紅色",
           "e86e09b5c7": "覆寫個別終端機顏色。",
           "1d1920dc8a": "在終端機中輸入時隱藏滑鼠游標。",
@@ -16654,7 +16655,7 @@
           "fontSmoothingGrayscale": "灰階",
           "fontSmoothingNative": "原生",
           "typographyKw": "排版",
-          "fontSizeDesc": "適用於編輯器與差異檢視。留空以跟隨終端機。",
+          "fontSizeDesc": "適用於編輯器與差異檢視。留空以使用預設大小（14）。",
           "sizeKw": "大小",
           "fontWeightDesc": "適用於編輯器與差異檢視。留空以使用一般粗細（400）。",
           "weightKw": "粗細",
@@ -28216,6 +28217,8 @@
       "textInWorkspace": "工作區中的文字",
       "showAll": "顯示全部 {{count}} 個",
       "noResults": "沒有結果",
+      "outOfTime": "時間到了還沒找完，結果可能不完整",
+      "notAllSearched": "沒有全部找過，結果可能不完整",
       "refine": "相符項目過多",
       "searching": "搜尋中…",
       "noFiles": "沒有檔案",
@@ -32773,7 +32776,7 @@
       "new": "新機器人或群組",
       "expandAll": "展開所有機器人",
       "collapseAll": "收合所有機器人",
-      "emptyCardDetail": "指派任務或排定工作時間。",
+      "emptyCardDetail": "把工作指派給它。",
       "skipHint": "在這台電腦上停用機器人"
     },
     "errors": {

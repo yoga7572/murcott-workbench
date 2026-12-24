@@ -6,7 +6,8 @@ import net from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SESSION, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf } from '../shell/window/home.mjs'
+import { SESSION, botsOf, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf } from '../shell/window/home.mjs'
+import { PROGRAM } from '../shell/window/bundle.mjs'
 import { openTerminals } from '../core/terminal/attach.mjs'
 import { personsOwn } from '../core/terminal/without.mjs'
 import { findCore } from '../core/terminal/core-process.mjs'
@@ -35,6 +36,19 @@ test('Murcott keeps its things in Application Support, or where MURCOTT_HOME say
   assert.throws(() => homeOf({ MURCOTT_HOME: 'x/y' }), /MURCOTT_HOME.*full path/)
 })
 
+test('bots and rooms get their folders inside the home, or where MURCOTT_BOTS_HOME says; every start asks the same place', () => {
+  assert.equal(botsOf('/x/home', {}), '/x/home/bots')
+  assert.equal(botsOf('/x/home', { MURCOTT_BOTS_HOME: '/mine/bots' }), '/mine/bots')
+  const said = more => spawnSync(process.execPath, [here('../shell/window/backend.mjs'), 'bots'], { env: { HOME: '/Users/a', ...more }, encoding: 'utf8' }).stdout
+  assert.equal(said({}), '/Users/a/Library/Application Support/Murcott/bots\n')
+  assert.equal(said({ MURCOTT_HOME: '/x/y' }), '/x/y/bots\n')
+  assert.equal(said({ MURCOTT_HOME: '/x/y', MURCOTT_BOTS_HOME: '/mine/bots' }), '/mine/bots\n')
+  for (const script of ['start.sh', 'try.sh']) {
+    const text = readFileSync(here('../shell/window/' + script), 'utf8')
+    assert.match(text, /MURCOTT_BOTS_HOME="\$\(.*backend.* bots\)"/); assert.doesNotMatch(text, /\$HOME\/murcott/)
+  }
+})
+
 test('a home behind a link is the folder it leads to, also before it is made: the socket must have one name', t => {
   const root = place(t)
   mkdirSync(join(root, 'real')); symlinkSync(join(root, 'real'), join(root, 'link'))
@@ -59,9 +73,9 @@ test('a home too long for a socket is refused with the length, the limit and wha
 
 test('the programs: the one named, then the home\'s own; a missing one says where to get it', t => {
   const home = place(t), named = program(join(home, 'named'), ''), bin = join(home, 'bin')
-  assert.throws(() => findCoreProgram({ env: {}, home }), error => error.message.includes(join(bin, 'herdr-core')) &&
+  assert.throws(() => findCoreProgram({ env: {}, home }), error => error.message.includes(join(bin, PROGRAM)) &&
     /install-core\.sh/.test(error.message) && /MURCOTT_CORE/.test(error.message))
-  mkdirSync(bin); const own = program(join(bin, 'herdr-core'), '')
+  mkdirSync(join(bin, PROGRAM, '..'), { recursive: true }); const own = program(join(bin, PROGRAM), '')
   assert.equal(findCoreProgram({ env: {}, home }), own)
   assert.equal(findCoreProgram({ env: { MURCOTT_CORE: named }, home }), named)
   assert.throws(() => findCoreProgram({ env: { MURCOTT_CORE: join(home, 'gone') }, home }), /MURCOTT_CORE.*gone/,
@@ -79,12 +93,12 @@ test('install-core.sh copies both programs, writes down their hashes, and --chec
   const env = { ...process.env, MURCOTT_HOME: home, MURCOTT_CORE: program(join(root, 'c'), 'echo core\n'), MURCOTT_TERM: program(join(root, 'm'), 'echo term\n') }
   const first = await run('install-core.sh', env)
   assert.equal(first.code, 0, first.stderr)
-  assert.match(readFileSync(join(home, 'bin/SHA256SUMS'), 'utf8'), /^[0-9a-f]{64} {2}herdr-core\n[0-9a-f]{64} {2}murcott-term\n$/)
-  assert.equal(readFileSync(join(home, 'bin/herdr-core'), 'utf8'), '#!/bin/sh\necho core\n')
+  assert.match(readFileSync(join(home, 'bin/SHA256SUMS'), 'utf8'), /^[0-9a-f]{64} {2}terminals\/Murcott\.app\/Contents\/MacOS\/herdr-core\n[0-9a-f]{64} {2}murcott-term\n$/)
+  assert.equal(readFileSync(join(home, 'bin', PROGRAM), 'utf8'), '#!/bin/sh\necho core\n')
   assert.ok(statSync(join(home, 'bin/murcott-term')).mode & 0o100)
   assert.equal(statSync(home).mode & 0o077, 0, 'nobody else looks in')
   assert.equal((await run('install-core.sh', env, ['--check'])).code, 0)
-  writeFileSync(join(home, 'bin/herdr-core'), 'changed')
+  writeFileSync(join(home, 'bin', PROGRAM), 'changed')
   const bad = await run('install-core.sh', env, ['--check'])
   assert.notEqual(bad.code, 0); assert.match(bad.stdout + bad.stderr, /herdr-core: FAILED/)
   const none = await run('install-core.sh', { ...env, MURCOTT_CORE: join(root, 'absent') })

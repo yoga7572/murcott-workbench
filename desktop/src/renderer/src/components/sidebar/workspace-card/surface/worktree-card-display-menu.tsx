@@ -187,11 +187,13 @@ export function WorktreeCardDisplayMenuItem({
               label={t('sidebar.cardDisplay.details', 'Details')}
               first={!isBuilt('workspace.links')}
             >
-              {MORE_DETAILS.filter((id) => id !== 'ports' || isBuilt('statusBar.ports')).map(
-                (id) => (
-                  <PropertyRow key={id} id={id} label={label} />
-                )
-              )}
+              {MORE_DETAILS.filter(
+                (id) =>
+                  (id !== 'ports' || isBuilt('statusBar.ports')) &&
+                  (id !== 'automation' || isBuilt('page.automations'))
+              ).map((id) => (
+                <PropertyRow key={id} id={id} label={label} />
+              ))}
             </Section>
           </DropdownMenuSubContent>
         </DropdownMenuSub>

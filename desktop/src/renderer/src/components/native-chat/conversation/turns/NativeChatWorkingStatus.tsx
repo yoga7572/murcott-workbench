@@ -47,6 +47,7 @@ function turnStatusLabel(
 /** Run the clock beneath the prompt; after settlement its duration toggles turn details. */
 export function NativeChatWorkingStatus({
   bot,
+  botNamedBelow = false,
   pendingLabel,
   startedAt,
   workedSeconds,
@@ -57,6 +58,8 @@ export function NativeChatWorkingStatus({
   joinsBelow = false
 }: {
   bot?: BotChatIdentity | null
+  /** The turn's words below carry the avatar and the name, so the line shows neither. */
+  botNamedBelow?: boolean
   pendingLabel?: string
   startedAt: number | null
   workedSeconds?: number | null
@@ -84,21 +87,22 @@ export function NativeChatWorkingStatus({
     'components.native-chat.status.toggleDetails',
     NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
   )
-  const identity = bot ? (
-    <span role="img" aria-label={bot.name} className={cn('shrink-0', !bot.showName && 'mr-1')}>
+  const face = botNamedBelow ? null : bot
+  const identity = face ? (
+    <span role="img" aria-label={face.name} className={cn('shrink-0', !face.showName && 'mr-1')}>
       <BotAvatarTile
-        src={bot.src}
-        outfit={bot.outfit}
-        fallback={bot.fallback}
+        src={face.src}
+        outfit={face.outfit}
+        fallback={face.fallback}
         className="size-6 text-xs @max-[18em]/turn:size-5"
       />
     </span>
   ) : null
-  const hasHeader = bot?.showName || actions
+  const hasHeader = face?.showName || actions
   // `tabular-nums`: the live clock reflows its own label every second otherwise.
   const className = cn(
     'flex min-h-6 items-center text-sm text-chat-foreground-faint tabular-nums',
-    bot?.showName
+    face?.showName
       ? 'min-w-0 flex-wrap @[18em]/turn:gap-x-2 @max-[18em]/turn:col-span-full @max-[18em]/turn:row-span-2 @max-[18em]/turn:row-start-1 @max-[18em]/turn:grid @max-[18em]/turn:grid-cols-subgrid @max-[18em]/turn:grid-rows-subgrid'
       : 'gap-1',
     !hasHeader && joinsBelow && '-mb-2'
@@ -112,12 +116,12 @@ export function NativeChatWorkingStatus({
       />
     ) : null
   const active = workedSeconds == null && !pendingLabel
-  const content = bot?.showName ? (
+  const content = face?.showName ? (
     <>
       <span className="flex min-w-0 items-center gap-2 @max-[18em]/turn:gap-1">
         {identity}
-        <span className="truncate text-chat-foreground @max-[18em]/turn:text-xs" title={bot.name}>
-          {bot.name}
+        <span className="truncate text-chat-foreground @max-[18em]/turn:text-xs" title={face.name}>
+          {face.name}
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-balance @max-[18em]/turn:col-span-full @max-[18em]/turn:text-xs">

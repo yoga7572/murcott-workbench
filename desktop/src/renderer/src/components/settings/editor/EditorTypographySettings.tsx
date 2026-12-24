@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { fontFamilyHasKnownLigatures } from '../../../../../shared/terminal/appearance/terminal-ligatures'
 import {
+  DEFAULT_EDITOR_FONT_SIZE,
   EDITOR_FONT_SIZE_MAX,
   EDITOR_FONT_SIZE_MIN,
   EDITOR_REGULAR_FONT_WEIGHT,
@@ -51,8 +52,7 @@ export function EditorTypographySettings({
           min={EDITOR_FONT_SIZE_MIN}
           max={EDITOR_FONT_SIZE_MAX}
           integer
-          // Shows the terminal size an empty field follows.
-          placeholder={String(settings.terminalFontSize)}
+          placeholder={String(DEFAULT_EDITOR_FONT_SIZE)}
           suffix={t('auto.components.settings.editorTypography.fontSizeUnit', 'px')}
           onChange={(value) => updateSettings({ editorFontSize: value })}
           onClear={() => updateSettings({ editorFontSize: undefined })}

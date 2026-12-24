@@ -1,5 +1,7 @@
 /** What the Murcott window does for its page (shell/window/preload.cjs). Absent in a plain browser. */
 export type MurcottWindowBridge = {
+  /** The person's languages as set in macOS, best liked first. */
+  languages?: readonly string[]
   openExternal: (url: string) => Promise<{ ok: true } | { ok: false; reason: string }>
   /** The window is shown and has the keyboard. */
   inFront: () => Promise<boolean>

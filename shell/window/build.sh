@@ -1,6 +1,8 @@
 #!/bin/bash
-# Builds the window's page into desktop/out/window.
+# Builds the window's page into desktop/out/window, and writes down there what it was built from.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+from="$("$repo/shell/window/built-from.sh" now)"
 cd "$repo/desktop"
-exec "$bin/vite" build --config config/vite.window.config.ts "$@"
+"$bin/vite" build --config config/vite.window.config.ts "$@"
+"$repo/shell/window/built-from.sh" write "$from"

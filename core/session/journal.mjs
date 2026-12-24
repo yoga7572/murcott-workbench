@@ -447,7 +447,13 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     const id = sessionOf(seatId), stop = typeof id === 'string' && store.get(id)?.stop
     return stop?.kind && stop.seat === seatId ? {kind:stop.kind,...(stop.resetsAt ? {resetsAt:stop.resetsAt} : {})} : null
   }
+  // Whether the CLI of this seat's chat is on its way because the person pressed "Resume". Until its first
+  // card is in the terminal that is work, though the seat itself has nothing to tell yet.
+  function startsAgain(seatId) {
+    const id = sessionOf(seatId)
+    return typeof id === 'string' && queue.again(id)
+  }
   const modelCatalog = () => ({origin:'unknown'})
   const {once:_once,awake:_awake,...pressed} = answers
-  return {send:writes.send,refuse:writes.refuse,...pressed,...queue.actions,commands:commandsOf,options,item,modelCatalog,handoffStatus,renewed,stopOf,...createReads({store,driver,describeSession,permissionOf,seatFor,readable,sessionOf,sync,listeners,clock}),sync,close}
+  return {send:writes.send,refuse:writes.refuse,...pressed,...queue.actions,commands:commandsOf,options,item,modelCatalog,handoffStatus,renewed,stopOf,startsAgain,...createReads({store,driver,describeSession,permissionOf,seatFor,readable,sessionOf,sync,listeners,clock,startsAgain:queue.again}),sync,close}
 }

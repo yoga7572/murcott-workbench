@@ -20,6 +20,9 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc
 }))
 
+// These cases are for a version with a second window; without one see window-drop.one-window.spec.ts.
+vi.mock('../../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
+
 import { dropTabOutsideWindow } from './tab-window-drop'
 
 const REPO_ID = 'repo-1'

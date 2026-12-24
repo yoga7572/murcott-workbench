@@ -30,6 +30,9 @@ async function failed(t, waiting = null) {
   const sessions = createSessions({ db: join(x.dir, 'session.db'), driver: x.agents.seats, seatOf: x.chats.seatOf, sessionOf: x.chats.sessionOf,
     chatOf: x.chats.chatOf, describeSession: () => ({ workspaceId: 'w', agent: 'claude' }), clock: () => Date.now() + time.ahead })
   t.after(() => sessions.close())
+  // As core/rpc/assemble.mjs joins them: the side lists and the right panel read the tab.
+  x.agents.failures(sessions.stopOf); x.agents.startsAgain(sessions.startsAgain)
+  sessions.subscribeStatus({}, ({ type, session }) => { if (type === 'status') x.agents.look(x.chats.seatOf(session.sessionId)) })
   x.facts.set(handle, front(70, LINE)); x.processes = [shell, cli]
   await hook('SessionStart'); await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'p' })
   const page = () => sessions.history({ sessionId, direction: 'tail' }).page
@@ -122,6 +125,31 @@ test('from the press of "Resume" until the first card is typed the chat is told 
   await w.hook('SessionStart', { source: 'resume' }); await looks(w)
   assert.deepEqual([w.x.typed, w.page().queuePause], [['first'], null]); assert.equal(heard.includes(undefined), false)
   assert.deepEqual(heard.filter((p, i) => JSON.stringify(p) !== JSON.stringify(heard[i - 1])), [restarting, null], 'and nothing else in between')
+})
+// What the row in the project's area and the right panel say: the words of every tab of the bot that has a CLI.
+const rows = w => w.x.tabs(w.bot).filter(t => t.type === 'terminal').map(t => t.agentStatus?.mainAgent ? 'failed' : t.agentStatus?.state).filter(Boolean)
+test('from the press of "Resume" until the first card is in the terminal, the tab says at every moment that it works', async t => {
+  const w = await failed(t, 'first'); w.x.processes = [shell]
+  await looks(w); assert.deepEqual(rows(w), ['failed'])
+  let open; w.x.held = new Promise(r => { open = r })
+  const pressed = resume(w); await until(() => w.page().queuePause?.restarting)
+  const heard = []; t.after(w.x.book.subscribe(w.x.where(w.bot), () => heard.push(rows(w).join())))
+  assert.deepEqual(rows(w), ['working'], 'before there is a terminal')
+  open(); await pressed; w.x.processes = [shell, cli]
+  await looks(w); assert.deepEqual([rows(w), w.x.typed], [['working'], []], 'while the CLI has not reported its start')
+  await w.hook('SessionStart', { source: 'resume' }); await looks(w)
+  assert.deepEqual([rows(w), w.x.typed], [['working'], ['first']])
+  assert.deepEqual([...new Set(heard)], ['working'], 'and nothing else in between')
+  await w.hook('UserPromptSubmit', { prompt: 'first', prompt_id: 'q' }); await w.hook('Stop', { prompt_id: 'q', last_assistant_message: 'ok' })
+  assert.deepEqual(rows(w), ['done'])
+})
+test('a CLI that could not be started again, or that never reports, is not said to work for good', async t => {
+  const w = await failed(t, 'first'), found = w.x.installed
+  w.x.processes = [shell]; w.x.installed = {}; await w.x.agents.refresh()
+  assert.equal((await resume(w)).ok, false); assert.deepEqual(rows(w), ['failed'])
+  w.x.installed = found; await resume(w); w.x.processes = [shell, cli]; assert.deepEqual(rows(w), ['working'])
+  w.time.ahead = 31_000; await until(() => !rows(w).includes('working'))
+  assert.deepEqual(waitsAt(w), ['cli-start-unreported'])
 })
 test('a CLI that was started again and ended before the first card: no longer on its way, the reason is given', async t => {
   const w = await failed(t, 'first'); w.x.processes = [shell]

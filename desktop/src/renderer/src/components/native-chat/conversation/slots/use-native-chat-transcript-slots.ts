@@ -150,6 +150,7 @@ export function useNativeChatTranscriptSlots(
     isWorking,
     lifecycleWorking,
     subagentHeads,
+    memberSpeaks,
     forkOffer,
     timedRows
   } = input
@@ -230,6 +231,7 @@ export function useNativeChatTranscriptSlots(
       isWorking,
       lifecycleWorking,
       subagentHeads,
+      memberSpeaks,
       liveReasoningId,
       forkOffer,
       workers,
@@ -264,6 +266,7 @@ export function useNativeChatTranscriptSlots(
       openedPullRequests,
       receipts,
       subagentHeads,
+      memberSpeaks,
       turnDiffs,
       turnKeys,
       turnStatuses,

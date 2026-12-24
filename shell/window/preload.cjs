@@ -1,8 +1,13 @@
 // The page's way to desk.mjs: these calls and no others.
 const { contextBridge, ipcRenderer } = require('electron')
 
+// The person's languages as set in macOS. Chromium tells the page only the one it has a file for.
+const LANGUAGES = '--murcott-languages='
+const languages = process.argv.find(word => word.startsWith(LANGUAGES))?.slice(LANGUAGES.length).split(',').filter(Boolean) ?? []
+
 const call = name => (...args) => ipcRenderer.invoke('murcott-window:' + name, ...args)
 contextBridge.exposeInMainWorld('murcottWindow', {
+  languages,
   openExternal: call('openExternal'),
   inFront: call('inFront'),
   notify: call('notify'),

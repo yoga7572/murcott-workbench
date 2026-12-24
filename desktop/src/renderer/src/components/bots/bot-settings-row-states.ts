@@ -46,12 +46,15 @@ export function tidyUpLine(setting: BotTidyUp, lastTidiedAt: number | undefined)
   })
 }
 
-/** "7 files": MEMORY.md and its topic files; null before the folder is read. */
-export function memoryValue(topicFiles: number | null): string | null {
-  return topicFiles === null
-    ? null
+/** "7 files", or "None"; null before the folder is read. */
+export function memoryValue(files: number | null): string | null {
+  if (files === null) {
+    return null
+  }
+  return files === 0
+    ? none()
     : translate('bots.settingsView.memoryFiles', '{{count}} files', {
-        count: topicFiles + 1,
+        count: files,
         defaultValue_one: '{{count}} file'
       })
 }

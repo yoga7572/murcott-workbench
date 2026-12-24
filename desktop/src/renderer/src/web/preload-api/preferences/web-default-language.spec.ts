@@ -5,16 +5,16 @@ import { getStoredSettings } from './web-preferences-store'
 
 beforeEach(() => window.localStorage.clear())
 
-it('is English when no language was ever chosen', () => {
-  expect(getStoredSettings().uiLanguage).toBe('en')
+it('follows the system when no language was ever chosen', () => {
+  expect(getStoredSettings().uiLanguage).toBe('system')
 })
 
-it('is English when settings were saved without a language', () => {
+it('follows the system when settings were saved without a language', () => {
   window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ theme: 'dark' }))
-  expect(getStoredSettings().uiLanguage).toBe('en')
+  expect(getStoredSettings().uiLanguage).toBe('system')
 })
 
-it.each(['zh-Hant', 'system'])('keeps the chosen language %s', (uiLanguage) => {
+it.each(['zh-Hant', 'en', 'system'])('keeps the chosen language %s', (uiLanguage) => {
   window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ uiLanguage }))
   expect(getStoredSettings().uiLanguage).toBe(uiLanguage)
 })

@@ -16,6 +16,7 @@ import {
   NativeChatCodeBlock,
   NativeChatPlainCodeBlock
 } from '../../markdown/code/NativeChatCodeBlock'
+import { NATIVE_CHAT_MEMBER_SPEECH_INDENT, NativeChatMemberSpeech } from './NativeChatMemberSpeech'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
@@ -59,7 +60,9 @@ export function NativeChatAssistantMessageRow({
     endsResponse,
     latestResponse = true,
     runtimeContext,
-    fork
+    fork,
+    speaker,
+    opensSpeech = false
   } = props
   const { prose, hasImages } = content
   const toolRun = toolRunProps(props, content, run)
@@ -87,6 +90,27 @@ export function NativeChatAssistantMessageRow({
     (words.length > 0 || hasImages) &&
     activeTurnIsWorking !== true
 
+  const speech = shownWords ? (
+    <NativeChatPacedMarkdown
+      rowKey={message.id}
+      data-native-chat-find-entry={isSystem ? undefined : message.id}
+      savedRevision={message.journalRevision}
+      content={shownWords}
+      variant="document"
+      className="text-sm"
+      renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
+      linkifyFilePaths
+      {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
+      visualMessageId={message.role === 'assistant' ? message.id : undefined}
+      // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
+      streaming={streaming}
+    />
+  ) : quiet.nothingToReport ? (
+    <p className="text-xs text-chat-foreground-faint">
+      {t('bots.chat.nothingToReport', 'Nothing to report')}
+    </p>
+  ) : null
+
   return (
     <div
       ref={rowRef}
@@ -105,27 +129,13 @@ export function NativeChatAssistantMessageRow({
         runtimeContext={runtimeContext}
         enablePreview={runtimeContext !== undefined}
       />
-      {shownWords ? (
-        <NativeChatPacedMarkdown
-          rowKey={message.id}
-          data-native-chat-find-entry={isSystem ? undefined : message.id}
-          savedRevision={message.journalRevision}
-          content={shownWords}
-          variant="document"
-          className="text-sm"
-          renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
-          linkifyFilePaths
-          {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
-          visualMessageId={message.role === 'assistant' ? message.id : undefined}
-          // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
-          streaming={streaming}
-        />
-      ) : null}
-      {quiet.nothingToReport ? (
-        <p className="text-xs text-chat-foreground-faint">
-          {t('bots.chat.nothingToReport', 'Nothing to report')}
-        </p>
-      ) : null}
+      {speaker && speech ? (
+        <NativeChatMemberSpeech speaker={speaker} opens={opensSpeech}>
+          {speech}
+        </NativeChatMemberSpeech>
+      ) : (
+        speech
+      )}
       {/* Tool runs rebuild and reorder their images as reads finish. */}
       {toolRun ? (
         <NativeChatGalleryMessageContext value={null}>
@@ -141,6 +151,7 @@ export function NativeChatAssistantMessageRow({
           action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
           className={cn(
             'mt-2 w-fit select-none',
+            speaker && NATIVE_CHAT_MEMBER_SPEECH_INDENT,
             !latestResponse &&
               fork?.pendingItemId !== message.id &&
               'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'

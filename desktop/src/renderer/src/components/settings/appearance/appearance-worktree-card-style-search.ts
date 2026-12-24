@@ -2,6 +2,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export const WORKTREE_CARD_STYLE_SETTING_ID = 'appearance-worktree-card-style'
 
@@ -50,7 +51,9 @@ export const getWorktreeCardStyleEntry = createLocalizedCatalog((): SettingsSear
       'auto.components.settings.ExperimentalPane.worktreeCardStyle.classic',
       'Classic'
     ),
-    ...translateSearchKeyword('settings.appearance.worktreeCardStyle.prFocused', 'PR focused'),
+    ...(isBuilt('workspace.prCards')
+      ? translateSearchKeyword('settings.appearance.worktreeCardStyle.prFocused', 'PR focused')
+      : []),
     ...translateSearchKeyword('settings.appearance.worktreeCardStyle.minimal', 'Minimal')
   ]
 }))

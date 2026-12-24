@@ -3,6 +3,7 @@ import { isBotChatTab } from '@/components/bots/bot-workspace'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import { getResolvedExecutionHostIdForWorktree } from './resolved-worktree-execution-host'
 import { currentWindowKind, workspaceRefForRenderer } from './window-ownership-client'
 import { moveTabToNewWindow } from './tab-window-moves'
@@ -12,6 +13,7 @@ export function moveActiveTabToNewWindow(): void {
   const state = useAppStore.getState()
   const worktreeId = state.activeWorktreeId
   if (
+    !isBuilt('window.second') ||
     state.activeView !== 'terminal' ||
     !worktreeId ||
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID

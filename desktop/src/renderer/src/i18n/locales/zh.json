@@ -3133,7 +3133,7 @@
           "capture": {
             "notification": {
               "b0536028c9": "打开快捷键",
-              "141ad6c004": "处理终端快捷方式"
+              "141ad6c004": "已处理终端快捷键"
             }
           }
         }
@@ -11302,6 +11302,7 @@
           "3a05b51211": "深色分隔线颜色"
         },
         "TerminalWindowSection": {
+          "opacityRange": "0 到 1",
           "1705318506": "ANSI 洋红色",
           "e86e09b5c7": "覆盖各个终端颜色",
           "1d1920dc8a": "在终端中输入时隐藏鼠标光标",
@@ -15672,7 +15673,7 @@
           "fontSmoothingGrayscale": "灰度",
           "fontSmoothingNative": "原生",
           "typographyKw": "排版",
-          "fontSizeDesc": "适用于编辑器和差异视图。留空以匹配终端。",
+          "fontSizeDesc": "适用于编辑器和差异视图。留空以使用默认大小（14）。",
           "sizeKw": "大小",
           "fontWeightDesc": "适用于编辑器和差异视图。留空以使用常规字重（400）。",
           "weightKw": "粗细",
@@ -25529,7 +25530,13 @@
       "terminalThemes": {
         "serverDescription": "{{host}} 用于手机和无头终端的终端主题。",
         "serverLoadFailed": "无法从 {{host}} 加载终端主题。",
-        "retry": "重试"
+        "retry": "重试",
+        "ownFiles": "你自己放的主题文件",
+        "folder": "想加主题，就把主题文件（Ghostty 用的那种格式）放进这个文件夹：",
+        "unreadable": "这几个文件用不了，所以没有列进清单：",
+        "fileNotOpened": "打不开",
+        "fileWithoutColors": "里面没有主题颜色",
+        "fileMissingColors": "缺少 {{colors}}"
       },
       "mobile": {
         "remote": {
@@ -27980,6 +27987,8 @@
       "textInWorkspace": "工作区中的文本",
       "showAll": "显示全部 {{count}} 项",
       "noResults": "无结果",
+      "outOfTime": "时间到了还没找完，结果可能不完整",
+      "notAllSearched": "没有全部找过，结果可能不完整",
       "refine": "匹配项过多",
       "searching": "正在搜索…",
       "noFiles": "没有文件",
@@ -33908,7 +33917,7 @@
       "new": "新建 bot 或群组",
       "expandAll": "展开所有 bots",
       "collapseAll": "折叠所有 bots",
-      "emptyCardDetail": "分配任务或安排定时工作。",
+      "emptyCardDetail": "把工作指派给它。",
       "skipHint": "在这台电脑上停用 bot"
     },
     "paused": {

@@ -1,5 +1,6 @@
 import type { PersistedUIState } from '../../../../../shared/murcott-profiles/persisted-ui-state-types'
 import type { AppState } from '../../types'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import type { ManualRepoOrderEntry } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import {
   normalizeExecutionHostScope,
@@ -45,7 +46,9 @@ export function hydrateWorkspaceFilters(
     // Why: apply the desktop-owned overlay immediately since UI state can arrive after a catalog or from another client.
     repos: orderedRepos,
     hideDefaultBranchWorkspace: ui.hideDefaultBranchWorkspace ?? false,
-    hideAutomationGeneratedWorkspaces: ui.hideAutomationGeneratedWorkspaces === true,
+    // One that has no switch must not count as a filter that is on.
+    hideAutomationGeneratedWorkspaces:
+      isBuilt('page.automations') && ui.hideAutomationGeneratedWorkspaces === true,
     hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
     hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true,
     hideWorkspacesFromOtherDevices: ui.hideWorkspacesFromOtherDevices === true,
@@ -75,7 +78,8 @@ export function hydrateWorkspaceFilters(
         : persistedAgentsFilterRepoIds.filter((repoId) => validRepoIds.has(repoId))
     ),
     agentsHideWorkspacesFromOtherDevices: ui.agentsHideWorkspacesFromOtherDevices === true,
-    agentsHideAutomationGeneratedWorkspaces: ui.agentsHideAutomationGeneratedWorkspaces === true,
+    agentsHideAutomationGeneratedWorkspaces:
+      isBuilt('page.automations') && ui.agentsHideAutomationGeneratedWorkspaces === true,
     agentsHideCliCreatedWorkspaces: ui.agentsHideCliCreatedWorkspaces === true,
     agentsShowChildAgents: ui.agentsShowChildAgents === true,
     agentsCompactMode: ui.agentsCompactMode !== false,

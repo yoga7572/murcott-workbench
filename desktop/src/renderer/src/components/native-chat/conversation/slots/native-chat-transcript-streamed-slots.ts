@@ -24,6 +24,7 @@ import {
   nativeChatRowHeightWithControls
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import { nativeChatMemberSpeechChrome } from './native-chat-member-speech'
 import { retainBotUpdateKeys } from './native-chat-bot-chat-folds'
 
 /** Where each row is drawn: a slot's own row or a work run's member (`member` its run position)
@@ -119,7 +120,8 @@ function sameBesideText(saved: NativeChatMessage, current: NativeChatMessage): b
 }
 
 /** The slot's estimate for its current text, as a full build gives it: its own estimate, with its
- *  controls (capped) when it held them, less an activity join's or turn bar's pull. Null when the built
+ *  controls (capped) when it held them, less an activity join's or turn bar's pull, plus a member's
+ *  bubble. Null when the built
  *  estimate can't be told apart that way. */
 function streamedSlotHeight(
   slot: NativeChatMessageSlot,
@@ -131,7 +133,9 @@ function streamedSlotHeight(
   const pull =
     (slot.followsActivity
       ? (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * scale
-      : 0) + (slot.barJoinsBelow ? NATIVE_CHAT_TURN_BAR_JOIN_PULL_PX * scale : 0)
+      : 0) +
+    (slot.barJoinsBelow ? NATIVE_CHAT_TURN_BAR_JOIN_PULL_PX * scale : 0) -
+    nativeChatMemberSpeechChrome(slot, typography)
   const own = nativeChatMessageSlotHeight(before, slot, typography)
   const grown = nativeChatMessageSlotHeight(current, slot, typography)
   // Each reading of the built estimate (with controls or without) that matches it.

@@ -185,6 +185,8 @@ export function NativeChatMessageList({
     isWorking: working,
     lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',
     subagentHeads: scope.heads,
+    // A subagent's view shows the subagent's words, not the member's.
+    memberSpeaks: turnBot != null && subagentId === null,
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
     line: {
       tailRow,

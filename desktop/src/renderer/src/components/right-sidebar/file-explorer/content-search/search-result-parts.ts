@@ -48,7 +48,12 @@ export function showSearchParts(
       if (!shown || !(error instanceof RuntimeRpcDeadlineError)) {
         return false
       }
-      show({ files: shown.files, totalMatches: shown.totalMatches, truncated: true })
+      show({
+        files: shown.files,
+        totalMatches: shown.totalMatches,
+        truncated: true,
+        stoppedBy: 'time'
+      })
       return true
     }
   }

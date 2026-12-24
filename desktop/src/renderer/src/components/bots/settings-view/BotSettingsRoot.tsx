@@ -27,7 +27,7 @@ import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { BotHome } from '../../settings/bots/bot-home-files'
-import { useBotMemoryTopicCount } from '../../settings/bots/use-bot-memory-topics'
+import { useBotMemoryFileCount } from '../../settings/bots/use-bot-memory-topics'
 import { useBotNotificationToggles } from '../../settings/bots/use-bot-notification-toggles'
 import { botSkillSourceNames, useBotOwnSkills } from '../../settings/bots/use-bot-skill-projects'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
@@ -136,7 +136,7 @@ function SoulAndMemoryGroup({
   open: (page: BotSettingsPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const topicFiles = useBotMemoryTopicCount(home)
+  const memoryFiles = useBotMemoryFileCount(home)
   return (
     <SettingsInsetGroup title={t('bots.settingsView.soulAndMemory', 'Soul and memory')}>
       <SettingsInsetRow
@@ -148,7 +148,7 @@ function SoulAndMemoryGroup({
       <SettingsInsetRow
         icon={<Brain />}
         title={t('settings.bots.memory', 'Memory')}
-        value={memoryValue(topicFiles)}
+        value={memoryValue(memoryFiles)}
         page="memory"
         onOpen={() => open('memory')}
       />

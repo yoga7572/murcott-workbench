@@ -66,14 +66,14 @@
 }
 
 /* Dark code colors are translucent. Keep the chat canvas behind them inside a colored bubble. */
-[data-native-chat-user-bubble]
+:is([data-native-chat-user-bubble], [data-native-chat-member-bubble])
   .native-chat-markdown
   :is(table, [data-native-chat-code-block], pre:not([data-native-chat-code-content])) {
   background-color: var(--chat-canvas);
   background-image: linear-gradient(var(--chat-code-surface), var(--chat-code-surface));
 }
 
-[data-native-chat-user-bubble] .native-chat-markdown th {
+:is([data-native-chat-user-bubble], [data-native-chat-member-bubble]) .native-chat-markdown th {
   background-color: var(--chat-inline-code-surface);
 }
 

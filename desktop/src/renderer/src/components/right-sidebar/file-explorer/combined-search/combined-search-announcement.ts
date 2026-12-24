@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { CombinedSearchRowModel } from './combined-search-rows'
+import type { CombinedSearchRow, CombinedSearchRowModel } from './combined-search-rows'
 
 export function formatFileOptionAriaLabel(
   t: Translate,
@@ -57,6 +57,26 @@ export type CombinedSearchAnnouncement = {
   message: string
 }
 
+/** The line for a search that ended before all was seen. */
+export function unfinishedMessage(t: Translate, outOfTime: boolean): string {
+  return outOfTime
+    ? t('fileExplorer.combinedSearch.outOfTime', 'Time ran out; results may be incomplete')
+    : t(
+        'fileExplorer.combinedSearch.notAllSearched',
+        'Not all was searched; results may be incomplete'
+      )
+}
+
+/** Why the text results are not all there are, or null. */
+function textLimitMessage(row: CombinedSearchRow | undefined): string | null {
+  if (row?.type === 'refine') {
+    return translate('fileExplorer.combinedSearch.refine', 'Too many matches')
+  }
+  return row?.type === 'unfinished' && row.section === 'text'
+    ? unfinishedMessage(translate, row.outOfTime)
+    : null
+}
+
 function textOutcomeMessage(model: CombinedSearchRowModel): string | null {
   for (let index = 0; index < model.count; index += 1) {
     const row = model.getRow(index)
@@ -69,15 +89,16 @@ function textOutcomeMessage(model: CombinedSearchRowModel): string | null {
     if (row.type === 'error' && row.section === 'text') {
       return row.message
     }
-    if (row.type === 'refine' && row.section === 'text') {
-      return translate('fileExplorer.combinedSearch.refine', 'Too many matches')
+    const limit = textLimitMessage(row)
+    if (limit) {
+      return limit
     }
     if (row.type === 'empty' && row.section === 'text') {
       return translate('fileExplorer.combinedSearch.noMatches', 'No matches')
     }
     if (row.type === 'section' && row.section === 'text' && row.count) {
       const matchCount = Number.parseInt(row.count, 10)
-      return row.count.endsWith('+')
+      const count = row.count.endsWith('+')
         ? translate(
             'fileExplorer.combinedSearch.textMatchCountTruncated',
             '{{count}}+ text matches',
@@ -87,6 +108,8 @@ function textOutcomeMessage(model: CombinedSearchRowModel): string | null {
             count: matchCount,
             defaultValue_one: '{{count}} text match'
           })
+      const more = textLimitMessage(model.getRow(index + 1))
+      return more ? `${count}. ${more}` : count
     }
   }
   return null

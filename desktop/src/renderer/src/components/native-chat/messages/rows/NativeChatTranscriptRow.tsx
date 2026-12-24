@@ -148,6 +148,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}
+      botNamedBelow={slot.speechNamesMember}
       startedAt={status.startedAt}
       workedSeconds={status.workedSeconds}
       verdict={status.verdict}
@@ -263,6 +264,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
               : undefined
           }
           workRun={workRun}
+          speaker={slot.memberSpeech ? context.turnBot : undefined}
+          opensSpeech={slot.memberSpeech === 'opens'}
         />
       )}
       {newRowsMarker?.place === 'above-turn-bar' ? marker : null}

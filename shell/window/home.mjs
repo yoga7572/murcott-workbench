@@ -1,10 +1,12 @@
 // Where Murcott keeps its things, and which programs it runs its terminals with.
 //   <home>/window      the window's state: profile, databases, hook files
 //   <home>/run, core   the terminal backend's own runtime, state and config folders
-//   <home>/bin         herdr-core and murcott-term (install-core.sh)
+//   <home>/bin         murcott-term, and herdr-core in a bundle of its own (install-core.sh, bundle.mjs)
+//   <home>/bots        the folders of bots and rooms, unless MURCOTT_BOTS_HOME names another place
 import { accessSync, constants, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { PROGRAM } from './bundle.mjs'
 
 // Short on purpose: it is part of the socket's path. Never the person's own session of the backend.
 export const SESSION = 'mur'
@@ -30,8 +32,10 @@ export function placesOf(home) {
     throw Error(`The folder ${home} is too long: the terminal backend's socket in it would take ${length} bytes and macOS allows ${SOCKET_LIMIT}. ` +
       `Set MURCOTT_HOME to a folder that is ${length - SOCKET_LIMIT} bytes shorter.`)
   }
-  return { home, window: join(home, 'window'), bin: join(home, 'bin'), run, state: join(home, 'core/state'), config: join(home, 'core/config') }
+  return { home, window: join(home, 'window'), bin: join(home, 'bin'), bots: join(home, 'bots'), run, state: join(home, 'core/state'), config: join(home, 'core/config') }
 }
+
+export const botsOf = (home, env = process.env) => env.MURCOTT_BOTS_HOME || placesOf(home).bots
 
 // For the backend's own commands only. The window and what it starts keep the person's environment.
 export function coreEnv(env, home) {
@@ -52,6 +56,6 @@ function find(name, variable, env, places) {
   if (found) return found
   throw Error(`${name} is not there: ${places[0]}\nCopy it with shell/window/install-core.sh, or set ${variable} to its full path.`)
 }
-export const findCoreProgram = ({ env = process.env, home }) => find('The terminal backend', 'MURCOTT_CORE', env, [join(home, 'bin/herdr-core')])
+export const findCoreProgram = ({ env = process.env, home }) => find('The terminal backend', 'MURCOTT_CORE', env, [join(home, 'bin', PROGRAM)])
 export const findTermProgram = ({ env = process.env, home, repo }) =>
   find('The terminal client (murcott-term)', 'MURCOTT_TERM', env, [join(home, 'bin/murcott-term'), join(repo, 'shell/term/target/debug/murcott-term')])

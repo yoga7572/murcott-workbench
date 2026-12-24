@@ -138,7 +138,7 @@ export function BotRow({
         workspaceId={workspaceId}
         hostId={bot.hostId}
         status={offline ? null : status}
-        // The badge alone says it: its tip names the limit and when it resumes.
+        // The line below says it in words; the tip adds when it resumes.
         stopTip={
           !isMarker && !offline && limit
             ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale)
@@ -164,6 +164,7 @@ export function BotRow({
         // Time by the name, Up next count under it; both end where the fold strip starts.
         line={
           isMarker ? null : line ||
+            limit ||
             failed ||
             description ||
             fold ||
@@ -172,6 +173,7 @@ export function BotRow({
             offline ? (
             <BotRowLineView
               line={line}
+              limit={limit}
               failed={failed}
               fallback={description}
               unread={isUnread}

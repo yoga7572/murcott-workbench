@@ -18,7 +18,7 @@ const say = (...a) => { const s = String(Date.now() - t0).padStart(6) + ' ' + a.
 // WALK_START=<start.sh>: opened the way a person opens it, on the state in MURCOTT_HOME.
 const start = process.env.WALK_START
 const app = await _electron.launch({ executablePath: start ?? require('electron'), args: start ? [] : [path.join(here, 'main.mjs')],
-  env: { ...process.env, MURCOTT_WINDOW_HIDDEN: '1', ...(start ? {} : { MURCOTT_WINDOW_STATE: state }) }, timeout: SLOW })
+  env: { ...process.env, MURCOTT_WINDOW_HIDDEN: '1', MURCOTT_LANGUAGES: 'en', ...(start ? {} : { MURCOTT_WINDOW_STATE: state }) }, timeout: SLOW })
 const page = await app.firstWindow({ timeout: SLOW })
 const problems = []
 page.on('pageerror', e => problems.push('uncaught: ' + String(e.stack ?? e).slice(0, 400)))

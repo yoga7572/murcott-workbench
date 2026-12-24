@@ -62,6 +62,24 @@ test('edit and reopen: stable identities, case-insensitive names and first free 
   assert.deepEqual(b.list(),[other]); assert.equal(b.homes.pathOf(a.folderWorkspaceId),null)
 })
 
+test('the place of a member in the side list is kept across runs; anything but a place is refused', t => {
+  const f = fixture(t); let bots = f.open()
+  const [a, b] = ['Ash', 'Birch'].map(name => bots.create({ name }))
+  assert.equal(bots.update({ botId: a.id, updates: { sidebarOrder: 1 } }).sidebarOrder, 1)
+  bots.update({ botId: b.id, updates: { sidebarOrder: 0 } })
+  const places = () => bots.list().map(x => [x.name, x.sidebarOrder])
+  f.close(); bots = f.open()
+  assert.deepEqual(places(), [['Ash', 1], ['Birch', 0]])
+  // Another change leaves the place alone.
+  bots.update({ botId: a.id, updates: { name: 'Alder' } })
+  assert.deepEqual(places(), [['Alder', 1], ['Birch', 0]])
+  const before = bots.list()
+  for (const sidebarOrder of ['1', null, true, -1, 1.5, NaN, Infinity, [0], {}])
+    assert.throws(() => bots.update({ botId: a.id, updates: { sidebarOrder } }), { code: 'invalid_params' }, String(sidebarOrder))
+  assert.throws(() => bots.create({ name: 'x', sidebarOrder: 1 }), { code: 'not_supported' })
+  assert.deepEqual(bots.list(), before)
+})
+
 test('validation rejects unsupported fields and malformed input without side effects', t => {
   const f = fixture(t), bots = f.open()
   for (const p of [{}, {name:4}, {name:'abc\u007f'}, {name:'\nx'}, {name:'x'.repeat(65)},

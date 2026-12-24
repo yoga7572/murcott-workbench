@@ -4,6 +4,7 @@ import type {
   ProjectOrderBy,
   WorktreeCardProperty
 } from '../ui-chrome/ui-chrome-types'
+import { isBuilt } from '../murcott/unbuilt-entries'
 
 // Every surface renders an exhaustive option-key table. Desktop localizes these English labels; tests check parity.
 
@@ -176,7 +177,7 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   // Why: the exemption only bites while sleeping workspaces are being swept.
   alwaysShowDefaultBranchWorkspace: (context) => context.hideSleepingWorkspaces,
   hideDefaultBranchWorkspace: () => true,
-  hideAutomationGeneratedWorkspaces: () => true,
+  hideAutomationGeneratedWorkspaces: () => isBuilt('page.automations'),
   hideCliCreatedWorkspaces: () => true,
   // Why the current value: an active filter must stay reachable to turn it off.
   hideWorkspacesFromOtherDevices: (context) =>

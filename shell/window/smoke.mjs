@@ -24,7 +24,7 @@ const SLOW = 180_000
 const app = await _electron.launch({
   executablePath: require('electron'),
   args: [path.join(here, 'main.mjs')],
-  env: { ...process.env, MURCOTT_WINDOW_HIDDEN: '1', MURCOTT_WINDOW_STATE: state, MURCOTT_DEMO: '1' },
+  env: { ...process.env, MURCOTT_WINDOW_HIDDEN: '1', MURCOTT_LANGUAGES: 'en', MURCOTT_WINDOW_STATE: state, MURCOTT_DEMO: '1' },
   timeout: SLOW
 })
 const mainPid = app.process().pid

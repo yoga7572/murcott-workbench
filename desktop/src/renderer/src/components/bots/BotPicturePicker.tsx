@@ -3,6 +3,7 @@ import { ImageUp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { PICKABLE_BOT_MASCOT_IDS, type BotMascotId } from '../../../../shared/bot-avatar'
 import type { BotAvatarOutfit } from '../../../../shared/bots/bot-avatar-outfit'
@@ -28,8 +29,9 @@ import { CUSTOM_FACE, pictureFaceOrder, type PictureFaceKey } from './bot-pictur
 import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 /** For the popover's content around a picker: outlined while a picture is dragged over it. */
-export const BOT_PICTURE_DROP_OUTLINE =
-  'rounded-md in-data-[bot-picture-drop]:ring-[1.5px] in-data-[bot-picture-drop]:ring-foreground/35 in-data-[bot-picture-drop]:ring-inset'
+export const BOT_PICTURE_DROP_OUTLINE = isBuilt('bots.pictureUpload')
+  ? 'rounded-md in-data-[bot-picture-drop]:ring-[1.5px] in-data-[bot-picture-drop]:ring-foreground/35 in-data-[bot-picture-drop]:ring-inset'
+  : ''
 
 /** Which picture is chosen: a mascot by its place in PICKABLE_BOT_MASCOT_IDS, or the custom one. */
 export type BotPictureValue = { kind: 'mascot'; index: number } | { kind: 'custom' }
@@ -303,7 +305,11 @@ export function BotPicturePicker({
       <div
         ref={rootRef}
         data-dropping={(dropping && outlinePicker) || undefined}
-        className="relative before:pointer-events-none before:absolute before:-inset-x-2.5 before:-top-2.5 before:-bottom-1.5 before:hidden before:rounded-[14px] before:border-[1.5px] before:border-dashed before:border-foreground/35 data-dropping:before:block"
+        className={cn(
+          'relative',
+          isBuilt('bots.pictureUpload') &&
+            'before:pointer-events-none before:absolute before:-inset-x-2.5 before:-top-2.5 before:-bottom-1.5 before:hidden before:rounded-[14px] before:border-[1.5px] before:border-dashed before:border-foreground/35 data-dropping:before:block'
+        )}
       >
         <BotPictureCarousel
           ref={carouselRef}
@@ -384,19 +390,21 @@ export function BotPicturePicker({
           </BotPictureRowFold>
         ) : null}
         {isBuilt('bots.pictureUpload') || withGenerate ? uploadLine : null}
-        <input
-          ref={fileRef}
-          type="file"
-          accept={BOT_AVATAR_ACCEPT}
-          className="hidden"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0]
-            event.currentTarget.value = ''
-            if (file) {
-              intake.take(file)
-            }
-          }}
-        />
+        {isBuilt('bots.pictureUpload') ? (
+          <input
+            ref={fileRef}
+            type="file"
+            accept={BOT_AVATAR_ACCEPT}
+            className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              if (file) {
+                intake.take(file)
+              }
+            }}
+          />
+        ) : null}
       </div>
       {footer?.(generating)}
     </TooltipProvider>

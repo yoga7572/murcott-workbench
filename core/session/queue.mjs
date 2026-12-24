@@ -40,6 +40,8 @@ export function createQueue({store,seatFor,chatOf,driver,sync,spoken,bodyHash,at
   }
   // Nothing tells that START has gone by, so the journal asks: is it waited for, and is it over?
   const starts = id => Boolean(starting.get(id)?.seat) && !starting.get(id).late
+  // From the press on, before there is a terminal too, until startOf says otherwise.
+  const again = id => starting.has(id) && !starting.get(id).late
   const overdue = id => starts(id) && clock() - starting.get(id).since >= START
   // Only of a conversation that "Resume" can start a CLI for, since the page says that it does.
   function cliGone(s,seat) {
@@ -119,5 +121,5 @@ export function createQueue({store,seatFor,chatOf,driver,sync,spoken,bodyHash,at
     sync()
     return action === 'release' ? {status:'released'} : {status:'held',fingerprint,leaseDurationMs:LEASE,remainingMs:LEASE}
   }
-  return {publish,startOf,starts,overdue,actions:{queuedMessageDelete,queuedMessageUpdate,queuedMessagesResume,queuedMessageEditHold}}
+  return {publish,startOf,starts,again,overdue,actions:{queuedMessageDelete,queuedMessageUpdate,queuedMessagesResume,queuedMessageEditHold}}
 }

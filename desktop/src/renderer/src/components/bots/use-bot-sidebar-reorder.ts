@@ -12,6 +12,7 @@ import {
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 import { startTransition, useCallback, useMemo, useRef, useState } from 'react'
 import { settleAllOrThrowFirst } from '../../../../shared/concurrency/map-with-concurrency'
 import type React from 'react'
@@ -184,14 +185,12 @@ export function useBotSidebarReorder(
           }
         : () => {},
     onWindowDrop:
-      folderDrag || window.api?.ownership?.dropTarget
+      folderDrag ||
+      // With one window a release outside is only taken back, so a lone row gets no drag for it.
+      (isBuilt('window.second') ? window.api?.ownership?.dropTarget : entries.length > 1)
         ? (event, id) => {
             if (folderDrag) {
-              if (
-                !id.startsWith('folder:') &&
-                window.api?.ownership?.dropTarget &&
-                outside(event, id)
-              ) {
+              if (!id.startsWith('folder:') && outside(event, id)) {
                 return true
               }
               const keys = batch.keys

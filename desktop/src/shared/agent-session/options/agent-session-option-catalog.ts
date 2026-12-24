@@ -23,6 +23,8 @@ import type {
   CatalogOption
 } from './catalog-providers/agent-session-option-catalog-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import { claudeVersionedFamily } from './model-catalog/legacy-agent-models'
+import { withoutWindowSuffix } from './model-catalog/model-id-label'
 import { optionCatalogAgent } from './option-catalog-agent'
 
 const CATALOGS: AgentSessionOptionCatalogMap = {
@@ -53,6 +55,18 @@ export function findCatalogOption(
   optionId: string
 ): CatalogOption | undefined {
   return model?.options.find((option) => option.id === optionId)
+}
+
+/** Whether the list a new agent is picked from says that this model has no effort levels. A CLI names the
+ *  model it runs with its version, and may report an effort all the same. */
+export function modelHasNoEffortLevels(agent: AgentType, modelId: string): boolean {
+  const catalog = getAgentSessionOptionCatalog(agent)
+  const id = withoutWindowSuffix(modelId)
+  const family = optionCatalogAgent(agent) === 'claude' ? claudeVersionedFamily(id) : null
+  const model =
+    catalog &&
+    (findCatalogModel(catalog, id) ?? (family ? findCatalogModel(catalog, family) : undefined))
+  return Boolean(model && model.effortsKnown !== false && !findCatalogOption(model, 'effort'))
 }
 
 /** Merge live rows over the static seed while retaining cataloged option mappings. */

@@ -140,6 +140,9 @@ export function shownMatch(line, text, start, length) {
     displayColumn: shownFrom - from + lead.length + 1, displayMatchLength: Math.max(0, Math.min(start + length, to) - shownFrom) }
 }
 
+/** Why an answer is not all there is: as many as are shown, the time, or a part that could not be searched. */
+const reason = stopped => stopped === 'enough' ? 'limit' : stopped === 'timeout' ? 'time' : 'part'
+
 /** Turns found lines into the answer the page gets, some at a time: what one answer can hold, and no more. */
 function gather(root, asked, most) {
   const inside = new Map(), files = new Map()
@@ -177,7 +180,7 @@ function gather(root, asked, most) {
       return added
     },
     answer: stopped => ({ files: [...files.values()].sort((a, b) => a.relativePath < b.relativePath ? -1 : 1), totalMatches,
-      truncated: full || Boolean(stopped) })
+      truncated: full || Boolean(stopped), ...(full || stopped ? { stoppedBy: reason(full ? 'enough' : stopped) } : {}) })
   }
 }
 

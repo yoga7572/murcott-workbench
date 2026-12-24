@@ -20032,6 +20032,9 @@ var DEFAULT_TERMINAL_THEME_DARK = "Catppuccin Mocha";
 var DEFAULT_TERMINAL_THEME_LIGHT = "Flexoki Light";
 var TERMINAL_THEME_NAME_MAX_LENGTH = 256;
 
+// desktop/src/shared/terminal/appearance/terminal-line-height-settings.ts
+var DEFAULT_TERMINAL_LINE_HEIGHT = 1.2;
+
 // desktop/src/shared/terminal/appearance/terminal-font-size-default.ts
 var DEFAULT_TERMINAL_FONT_SIZE = 12;
 
@@ -26799,7 +26802,7 @@ function buildDefaultSettings(args) {
     leftSidebarAppearanceMode: "default",
     leftSidebarTintColor: DEFAULT_LEFT_SIDEBAR_TINT_COLOR,
     leftSidebarTintOpacity: DEFAULT_LEFT_SIDEBAR_TINT_OPACITY,
-    uiLanguage: UI_LANGUAGE_ENGLISH,
+    uiLanguage: UI_LANGUAGE_SYSTEM,
     uiLanguagePortugueseMigrationApplied: true,
     appIcon: DEFAULT_APP_ICON_ID,
     appFontFamily: args.appFontFamily,
@@ -26825,7 +26828,7 @@ function buildDefaultSettings(args) {
     terminalFontWeight: args.terminalFontWeight,
     terminalFontWeightWindowsRegular: args.terminalFontWeightWindowsRegular,
     terminalFontWeightBold: DEFAULT_TERMINAL_FONT_WEIGHT_BOLD,
-    terminalLineHeight: 1,
+    terminalLineHeight: DEFAULT_TERMINAL_LINE_HEIGHT,
     terminalScrollSensitivity: 1.15,
     terminalFastScrollSensitivity: 5,
     terminalTuiScrollSensitivity: 1,

@@ -49,6 +49,8 @@ const UNBUILT = {
   'workspace.lineage': 'The host refuses to put one workspace under another.',
   'workspace.links':
     'No code host or task service is asked, so a link to a review or a task is refused or stays empty.',
+  'workspace.prCards':
+    'No pull request is read, so a card that puts it first has nothing to put there. Whoever had picked it gets the usual card.',
   'workspace.sleep': 'The host cannot put a workspace to sleep.',
   'browser.tabs': 'No web page opens in a tab.',
   'window.second': 'There is one window.',

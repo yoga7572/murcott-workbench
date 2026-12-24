@@ -62,6 +62,21 @@ test('the same session after a restart, a closed chat tab, and a closed terminal
   assert.deepEqual([kinds(x.tabs(bot)), x.started.length], [['agent-session', 'terminal'], 2])
 })
 
+test('the session layer can ask whether the CLI of a chat is there, and start it again', async t => {
+  const x = await chatWorld(t), bot = x.bots.create({ name: 'Ada' })
+  const { sessionId } = await x.chats.open({ botId: bot.id }), seat = x.chats.seatOf(sessionId), chat = x.chats.chatOf(sessionId)
+  assert.equal(chat.live(), true)
+  assert.equal(x.chats.chatOf('a room member'), null)
+  x.agents.seats.enqueue(seat, 'never sent')
+  x.live.clear(); await x.round()
+  assert.deepEqual([chat.live(), x.tabs(bot).length], [false, 2], 'ended by itself: its tab is still in the book')
+  await chat.reopen()
+  assert.deepEqual([chat.live(), x.chats.seatOf(sessionId) === seat], [true, false])
+  assert.deepEqual(x.agents.seats.outbox(seat).map(r => r.status), ['cancelled'])
+  x.chats.delete({ botId: bot.id })
+  assert.equal(x.chats.chatOf(sessionId), null)
+})
+
 test('no CLI, no folder, no backend, no such bot: a reason the page can show, and never a session id', async t => {
   const x = await chatWorld(t), w = ownerWire(); t.after(w.close)
   registerBotsRpc(w.host, x.bots, { chats: x.chats })
@@ -122,9 +137,14 @@ test('what the host does not have is answered in the shapes the page reads', asy
     ['bots.activity', { botId }, { activity: { workers: [], inProgress: [], completed: [], automations: [], waits: [] } }],
     ['bots.items.owner.list', { botId, summary: true, needsYouOnly: true }, { items: [], counts: {}, seenEventId: '' }],
     ['bots.tools.list', { botId }, { agent: 'codex', own: [], inherited: [] }],
+    ['bots.items.owner.opened', { botId }, { seenEventId: '' }],
     ['bots.chats.own', { botIds: [botId] }, { chats: {} }],
     ['bots.upNext.unseen', undefined, { unseen: {} }],
     ['pairedServerAsks.list', {}, { cards: [] }],
+    ['pairedServerAsks.servers', {}, { servers: [] }],
+    ['agentSession.restartResumable', undefined, { sessions: [], failed: [] }],
+    ['agentSession.restartLaunchSettled', { until: 'taken' }, { sessions: [] }],
+    ['agentSession.restartLaunchSettled', {}, { continuedSessionIds: [] }],
     ['bots.access.list', undefined, { ok: true, value: [] }],
     ['bots.slack.state', { botId }, { ok: true, value: { state: 'not_created' } }],
     ['bots.linear.state', undefined, off('linear_off')], ['bots.github.state', undefined, off('github_off')],

@@ -28,6 +28,7 @@ import {
   isLocalPathOpenBlocked
 } from '@/lib/files/os-open/local-path-open-guard'
 import '@/store/slices/editor/tabs/editor-open-target-group'
+import { isThisComputerEnvironment } from '@/lib/files/os-open/this-computer-host'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
@@ -114,8 +115,11 @@ export function buildFileLinkActions(
     : resolveKnownWorktreeRootPathLink(mappedPath, useAppStore.getState(), fileContext)
   const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
   // A WSL host's file on this Windows desktop opens in place, with no copy to download first.
+  // So does a file of the Murcott window's own host: it is on this computer.
+  const onThisComputer = isThisComputerEnvironment(deps.runtimeEnvironmentId)
   const opensInPlace =
     canOpenWithSystemDefault ||
+    onThisComputer ||
     (fileContext.sourceHostResolved && wslHostDefaultAppOwner(fileContext) !== null)
   // Hover is synchronous: avoid a stat per link, so only a trailing separator marks a folder.
   const looksLikeFolder = options?.directoryHint === true || /[/\\]$/.test(mappedPath)
@@ -182,9 +186,10 @@ export function buildFileLinkActions(
   })
   const canReveal =
     !worktreeRoot &&
-    canOpenWithSystemDefault &&
-    sourceOwner?.kind === 'local' &&
-    !isLocalPathOpenBlocked(revealOwner)
+    (onThisComputer ||
+      (canOpenWithSystemDefault &&
+        sourceOwner?.kind === 'local' &&
+        !isLocalPathOpenBlocked(revealOwner)))
   // Why the shared reveal: it selects a folder (or a macOS .app bundle) in its parent, never opens it.
   const revealRow = canReveal
     ? {

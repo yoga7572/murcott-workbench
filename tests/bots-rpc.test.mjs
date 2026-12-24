@@ -59,13 +59,17 @@ test('malformed and unsupported RPCs have distinct wire errors, never change or 
 test('registration covers exactly these methods on the private host; the chat only when it can be opened', t => {
   const handlers = new Map()
   const bots = fixture(t).open(), names = ['bots.create','bots.delete','bots.list','bots.update',
-    'folderWorkspace.list','projectGroup.list','bots.chatTree','bots.activity','bots.items.owner.list',
+    'folderWorkspace.list','folderWorkspace.show','folderWorkspace.getPathStatus','folderWorkspace.update',
+    'folderWorkspace.create','folderWorkspace.delete','projectGroup.list','bots.chatTree','bots.activity','bots.items.owner.list',
     'bots.tools.list','bots.chats.own','bots.upNext.unseen','pairedServerAsks.list','bots.access.list',
     'bots.slack.state','bots.linear.state','bots.github.state','bots.telegram.state','bots.lark.state',
-    'bots.discord.state','bots.composio.status']
-  registerBotsRpc({method:(n,h) => handlers.set(n,h)},bots)
+    'bots.discord.state','bots.composio.status','bots.items.owner.opened','pairedServerAsks.servers',
+    'agentSession.restartResumable','agentSession.restartLaunchSettled']
+  const streams = [], host = {method:(n,h) => handlers.set(n,h),stream:n => streams.push(n)}
+  registerBotsRpc(host,bots)
+  assert.deepEqual(streams,['folderWorkspace.create'])
   assert.deepEqual([...handlers.keys()].sort(),names.sort())
-  registerBotsRpc({method:(n,h) => handlers.set(n,h)},bots,{chats:{open() {}}})
+  registerBotsRpc(host,bots,{chats:{open() {}}})
   assert.deepEqual([...handlers.keys()].sort(),[...names,'bots.chat.open'].sort())
   assert.throws(() => handlers.get('bots.create')({name:'fake',caller:{kind:'desktop'}},{caller:{kind:'bot'}}),
     {code:'forbidden'})

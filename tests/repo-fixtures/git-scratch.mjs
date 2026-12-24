@@ -1,6 +1,6 @@
 // Small repositories in a temporary directory, untouched by the git configuration of whoever runs this.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createClientEvents } from '../../core/rpc/client-events.mjs'
@@ -37,9 +37,10 @@ export function scratch(t) {
 export function projects(t, place, options = {}) {
   mkdirSync(place.home, { recursive: true })
   const host = createRpcHost({ runtimeId: 'r' }), events = createClientEvents(), announced = [], got = []
-  const service = registerRepoRpc(host, { db: ':memory:', events, home: place.home, git: place.runner, ...options })
+  const service = registerRepoRpc(host, { db: ':memory:', events, home: place.home, git: createGit({ env: place.env }),
+    trash: async () => { throw new Error('this test brought no Trash') }, ...options })
   let closed = false
-  const close = () => { if (!closed) { closed = true; service.close() } }
+  const close = () => { if (!closed) { closed = true; return service.close() } }
   t.after(close)
   const connection = host.connection({ sendText: text => got.push(JSON.parse(text)), sendBinary() {}, close() {} })
   let count = 0
@@ -58,4 +59,12 @@ export function projects(t, place, options = {}) {
       if (!answer.ok) throw Object.assign(new Error(answer.error.message), { code: answer.error.code })
       return answer.result
     } }
+}
+
+/** A Trash of the test's own, so that nothing lands in that of whoever runs it. */
+export function fakeTrash(place) {
+  const dir = path.join(place.dir, 'the-trash')
+  mkdirSync(dir)
+  return { dir, names: () => readdirSync(dir).sort(),
+    trash: async files => { for (const file of files) renameSync(file, path.join(dir, path.basename(file))); return [] } }
 }

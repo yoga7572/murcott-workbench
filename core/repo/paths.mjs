@@ -15,7 +15,8 @@ export function relativePath(value, { root = false } = {}) {
   const text = typeof value === 'string' ? value.replace(/\/+$/, '') : ''
   if (text === '' && root && (value === '' || value === undefined)) return ''
   if (text === '' || text.includes('\0') || text.split('/').some(part => part === '' || part === '.' || part === '..')) {
-    throw new RpcError('invalid_relative_path', 'invalid_relative_path')
+    // The page shows these words as they are when a new file is given such a name.
+    throw new RpcError('invalid_relative_path', 'The path has to stay inside this workspace, without empty, "." or ".." parts.')
   }
   return text
 }

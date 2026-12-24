@@ -12,6 +12,7 @@ import {
   urlApprovalProgress
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { NativeChatApprovalRecord } from './NativeChatApprovalRecord'
+import { useOpenPromptTerminal } from './use-open-prompt-terminal'
 import { ownApprovalRecordLine } from './native-chat-approval-record'
 import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
 import { approvalJournalTitle } from '../../../../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
@@ -39,6 +40,9 @@ export function NativeChatResolutionReceipt({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const askDisclosureKey = disclosureId === undefined ? undefined : `ask:${disclosureId}`
+  const openTerminal = useOpenPromptTerminal(
+    body.kind === 'approval' ? body.terminalTabId : undefined
+  )
   const subject = nativeChatReceiptSubject(body)
   if (body.resolution.state === 'pending') {
     return body.kind === 'question' ? (
@@ -55,7 +59,12 @@ export function NativeChatResolutionReceipt({
   }
   // A plan review keeps its full receipt: the plan is what was answered.
   if (body.kind === 'approval' && !isPlanApprovalSubject(body.subject)) {
-    return <NativeChatApprovalRecord line={ownApprovalRecordLine(body, t)} />
+    return (
+      <NativeChatApprovalRecord
+        line={ownApprovalRecordLine(body, t)}
+        onOpenTerminal={openTerminal}
+      />
+    )
   }
   const { resolution } = body
   const device = nativeChatReceiptDevice(resolution, {

@@ -1,5 +1,5 @@
 // The host authenticates the connection. No API to start a terminal, bind a
-// handle, acknowledge a permission prompt or turn an event into terminal input.
+// handle, answer a permission prompt (that is agentSession.respondToApproval) or turn an event into terminal input.
 export function registerSeatRpc(host, driver) {
   const seat = p => {
     if (typeof p?.seatId !== 'string' || !p.seatId.trim()) throw Error('seatId required')

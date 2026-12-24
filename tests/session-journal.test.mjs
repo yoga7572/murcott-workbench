@@ -85,11 +85,11 @@ test('同一操作只入列一次，重啟仍還原第一次回條；過期畫�
   assert.equal(h.x.rows().length,1); assert.equal(h.x.sent.length,1)
 })
 
-test('拒絕提問、許可、停止、設定、結束席位及無法交付的欄位',async t => {
+test('拒絕換 CLI、結束席位及無法交付的欄位',async t => {
   const h = harness(t), id = 'session-a'
   await h.hook('SessionStart')
   const fence = h.j.history({sessionId:id,direction:'tail'}).page.fence
-  for (const name of ['cancel','respondToApproval','respondToQuestion','setOption','setTargetSelection']) {
+  for (const name of ['setTargetSelection']) {
     const r = h.j.refuse(name)
     assert.equal(r.ok,false); assert.equal(r.refusal.code,'structured_agent_session_unsupported'); assert.match(r.refusal.message,/終端分頁/)
   }

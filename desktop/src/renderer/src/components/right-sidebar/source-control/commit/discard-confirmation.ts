@@ -30,8 +30,8 @@ export function getDiscardEntryConfirmationCopy(
     return {
       title: t('common.delete', 'Delete'),
       description: t(
-        'auto.components.right.sidebar.source.control.discard.confirmation.d97bf697c9',
-        'This will permanently delete this file. This cannot be undone.'
+        'sourceControl.discard.toTrash.entry',
+        'This file is not in git yet. It moves to the Trash.'
       ),
       deleteAction: true,
       confirmLabel: t('sourceControl.discard.delete', 'Delete')
@@ -71,28 +71,16 @@ export function getDiscardEntryConfirmationCopy(
 
 export function getDiscardAreaConfirmationCopy(
   area: DiscardAllArea,
-  count: number,
   t: Translate = translate
 ): DiscardConfirmationCopy {
   switch (area) {
     case 'untracked':
       return {
         title: t('common.delete', 'Delete'),
-        description:
-          count === 1
-            ? t(
-                'sourceControl.discard.deleteUntrackedFileDescription',
-                'This will permanently delete this untracked file. This cannot be undone.'
-              )
-            : t(
-                'sourceControl.discard.deleteUntrackedFilesDescription',
-                'This will permanently delete these {{count}} untracked files. This cannot be undone.',
-                {
-                  count,
-                  defaultValue_one:
-                    'This will permanently delete {{count}} untracked file. This cannot be undone.'
-                }
-              ),
+        description: t(
+          'sourceControl.discard.toTrash.untracked',
+          'These files are not in git yet. They move to the Trash.'
+        ),
         deleteAction: true,
         confirmLabel: t('common.delete', 'Delete')
       }
@@ -103,8 +91,8 @@ export function getDiscardAreaConfirmationCopy(
           'Discard all staged changes?'
         ),
         description: t(
-          'sourceControl.discard.stagedDescription',
-          'This will revert staged changes and delete staged new files. Files that also have unstaged changes are only unstaged and keep those changes. This cannot be undone.'
+          'sourceControl.discard.toTrash.staged',
+          'This will revert staged changes, which cannot be undone, and move staged new files to the Trash. Files that also have unstaged changes are only unstaged and keep those changes.'
         ),
         deleteAction: false,
         confirmLabel: t('sourceControl.discard.discardAll', 'Discard all')
@@ -115,21 +103,10 @@ export function getDiscardAreaConfirmationCopy(
           'auto.components.right.sidebar.source.control.discard.confirmation.2ae5a785b3',
           'Discard all unstaged changes?'
         ),
-        description:
-          count === 1
-            ? t(
-                'sourceControl.discard.unstagedSelectionIncludingUntrackedDescription',
-                'This will revert unstaged changes and permanently delete any untracked files in this selection. This cannot be undone.'
-              )
-            : t(
-                'sourceControl.discard.unstagedFilesIncludingUntrackedDescription',
-                'This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone.',
-                {
-                  count,
-                  defaultValue_one:
-                    'This will revert unstaged changes and permanently delete any untracked files among {{count}} file. This cannot be undone.'
-                }
-              ),
+        description: t(
+          'sourceControl.discard.toTrash.unstaged',
+          'This will revert unstaged changes, which cannot be undone, and move any untracked files among them to the Trash.'
+        ),
         deleteAction: false,
         confirmLabel: t('sourceControl.discard.discardAll', 'Discard all')
       }

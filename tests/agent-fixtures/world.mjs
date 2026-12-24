@@ -6,7 +6,7 @@ import { openAgents } from '../../core/agent/service.mjs'
 import { openTabBook } from '../../core/pane/tabs.mjs'
 import { handTimer, until } from '../patience.mjs'
 
-export async function world(t, { installed = { claude: '/opt/my tools/claude' } } = {}) {
+export async function world(t, { installed = { claude: '/opt/my tools/claude' }, front = {}, agents: more = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-world-')), created = [], inspected = [], logged = [], live = new Map()
   let agents, tabs, timer, last = 0, seq = 0
   const terminals = {
@@ -18,7 +18,7 @@ export async function world(t, { installed = { claude: '/opt/my tools/claude' } 
     async inspect(h) {
       inspected.push(h.label)
       const alive = live.get(h.address + '@' + h.created)?.murcott_dispatch === h.label
-      return { alive, idle: alive ? x.idle : null, turn: 0, status: x.status ?? (x.idle ? 'idle' : 'working') }
+      return { alive, idle: alive ? x.idle : null, turn: 0, status: x.status ?? (x.idle ? 'idle' : 'working'), ...front }
     }
   }
   // `status`: what the backend says of the terminal when that is not simply idle or working.
@@ -27,7 +27,7 @@ export async function world(t, { installed = { claude: '/opt/my tools/claude' } 
     async open() {
       timer = handTimer()
       agents = openAgents({ dir: join(root, 'agent'), db: join(root, 'seat.sqlite'), terminal, find: async () => x.installed,
-        after: timer.after, everyMs: 500, log: text => logged.push(text) })
+        after: timer.after, everyMs: 500, log: text => logged.push(text), ...more })
       tabs = await openTabBook({ path: join(root, 'pane.sqlite'), terminals, agents, resolveCwd: () => root })
     },
     close() { tabs.close(); agents.close() },

@@ -1,6 +1,6 @@
 # 席位發件匣
 
-本人排給原生 CLI 的話先入帳；驅動器只對已綁定的席位送出，不執行 CLI、不猜終端畫面、不代答許可。
+本人排給原生 CLI 的話先入帳；驅動器只對已綁定的席位送出，不執行 CLI、不猜終端畫面、不代答許可：許可與提問只在本人按下卡片後，經 hook 等著的答案檔回給 CLI（`asks.mjs`）。
 
 - **收件**：`writeHookSettings({dir, spool, seat})` 在專用私有目錄產生單次啟動用的設定及無輸出的 sh 腳本，內用目前 Node 執行檔封裝原始 stdin。席位由 `MURCOTT_SEAT` 指定（省略 seat 時，啟動端必須補上），`MURCOTT_HOOK_SPOOL` 指向專用收件夾。腳本失敗也回 0；半成品不讀。事件先入帳再移到 `done/`，壞檔隔離到 `bad/`，警告由 tick 回傳。
 - **帳本**：`openSeatStore(path)` 開啟呼叫端指定的 SQLite 檔（測試可用 `:memory:`）。每席依入帳順序送，同一席同一去重鍵不可改配別句。資料及封存含對話明文，應放在本人專用的 700 目錄並自行訂留存期限。
@@ -15,13 +15,17 @@
 | `idle` | 活著的席位收到啟動或相符的回合結束事件；無 hook 時須有閒置與有效回合計數。送下一句仍須終端明確閒置。 |
 | `busy` | 已送、本人輸入、延續回合、或終端顯示正在工作；結束時重判。已收到本句提交的回合可以跑很久。 |
 | `blocked` | 活著的終端顯示 blocked、沒有等許可事件（如信任或登入）；只觀察、不送字、不按鍵。解除後依事件重判。此時離開程式則 ended；在途句子列 unknown，隊中句子保留。 |
-| `permission` | 收到本輪 PermissionRequest 或既有許可通知；只提示本人。看見 blocked 後，首次明確非阻擋狀態即回 busy；如果輪詢漏掉 blocked，下一次獨立的 working 觀測也可解除。缺狀態或未見轉換的舊 idle 不足以解除。相符的回合結束也清除許可。 |
+| `permission` | 收到本輪 PermissionRequest 或既有許可通知；等本人按卡片，或在終端自己答。hook 最多等 3600 秒，逾時、主機不在或收到空答案檔時交回終端；`ExitPlanMode` 不等。看見 blocked 後，首次明確非阻擋狀態即回 busy；如果輪詢漏掉 blocked，下一次獨立的 working 觀測也可解除。缺狀態或未見轉換的舊 idle 不足以解除。相符的回合結束也清除許可。 |
 | `stuck` | 發送結果不確定、拒送、回合出錯、非 blocked 的終端消失等故障；本人 resume 只解除暫停，不補送。 |
 | `ended` | SessionEnd 或一般阻擋中終端已離開；不再送。若結束時已有發送故障，先呈現 stuck，resume 後才顯示 ended。新的 SessionStart 才重新開始。 |
 
 **席位快照**：`seat.list` 每筆和 `store.seat(id)` 同形：`id, handle, hooks, state, hookState, sessionId, promptId, fault, updatedAt, stateSince, transcriptPath, cwd, model, prompt, lastMessage, permission, subagents`。handle 是綁定時的原物件；時間是注入時鐘的毫秒數。stateSince 只在狀態改變時更新，新綁定用建立時間；舊庫不知道的起始時間留 null。路徑、目錄與模型取最近同工作階段事件實際提供的值，不讀取這些路徑。prompt 不被以 `<task-notification>` 開頭的內部提示覆蓋。lastMessage 是最近相符 Stop 的回覆，本人手打也算。沒有值的純量顯示 null；許可請求有工具時顯示 `{tool,input}`，input 是供閱讀的 JSON 字串，過長時最多 4096 個 Unicode 字元（含末尾「…」），截斷後不是可執行的 JSON。子代理清單 `[{id,agentType,startedAt}]` 沒有成員時是空陣列，SessionEnd 或 ended 時清空。現有 SQLite 檔自動補欄，不必重建。
 
-**回合證據**：只有發件匣的原句和 UserPromptSubmit 內容相符、同 session 與 prompt_id 的 Stop 才算答覆。短句去空白須全同；長句至少 96 個字元且一方完整吻合另一方前段。SubagentStop 只移除對應的 agent_id，不會結束父回合；沒有對應開始的結束事件（含空類型）只入事件帳，不變更席位或句子。PreToolUse、PostToolUse 不在設定中：樣本裡的額外事件僅記 observed，不據此送字或解除許可。
+**回合證據**：只有發件匣的原句和 UserPromptSubmit 內容相符、同 session 與 prompt_id 的 Stop 才算答覆。短句去空白須全同；長句至少 96 個字元且一方完整吻合另一方前段。SubagentStop 只移除對應的 agent_id，不會結束父回合；沒有對應開始的結束事件（含空類型）只入事件帳，不變更席位或句子。工具 hook 不據此送字或解除許可。
+
+**工具觀察。** 同一 CLI 工作階段的 PreToolUse、PostToolUse、PostToolUseFailure 分別記為 `tool_start`、`tool_end`、`tool_failed`。別的／已結束的階段仍記 `inactive_session`。這三種事件不更新席位（含目錄、模型、時間）、不配對發件匣；提交後僅發 `{type:'event',seatId}` 通知。hook 腳本仍只寫原封包，沒有輸出，永遠回 0，不允許、拒絕或改寫呼叫。已在執行的 CLI 是否重新載入設定取決於它自身。
+
+**入庫界線。** 只保存工具名稱與識別、會話／回合／子代理識別、時長、中斷、錯誤、輸入與結果，以及原驅動器認得的路徑、目錄、模型。輸入和結果各自以 UTF-8 的 JSON 計算，上限 16 KiB。每串最多 2,000 個 Unicode 碼點（含末尾「…」）；陣列取前 20 項、最多六層容器，再深的容器用 null。以最長字串優先減半；若光鍵與結構就會超額，保留可容納的前綴欄位。錯誤另限 4,096 碼點。事件的 `_truncated` 按欄標記，不改動工具自帶的同名欄位。需要時只另記輸出原文的 UTF-8 長度、SHA-256 及可顯示前綴長度，不再存一份全文。舊九種事件的入庫格式不變。以上是截短而非隱私遮蔽：開頭、路徑與錯誤仍可能含敏感資訊；原封包照舊移到私有 done/，未新增副本或清理政策。
 
 **補充回覆**：第一段保留在 `reply`。若接著是同席、同工作階段的內部提示，以該新回合的 prompt_id 接回 Stop，依序追加 `followUps: [{at,text}]` 並發出同一筆 outbox 的變更通知。本人輸入、新發送、階段結束／故障都切斷歸屬，重新啟動也不猜前一條鏈；已入帳的補充仍在。新句只排隊不會切斷鏈。某輪曾開始子代理，即使子代理先結束，該輪 Stop 後仍暫緩送下一句 `limits.settleMs`（預設 3000）；窗內開始的延續回合結束後重新計時。這是發送門檻而非新的席位狀態；既無子代理也無延續的普通回合不延遲。
 

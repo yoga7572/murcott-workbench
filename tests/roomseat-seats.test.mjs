@@ -25,7 +25,7 @@ test('concurrent opens share a result; persistent bindings separate rooms and th
   const x = bindings(t)
   const same = await Promise.all([x.b.ensure(member), x.b.ensure({...member})])
   assert.deepEqual(same, ['tab:1','tab:1'])
-  assert.deepEqual(x.opens, [{workspace:'ws:g', agent:'codex', title:'Birch'}])
+  assert.deepEqual(x.opens, [{workspace:'ws:g', agent:'codex', title:'Birch', botId:'b', after:null}])
   await x.restart()
   assert.equal(await x.b.ensure(member), 'tab:1')
   assert.equal(await x.b.ensure({...member, sessionId:'thread'}), 'tab:2')

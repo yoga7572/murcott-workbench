@@ -15,8 +15,10 @@ mkdirSync(out, { recursive: true })
 const state = process.env.WALK_STATE ?? mkdtempSync(path.join(tmpdir(), 'murcott-walk-'))
 const SLOW = 180_000, log = [], t0 = Date.now()
 const say = (...a) => { const s = String(Date.now() - t0).padStart(6) + ' ' + a.join(' '); log.push(s); console.log(s) }
-const app = await _electron.launch({ executablePath: require('electron'), args: [path.join(here, 'main.mjs')],
-  env: { ...process.env, MURCOTT_WINDOW_HIDDEN: '1', MURCOTT_WINDOW_STATE: state }, timeout: SLOW })
+// WALK_START=<start.sh>: opened the way a person opens it, on the state in MURCOTT_HOME.
+const start = process.env.WALK_START
+const app = await _electron.launch({ executablePath: start ?? require('electron'), args: start ? [] : [path.join(here, 'main.mjs')],
+  env: { ...process.env, MURCOTT_WINDOW_HIDDEN: '1', ...(start ? {} : { MURCOTT_WINDOW_STATE: state }) }, timeout: SLOW })
 const page = await app.firstWindow({ timeout: SLOW })
 const problems = []
 page.on('pageerror', e => problems.push('uncaught: ' + String(e.stack ?? e).slice(0, 400)))

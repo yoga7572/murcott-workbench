@@ -1,5 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
-import { readSpool } from './hooks.mjs'
+import { toolDisposition } from './tool-events.mjs'
+import { randomUUID } from 'node:crypto'
+import { replyText, sameCall, sessionRules } from './asks.mjs'
+import { ASK_LEAVES_MS, readSpool, writeAnswer } from './hooks.mjs'
 
 // Text of more than one line reaches the CLI as a paste, and the CLI reports a prompt that is one paste
 // and nothing else inside a pair of tags with one random id (seen with the real CLI, 2026-12-24):
@@ -23,6 +26,13 @@ export function matchesPrompt(original, submitted) {
   return [...short].length >= 96 && long.startsWith(short)
 }
 
+// A line for the CLI itself (/clear, /cost). It opens no turn, so no hook answers for it as for a prompt.
+// A command that is a prompt in disguise is reported as submitted, and is then a turn like any other.
+const isCommand = row => Boolean(row) && !row.promptId && /^\s*\//u.test(row.body)
+// The turn is known to be over, or was never begun: nothing can be typed twice by going on. The next
+// thing the person says is reason enough. After the others somebody has to look first.
+const SETTLED = new Set(['stop_failure','missing_reply','send_refused'])
+
 export function createSeatDriver({ store, terminal, spool, clock = Date.now, limits = {} }) {
   const timeout = limits.eventTimeoutMs ?? 5 * 60_000
   if (!Number.isSafeInteger(timeout) || timeout < 1) throw Error('invalid eventTimeoutMs')
@@ -30,7 +40,10 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
   const settleMs = limits.settleMs ?? 3000
   if (!Number.isSafeInteger(settleMs) || settleMs < 0) throw Error('invalid settleMs')
   const listeners = new Set()
+  // Seats whose stop key was pressed and when; seats whose last command opened a screen in the terminal.
+  const pressed = new Map(), panels = new Set()
   store.recoverSending(clock())
+  store.recoverAsks()
   let running
   // Changes become visible only after their SQLite transaction has committed.
   function change(fn) {
@@ -57,7 +70,51 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
     if (row) editItem(notify, row, { status, reason })
     editSeat(notify, seatId, { state:'stuck', fault:reason })
   }
-  function reduce(notify, envelope) {
+  // Words for the hooks that wait, once what they answer has been committed. A crash in between leaves
+  // them for the next host to forget: its hooks have left with the old one.
+  function deliver() {
+    for (const { id, reply } of store.unsaid()) {
+      try { writeAnswer(spool, id, reply) } catch { continue }
+      store.said(id)
+    }
+  }
+  // The seat waits for the person exactly as long as something it asked is open.
+  function refresh(notify, id) {
+    const s = store.seat(id), [first] = store.openAsks(id)
+    if (!first && s.hookState !== 'permission') return
+    const hookState = first ? 'permission' : s.promptId ? 'busy' : 'idle'
+    let permission = null
+    if (first) {
+      const input = JSON.stringify(first.input) ?? null, chars = input && Array.from(input)
+      permission = { tool:first.tool, input:chars?.length > 4096 ? chars.slice(0, 4095).join('') + '…' : input }
+    }
+    editSeat(notify, id, { hookState, permission, ...(s.fault ? {} : { state:hookState }) })
+  }
+  // Over without an answer from the card. A hook that still waits is told so, or it would take the hour.
+  function closeAsks(notify, id, which, how) {
+    let any = false
+    for (const a of store.openAsks(id)) if (which(a)) {
+      store.updateAsk(a.id, { waiting:a.waiting && 0, state:'closed', outcome:{ kind:how, at:clock() }, reply:a.waiting ? '' : a.reply })
+      any = true
+    }
+    if (any) { notify('event', id); refresh(notify, id) }
+    return any
+  }
+  const mainAsk = a => a.agentId === null, everyAsk = () => true
+  function settleCommand(notify, id, row) {
+    editItem(notify, row, { status:'answered', reply:null })
+  }
+  // A permission request of a seat nobody follows any more must not hold the CLI up.
+  function receive(notify, envelope, file) {
+    const { seat:id, ask, event:e } = envelope, disposition = reduce(notify, envelope, file)
+    if (ask && !store.ask(ask) && spool) store.addAsk({ id:ask, seatId:id, sessionId:String(e.session_id), promptId:null, agentId:null,
+      agentType:null, kind:'stray', tool:null, input:null, rules:[], askedAt:clock(), waiting:0 }),
+      store.updateAsk(ask, { waiting:0, state:'closed', outcome:null, reply:'' })
+    if (store.seat(id) && store.openAsks(id).length) refresh(notify, id)
+    const own = store.ask(ask ?? 'seen-' + file) && disposition === 'permission' ? { _ask:ask ?? 'seen-' + file } : {}
+    store.record(file, { ...envelope, event:{ ...e, ...own } }, disposition)
+  }
+  function reduce(notify, envelope, file) {
     const { seat:id, event:e, at } = envelope, s = store.seat(id)
     if (!s?.hooks) return 'unbound'
     const session = e.session_id, name = e.hook_event_name
@@ -69,25 +126,44 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
       ...(store.seat(id).fault ? {} : { state:v }) })
     const metadata = () => {
       const patch = {}
-      for (const [field, key] of [['transcriptPath','transcript_path'], ['cwd','cwd'], ['model','model']]) {
+      for (const [field, key] of [['transcriptPath','transcript_path'], ['cwd','cwd'], ['model','model'], ['permissionMode','permission_mode']]) {
         if (typeof e[key] === 'string') patch[field] = e[key]
       }
       editSeat(notify, id, patch)
     }
     if (name === 'SessionStart') {
-      if (store.seen(id, session, name)) return 'duplicate_session'
-      store.breakChain(id); store.unhold(id)
-      if (active) halt(notify, id, 'session_replaced')
+      // /compact goes on under the same session and says no more than this. The CLI also compacts by itself
+      // in the middle of a turn, and that is no end of anything.
+      if (store.seen(id, session, name)) {
+        if (e.source !== 'compact' || !isCommand(active)) return 'duplicate_session'
+        settleCommand(notify, id, active); hook('idle', null); return 'command_done'
+      }
+      store.breakChain(id); store.unhold(id); panels.delete(id)
+      closeAsks(notify, id, everyAsk, 'ended')
+      if (isCommand(active)) settleCommand(notify, id, active)
+      else if (active) halt(notify, id, 'session_replaced')
       editSeat(notify, id, { sessionId:session, subagents:[] })
       metadata()
       hook('idle', null); return 'session_start'
     }
     if (s.sessionId !== session || s.hookState === 'ended') return 'inactive_session'
+    const disposition = toolDisposition(name)
+    if (disposition) {
+      // A committed observation, not a seat edit or an outbox receipt. A tool that has run was allowed,
+      // in the terminal if not on the card; only the oldest of several like it is known to be meant.
+      if (name !== 'PreToolUse') {
+        const done = store.openAsks(id).find(a => sameCall(a, e))
+        if (done) closeAsks(notify, id, a => a.id === done.id, 'terminal')
+      }
+      notify('event', id); return disposition
+    }
+    if (name === 'SubagentStop' && typeof e.agent_id === 'string' && e.agent_id) closeAsks(notify, id, a => a.agentId === e.agent_id, 'ended')
     if (name === 'SubagentStop' && !s.subagents.some(a => a.id === e.agent_id)) return 'unmatched_subagent'
     metadata()
     switch (name) {
       case 'UserPromptSubmit': {
         if (pid && store.seen(id, session, name, pid)) return 'duplicate_submit'
+        closeAsks(notify, id, mainAsk, 'terminal'); panels.delete(id)
         const continuation = typeof e.prompt === 'string' && e.prompt.startsWith('<task-notification>')
         const guard = store.settle(id)
         if (guard && continuation && guard.untilMs !== null && clock() < guard.untilMs) store.hold(id, null)
@@ -111,16 +187,27 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
       case 'PermissionRequest':
       case 'Notification':
         if (name === 'Notification' && e.notification_type && e.notification_type !== 'permission_prompt') return 'notification'
-        if (pid && s.promptId && pid !== s.promptId) return 'other_prompt'
+        const agentId = name === 'PermissionRequest' && typeof e.agent_id === 'string' && e.agent_id ? e.agent_id : null
+        // A subagent goes on under the prompt that started it, whatever the person has said since.
+        if (pid && s.promptId && pid !== s.promptId && !agentId) return 'other_prompt'
         if (name === 'PermissionRequest') {
-          const input = JSON.stringify(e.tool_input) ?? null
-          const chars = input && Array.from(input)
-          editSeat(notify, id, { permission:{ tool:typeof e.tool_name === 'string' ? e.tool_name : null,
-            input:chars?.length > 4096 ? chars.slice(0, 4095).join('') + '…' : input } })
+          const tool = typeof e.tool_name === 'string' ? e.tool_name : null
+          // The agent itself asks one thing at a time.
+          if (!agentId) closeAsks(notify, id, mainAsk, 'terminal')
+          store.addAsk({ id:envelope.ask ?? 'seen-' + file, seatId:id, sessionId:session, promptId:pid, agentId,
+            agentType:typeof e.agent_type === 'string' && e.agent_type ? e.agent_type : null,
+            kind:tool === 'AskUserQuestion' ? 'question' : tool === 'ExitPlanMode' ? 'plan' : 'tool', tool, input:e.tool_input,
+            rules:sessionRules(e.permission_suggestions), askedAt:clock(), waiting:envelope.ask ? 1 : null })
+          if (!agentId) sawPermissionBlock.delete(id)
+          refresh(notify, id)
+        } else {
+          // The reminder comes seconds late, and what it is about may have been answered by now.
+          if (store.asked(id, session, pid ?? s.promptId) || store.openAsks(id).length) return 'notification'
+          if (s.hookState !== 'permission') sawPermissionBlock.delete(id)
         }
-        if (s.hookState !== 'permission' || name === 'PermissionRequest') sawPermissionBlock.delete(id)
         freshPermission.add(id)
-        hook('permission'); return 'permission'
+        if (name === 'Notification') hook('permission')
+        return 'permission'
       case 'SubagentStart':
         if (typeof e.agent_id !== 'string' || !e.agent_id || (pid && pid !== s.promptId)) return 'other_prompt'
         if (!s.subagents.some(a => a.id === e.agent_id)) {
@@ -134,6 +221,7 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
         return 'subagent_stop'
       case 'Stop': {
         if (!pid) return 'missing_prompt'
+        if (s.promptId === pid) closeAsks(notify, id, mainAsk, 'terminal')
         const mine = active?.status === 'sent' && active.sessionId === session && active.promptId === pid
         if (mine) {
           if (typeof e.last_assistant_message === 'string') {
@@ -160,14 +248,35 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
       }
       case 'StopFailure':
         if (pid && store.seen(id, session, name, pid)) return 'duplicate_failure'
+        if (!s.promptId || s.promptId === pid) closeAsks(notify, id, mainAsk, 'ended')
         halt(notify, id, 'stop_failure', active?.promptId && active.promptId === pid ? 'failed' : 'unknown')
         if (!s.promptId || s.promptId === pid) {
           if (store.settle(id)?.untilMs === null) store.hold(id, clock() + settleMs)
           hook('idle', null)
         }
         return 'stop_failure'
+      // The turn was cut short: Esc in the terminal, the stop button, or a card dismissed. The CLI is back
+      // at its prompt. One that comes after the turn's own end changes nothing.
+      case 'Interrupt': {
+        const mine = active?.status === 'sent' && active.sessionId === session && active.promptId && (!pid || active.promptId === pid)
+        if (!mine && (!s.promptId || (pid && pid !== s.promptId))) return 'late_interrupt'
+        pressed.delete(id); store.breakChain(id)
+        closeAsks(notify, id, mainAsk, 'stopped')
+        if (mine) editItem(notify, active, { status:'failed', reason:'interrupted' })
+        if (store.settle(id)?.untilMs === null) store.hold(id, clock() + settleMs)
+        hook('idle', null); return 'interrupt'
+      }
       case 'SessionEnd':
         store.breakChain(id); store.unhold(id)
+        closeAsks(notify, id, everyAsk, 'ended')
+        // Another conversation in the same CLI; its SessionStart follows. What was under way is over with
+        // the old one, by the person's own command, and the seat goes on.
+        if (e.reason === 'clear' || e.reason === 'resume') {
+          if (isCommand(active)) settleCommand(notify, id, active)
+          else if (active) editItem(notify, active, { status:'unknown', reason:'session_replaced' })
+          editSeat(notify, id, { subagents:[] }); hook('pending', null)
+          return 'session_end'
+        }
         if (active) halt(notify, id, 'session_ended')
         editSeat(notify, id, { subagents:[] }); hook('ended', null); return 'session_end'
       default: return 'observed'
@@ -176,7 +285,7 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
   function collect() {
     if (!spool) return []
     return readSpool(spool, (envelope, file) => change(notify => {
-      if (!store.hasFile(file)) store.record(file, envelope, reduce(notify, envelope))
+      if (!store.hasFile(file)) receive(notify, envelope, file)
     })).warnings
   }
   async function advance(id, warnings) {
@@ -190,7 +299,7 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
       const active = store.active(id)
       if (s.fault || s.hookState === 'ended') return
       if (facts?.alive === false) {
-        store.breakChain(id)
+        store.breakChain(id); closeAsks(notify, id, everyAsk, 'ended')
         if (s.state === 'blocked') {
           if (active) editItem(notify, active, { status:'unknown', reason:'terminal_gone' })
           editSeat(notify, id, { state:'ended', hookState:'ended', promptId:null, subagents:[], permission:null })
@@ -199,11 +308,33 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
       }
       const live = facts?.alive === true, idle = live && facts.idle === true
       if (s.hookState === 'permission' && live) {
+        // A subagent's request is not on the screen while its hook waits, so the screen says nothing of it.
+        // While any hook waits, only a question seen to come and go counts: the CLI may draw it late.
+        const open = store.openAsks(id), shown = open.filter(a => !a.agentId || !a.waiting)
+        const seen = sawPermissionBlock.has(id) && ['idle','done','working'].includes(facts.status)
         if (facts.status === 'blocked') sawPermissionBlock.add(id)
-        else if ((sawPermissionBlock.has(id) && ['idle','done','working'].includes(facts.status)) ||
-            (!freshPermission.has(id) && facts.status === 'working')) {
-          editSeat(notify, id, { hookState:'busy', state:'busy', permission:null })
+        else if ((seen || (!freshPermission.has(id) && facts.status === 'working' && shown.every(a => a.waiting === null))) &&
+            (shown.length || !open.length)) {
+          if (open.length) closeAsks(notify, id, a => shown.some(b => b.id === a.id), 'terminal')
+          if (!store.openAsks(id).length) editSeat(notify, id, { hookState:'busy', state:'busy', permission:null })
           sawPermissionBlock.delete(id); s = store.seat(id)
+        }
+      }
+      for (const a of store.openAsks(id)) if (a.waiting && clock() - a.askedAt >= ASK_LEAVES_MS) {
+        store.updateAsk(a.id, { ...a, waiting:0 }); notify('event', id)
+      }
+      // The stop key ended the turn but the CLI said nothing of it.
+      if (pressed.has(id)) {
+        if (!['busy','pending'].includes(s.hookState)) pressed.delete(id)
+        else if (idle && clock() - pressed.get(id) >= settleMs) {
+          pressed.delete(id)
+          if (!active || active.status === 'sent') {
+            if (active && !active.promptId) editItem(notify, active, { promptId:s.promptId ?? 'stopped-' + active.id })
+            const promptId = store.active(id)?.promptId ?? s.promptId
+            receive(notify, { seat:id, at:clock(), event:{ hook_event_name:'Interrupt', session_id:s.sessionId, prompt_id:promptId, source:'murcott' } },
+              'stop-' + randomUUID())
+            return
+          }
         }
       }
       const waiting = s.hookState === 'permission' ? 'permission' :
@@ -218,6 +349,13 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
         // The deadline covers only the wait for a receipt: with hooks, until the CLI reports our line as
         // submitted; without them, a terminal that is idle again though no turn finished. A turn that is
         // under way may run for hours and is never timed out.
+        if (s.hooks && idle && !waiting && active.status === 'sent' && isCommand(active) && clock() - active.sendAt >= settleMs) {
+          settleCommand(notify, id, active)
+          editSeat(notify, id, { hookState:'idle', state:'idle' })
+          // Its answer is a screen that takes the keys: the next line would be typed into that.
+          if (panels.delete(id)) editSeat(notify, id, { state:'stuck', fault:'panel_open' })
+          return
+        }
         const unreceipted = s.hooks ? !active.promptId : idle
         if (!waiting && unreceipted && clock() - active.sendAt >= timeout) { halt(notify, id, 'event_timeout'); return }
         editSeat(notify, id, { state:waiting ?? 'busy' }); return
@@ -250,6 +388,9 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
       return
     }
     change(notify => {
+      // The CLI may have finished with a command before the terminal said it was typed.
+      if (store.item(row.id).status !== 'sending') { if (Number.isSafeInteger(ack?.turn)) editItem(notify, row, { turn:ack.turn }); return }
+      if (isCommand(row) && ack?.started === false) panels.add(id)
       if (!Number.isSafeInteger(ack?.turn) || ack.turn < 0) { halt(notify, id, 'ambiguous_ack'); return }
       editItem(notify, row, { status:'sent', turn:ack.turn })
     })
@@ -257,7 +398,9 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
   async function round() {
     freshPermission.clear()
     const warnings = collect()
+    if (spool) deliver()
     for (const { id } of store.seats()) await advance(id, warnings)
+    if (spool) deliver()
     return { warnings }
   }
   return {
@@ -273,6 +416,7 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
       return change(notify => {
         const existing = typeof options.dedupeKey === 'string' && store.byKey(seatId, options.dedupeKey)
         const row = store.enqueue(seatId, body, options, clock())
+        if (!existing && SETTLED.has(store.seat(seatId).fault)) editSeat(notify, seatId, { state:'unknown', fault:null })
         if (!existing) notify('outbox', seatId, row.id)
         return row
       })
@@ -283,6 +427,42 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
         if (ok) notify('outbox', store.item(id).seatId, id)
         return ok
       })
+    },
+    asks:id => store.openAsks(id), ask:id => store.ask(id),
+    // What the person chose on the card. One answer per request: it is over for everybody else, in the
+    // terminal too. `ok:false` says why nothing was answered: over, terminal (no hook waits), unfit.
+    answer(askId, reply) {
+      const done = change(notify => {
+        const a = store.ask(askId)
+        if (!a || a.state !== 'open') return { ok:false, why:'over' }
+        if (!a.waiting) return { ok:false, why:'terminal' }
+        const words = replyText(a, reply)
+        if (words === null) return { ok:false, why:'unfit' }
+        const outcome = { ...reply, at:clock() }
+        // Handed back to the terminal: the CLI still waits for the person, only somewhere else.
+        store.updateAsk(askId, { waiting:0, state:reply.kind === 'terminal' ? 'open' : 'closed', outcome, reply:words })
+        notify('event', a.seatId); refresh(notify, a.seatId)
+        if (reply.kind === 'terminal' && a.agentId) sawPermissionBlock.delete(a.seatId)
+        return { ok:true }
+      })
+      if (done.ok) deliver()
+      return done
+    },
+    // The stop button. What waits for the person is refused with the turn; what is running gets the
+    // terminal's stop key. The queue is not touched: the next line follows once the CLI is back.
+    async stop(id) {
+      const s = store.seat(id)
+      if (!s) throw Error('unknown seat')
+      const asks = store.openAsks(id)
+      const refused = asks.filter(a => a.waiting && this.answer(a.id, { kind:'dismiss' }).ok)
+      if (refused.some(mainAsk)) return { outcome:'stopped' }
+      if (!asks.length && !store.active(id) && !['busy','pending'].includes(store.seat(id).hookState)) return { outcome:'nothing' }
+      if (!store.seat(id).promptId && !store.active(id) && refused.length) return { outcome:'stopped' }
+      let outcome
+      try { ({ outcome } = await terminal.interrupt(s.handle)) }
+      catch (e) { return { outcome:'failed', reason:String(e?.kind ?? e?.message ?? e) } }
+      if (outcome === 'stopped' || outcome === 'unknown') pressed.set(id, clock())
+      return { outcome }
     },
     resume(id) {
       return change(notify => {

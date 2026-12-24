@@ -1,6 +1,7 @@
 import { RpcError } from '../rpc/host.mjs'
 import { openStore } from './store.mjs'
 import { homeCatalog } from './homes.mjs'
+import { launchOptions } from '../agent/options.mjs'
 
 const agents = new Set(('claude codex antigravity grok opencode omp pi cursor hermes copilot ' +
   'opencode2 kimi kiro aug goose kilo mimo-code gemini droid qwen-code cline devin codebuddy dsh qoder-cn').split(' '))
@@ -47,7 +48,7 @@ function launchFormat(l) {
   }
 }
 
-export function createBots({ db, homesRoot, emit, clock, ids, inUse = () => false }) {
+export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids, inUse = () => false, log = () => {} }) {
   if (typeof db !== 'string' || ![emit, clock, ids, inUse].every(fn => typeof fn === 'function'))
     throw new TypeError('Provide db, homesRoot, emit, clock and ids.')
   const store = openStore(db)
@@ -57,7 +58,7 @@ export function createBots({ db, homesRoot, emit, clock, ids, inUse = () => fals
     return id
   }
   let catalog
-  try { catalog = homeCatalog(store, homesRoot, nextId) } catch (e) { store.close(); throw e }
+  try { catalog = homeCatalog(store, homesRoot, nextId, { wanted: wantedRoot, log }) } catch (e) { store.close(); throw e }
   const list = () => store.many('SELECT record FROM bot_registry ORDER BY rowid').map(r => JSON.parse(r.record))
   const requireBot = id => {
     const r = store.one('SELECT record FROM bot_registry WHERE id=?', id)
@@ -84,6 +85,8 @@ export function createBots({ db, homesRoot, emit, clock, ids, inUse = () => fals
     if ('permissionMode' in p && !modes.has(p.permissionMode)) invalid('permissionMode')
     if ('launch' in p) launchFormat(p.launch)
     look(p, true)
+    // A pick that the CLI cannot be started with is refused now, not dropped when the bot is opened.
+    if ((p.agent ?? 'claude') === 'claude') launchOptions('claude', p)
     const bot = store.write(undo => {
       const name = newName(requested), agent = p.agent ?? 'claude', id = nextId(), at = clock()
       const home = catalog.allocate({ kind: 'bot', ownerId: id, name, agent, at }, undo)
@@ -144,7 +147,7 @@ export function createBots({ db, homesRoot, emit, clock, ids, inUse = () => fals
     bind(botId, seatId) {
       const first = store.write(() => {
         const b = requireBot(botId)
-        store.exec('UPDATE bot_chats SET seatId=? WHERE botId=?', seatId, botId)
+        store.exec('UPDATE bot_chats SET seatId=?,renew=0 WHERE botId=?', seatId, botId)
         const { sessionId } = store.one('SELECT sessionId FROM bot_chats WHERE botId=?', botId)
         if (b.chatSessionId === sessionId) return false
         // The page knows a bot's Home by this field, so it is only filled in once the chat is there.
@@ -154,6 +157,18 @@ export function createBots({ db, homesRoot, emit, clock, ids, inUse = () => fals
       })
       if (first) botChanged()
     },
+    // The permission mode its CLI is started with from now on; null goes back to the person's own settings.
+    // `renew`: does its CLI still have to be started again for it.
+    permission(botId, mode, renew = true) {
+      store.write(() => {
+        const { permissionMode: _old, ...b } = requireBot(botId)
+        store.exec('UPDATE bot_registry SET record=? WHERE id=?',
+          JSON.stringify({ ...b, ...(mode ? { permissionMode: mode } : {}), updatedAt: clock() }), botId)
+        store.exec('UPDATE bot_chats SET renew=? WHERE botId=?', renew ? 1 : 0, botId)
+      })
+      botChanged()
+    },
+    renewing: () => store.many('SELECT botId,seatId FROM bot_chats WHERE renew=1'),
     seatOf: sessionId => store.one('SELECT seatId FROM bot_chats WHERE sessionId=?', sessionId)?.seatId ?? null,
     sessionOf: seatId => store.one('SELECT sessionId FROM bot_chats WHERE seatId=?', seatId)?.sessionId ?? null
   }
@@ -184,6 +199,11 @@ export function createBots({ db, homesRoot, emit, clock, ids, inUse = () => fals
       },
       pathOf: id => typeof id === 'string' ? catalog.pathOf(id) : null,
       nameOf: id => typeof id === 'string' ? catalog.nameOf(id) : null
+    },
+    noteFolder(id, change) {
+      const { folder, changed } = store.write(() => catalog.note(id, change, clock))
+      if (changed) reposChanged()
+      return folder
     },
     folders: catalog.folders, groups: catalog.groups, close: store.close
   }

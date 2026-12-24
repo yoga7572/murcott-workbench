@@ -12,19 +12,46 @@ function directoryStamp(path) {
   return s?.isDirectory() ? [s.dev, s.ino, s.birthtimeNs].join('/') : null
 }
 
-export function homeCatalog(store, configured, ids) {
-  if (typeof configured !== 'string' || !isAbsolute(configured) || resolve(configured) === sep)
+// Resolves trusted parent aliases such as macOS /var, not a symlink in place of the root.
+function rootAt(path) {
+  if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) === sep)
     throw new TypeError('A dedicated absolute homesRoot is required.')
-  const absolute = resolve(configured)
-  // Resolve trusted parent aliases such as macOS /var, not a symlink in place of the root.
-  const root = join(realpathSync(dirname(absolute)), basename(absolute))
-  const group = () => store.one('SELECT * FROM bot_group_catalog WHERE slot=1')
-  if (group() && group().root !== root) throw new Error('Catalog belongs to another homesRoot.')
+  const absolute = resolve(path)
+  return join(realpathSync(dirname(absolute)), basename(absolute))
+}
+function madeRoot(root) {
   try { mkdirSync(root, { mode: 0o700 }) } catch (e) { if (e.code !== 'EEXIST') throw e }
-  const rootStamp = directoryStamp(root)
-  if (!rootStamp) throw new Error('homesRoot is not a directory.')
+  if (!directoryStamp(root)) throw new Error('homesRoot is not a directory.')
+  return root
+}
+
+// `configured`: the host's own place. `wanted`: one the person chose instead, whose parents are made; if
+// it cannot be used the host still starts, with its own. Folders are never moved: once there are any, the
+// place they were made in stays, whatever is asked for later.
+export function homeCatalog(store, configured, ids, { wanted = null, log = () => {} } = {}) {
+  const group = () => store.one('SELECT * FROM bot_group_catalog WHERE slot=1')
+  const bound = group()?.root ?? null, asked = wanted ?? configured
+  let root = null, rootStamp = null
+  if (bound) {
+    let same = false
+    try { same = rootAt(asked) === bound } catch {}
+    if (same) madeRoot(bound)
+    else {
+      log(`the folders of bots and rooms stay in ${bound}, where the first of them was made; ${asked} is not used.`)
+      try { madeRoot(bound) } catch (e) { log(`${bound} cannot be used: ${e.message}`) }
+    }
+    root = bound
+  } else {
+    if (wanted) try {
+      if (!isAbsolute(wanted) || resolve(wanted) === sep) throw Error('it is not the full path of a folder')
+      mkdirSync(dirname(resolve(wanted)), { recursive: true, mode: 0o700 })
+      root = madeRoot(rootAt(wanted))
+    } catch (e) { log(`${wanted} cannot hold the folders of bots and rooms: ${e.message}. They are made in ${configured}.`) }
+    root ??= madeRoot(rootAt(configured))
+  }
+  rootStamp = directoryStamp(root)
   function rootReady() {
-    return directoryStamp(root) === rootStamp && realpathSync(root) === root
+    return !!rootStamp && directoryStamp(root) === rootStamp && realpathSync(root) === root
   }
   const row = id => store.one('SELECT * FROM bot_home_catalog WHERE id=?', id)
   function child(folder) {
@@ -70,18 +97,34 @@ export function homeCatalog(store, configured, ids) {
   function forget(r, { keepFolder = false } = {}) {
     if (!r) return
     if (!keepFolder) emptyOnly(r)
+    store.exec('DELETE FROM bot_home_notes WHERE id=?', r.id)
     store.exec('DELETE FROM bot_home_catalog WHERE id=?', r.id)
   }
+  const notes = id => JSON.parse(store.one('SELECT record FROM bot_home_notes WHERE id=?', id)?.record ?? '{}')
+  const folder = r => ({
+    id: r.id, projectGroupId: group().id, name: r.name, folderPath: child(r.folder),
+    linkedTask: null, comment: '', isArchived: false, isUnread: false, isPinned: false,
+    sortOrder: 0, ...(r.agent && { createdWithAgent: r.agent }),
+    lastActivityAt: r.created, createdAt: r.created, ...notes(r.id), updatedAt: r.updated
+  })
   return {
+    // What the page wrote on a folder, beside the facts the host keeps. `at` is only taken when
+    // something changed. Returns the folder and whether it did.
+    note(id, { name, extra }, at) {
+      const r = row(id)
+      if (!r) return { folder: null, changed: false }
+      const old = notes(id), next = { ...old, ...extra(old) }
+      const changed = JSON.stringify(old) !== JSON.stringify(next) || (name !== undefined && name !== r.name)
+      if (changed) {
+        store.exec('INSERT INTO bot_home_notes VALUES (?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record', id, JSON.stringify(next))
+        store.exec('UPDATE bot_home_catalog SET name=?,updated=? WHERE id=?', name ?? r.name, at(), id)
+      }
+      return { folder: folder(row(id)), changed }
+    },
     allocate, row, forget, pathOf: id => owned(row(id)), nameOf: id => row(id)?.name ?? null,
     rename(id, name, at) { store.exec('UPDATE bot_home_catalog SET name=?,updated=? WHERE id=?', name, at, id) },
     folders() {
-      return store.many('SELECT * FROM bot_home_catalog ORDER BY rowid').map(r => ({
-        id: r.id, projectGroupId: group().id, name: r.name, folderPath: child(r.folder),
-        linkedTask: null, comment: '', isArchived: false, isUnread: false, isPinned: false,
-        sortOrder: 0, ...(r.agent && { createdWithAgent: r.agent }),
-        lastActivityAt: r.created, createdAt: r.created, updatedAt: r.updated
-      }))
+      return store.many('SELECT * FROM bot_home_catalog ORDER BY rowid').map(folder)
     },
     groups() {
       if (!store.one('SELECT 1 FROM bot_home_catalog LIMIT 1')) return []

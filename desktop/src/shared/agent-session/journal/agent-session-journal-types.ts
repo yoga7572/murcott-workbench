@@ -239,6 +239,8 @@ export type AgentJournalApprovalItem = {
   personOnly?: true
   /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
   declineFeedback?: true
+  /** The person moved this prompt to the terminal: the host's id of the tab it is answered in. */
+  terminalTabId?: string
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution

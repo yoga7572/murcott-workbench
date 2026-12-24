@@ -6,14 +6,41 @@ its port, loads one page from it, and stops it on close. It does not use `deskto
 
 | File | What it is |
 |---|---|
-| `start.sh` | Opens the window (builds the page first when `desktop/out/window` is missing) |
+| `start.sh` | Opens the window for daily use, on terminals that go on when it is closed (builds the page first when `desktop/out/window` is missing) |
+| `stop.sh` | Lists the terminals that still run, then ends them and their backend |
+| `install-core.sh` | Copies `herdr-core` and `murcott-term` into `<home>/bin` and writes down their hashes; `--check` compares |
+| `backend.mjs`, `home.mjs` | What those scripts run: the backend's start and stop, and where everything is kept |
+| `try.sh` | A window on a throwaway backend that ends with it |
 | `build.sh` | Builds the page into `desktop/out/window` |
 | `main.mjs` | The Electron main process |
+| `desk.mjs`, `preload.cjs` | What the window does for the page: links in the system browser, notifications, the Dock badge, staying awake |
+| `launch-walk.mjs` | Walks start, close, open again, stop in real windows |
 | `dev-host.mjs` | Earlier stand-in for the host; now only the connection spec starts it. The window starts `core/rpc/main.mjs` |
 | `smoke.mjs` | Opens the window hidden and walks every navigation entry |
 
 The page side is `desktop/src/renderer/src/web/local-main.tsx` (the entry that skips pairing) and
 `runtime/client/local-runtime-connection.ts` (the plain connection to the host).
+
+## Daily use
+
+```sh
+shell/window/install-core.sh    # once: the terminal backend and client
+shell/window/start.sh           # the window; close it and the CLIs go on
+shell/window/stop.sh            # ends them (asks first; --yes does not)
+```
+
+Everything is under `~/Library/Application Support/Murcott`, or the folder in `MURCOTT_HOME`: `window`
+(the page's state, `desk.log`), `run` and `core` (the backend's own folders), `bin`. The backend runs in a
+session of its own, never the person's. A second `start.sh` brings the open window to the front.
+
+- `MURCOTT_HOME` can be at most 63 bytes long: the backend's socket is in it. Keep it off the desktop,
+  Documents and Downloads. launchd cannot start the backend there, and one started without launchd was
+  seen being refused every file on the desktop.
+- macOS asks once whether `herdr-core` may use files on the desktop. Until that is allowed, terminals
+  cannot read projects there. The answer belongs to the path of the program.
+- Notifications: macOS refuses them (`UNErrorDomain 1`) for the unsigned Electron from `node_modules`.
+  The page is told so. The Dock badge works.
+- With the window closed nothing notifies and nothing keeps the computer awake; the terminals go on.
 
 ## Commands
 
@@ -48,4 +75,4 @@ An answer without a source is not counted.
 ## Settings for tests
 
 `MURCOTT_WINDOW_HIDDEN=1` keeps the window and the Dock icon away. `MURCOTT_WINDOW_STATE=<dir>` moves
-the profile, `calls.jsonl` and `blocked.log` (default `desktop/out/window-state`).
+the profile, `calls.jsonl` and `blocked.log` (default `<home>/window`).

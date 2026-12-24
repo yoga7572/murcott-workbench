@@ -1,47 +1,53 @@
-// Where the person's own coding CLIs are. The window is started without a login, so its PATH says little;
-// the login shell is asked once for the PATH a terminal of theirs would have, and the lookup is done here.
+// Which coding CLIs the person has, and how they are started: by name, in the person's own shell, so
+// that a function or an alias of theirs runs just as when they type it. The window is started without a
+// login, so nothing of its own environment says either.
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { basename, delimiter, isAbsolute, join } from 'node:path'
 import { after as wait } from '../after.mjs'
 
 // Only what has been watched working: hooks and states of other CLIs are not known yet.
 const KNOWN = ['claude']
-const MARK = '__murcott_path__'
+const MARK = '__murcott_answer__'
 const LIMIT = 1024 * 1024
+const shellOf = env => env.SHELL || '/bin/zsh'
+// These do not read the lines below. Their CLIs are started by path, as found in the shell's PATH.
+const FOREIGN = new Set(['fish', 'csh', 'tcsh', 'nu', 'xonsh', 'elvish', 'pwsh'])
 
-// Null when the shell does not answer in time. Its startup files may print anything around the answer.
-export function loginPath({ env = process.env, timeoutMs = 10_000, after = wait } = {}) {
+// What `words` prints between two marks, asked in a shell like the one a terminal of theirs runs. Startup
+// files may print anything around it. Rejects when the shell does not get that far.
+function ask(words, { env = process.env, timeoutMs = 10_000, after = wait } = {}) {
   // What is ours (the window's token among it) is none of the startup files' business.
   const theirs = Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('MURCOTT_')))
-  return new Promise(resolve => {
+  const silent = why => Object.assign(Error(why), { code: 'shell_silent' })
+  return new Promise((resolve, reject) => {
     let text = '', settled = false
     // A session of its own: an interactive shell must not reach for the terminal the host was started from,
     // and what it started ends with it when time is up.
-    const child = spawn(env.SHELL || '/bin/zsh', ['-ilc', `printf '\\n%s%s%s\\n' ${MARK} "$PATH" ${MARK}`],
-      { env: theirs, detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
-    const finish = (value, stop) => {
+    const child = spawn(shellOf(env), ['-ilc', words], { env: theirs, detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    const finish = (error, value, stop) => {
       if (settled) return
       settled = true
       cancel()
       if (stop && child.pid) try { process.kill(-child.pid, 'SIGKILL') } catch {}
       child.stdout.destroy()
       child.unref()
-      resolve(value)
+      error ? reject(error) : resolve(value)
     }
-    const cancel = after(timeoutMs, () => finish(null, true))
+    const cancel = after(timeoutMs, () => finish(silent(`Your shell did not finish starting within ${Math.ceil(timeoutMs / 1000)} seconds.`), null, true))
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', chunk => {
       text += chunk
       const from = text.indexOf(MARK) + MARK.length, to = text.indexOf(MARK, from)
-      if (from >= MARK.length && to >= 0) finish(text.slice(from, to))
-      else if (text.length > LIMIT) finish(null, true)
+      if (from >= MARK.length && to >= 0) finish(null, text.slice(from, to))
+      else if (text.length > LIMIT) finish(silent('Your shell printed too much while it started.'), null, true)
     })
-    child.on('error', () => finish(null))
-    child.on('close', () => finish(null))
+    child.on('error', () => finish(silent('Your shell could not be started.')))
+    child.on('close', () => finish(silent('Your shell ended while it was starting.')))
   })
 }
+const say = value => `printf '\\n%s%s%s\\n' ${MARK} "${value}" ${MARK}`
 
 async function lookup(name, path) {
   for (const dir of path.split(delimiter)) {
@@ -56,10 +62,46 @@ async function lookup(name, path) {
   return null
 }
 
-// Agent id -> full path of its executable, for those that are installed.
-export async function findAgents(options) {
-  const path = await loginPath(options)
-  if (path === null) return {}
-  const found = await Promise.all(KNOWN.map(async name => [name, await lookup(name, path)]))
-  return Object.fromEntries(found.filter(([, file]) => file))
+// Agent id -> how it is started: { shell } by its name there, or the full path of its executable.
+export async function findAgents(options = {}) {
+  const shell = shellOf(options.env ?? process.env)
+  if (FOREIGN.has(basename(shell))) {
+    const path = await ask(say('$PATH'), options)
+    const found = await Promise.all(KNOWN.map(async name => [name, await lookup(name, path)]))
+    return Object.fromEntries(found.filter(([, file]) => file))
+  }
+  // `command -v` names a function or an alias too.
+  const names = await ask(`__murcott_has=; for __murcott_n in ${KNOWN.join(' ')}; do ` +
+    `if command -v "$__murcott_n" >/dev/null 2>&1; then __murcott_has="$__murcott_has $__murcott_n"; fi; done; ${say('$__murcott_has')}`, options)
+  return Object.fromEntries(names.split(' ').filter(name => KNOWN.includes(name)).map(name => [name, { shell }]))
+}
+
+// The line the shell runs; `name` is one of KNOWN. Its arguments are the conversation to go on with, or
+// an empty one, and then the CLI's own; none of them is ever part of the line.
+//
+// - Without job control (set +m) everything stays in the terminal's one process group. There is no prompt
+//   here to come back to, so a Ctrl-Z has to do nothing: with job control zsh would leave the line, and
+//   the tab would end. The host ends a CLI by that group (service.mjs); the trap lets the line go on.
+// - $MURCOTT_BEGAN is a file the CLI's own first hook makes. A CLI that ends badly before that did not
+//   take up the conversation, and a new one is started in its place, in the same terminal. So it is when
+//   the host ended it because it stopped at a question instead ($MURCOTT_BEGAN.stop). One that ends well
+//   was left by the person, and the tab ends with it; the next start does not try the same again (.over).
+const line = name => `
+set +m; trap : TERM
+__murcott_r=$1; shift
+if [ -n "$__murcott_r" ]; then
+  : > "$MURCOTT_BEGAN.try"
+  ${name} --resume "$__murcott_r" "$@"
+  __murcott_c=$?
+  if [ -e "$MURCOTT_BEGAN" ]; then exit $__murcott_c; fi
+  if [ $__murcott_c = 0 ] && [ ! -e "$MURCOTT_BEGAN.stop" ]; then : > "$MURCOTT_BEGAN.over"; exit 0; fi
+  printf '\\nMurcott: the last conversation could not be continued. Starting a new one.\\n'
+fi
+${name} "$@"
+exit $?`
+
+export function command(agent, how, { resume = null, args }) {
+  // By path there is no shell of theirs in between; going on with a conversation still needs the line.
+  if (typeof how === 'string') return resume ? ['/bin/sh', '-c', line('"$0"'), how, resume, ...args] : [how, ...args]
+  return [how.shell, '-ilc', line(agent), agent, resume ?? '', ...args]
 }

@@ -1,3 +1,5 @@
+import { SUBJECT, leading, plain, subjectOf } from './plain.mjs'
+
 // What a seat's row says, in the words the page has for a tab's agent
 // (desktop/src/shared/agent-status/contracts/agent-status-types.ts).
 const WORDS = { busy: 'working', permission: 'waiting', blocked: 'blocked', idle: 'done', stuck: 'done' }
@@ -12,19 +14,28 @@ function clip(text, limit, mark = '') {
 const line = text => text.replace(/\s+/g, ' ').trim()
 const question = tool => ['askuserquestion', 'requestuserinput'].includes(tool.replaceAll(/[^a-z0-9]/gi, '').toLowerCase())
 
-// `input` is JSON text and may have been cut short by the seat.
-function dialog({ tool, input }) {
-  if (typeof tool !== 'string' || !tool) return {}
+// What waits for the person: { tool, asks, value, text }. `asks`: it is a question, and `text` is the first
+// one; else `text` is what is to be allowed. `input` is JSON text and may have been cut short by the seat;
+// then `value` is null and `text` as much as can be read of it.
+export function awaited({ tool, input } = {}) {
+  if (typeof tool !== 'string' || !tool) return null
   let value
   try { value = typeof input === 'string' ? JSON.parse(input) : input } catch { /* cut short */ }
-  const whole = value !== null && typeof value === 'object'
-  const raw = typeof input === 'string' ? input : JSON.stringify(input) ?? ''
-  const direct = whole ? value.command ?? value.file_path ?? value.path ?? value.url ?? value.pattern : undefined
-  const summary = clip(typeof direct === 'string' && direct ? direct : raw, SUMMARY, '…')
-  const shown = { toolName: tool, ...(summary ? { toolInput: clip(line(summary), TOOL_INPUT) } : {}) }
+  if (value === null || typeof value !== 'object') value = null
+  const asks = question(tool), raw = value || typeof input !== 'string' ? '' : input
+  const text = asks ? value ? value.questions?.[0]?.question : leading(raw, ['question'])
+    : value ? value[subjectOf(value)] ?? plain(value) : leading(raw, SUBJECT) || leading(raw, ['\\w+'])
+  return { tool, asks, value, text: typeof text === 'string' ? text : '' }
+}
+export const awaitedLine = text => clip(line(clip(text, SUMMARY, '…')), TOOL_INPUT)
+function dialog(permission) {
+  const ask = awaited(permission)
+  if (!ask) return {}
+  const { tool, asks, value, text } = ask, toolInput = awaitedLine(text)
+  const shown = { toolName: tool, ...(toolInput ? { toolInput } : {}) }
   // A question has its own card. One that cannot be read gets none: "allow" would answer it.
-  if (question(tool)) return whole ? { ...shown, interactivePrompt: JSON.stringify(value) } : shown
-  return { ...shown, interactivePrompt: JSON.stringify({ approval: { tool, summary } }) }
+  if (asks) return value ? { ...shown, interactivePrompt: JSON.stringify(value) } : shown
+  return { ...shown, interactivePrompt: JSON.stringify({ approval: { tool, summary: clip(text, SUMMARY, '…') } }) }
 }
 
 // Null while there is nothing to say: starting, unknown, ended. Fields a seat does not have yet are left out.

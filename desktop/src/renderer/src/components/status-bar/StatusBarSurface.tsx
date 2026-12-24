@@ -116,11 +116,9 @@ export function StatusBarSurface({
       >
         <div className="flex w-max items-center gap-3 px-1">
           {!isPairedWebClientWindow() ? (
-            <>
-              <PluginStatusBarItems alignment="right" />
-              <CaffeinateStatusSegment />
-            </>
+            <PluginStatusBarItems alignment="right" />
           ) : null}
+          <CaffeinateStatusSegment />
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           {petEnabled ? <PetStatusSegment.WithFallback fallback={null} /> : null}
           {showResourceUsage ? <ResourceUsageStatusSegment.WithFallback fallback={null} /> : null}

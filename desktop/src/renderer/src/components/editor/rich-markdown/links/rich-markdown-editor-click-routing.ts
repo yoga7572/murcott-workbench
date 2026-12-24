@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import {
-  isLocalPathOpenBlocked,
+  isSystemOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
@@ -258,7 +258,7 @@ function openShiftModifiedMarkdownLink({
     return
   }
   if (
-    isLocalPathOpenBlocked(
+    isSystemOpenBlocked(
       runtimeEnvironmentId?.trim()
         ? toRuntimeExecutionHostId(runtimeEnvironmentId.trim())
         : getLinkSourceLocalOpenOwner(useAppStore.getState(), sourceOwner, worktreeId)

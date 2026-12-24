@@ -4,7 +4,7 @@ import { after as wait } from '../after.mjs'
 import { accessSync, constants, lstatSync, realpathSync } from 'node:fs'
 import { basename,dirname,isAbsolute,join } from 'node:path'
 
-const methods=new Set(['hello','server.status','terminal.list','terminal.run','terminal.get','terminal.send','terminal.wait','terminal.read','terminal.kill'])
+const methods=new Set(['hello','server.status','terminal.list','terminal.run','terminal.get','terminal.send','terminal.wait','terminal.read','terminal.kill','terminal.interrupt'])
 const errorKinds=new Set(['blocked','cancelled','config','denied','finished','invalid_params',
   'invalid_template','machine_unknown','name_taken','needs_target','needs_update','not_found',
   'spawn_failed','status_mismatch','unavailable','unsupported_generation'])
@@ -192,6 +192,15 @@ export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)
         ...(now.status==='idle' ? {if:'idle'} : {})}) // the Core has no guard for "done": work that starts in between gets the text too
       check(Number.isSafeInteger(r.turn),'ambiguous send acknowledgment')
       return {turn:r.turn,started:r.started??null}
+    },
+    // Presses the program's own stop key (Esc for one that reports its state). `outcome`: stopped,
+    // exited, still_working, or unknown when the program does not say.
+    async interrupt(h) {
+      const t=await core.call('terminal.get',{terminal:h.address})
+      check(ours(t,h),'terminal replaced')
+      const r=await core.call('terminal.interrupt',{terminal:h.address})
+      check(typeof r.outcome==='string','ambiguous stop acknowledgment')
+      return {outcome:r.outcome}
     },
     async read(h) {
       const t=await core.call('terminal.get',{terminal:h.address})

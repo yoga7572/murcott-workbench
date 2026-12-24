@@ -34,9 +34,10 @@ export async function isCheckout(git, root, { signal } = {}) {
   return answer.code === 0 && await realpath(answer.stdout.replace(/\n$/, '')).catch(() => null) === real
 }
 
-/** → { files, stopped, unreadable }: `stopped` when a limit was reached first. Links are not followed. */
-export async function walkFolder(root, { signal, files: most = FOLDER_FILES, time = FOLDER_TIME } = {}) {
-  const until = performance.now() + time, files = [], waiting = ['']
+/** → { files, stopped, unreadable }: `stopped` when a limit was reached first. Links are not followed.
+ *  `from` are the folders to start in, the whole of `root` unless given; what `skip(path)` is true for stays out. */
+export async function walkFolder(root, { signal, files: most = FOLDER_FILES, time = FOLDER_TIME, from = [''], skip = () => false } = {}) {
+  const until = performance.now() + time, files = [], waiting = from.filter(folder => !SKIPPED.has(path.basename(folder)))
   let unreadable = false
   await confine(root, '')
   // Upper folders first, so that a limit costs the deepest files.
@@ -48,6 +49,7 @@ export async function walkFolder(root, { signal, files: most = FOLDER_FILES, tim
     catch { unreadable = true; continue }
     for (const entry of found) {
       const file = waiting[at] ? waiting[at] + '/' + entry.name : entry.name
+      if (skip(file)) continue
       if (entry.isDirectory()) { if (!SKIPPED.has(entry.name)) waiting.push(file) }
       // `.git` can be a file too, one that names a repository elsewhere.
       else if (entry.isFile() && entry.name !== '.git') {

@@ -43,7 +43,7 @@ test('real Core: split right and below, ask what runs, restart the host, close o
   process.env.SHELL = '/bin/sh' // the shell plain terminals get
   const script = (file, text) => { writeFileSync(join(root, file), '#!/bin/sh\n' + text); chmodSync(join(root, file), 0o755); return join(root, file) }
   script('bin/claude', `exec '${process.execPath}' '${here('./agent-fixtures/fake-claude.mjs')}' "$@"\n`)
-  const shell = script('shell', `PATH="${root}/bin:$PATH"; export PATH; eval "$2"\n`)
+  const shell = script('shell', `PATH="${root}/bin:$PATH"; export PATH; line=$2; [ $# -lt 4 ] || shift 3; eval "$line"\n`)
   const env = { PATH: coreEnv.PATH, SHELL: shell, MURCOTT_CORE_SOCKET: join(root, 'run/herdr-core/p.sock'), MURCOTT_TERM: bridge }
   const w = { worktree: 'id:r::' + root + '/work' }
   p = await page(env, join(root, 'host'))
@@ -68,6 +68,7 @@ test('real Core: split right and below, ask what runs, restart the host, close o
   const { split: shellBeside } = await p.call('terminal.split', { terminal: agent.terminal, direction: 'vertical' })
   await until(async () => (await work(shellBeside.handle)).childProcessEvidence === 'no-children')
   assert.equal((await work(agent.terminal)).childProcessEvidence, 'children')
+  assert.equal((await work(agent.terminal)).foregroundProcess, 'claude', 'not the shell it was started through')
 
   const shape = l => l.tabs.map(x => [x.terminal, x.parentTabId, x.leafId, x.launchAgent, x.parentLayout])
   const before = shape(await p.call('session.tabs.list', w))

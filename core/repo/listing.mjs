@@ -1,14 +1,19 @@
 // The files of a worktree by name: for opening one quickly and for links between Markdown files.
-// Git makes the list, so what .gitignore leaves out is not in it; a plain folder is walked.
+// Git makes the list; what .gitignore leaves out is in it only where it is asked for, and without what
+// tools put there for themselves (node_modules and the like). A plain folder is walked.
+import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { RpcError } from '../rpc/host.mjs'
 import { ANSWER_LIMIT, extension, isBinaryName } from './files.mjs'
 import { walkFolder } from './folder.mjs'
-import { mustGit } from './git.mjs'
+import { gitReason, mustGit } from './git.mjs'
 import { confine, isInside } from './paths.mjs'
+import { parseStatus } from './status.mjs'
 
 export const LIST_LIMIT = 5000
 export const LIST_ALL_LIMIT = 20_001
+// Asked for with every letter typed, so looking through ignored folders must not take long.
+const IGNORED_TIME = 1500
 const MARKDOWN = new Set(['.md', '.mdx', '.markdown'])
 const invalid = message => new RpcError('invalid_argument', message)
 const names = text => text.split('\0').filter(Boolean)
@@ -21,8 +26,9 @@ const strings = (value, what, most) => {
 /**
  * → { files, stopped, partial }: tracked files that are there and untracked ones that are not ignored,
  * in order. Only a plain folder can be `stopped` by a limit, or `partial` where it could not be read.
+ * With `includeIgnored` also { ignored, ignoredPartial }: the ignored files, as far as the limits go.
  */
-export async function listFiles(git, root, { signal, excludePaths, plain = false, folder } = {}) {
+export async function listFiles(git, root, { signal, excludePaths, includeIgnored = false, plain = false, folder } = {}) {
   await confine(root, '')
   // The page names folders to leave out, mostly other worktrees inside this one, by their full path.
   const left = strings(excludePaths, 'excludePaths', 10_000).map(file => path.relative(root, path.resolve(root, file)))
@@ -42,7 +48,25 @@ export async function listFiles(git, root, { signal, excludePaths, plain = false
   }
   // Another repository inside this one is listed as a folder.
   for (const file of names(untracked)) if (!file.endsWith('/')) found.add(file)
-  return { files: finish([...found]), stopped: false, partial: false }
+  const more = includeIgnored ? await listIgnored(git, root, { signal, skip: file => left.some(folder => isInside(folder, file)), ...folder }) : null
+  return { files: finish([...found]), stopped: false, partial: false, ...(more ? { ignored: finish(more.files), ignoredPartial: more.partial } : {}) }
+}
+
+/** Git names an ignored folder as a whole; what is in it is found by walking it. */
+async function listIgnored(git, root, { signal, skip, ...limits }) {
+  const answer = await git(root, ['status', '--porcelain=v2', '-z', '--untracked-files=all', '--ignored=matching', '--no-renames',
+    '--ignore-submodules=all', '--', '.'], { signal })
+  if (answer.code !== 0) throw new RpcError('git_failed', gitReason(answer))
+  const { ignoredPaths } = parseStatus(answer.stdout), folders = []
+  const files = []
+  for (const name of ignoredPaths) {
+    const file = name.replace(/\/$/, '')
+    if (skip(file)) continue
+    if (name.endsWith('/')) folders.push(file)
+    else if (await lstat(path.join(root, file)).then(info => info.isFile(), () => false)) files.push(file)
+  }
+  const walked = await walkFolder(root, { time: IGNORED_TIME, ...limits, signal, skip, from: folders })
+  return { files: [...files, ...walked.files], partial: walked.stopped || walked.unreadable }
 }
 
 const entry = file => ({ relativePath: file, basename: path.posix.basename(file), kind: isBinaryName(file) ? 'binary' : 'text' })
@@ -56,15 +80,22 @@ export async function listPage(git, root, options) {
 export async function listAll(git, root, p, options) {
   if (p.maxResults !== undefined && !(Number.isSafeInteger(p.maxResults) && p.maxResults > 0)) throw invalid('Invalid maxResults')
   const candidates = p.candidatePaths === undefined ? null : new Set(strings(p.candidatePaths, 'candidatePaths', 100))
-  let { files, stopped } = await listFiles(git, root, { ...options, excludePaths: p.excludePaths })
+  let { files, stopped, ignored = [] } = await listFiles(git, root, { ...options, excludePaths: p.excludePaths, includeIgnored: p.includeIgnored === true })
   const most = Math.min(p.maxResults ?? LIST_ALL_LIMIT, LIST_ALL_LIMIT)
   const tooMany = () => new RpcError('listing_too_large', 'This workspace has too many files to list. Search for a file by name instead.')
   if (stopped && files.length < most) throw tooMany()
   // Files opened lately: which of them are still there.
-  if (candidates) files = files.filter(file => candidates.has(file))
+  if (candidates) [files, ignored] = [files, ignored].map(list => list.filter(file => candidates.has(file)))
   files = files.slice(0, most)
   // A shorter list would pass for the whole one, so too much is said instead of cut.
-  if (Buffer.byteLength(JSON.stringify(files)) > ANSWER_LIMIT) throw tooMany()
+  let size = Buffer.byteLength(JSON.stringify(files))
+  if (size > ANSWER_LIMIT) throw tooMany()
+  // The ignored ones get the room that is left: they must not cost the project's own files their place.
+  for (const file of ignored) {
+    size += Buffer.byteLength(JSON.stringify(file)) + 1
+    if (files.length >= most || size > ANSWER_LIMIT) break
+    files.push(file)
+  }
   return files
 }
 
@@ -97,13 +128,14 @@ function score(term, file, name) {
   const exact = bare === term || bare.slice(0, bare.lastIndexOf('.')) === term
   return total - 100 - (exact ? 100 : bare.startsWith(term) ? 50 : 0)
 }
-export function rankFiles(files, query) {
+/** `later` are files that come after equally good ones of the others. */
+export function rankFiles(files, query, later = []) {
   const terms = [...new Set(fold(query.trim()).split(/\s+/).map(term => term.replace(/^(\.\/)+(?=.)/, '')))].filter(Boolean)
   if (!terms.length) return []
   const ranked = []
-  for (const file of files) {
+  for (const [file, handicap] of [...files.map(file => [file, 0]), ...later.map(file => [file, 25])]) {
     const whole = fold(file), name = whole.slice(whole.lastIndexOf('/') + 1)
-    let total = 0
+    let total = handicap
     for (const term of terms) {
       const part = score(term, whole, name)
       if (part === null) { total = null; break }
@@ -119,7 +151,8 @@ export async function findFiles(git, root, p, options) {
   if (typeof query !== 'string' || query.length > 256) throw invalid('Invalid query')
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 32) throw invalid('Invalid limit')
   // Asked with an empty query the page only wants to know whether this host can search at all.
-  const { files, partial } = query.trim() ? await listFiles(git, root, { ...options, excludePaths: p.excludePaths }) : { files: [], partial: false }
-  const found = rankFiles(files, query)
-  return { files: found.slice(0, limit).map(entry), totalCount: found.length, truncated: partial || found.length > limit, quickOpenSearchVersion: 3 }
+  const { files, partial, ignored, ignoredPartial = false } = query.trim()
+    ? await listFiles(git, root, { ...options, excludePaths: p.excludePaths, includeIgnored: p.includeIgnored === true }) : { files: [], partial: false }
+  const found = rankFiles(files, query, ignored)
+  return { files: found.slice(0, limit).map(entry), totalCount: found.length, truncated: partial || ignoredPartial || found.length > limit, quickOpenSearchVersion: 3 }
 }

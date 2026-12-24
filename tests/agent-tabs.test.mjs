@@ -124,7 +124,7 @@ test('after a restart tabs and seats are the same ones, and those whose terminal
   assert.equal(b.launchAgent, 'claude')
 })
 
-test('the login shell is asked for its PATH: noise is skipped, our own variables stay out, silence is "none"', async t => {
+test('the person\'s shell is asked for the CLI: noise is skipped, our own variables stay out, silence is said', async t => {
   const root = mkdtempSync(join(tmpdir(), 'agent-find-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   mkdirSync(join(root, 'empty/claude'), { recursive: true }); mkdirSync(join(root, 'my bin'))
@@ -132,16 +132,23 @@ test('the login shell is asked for its PATH: noise is skipped, our own variables
   const claude = script('my bin/claude', 'exit 9\n')
   const shell = script('shell', `echo "welcome $1"; env > '${root}/env'; PATH="relative:${root}/empty:${root}/my bin:$PATH"; export PATH; eval "$2"; echo bye\n`)
   const env = { PATH: '/usr/bin:/bin', MURCOTT_HOST_TOKEN: 'secret', KEPT: 'yes' }
-  assert.deepEqual(await findAgents({ env: { ...env, SHELL: shell }, after: handTimer().after }), { claude })
+  assert.deepEqual(await findAgents({ env: { ...env, SHELL: shell }, after: handTimer().after }), { claude: { shell } })
   const given = readFileSync(join(root, 'env'), 'utf8')
   assert.match(given, /KEPT=yes/); assert.doesNotMatch(given, /secret/)
-  assert.deepEqual(await findAgents({ env: { ...env, SHELL: script('none', 'exit 1\n') }, after: handTimer().after }), {})
-  assert.deepEqual(await findAgents({ env: { ...env, SHELL: join(root, 'missing') }, after: handTimer().after }), {})
+  const ask = (file, after = handTimer().after) => findAgents({ env: { ...env, SHELL: file }, after, timeoutMs: 7 })
+  // A name of the person's own is as good as a file, and no name at all is "none".
+  assert.deepEqual(Object.keys(await ask(script('named', 'claude() { :; }; eval "$2"\n'))), ['claude'])
+  assert.deepEqual(await ask(script('bare', 'eval "$2"\n')), {})
+  // A shell with another language is only asked for its PATH.
+  mkdirSync(join(root, 'other'))
+  assert.deepEqual(await ask(script('other/fish', `PATH="relative:${root}/empty:${root}/my bin"; eval "$2"\n`)), { claude })
+  await assert.rejects(ask(script('none', 'exit 1\n')), { code: 'shell_silent', message: 'Your shell ended while it was starting.' })
+  await assert.rejects(ask(join(root, 'missing')), { code: 'shell_silent', message: 'Your shell could not be started.' })
   // It hangs, with a child of its own; time is over when the test says so.
   const timer = handTimer(), pids = join(root, 'pids')
-  const hung = findAgents({ env: { ...env, SHELL: script('hang', `sleep 600 & echo $$ $! > '${pids}'; wait\n`) }, after: timer.after, timeoutMs: 7 })
+  const hung = assert.rejects(ask(script('hang', `sleep 600 & echo $$ $! > '${pids}'; wait\n`), timer.after), { code: 'shell_silent', message: /did not finish starting within/ })
   let started
   await until(() => { try { started = readFileSync(pids, 'utf8').trim().split(' ').map(Number); return started.length === 2 } catch { return false } })
-  assert.equal(timer.ring(7), 1); assert.deepEqual(await hung, {})
+  assert.equal(timer.ring(7), 1); await hung
   await until(() => started.every(pid => { try { process.kill(pid, 0); return false } catch { return true } }), 'the shell and its child to end')
 })

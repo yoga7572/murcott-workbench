@@ -52,7 +52,7 @@ export function SourceControlDiscardDialog({
     if (pendingDiscard.kind === 'entry') {
       return getDiscardEntryConfirmationCopy(pendingDiscard.entry)
     }
-    return getDiscardAreaConfirmationCopy(pendingDiscard.area, pendingDiscard.paths.length)
+    return getDiscardAreaConfirmationCopy(pendingDiscard.area)
   }, [pendingDiscard])
   const PendingDiscardIcon = pendingDiscardCopy?.deleteAction ? Trash : Undo2
 

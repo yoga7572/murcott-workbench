@@ -6,7 +6,8 @@ import { SAVE_PREFIX } from './write.mjs'
 
 const MOST = 5000 // past this the page rereads everything anyway
 const insideGit = /(^|\/)\.git(\/|$)/
-const ourDraft = name => path.basename(name).startsWith(SAVE_PREFIX)
+// A folder being copied is a draft with files in it.
+const ourDraft = name => name.split(path.sep).some(part => part.startsWith(SAVE_PREFIX))
 
 export function watchTree(root, { delay = 100, onEvents, onError }) {
   let changed = new Map(), overflow = false, timer = null, stopped = false, delivered = Promise.resolve()

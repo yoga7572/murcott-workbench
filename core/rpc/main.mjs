@@ -2,7 +2,8 @@
 //   node core/rpc/main.mjs --static <dir> [--calls <file>] [--state <dir>] [--demo]
 // Projects are the user's own; --demo leaves them out and shows the example ones instead.
 // The token comes in MURCOTT_HOST_TOKEN. Prints one line, {"port":n}, once it listens.
-// Exits when its standard input closes, so it never outlives the window that started it.
+// Exits when its standard input closes, so it never outlives the window that started it. Before it
+// goes, by that or by a signal, it ends the git it started: a commit waiting for a hook would land later.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -76,6 +77,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     stateDir: values.state ?? process.env.MURCOTT_HOST_STATE
   })
   for (const warning of started.host.warnings) console.error('murcott host: ' + JSON.stringify(warning))
-  process.stdin.on('end', () => process.exit(0)).resume()
+  let leaving = false
+  const leave = () => {
+    if (leaving) return
+    leaving = true
+    // What cannot be ended must not keep the host here.
+    setTimeout(() => process.exit(0), 8000)
+    Promise.resolve(started.parts?.stopGit?.()).catch(() => {}).finally(() => process.exit(0))
+  }
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, leave)
+  process.stdin.on('end', leave).on('error', leave).resume()
   console.log(JSON.stringify({ port: started.port }))
 }

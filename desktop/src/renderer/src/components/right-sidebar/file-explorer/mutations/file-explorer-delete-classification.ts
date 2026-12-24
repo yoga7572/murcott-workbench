@@ -26,7 +26,7 @@ export function getFileDeleteErrorMessage(error: unknown): string | undefined {
     : message
 }
 
-// Remote deletes bypass Trash and may be unrecoverable.
+// The host behind this window puts what it deletes into the Trash of its computer.
 export function confirmRemoteDelete(
   confirm: ConfirmationDialogContextValue,
   node: TreeNode
@@ -37,13 +37,10 @@ export function confirmRemoteDelete(
       node.name,
       node.isDirectory
         ? translate(
-            'auto.components.right.sidebar.useFileDeletion.7fb9435c86',
-            'This permanently deletes the directory and its contents on the remote host. This cannot be undone.'
+            'fileExplorer.toTrash.folder',
+            'The folder and everything in it move to the Trash.'
           )
-        : translate(
-            'auto.components.right.sidebar.useFileDeletion.23e98f192f',
-            'This permanently deletes the file on the remote host. This cannot be undone.'
-          )
+        : translate('fileExplorer.toTrash.file', 'The file moves to the Trash.')
     ].join('\n'),
     confirmLabel: translate('auto.components.right.sidebar.useFileDeletion.92276aceb7', 'Delete'),
     confirmVariant: 'destructive'

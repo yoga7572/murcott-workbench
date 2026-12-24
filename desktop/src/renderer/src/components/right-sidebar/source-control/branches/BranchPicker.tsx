@@ -13,7 +13,6 @@ import { useBranchPicker, type BranchPickerOptions } from './use-branch-picker'
 
 export type BranchPickerProps = BranchPickerOptions & {
   blocker: string | null
-  dirtyOnlyBlocker?: boolean
   /** Replaces the header trigger; it must forward a ref and props to a button. */
   trigger?: ReactNode
   /** Adds a copy button to the current branch's row. */
@@ -22,7 +21,6 @@ export type BranchPickerProps = BranchPickerOptions & {
 export function BranchPicker({
   branch,
   blocker,
-  dirtyOnlyBlocker = false,
   trigger,
   showCopyBranch,
   ...options
@@ -91,7 +89,7 @@ export function BranchPicker({
                 row={row}
                 branch={branch}
                 openedAt={picker.openedAt}
-                disabled={row.target.kind === 'new' && dirtyOnlyBlocker ? picker.pending : disabled}
+                disabled={disabled}
                 onSelect={picker.select}
                 showCopy={row.current && showCopyBranch}
               />

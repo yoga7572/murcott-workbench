@@ -76,7 +76,7 @@ export async function compareBranch(git, cwd, baseRef, options = {}) {
 }
 
 // One side of a diff: { content, binary, exists, tooLarge }.
-const absent = { content: '', binary: false, exists: false }
+export const absent = { content: '', binary: false, exists: false }
 const tooLarge = { content: '', binary: true, exists: true, tooLarge: true }
 const plain = content => ({ content, binary: false, exists: true })
 const pointer = oid => plain(`Subproject commit ${oid}\n`)
@@ -86,7 +86,7 @@ function side(bytes, file) {
 }
 
 /** The file as a commit has it, or as the index has it when `commit` is null. */
-async function storedSide(git, cwd, commit, file, options) {
+export async function storedSide(git, cwd, commit, file, options) {
   const args = commit === null ? ['ls-files', '--stage', '-z', '--', file] : ['ls-tree', '-z', commit, '--', file]
   const listed = await git(cwd, ['--literal-pathspecs', ...args], options)
   if (listed.code !== 0) {
@@ -134,7 +134,7 @@ async function diskSide(git, root, file, options) {
 
 const lines = text => { let count = text ? 1 : 0; for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) count += 1; return count }
 
-function describeDiff(left, right, file, deleted) {
+export function describeDiff(left, right, file, deleted) {
   let diff
   if (left.binary || right.binary) {
     const mimeType = PREVIEWS[extension(file)]

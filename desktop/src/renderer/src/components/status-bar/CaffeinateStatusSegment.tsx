@@ -12,6 +12,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { windowBridge } from '@/web/window-bridge'
 import { useMurcottTeamFeatureBlocked } from '@/lib/murcott-team-policy'
 import { MURCOTT_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/murcott-profiles/murcott-cloud-team-policy'
 import { translate } from '@/i18n/i18n'
@@ -98,7 +99,7 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
     }
   }, [])
 
-  if (isPairedWebClientWindow() || blocked) {
+  if ((isPairedWebClientWindow() && !windowBridge()) || blocked) {
     return null
   }
 

@@ -8,21 +8,25 @@ import { getFallbackResult, isStreamRequest } from './defaults.mjs'
 // goes out as a bare `handler_error`, so paths and internals in its message never reach the page.
 // `unauthorized` is the one code the page treats as "stop reconnecting"; a handler can never produce it.
 export class RpcError extends Error {
-  constructor(code, message) {
+  /** `data`: what the page needs besides the words, such as the name of a branch that is already there. */
+  constructor(code, message, data) {
     super(message)
     this.code = code
+    if (data !== undefined) this.data = data
   }
 }
 function wireError(error) {
   if (!(error instanceof RpcError) || typeof error.code !== 'string' || !error.code ||
       error.code === 'unauthorized') return undefined
-  return { code: error.code, message: error.message || 'Request failed' }
+  return { code: error.code, message: error.message || 'Request failed', ...(error.data === undefined ? {} : { data: error.data }) }
 }
 
 export function createRpcHost({ runtimeId = randomUUID(), demoDir, tapeDir, callsLog, patch } = {}) {
   // Set by whoever holds real data: says whether a recorded or example answer may stand in for this
   // request. A request about one of the user's own projects must not be answered with someone else's.
   let mayStandIn = () => true
+  // Which stand-in answers hold nothing made up; they go out as `empty` instead of where they came from.
+  let holdsNothing = () => false
   if (typeof runtimeId !== 'string') throw new TypeError('runtimeId must be a string')
   if (patch !== undefined && typeof patch !== 'function') throw new TypeError('patch must be a function')
   const methods = new Map(), streams = new Map()
@@ -45,7 +49,9 @@ export function createRpcHost({ runtimeId = randomUUID(), demoDir, tapeDir, call
     }
   }
   persistCalls()
-  function record(method, stream, source) {
+  const label = ({ method, source }) => source !== 'real' && holdsNothing(method) ? 'empty' : source
+  function record(method, stream, from) {
+    const source = label({ method, source: from })
     const previous = counted.get(method)
     counted.set(method, { method, kind: stream ? 'stream' : 'call',
       count: (previous?.count ?? 0) + 1, source })
@@ -95,7 +101,7 @@ export function createRpcHost({ runtimeId = randomUUID(), demoDir, tapeDir, call
       const encoded = JSON.stringify(result)
       deliver(sendText, JSON.stringify({
         id: entry.id, ok: true, result: encoded === undefined ? null : JSON.parse(encoded),
-        _meta: { runtimeId, source: entry.source }
+        _meta: { runtimeId, source: label(entry) }
       }))
     }
     function end(entry) {
@@ -225,6 +231,7 @@ export function createRpcHost({ runtimeId = randomUUID(), demoDir, tapeDir, call
     stream: (name, handler) => register(streams, name, handler),
     connection, calls,
     standIn(rule) { if (typeof rule !== 'function') throw new TypeError('rule must be a function'); mayStandIn = rule; return host },
+    empty(rule) { if (typeof rule !== 'function') throw new TypeError('rule must be a function'); holdsNothing = rule; return host },
     get warnings() { return warnings.map(warning => ({ ...warning })) }
   }
   return host

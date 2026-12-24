@@ -37,7 +37,7 @@ export function createRoomSeats({ db, driver, roster, placeOf, openSeat, clock }
     const bot = (await roster.list()).find(b => b.id === botId)
     if (!bot) throw failure('groupBotGone', 'The room member is no longer on the roster.')
     let id
-    try { id = await openSeat({ workspace, agent: bot.agent, title: bot.name }) }
+    try { id = await openSeat({ workspace, agent: bot.agent, title: bot.name, botId, after: saved?.seatId ?? null }) }
     catch (e) {
       if (!e?.code) throw e
       const why = e.code === 'agent_not_installed' ? 'CLI is not installed' :
@@ -87,10 +87,19 @@ export function createRoomSeats({ db, driver, roster, placeOf, openSeat, clock }
     // The driver's conditional UPDATE is the authority on whether it left the queue.
     return typeof id === 'string' && Boolean(ours.get(id)) && driver.cancel(Number(id))
   }
+  // A turn already typed into its CLI: refuse what it asks, or press its stop key. True once it is over.
+  async function interrupt(id) {
+    checkOpen()
+    const seat = typeof id === 'string' && ours.get(id) && sql.prepare('SELECT seatId FROM room_submissions WHERE outboxId=?').get(id)?.seatId
+    const row = seat && driver.outbox(seat).find(r => String(r.id) === id)
+    if (!row) return false
+    if (!['sending','sent'].includes(row.status)) return row.status !== 'queued'
+    return ['stopped','exited','nothing'].includes((await driver.stop(seat)).outcome)
+  }
   const replies = roomReplies({sql, driver, clock, checkOpen})
   function close() {
     closing ??= Promise.allSettled([...opening.values(), replies.stop()]).then(() => sql.close())
     return closing
   }
-  return { ensure, enqueue, cancel, subscribe:replies.subscribe, replay:replies.replay, close, seatOf, sessionOf }
+  return { ensure, enqueue, cancel, interrupt, subscribe:replies.subscribe, replay:replies.replay, close, seatOf, sessionOf }
 }

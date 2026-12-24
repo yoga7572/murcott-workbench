@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
 import { translate } from '@/i18n/i18n'
+import { isThisComputerHost } from './this-computer-host'
 import { getWindowsPathAccess } from './windows-path-access'
 
 export type LocalPathOpenOwner =
@@ -25,13 +26,18 @@ export function isLocalPathOpenBlocked(owner: LocalPathOpenOwner): boolean {
   return parseRoutableExecutionHostId(getLocalPathOpenOwnerHostId(owner))?.kind !== 'local'
 }
 
+/** As isLocalPathOpenBlocked, but the Murcott window's own host counts as this computer, which it is. */
+export function isSystemOpenBlocked(owner: LocalPathOpenOwner): boolean {
+  return isLocalPathOpenBlocked(owner) && !isThisComputerHost(getLocalPathOpenOwnerHostId(owner))
+}
+
 /**
  * Reveal in the file manager and open in an external editor: this computer's paths, plus a WSL
  * host's, which Windows reaches through `\\wsl.localhost` (D5). Main re-checks the owner.
  */
 export function isRevealOrEditorOpenBlocked(owner: LocalPathOpenOwner): boolean {
   return (
-    isLocalPathOpenBlocked(owner) &&
+    isSystemOpenBlocked(owner) &&
     getWindowsPathAccess(getLocalPathOpenOwnerHostId(owner)) === null
   )
 }

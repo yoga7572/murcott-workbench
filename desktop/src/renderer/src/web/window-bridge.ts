@@ -1,0 +1,31 @@
+/** What the Murcott window does for its page (shell/window/preload.cjs). Absent in a plain browser. */
+export type MurcottWindowBridge = {
+  openExternal: (url: string) => Promise<{ ok: true } | { ok: false; reason: string }>
+  /** The window is shown and has the keyboard. */
+  inFront: () => Promise<boolean>
+  /** Answers when macOS has shown it, or with the reason it was not. */
+  notify: (request: {
+    id?: string
+    title: string
+    body: string
+    silent?: boolean
+    target?: MurcottNotificationTarget | null
+  }) => Promise<{
+    delivered: boolean
+    reason?: 'blocked-by-system' | 'not-displayed' | 'not-supported' | 'invalid-request'
+  }>
+  dismiss: (ids: string[]) => Promise<number>
+  support: () => Promise<{ supported: boolean; last: 'delivered' | 'blocked' | null }>
+  openNotificationSettings: () => Promise<void>
+  setBadge: (count: number) => Promise<void>
+  /** Answers whether the computer is held awake now. */
+  keepAwake: (on: boolean) => Promise<boolean>
+  onNotificationClick: (listener: (target: MurcottNotificationTarget) => void) => () => void
+}
+
+/** Where a click on a notification leads. */
+export type MurcottNotificationTarget = { worktreeId: string; paneKey: string; isChat: boolean }
+
+export function windowBridge(): MurcottWindowBridge | null {
+  return (window as unknown as { murcottWindow?: MurcottWindowBridge }).murcottWindow ?? null
+}

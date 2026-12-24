@@ -136,7 +136,7 @@ test('a hook that says no: its words come back, nothing is committed, and what w
 })
 
 test('a hook that never ends is stopped with its children, and the repository can be used at once', async t => {
-  const { ask, commit, git, hook, put, root, staged } = await opened(t, { limits: { commitTimeout: 1500 } })
+  const { ask, commit, git, hook, put, root, staged } = await opened(t, { limits: { commitTimeout: 4000 } })
   // It does not listen to a polite request, and it started something itself.
   hook('pre-commit', 'trap "" TERM\necho waiting\nsleep 300 &\necho $! > child\necho $$ > self\nwait\nsleep 300\n')
   put('a.txt', 'changed\n'); await ask('stage', { filePath: 'a.txt' })
@@ -146,7 +146,7 @@ test('a hook that never ends is stopped with its children, and the repository ca
   await assert.rejects(commit('again'), { code: 'commit_running' })
   const answer = await running
   assert.equal(answer.success, false)
-  assert.match(answer.error, /^The commit was stopped after 2 seconds without finishing, and nothing was committed\.[^]*\n\nwaiting\n$/)
+  assert.match(answer.error, /^The commit was stopped after 4 seconds without finishing, and nothing was committed\.[^]*\n\nwaiting\n$/)
   const pids = ['child', 'self'].map(name => Number(readFileSync(path.join(root, name), 'utf8')))
   assert.ok(await until(() => !pids.some(alive)), 'the hook is gone')
   assert.equal(existsSync(path.join(root, '.git/index.lock')), false)
@@ -193,4 +193,41 @@ test('a paused git am is not committed into', async t => {
   put('.git/rebase-apply/applying', '')
   assert.equal((await commit('x')).errorCode, 'gitAmInProgress')
   assert.equal(git('rev-list', '--count', 'HEAD'), '1')
+})
+
+// The shell makes the file first and writes the number into it a moment later.
+async function hookPids(root) {
+  const read = () => ['child', 'self'].map(name => existsSync(path.join(root, name)) && Number(readFileSync(path.join(root, name), 'utf8')))
+  assert.ok(await until(() => read().every(Boolean)), 'the hook runs')
+  return read()
+}
+const SLOW_HOOK = 'sleep 300 &\necho $! > child\necho $$ > self\nwait\n'
+
+test('closing ends a commit that waits for its hook, with everything the hook started; nothing lands later', async t => {
+  // The second hook does not listen to a polite request.
+  for (const deaf of ['', 'trap "" TERM\n']) {
+    const { ask, commit, git, hook, page, put, root, staged } = await opened(t)
+    hook('pre-commit', deaf + SLOW_HOOK + 'exit 0\n')
+    put('a.txt', 'changed\n'); await ask('stage', { filePath: 'a.txt' })
+    const running = commit('late').then(() => 'answered', error => error.code)
+    const pids = await hookPids(root)
+    assert.ok(pids.every(alive))
+    await page.close()
+    assert.deepEqual(pids.filter(alive), [], 'they are gone when close has settled')
+    assert.equal(await running, 'cancelled')
+    assert.equal(existsSync(path.join(root, '.git/index.lock')), false)
+    assert.equal(git('rev-list', '--count', 'HEAD'), '1')
+    assert.deepEqual(staged(), ['a.txt'])
+  }
+})
+
+test('closing also ends a hook of a new worktree, and starts no git after that', async t => {
+  const { hook, page, root } = await opened(t), { repos: [{ id }] } = await page.ask('repo.list')
+  hook('post-checkout', `cd "${root}"\n` + SLOW_HOOK)
+  const making = page.ask('worktree.create', { repo: id, name: 'slow' }).then(() => 'made', error => error.code)
+  const pids = await hookPids(root)
+  await page.close()
+  assert.deepEqual(pids.filter(alive), [])
+  assert.notEqual(await making, 'made')
+  await assert.rejects(page.ask('git.status', { worktree: `id:${id}::${root}` }))
 })

@@ -106,7 +106,7 @@ test('follow-up replies are visible in the same thread and replay once; @ mentio
   await s.pump(); assert.equal(seats.attempts.length, 1)
 })
 
-test('stop cancels pending and queued work, leaves a sent seat alone, and fences follow-ups without losing historical replies', async t => {
+test('stop cancels pending and queued work, stops a sent seat, and fences follow-ups without losing historical replies', async t => {
   const { service: s, seats, create } = setup(t)
   let g = await create(['1', '2', '3'])
   seats.waiting.add('1')
@@ -117,6 +117,7 @@ test('stop cancels pending and queued work, leaves a sent seat alone, and fences
   const other = await post(s, g, 2, '@Birch thread', { threadId })
   assert.deepEqual(await s.stop(g.id), [{ ok: true }, { ok: true }, { ok: true }])
   assert.deepEqual(seats.cancelled, [seats.accepted.get(b).id])
+  assert.deepEqual(seats.interrupted, [seats.accepted.get(c).id])
   assert.equal(seats.accepted.get(c).state, 'sent')
   assert.equal(seats.accepted.get(op(other)).state, 'queued')
   await seats.event(b, { type: 'cancelled' })
@@ -165,4 +166,14 @@ test('removal withdraws queued work and freezes that session; a rejoined bot nev
   assert.equal(seats.cancelled.at(-1), seats.accepted.get(op(next)).id)
   await seats.event(op(next), { type: 'reply', first: true, text: 'after deletion' })
   assert.deepEqual(s.list(), [])
+})
+
+test('a member whose CLI does not stop is not reported as stopped', async t => {
+  const { service: s, seats, create } = setup(t), g = await create()
+  const m = await post(s, g, 1, '@Birch hello'), entry = seats.accepted.get(op(m))
+  entry.state = 'sent'; seats.deaf.add(entry.id)
+  const results = await s.stop(g.id)
+  assert.equal(results.filter(r => !r.ok).length, 1); assert.match(results.find(r => !r.ok).refusal.message, /has not stopped/)
+  await seats.event(op(m), { type: 'failed', reason: 'interrupted' })
+  assert.equal(s.read({ groupId: g.id }).messages[0].turns[0].failure.code, 'groupTurnInactive')
 })

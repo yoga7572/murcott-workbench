@@ -1,4 +1,5 @@
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../native-chat/input/questions/codex-async-question-input'
+import { isAskUserQuestionTool } from '../lifecycle/agent-question-answered-intent'
 import { murcottCliDisplayToolInput } from '../../cli/murcott-cli-display-command'
 
 // Share the `tool: input` line across agent rows, child rows and activity threads.
@@ -22,10 +23,10 @@ export function agentToolPreviewInput(
   return murcottCliDisplayToolInput(toolName || undefined, rawInput)
 }
 
-/** Codex's question tool id would push the question out of a narrow row. */
+/** A question tool's id would push the question out of a narrow row. */
 export function agentToolDisplayName(toolName: string | null | undefined): string {
   const name = trimmedString(toolName)
-  return name === CODEX_ASYNC_QUESTION_TOOL ? 'question' : name
+  return name === CODEX_ASYNC_QUESTION_TOOL || isAskUserQuestionTool(name) ? 'question' : name
 }
 
 export function formatAgentToolPreviewLine(
@@ -34,6 +35,14 @@ export function formatAgentToolPreviewLine(
 ): string {
   const toolName = agentToolDisplayName(entry.toolName)
   const toolInput = agentToolPreviewInput(entry, allowsBareInput)
+  // The person is asked this, so the row says it in its own words and not as a tool's argument.
+  if (
+    toolInput &&
+    !toolInput.startsWith('{') &&
+    isAskUserQuestionTool(entry.toolName ?? undefined)
+  ) {
+    return toolInput
+  }
   if (toolName && toolInput) {
     return `${toolName}: ${toolInput}`
   }

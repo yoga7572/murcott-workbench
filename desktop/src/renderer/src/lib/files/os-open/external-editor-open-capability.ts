@@ -1,5 +1,6 @@
 import { isRemoteSshEditorCommand } from '../../../../../shared/editor/launch/remote-ssh-editor-launcher'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isThisComputerEnvironment } from './this-computer-host'
 import { getWindowsPathAccess } from './windows-path-access'
 import type { WorkspaceEditorSshHost } from '../../../components/file-actions/workspace-editor-ssh-target'
 
@@ -25,6 +26,9 @@ export function getExternalEditorOpenCapability(context: {
   const runtimeEnvironmentId = context.runtimeEnvironmentId?.trim()
   if (context.ownerUnresolved) {
     return { allowed: false, reason: 'remote-runtime' }
+  }
+  if (isThisComputerEnvironment(runtimeEnvironmentId)) {
+    return { allowed: true, remote: false }
   }
   if (runtimeEnvironmentId) {
     // Why: a WSL host's files open from Windows; main sends VS Code and Cursor `--remote wsl+`.

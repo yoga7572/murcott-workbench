@@ -14,7 +14,7 @@ function screen(h,id = param.sessionId) {
   let stop
   function validate(items) {
     for (const row of items) {
-      assert.ok(['turn','message','approval','status'].includes(row.body.kind))
+      assert.ok(['turn','message','approval','status','tool-call'].includes(row.body.kind))
       assert.ok(schema.AgentJournalRenderItemSchema.safeParse(row).success)
       assert.ok(schema.isAdmissibleAgentJournalItemBody(row.body))
     }
@@ -80,15 +80,18 @@ test('重放錄下的許可：在終端解除後繼續，主機不猜選項或�
     if (e.hook_event_name === 'PermissionRequest') {
       const a = ui.read().items.find(r => r.body.kind === 'approval'); request = a.itemId
       assert.equal(a.body.resolution.state,'pending'); assert.deepEqual(a.body.options,[])
-      assert.equal(a.body.title,e.tool_name); assert.equal(a.body.detail,JSON.stringify(e.tool_input)); assert.match(a.body.description,/終端分頁/)
+      assert.equal(a.body.title,e.tool_name); assert.equal(a.body.detail,e.tool_input.command); assert.match(a.body.description,/終端分頁/)
       Object.assign(facts,{status:'working',idle:false}); await h.x.tick()
       const changed = ui.read().items.find(r => r.itemId === request)
-      assert.equal(changed.body.resolution.state,'resolved'); assert.equal(changed.body.resolution.selectedOptionId,null)
+      assert.equal(changed.body.resolution.state,'resolved'); // Says where it was settled, not whether it was allowed.
+      assert.deepEqual(changed.body.options.map(o => [o.id,o.label,o.intent]),[['answeredInTerminal','已在終端處理',undefined]])
+      assert.equal(changed.body.resolution.selectedOptionId,'answeredInTerminal')
       assert.equal(changed.body.resolution.resolvedBy,null); assert.ok(Number.isSafeInteger(changed.body.resolution.resolvedAt))
       assert.equal(changed.revision,a.revision+1); assert.equal(ui.read().working,true)
     }
   }
-  assert.deepEqual(ui.read().items.map(r => r.body.kind),['message','turn','approval','message'])
+  assert.deepEqual(ui.read().items.map(r => r.body.kind),['message','turn','tool-call','approval','message'])
+  const call = ui.read().items[2]; assert.equal(call.body.name,'Bash'); assert.equal(call.body.state,'completed')
   assert.equal(text(ui.read().items.at(-1)),'好了'); assert.equal(h.x.sent.length,0); ui.agrees()
 })
 test('卡在信任視窗只提示，解除後重訂也會清掉狀態列',async t => {
@@ -111,9 +114,10 @@ test('房間原引文保留，錄下的子代理與補答不會另生一則使�
     }
   }
   const rows = ui.read().items, replies = events.filter(e => e.hook_event_name === 'Stop').map(e => e.last_assistant_message)
-  assert.deepEqual(rows.map(r => r.body.kind),['message','turn','message','message'])
+  assert.deepEqual(rows.map(r => r.body.kind),['message','turn','tool-call','message','message'])
+  assert.equal(rows[2].body.name,'Agent'); assert.equal(rows[2].body.state,'completed')
   assert.equal(rows[0].itemId,itemKey.agentJournalSubmissionKey('room-operation')); assert.equal(text(rows[0]),body)
-  assert.deepEqual(rows.slice(2).map(text),replies); assert.equal(h.x.rows()[0].followUps[0].text,replies[1])
+  assert.deepEqual(rows.slice(3).map(text),replies); assert.equal(h.x.rows()[0].followUps[0].text,replies[1])
   assert.equal(ui.receipts.get('room-operation').dispatchState,'accepted'); ui.agrees()
 })
 test('第二句排隊時不冒充已送，收下、失敗與下落不明各有憑據',async t => {
@@ -221,7 +225,8 @@ test('兩份未改寫的錄製樣本通過原有席位重放器，再由畫面�
       const ui = screen({j}), rows = ui.read().items
       const answers = real.filter(r => r.case === name && r.event.hook_event_name === 'Stop').map(r => r.event.last_assistant_message)
       assert.deepEqual(rows.filter(r => r.body.kind === 'message' && r.body.role === 'assistant').map(text),answers)
-      assert.deepEqual(rows.map(r => r.body.kind),name === 'permission' ? ['message','turn','approval','message'] : ['message','turn','message','message'])
+      assert.deepEqual(rows.map(r => r.body.kind),name === 'permission' ? ['message','turn','tool-call','approval','message'] : ['message','turn','tool-call','message','message'])
+      assert.equal(rows[2].body.name,name === 'permission' ? 'Bash' : 'Agent'); assert.equal(rows[2].body.state,'completed')
       ui.agrees(); ui.disconnect()
     } finally { j.close() }
   }

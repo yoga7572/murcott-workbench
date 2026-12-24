@@ -1,4 +1,5 @@
 import { RpcError } from '../rpc/host.mjs'
+import { folderMethods } from './folders.mjs'
 import { nothing } from './nothing.mjs'
 
 function listing(params, read, key) {
@@ -16,6 +17,7 @@ export function registerBotsRpc(host, bots, { chats = null } = {}) {
     'bots.update': p => ({ bot: (chats ?? bots).update(p) }),
     'bots.delete': p => (chats ?? bots).delete(p),
     'folderWorkspace.list': p => listing(p, bots.folders, 'folderWorkspaces'),
+    ...folderMethods(bots, { renamed: chats?.folderRenamed }),
     'projectGroup.list': p => listing(p, bots.groups, 'groups'),
     ...(chats && { 'bots.chat.open': chats.open }),
     ...nothing(bots)
@@ -25,4 +27,7 @@ export function registerBotsRpc(host, bots, { chats = null } = {}) {
       throw new RpcError('forbidden', 'Use the private owner interface.')
     return handle(params)
   })
+  // Asked with an abort signal when an agent is to start in the new folder; it then arrives as a
+  // stream, and a stream nobody handles is never answered.
+  host.stream('folderWorkspace.create', endpoints['folderWorkspace.create'])
 }

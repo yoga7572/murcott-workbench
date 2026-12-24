@@ -17,6 +17,7 @@ function opened(t, options) {
   return { page, place, outer, root, homes, worktree, put: (name, text) => place.write(path.join(root, name), text),
     ask: (method, params) => page.ask(method, { worktree, ...params }) }
 }
+const here = { expectedExecutionHostId: 'local' }
 const names = result => result.files.map(file => file.relativePath)
 const NOT_REPOSITORY = { code: 'not_a_git_repository', message: 'This workspace is a plain folder, not a git repository.' }
 
@@ -45,12 +46,12 @@ test('a folder is read, listed and watched like any workspace', async t => {
 test('saving and creating keep the same promises as in a worktree', async t => {
   const { ask, put, root } = opened(t)
   put('soul.md', 'old\n')
-  const save = (content, seen) => ask('files.writeIfUnchanged', { relativePath: 'soul.md', content, diskPrecondition: { expectedSignature: textSignature(seen) } })
+  const save = (content, seen) => ask('files.writeIfUnchanged', { ...here, relativePath: 'soul.md', content, diskPrecondition: { expectedSignature: textSignature(seen) } })
   assert.deepEqual(await save('new\n', 'old\n'), { ok: true })
   assert.deepEqual(await save('mine\n', 'old\n'), { ok: false, diskConflict: 'changed' })
-  assert.deepEqual(await ask('files.write', { relativePath: 'b.md', content: 'b' }), { ok: true })
-  await ask('files.createFile', { relativePath: 'deep/c.md' })
-  await ask('files.createDir', { relativePath: 'empty' })
+  assert.deepEqual(await ask('files.write', { ...here, relativePath: 'b.md', content: 'b' }), { ok: true })
+  await ask('files.createFile', { ...here, relativePath: 'deep/c.md' })
+  await ask('files.createDir', { ...here, relativePath: 'empty' })
   assert.equal(readFileSync(root + '/soul.md', 'utf8'), 'new\n')
   assert.deepEqual(readdirSync(root).sort(), ['b.md', 'deep', 'empty', 'soul.md'])
 })
@@ -65,7 +66,7 @@ test('no path leads out of the folder', async t => {
   for (const name of ['../ben', outer + '/a.txt', '../../../a.txt', './a.md', 'a//b', '', 'n\0ul', 'out/f.txt', 'out.txt', '.git/config', '.GIT/x']) {
     for (const [method, more] of [['files.read'], ['files.readPreview'], ['files.readChunk', { offset: 0, length: 9 }],
       ['files.write', { content: 'evil' }], ['files.createFile'], ['files.createDir']]) {
-      await assert.rejects(ask(method, { relativePath: name, ...more }),
+      await assert.rejects(ask(method, { ...here, relativePath: name, ...more }),
         error => /invalid_relative_path|outside_worktree|git_folder|path_not_found|path_exists/.test(error.code), method + JSON.stringify(name))
     }
   }

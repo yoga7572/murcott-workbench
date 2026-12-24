@@ -23,4 +23,14 @@ describe('agent-tool-preview', () => {
       expect(formatAgentToolPreviewLine({ toolName: asString, toolInput: asString }, true)).toBe('')
     }
   })
+
+  it('says a question in its own words, and names the tool where only its raw input is known', () => {
+    const line = (toolInput: string): string =>
+      formatAgentToolPreviewLine({ toolName: 'AskUserQuestion', toolInput }, false)
+    expect(line('午餐吃麵還是飯？')).toBe('午餐吃麵還是飯？')
+    expect(line('')).toBe('question')
+    expect(formatAgentToolPreviewLine({ toolName: 'Bash', toolInput: 'ls' }, false)).toBe(
+      'Bash: ls'
+    )
+  })
 })

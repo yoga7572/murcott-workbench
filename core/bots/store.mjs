@@ -13,6 +13,9 @@ export function openStore(path) {
         name TEXT NOT NULL, agent TEXT, stamp TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL,
         UNIQUE(ownerKind,ownerId)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS bot_home_notes (
+        id TEXT PRIMARY KEY REFERENCES bot_home_catalog(id), record TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS bot_registry (
         id TEXT PRIMARY KEY, nameKey TEXT UNIQUE NOT NULL,
         home TEXT UNIQUE NOT NULL REFERENCES bot_home_catalog(id), record TEXT NOT NULL
@@ -20,6 +23,9 @@ export function openStore(path) {
       CREATE TABLE IF NOT EXISTS bot_chats (
         botId TEXT PRIMARY KEY, sessionId TEXT UNIQUE NOT NULL, seatId TEXT UNIQUE
       ) STRICT;`)
+    // Set while a running CLI still has to be started again with what the person picked since.
+    if (!db.prepare('PRAGMA table_info(bot_chats)').all().some(c => c.name === 'renew'))
+      db.exec('ALTER TABLE bot_chats ADD COLUMN renew INTEGER NOT NULL DEFAULT 0')
   } catch (e) { db.close(); throw e }
   const one = (sql, ...args) => db.prepare(sql).get(...args)
   const many = (sql, ...args) => db.prepare(sql).all(...args)

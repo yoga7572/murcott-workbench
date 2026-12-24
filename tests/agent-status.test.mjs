@@ -39,6 +39,15 @@ test('a permission is an approval card; a question is its own, or none when it w
   assert.equal('interactivePrompt' in ask('Bash', '{}', 'busy'), false)
   assert.equal(of(today, { state: 'permission' }).state, 'waiting', 'a seat without the details still waits')
 })
+test('the row of a question is the question itself, and nobody is shown raw input', () => {
+  const said = (tool, input) => of(later, { state: 'permission', permission: { tool, input } }).toolInput
+  const whole = JSON.stringify({ questions: [{ question: '午餐吃麵還是飯？', header: '午餐', options: [{ label: '麵' }] }, { question: '幾點？' }] })
+  assert.equal(said('AskUserQuestion', whole), '午餐吃麵還是飯？')
+  assert.equal(said('AskUserQuestion', whole.slice(0, 40)), '午餐吃麵還是飯？')
+  assert.equal(said('AskUserQuestion', '{"questions":['), undefined)
+  assert.equal(said('mcp__x__y', '{"who":"甲","n":1}'), 'who：甲 n：1')
+  assert.equal(said('Bash', '{"command":"echo \\"a\\" b'), 'echo "a" b')
+})
 test('only what can be seen changes the face', () => {
   assert.equal(face(today), face({ ...today, updatedAt: 99, hookState: 'pending' }))
   assert.equal(face({ ...today, state: 'starting' }), null)

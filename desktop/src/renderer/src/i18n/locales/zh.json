@@ -5930,6 +5930,7 @@
             "copiedLink": "已复制链接",
             "copyLinkFailed": "复制链接失败",
             "downloadOpenWithDefaultApp": "下载并使用默认应用打开",
+            "defaultAppFailed": "无法用默认应用打开 {{value0}}",
             "download": "下载…",
             "downloadAlreadyLocal": "“{{value0}}”已在此电脑上",
             "downloadFolderUnsupported": "无法从此主机下载文件夹“{{value0}}”",
@@ -27351,6 +27352,12 @@
       "status": "PR #{{number}} 已取消关联"
     },
     "discard": {
+      "toTrash": {
+        "entry": "该文件尚未纳入 git，会移到废纸篓。",
+        "untracked": "这些文件尚未纳入 git，会移到废纸篓。",
+        "staged": "这将还原已暂存的更改（无法撤销），并将已暂存的新文件移到废纸篓。同时包含未暂存更改的文件只会取消暂存并保留这些更改。",
+        "unstaged": "这将还原未暂存的更改（无法撤销），并将其中未跟踪的文件移到废纸篓。"
+      },
       "deleteUntrackedFileDescription": "这将永久删除此未跟踪文件。此操作无法撤销",
       "deleteUntrackedFilesDescription_other": "这将永久删除这 {{count}} 个未跟踪文件。此操作无法撤销",
       "stagedDescription": "这将还原已暂存的更改并删除已暂存的新文件。同时包含未暂存更改的文件只会取消暂存并保留这些更改。此操作无法撤销。",
@@ -27852,6 +27859,11 @@
       "folderLoadError": "无法加载此文件夹：",
       "emptyFolder": "此文件夹中没有文件",
       "combinedSearchExplanation": "搜索磁盘上现有的文件。"
+    },
+    "toTrash": {
+      "folder": "该文件夹及其内容会移到废纸篓。",
+      "file": "该文件会移到废纸篓。",
+      "items": "所选项目及其内容会移到废纸篓。"
     },
     "trashFailed": {
       "titleRecycleBin": "无法将“{{name}}”移到回收站。是否永久删除？",

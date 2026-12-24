@@ -1,14 +1,11 @@
 import {
   type NativeChatPtySubmissionOutcome,
-  cancelNativeChatPtySends,
-  enqueueNativeChatPtySend,
-  waitForNativeChatPtyIdle
+  enqueueNativeChatPtySend
 } from './native-chat-pty-send-queue'
 import { sendNativeChatObservedWrites } from './native-chat-observed-send'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
-import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import type { AskAnswerKeyGroup } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import {
   clearConfirmDurationMs,
@@ -107,28 +104,6 @@ export function sendNativeChatMessage(
       onCancelUnsubmitted: () => clearUnsubmittedAgentInput(ptyId, options)
     }
   )
-}
-
-export async function typeNativeChatCommand(
-  ptyId: string,
-  command: string,
-  signal?: AbortSignal,
-  owner?: RemotePtyOwner
-): Promise<boolean> {
-  cancelNativeChatPtySends(ptyId)
-  await waitForNativeChatPtyIdle(ptyId)
-  const outcome = await typeAgentTuiCommand({
-    command,
-    signal,
-    write: async (key) =>
-      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
-        owner,
-        isCancelled: () => signal?.aborted === true
-      }))
-        ? 'accepted'
-        : 'rejected'
-  })
-  return outcome === 'accepted'
 }
 
 export function sendNativeChatTypedCommand(

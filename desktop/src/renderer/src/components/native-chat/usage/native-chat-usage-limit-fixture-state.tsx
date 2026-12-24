@@ -114,8 +114,7 @@ export function UsageLimitFixtureProviders({
   children: (block: NativeChatTextBlock) => ReactNode
 }): ReactNode {
   const [now] = useState(Date.now)
-  // Continue ends the stop and a cancel clears the schedule, so the built fixture can be clicked through.
-  const [stopped, setStopped] = useState(active)
+  // A cancel clears the schedule, so the built fixture can be clicked through.
   const [auto, setAuto] = useState(state.auto)
   const view = useMemo<NativeChatMurcottStopView>(
     () => ({
@@ -124,17 +123,16 @@ export function UsageLimitFixtureProviders({
       continueAvailable: false,
       offeredTurnItemId: null,
       continueNow: () => {},
-      usageLimitTurnItemId: stopped ? 'cut-turn' : null,
+      usageLimitTurnItemId: active ? 'cut-turn' : null,
       usageLimitAutoContinue: autoState({ ...state, auto }, now, () => setAuto('cancelled')),
       ...(state.limitedAccount
         ? {
             usageLimitLimitedAccount: state.limitedAccount.email,
             usageLimitContinueAt: now + state.limitedAccount.resetIn * MINUTE + OFFSET
           }
-        : {}),
-      continueUsageLimit: () => setStopped(false)
+        : {})
     }),
-    [stopped, state, auto, now]
+    [active, state, auto, now]
   )
   const actions = useMemo<UsageLimitActions>(
     () => ({

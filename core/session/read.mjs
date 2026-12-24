@@ -7,7 +7,7 @@ import { awaited,awaitedLine } from '../agent/status.mjs'
 export const unavailable = () => Object.assign(Error('agent_session_ownership_unknown'),{code:'agent_session_ownership_unknown'})
 // What a list says is waiting: the question's own words, or the tool with its command or file.
 function waits(permission) {
-  const ask = awaited(permission ?? {}), text = ask && awaitedLine(ask.text)
+  const ask = awaited(permission ?? {}), text = ask && awaitedLine(ask.brief)
   if (!ask) return {}
   return ask.asks ? {...(text ? {awaitsBlockingQuestion:{text}} : {}),attentionAsksOnlyQuestions:true}
     : {awaitsApproval:{tool:ask.tool,...(text ? {input:text} : {})}}

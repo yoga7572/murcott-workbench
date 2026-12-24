@@ -22650,6 +22650,10 @@
         "sessionAttachmentsStarting": "El chat de {{agent}} aún se está abriendo. Espera a que se abra y vuelve a adjuntar los archivos.",
         "moreControls": "Más controles de chat",
         "exitPlanMode": "Salir del modo de planificación",
+        "permissionAfterTurn": "Después de este turno: {{saved}}",
+        "permissionAfterTurnNow": "{{saved}} se aplica al terminar este turno; actualmente se usa {{active}}",
+        "runningModel": "Modelo: {{model}}",
+        "runningModelEffort": "Modelo: {{model}}, esfuerzo: {{effort}}",
         "permissionAppliesNextMessage": "{{saved}} se aplica a tu próximo mensaje; actualmente se usa {{active}}",
         "modelAndEffort": "Modelo y esfuerzo",
         "modelsLoading": "Cargando modelos…",
@@ -23485,8 +23489,7 @@
       "interruptedContinue": {
         "continue": "Continuar",
         "failed": "No se pudo continuar este chat. Inténtalo de nuevo o envía un mensaje.",
-        "explanation": "Continúa y el agente comprobará primero si su último paso terminó.",
-        "usageLimitExplanation": "Pide al agente que continúe donde lo dejó. Úsalo cuando se restablezca el límite."
+        "explanation": "Continúa y el agente comprobará primero si su último paso terminó."
       },
       "signIn": {
         "title": "Inicia sesión en {{agent}} para empezar a chatear"
@@ -23759,6 +23762,7 @@
         "commandUnavailable": "/{{name}} no está disponible en las sesiones de chat. Usa el menú de comandos / para ver los comandos disponibles.",
         "commandTakesNoArguments": "Usa /{{name}} sin argumentos.",
         "commandUnsupportedByHost": "Este host de chat no admite /{{name}}.",
+        "optionSetAtStart": "/{{name}} no hace nada aquí: el modelo y el esfuerzo se fijan al iniciar el agente de este chat.",
         "modelPickerFailed": "No se pudo abrir el selector de modelo.",
         "effortPickerFailed": "No se pudo abrir el selector de esfuerzo.",
         "modelApplyFailed": "No se pudo aplicar el modelo {{value}}.",

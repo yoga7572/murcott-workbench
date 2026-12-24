@@ -22197,6 +22197,10 @@
         "noMatchingChats": "没有匹配的聊天",
         "noOtherChats": "没有其他聊天",
         "retryChats": "重试",
+        "permissionAfterTurn": "回合结束后换成{{saved}}",
+        "permissionAfterTurnNow": "回合结束后换成{{saved}}；当前使用{{active}}",
+        "runningModel": "模型：{{model}}",
+        "runningModelEffort": "模型：{{model}}，力度：{{effort}}",
         "permissionAppliesNextMessage": "{{saved}} 从下一条消息起生效；当前使用 {{active}}",
         "modelAndEffort": "模型和推理强度",
         "modelsLoading": "正在加载模型…",
@@ -23078,8 +23082,7 @@
       "interruptedContinue": {
         "continue": "继续",
         "failed": "无法继续此聊天，请重试，或发送一条消息",
-        "explanation": "继续后，智能体会先检查其上一步是否已完成",
-        "usageLimitExplanation": "让智能体从中断处继续。请在上限重置后使用"
+        "explanation": "继续后，智能体会先检查其上一步是否已完成"
       },
       "rewind": {
         "unsupported": "此聊天无法返回到更早的消息",
@@ -23346,6 +23349,7 @@
         "commandUnavailable": "/{{name}} 在聊天会话中不可用。请使用斜杠菜单查看可用命令",
         "commandTakesNoArguments": "请使用 /{{name}}，不要附带参数",
         "commandUnsupportedByHost": "此聊天主机不支持 /{{name}}",
+        "optionSetAtStart": "/{{name}} 在这里不起作用：模型与力度在此聊天的智能体启动时就已确定。",
         "modelPickerFailed": "无法打开模型选择器",
         "effortPickerFailed": "无法打开推理强度选择器",
         "modelApplyFailed": "无法应用模型 {{value}}",

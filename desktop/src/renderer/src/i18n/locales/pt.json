@@ -24571,6 +24571,10 @@
         "recent": "Recentes",
         "exitPlanMode": "Sair do modo de planejamento",
         "moreControls": "Mais controles do chat",
+        "permissionAfterTurn": "Após este turno: {{saved}}",
+        "permissionAfterTurnNow": "{{saved}} vale quando este turno terminar; usando {{active}} no momento",
+        "runningModel": "Modelo: {{model}}",
+        "runningModelEffort": "Modelo: {{model}}, esforço: {{effort}}",
         "permissionAppliesNextMessage": "{{saved}} vale para a próxima mensagem; usando {{active}} no momento",
         "modelAndEffort": "Modelo e esforço",
         "modelsLoading": "Carregando modelos…",
@@ -25603,8 +25607,7 @@
       "interruptedContinue": {
         "continue": "Continuar",
         "failed": "Não foi possível continuar este chat. Tente novamente ou envie uma mensagem.",
-        "explanation": "Ao continuar, o agente verifica primeiro se a última etapa foi concluída.",
-        "usageLimitExplanation": "Pede ao agente para continuar de onde parou. Use-o quando o limite for redefinido."
+        "explanation": "Ao continuar, o agente verifica primeiro se a última etapa foi concluída."
       },
       "signIn": {
         "title": "Entre no {{agent}} para começar a conversar"
@@ -25837,6 +25840,7 @@
         "commandUnavailable": "/{{name}} não está disponível em sessões de chat. Use o menu de comandos / para ver os comandos disponíveis.",
         "commandTakesNoArguments": "Use /{{name}} sem argumentos.",
         "commandUnsupportedByHost": "Este host de chat não oferece suporte a /{{name}}.",
+        "optionSetAtStart": "/{{name}} não faz nada aqui: o modelo e o esforço são definidos quando o agente deste chat inicia.",
         "modelPickerFailed": "Não foi possível abrir o seletor de modelo.",
         "effortPickerFailed": "Não foi possível abrir o seletor de esforço.",
         "modelApplyFailed": "Não foi possível aplicar o modelo {{value}}.",

@@ -10,7 +10,10 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
-import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type {
+  RunningSessionOptions,
+  SessionOptionsSurface
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   lockedStructuredAgentSessionOptionSnapshot,
   structuredAgentSessionOptionSnapshot
@@ -184,8 +187,19 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     }
   }, [agent, target])
   const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
+  const runs = optionState.runs
+  const running = useMemo<RunningSessionOptions>(
+    () => ({
+      ...(runs?.model ? { model: runs.model } : {}),
+      ...(runs?.effort ? { effort: runs.effort } : {})
+    }),
+    [runs?.model, runs?.effort]
+  )
+  // Until the host has started a new chat, its model and effort are still being picked.
+  const started = !(newLaunch && fence === null)
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
+      ...(started ? { running } : {}),
       getSnapshot: () => optionSnapshot,
       demandModelCatalog,
       checkCliUpdate,
@@ -195,7 +209,16 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
+    [
+      started,
+      running,
+      setOption,
+      optionSnapshot,
+      demandModelCatalog,
+      checkCliUpdate,
+      writer,
+      surfaceCliUpdate
+    ]
   )
 
   const steerInterrupts =

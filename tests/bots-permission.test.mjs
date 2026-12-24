@@ -34,10 +34,11 @@ test('at work: nothing is ended until the turn is over, also when the host was r
   const { x, sessionId, hook, mode, flags } = await world(t)
   await hook('SessionStart'); await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'p' })
   await mode().change('ask'); assert.equal(x.started.length, 1); assert.equal(mode().mode, 'ask')
+  assert.equal(mode().waits, true, 'picked, and not yet what the CLI runs in')
   await x.restart(); assert.equal(x.started.length, 1)
   await hook('Stop', { prompt_id: 'p' }); await until(() => x.started.length === 2)
   assert.match(flags(1), /--permission-mode default/)
-  await until(() => x.chats.chatOf(sessionId).live())
+  await until(() => x.chats.chatOf(sessionId).live()); assert.equal(mode().waits, false)
   await hook('SessionStart'); await mode().change('own'); assert.equal(x.started.length, 3); assert.doesNotMatch(flags(2), /permission-mode/)
 })
 test('a CLI that cannot be found just now is no reason to end the one that runs', async t => {

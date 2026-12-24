@@ -17,6 +17,7 @@ import {
   NativeChatComposerToolbar,
   type NativeChatComposerControl
 } from './NativeChatComposerToolbar'
+import { NativeChatRunningOptionsLabel } from '../../session/options/controls/NativeChatRunningOptionsLabel'
 import { NativeChatSessionOptionPickers } from '../../session/options/controls/NativeChatSessionOptionPickers'
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
@@ -282,7 +283,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const right: NativeChatComposerControl[] = [
     {
       id: 'model',
-      content: (
+      content: sessionOptionsSurface?.running ? (
+        <NativeChatRunningOptionsLabel running={sessionOptionsSurface.running} agent={agent} />
+      ) : (
         <NativeChatSessionOptionPickers
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}

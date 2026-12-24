@@ -16,6 +16,8 @@ export function useNativeChatApprovalQuietDetail(
   memoryKey?: string
 ): {
   text: string | null
+  /** The host's own lines for the folded card, shown whole. */
+  preview: string[] | null
   otherArguments: string | null
   textRef: React.RefObject<HTMLDivElement | null>
   otherArgumentsRef: React.RefObject<HTMLDivElement | null>
@@ -38,6 +40,7 @@ export function useNativeChatApprovalQuietDetail(
     [detail, toolName, description]
   )
   const text = shellDetail?.command ?? detail
+  const preview = detail !== null && !open ? (approval.preview ?? null) : null
   const otherArguments = shellDetail?.otherArguments ?? null
   useLayoutEffect(() => {
     const nodes = [textRef.current, otherArgumentsRef.current].filter((node) => node !== null)
@@ -57,6 +60,7 @@ export function useNativeChatApprovalQuietDetail(
     }
     return () => observer.disconnect()
   }, [text, otherArguments, open])
-  const showsToggle = text !== null && (open || clamped || approvalDetailPreview(text) !== text)
-  return { text, otherArguments, textRef, otherArgumentsRef, open, setOpen, showsToggle }
+  const showsToggle =
+    text !== null && (open || clamped || preview !== null || approvalDetailPreview(text) !== text)
+  return { text, preview, otherArguments, textRef, otherArgumentsRef, open, setOpen, showsToggle }
 }

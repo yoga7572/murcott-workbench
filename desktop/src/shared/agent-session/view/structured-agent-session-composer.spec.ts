@@ -65,6 +65,25 @@ it('treats only a bare /clear (and /new on clear-alias agents) as the clear comm
   expect(isBareStructuredAgentSessionClearCommand('/new now', 'codex')).toBe(false)
 })
 
+it('neither opens a picker nor sets anything for /model and /effort once the agent is started', async () => {
+  const asked: string[] = []
+  const { controller } = makeController({
+    agent: 'claude',
+    started: true,
+    invokeAction: async (id) => Boolean(asked.push(id)),
+    setOption: async (id) => Boolean(asked.push(id))
+  })
+  for (const text of ['/model', '/model opus', '/effort', '/effort high']) {
+    const outcome = await dispatchStructuredAgentSessionComposerCommand(text, controller)
+    expect(outcome).toMatchObject({
+      handled: true,
+      accepted: false,
+      errorCode: 'optionSetAtStart'
+    })
+  }
+  expect(asked).toEqual([])
+})
+
 describe('/new alias for clear', () => {
   it('resolves /new to host clear on antigravity and codex without claiming other agents', async () => {
     for (const agent of ['antigravity', 'codex'] as const) {

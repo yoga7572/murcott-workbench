@@ -1,15 +1,13 @@
 import type {
   AgentSessionOptionCatalog,
   CatalogMidSessionApply,
-  CatalogModel,
-  CatalogOptionApply
+  CatalogModel
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import type { SessionOptionValue } from '../native-chat-session-options'
 import {
   clearNativeChatSessionModel,
   clearTrackedSessionOption,
-  flattenNativeChatSessionOptionRecord,
   isFlipOnlyMidSession,
   matchNativeChatCatalogModelId,
   setTrackedSessionOption,
@@ -48,37 +46,6 @@ export function isSessionOptionAgentPickerCommand(
     (midSession?.kind === 'agent-picker' && command === midSession.command) ||
     (midSession?.kind === 'command' && command === midSession.pickerCommand)
   )
-}
-
-export function buildNativeChatSessionOptionCommand(args: {
-  optionId: string
-  value: SessionOptionValue
-  apply: CatalogOptionApply
-  modelId: string | null
-  catalog: AgentSessionOptionCatalog
-  models: readonly CatalogModel[]
-  record: NativeChatSessionOptionRecord
-}): string | null {
-  const midSession = args.apply.midSession
-  if (midSession?.kind === 'command') {
-    return midSession.build(args.value)
-  }
-  if (midSession?.kind === 'toggle-command') {
-    return midSession.command
-  }
-  if (!args.apply.composedIntoModel || !args.modelId || !args.catalog.composeModelValue) {
-    return null
-  }
-  const model = args.models.find((candidate) => candidate.id === args.modelId)
-  const values = flattenNativeChatSessionOptionRecord(args.record, args.modelId)
-  for (const option of model?.options ?? []) {
-    values[option.id] ??= option.kind.defaultValue
-  }
-  values[args.optionId] = args.value
-  const composed = args.catalog.composeModelValue(args.modelId, values)
-  return args.catalog.modelApply.midSession?.kind === 'command'
-    ? args.catalog.modelApply.midSession.build(composed)
-    : null
 }
 
 type PersistSessionOption = (

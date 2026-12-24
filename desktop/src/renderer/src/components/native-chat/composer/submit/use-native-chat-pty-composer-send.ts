@@ -58,7 +58,6 @@ export function useNativeChatPtyComposerSend(args: {
   draftScopeKey: string
   imageAttachments: readonly { path: string }[]
   disabled: boolean
-  isDispatchingSessionOption: boolean
   launchDraft?: NativeChatLaunchDraft | null
   launchDraftResolved: boolean
   readTerminalDraft?: () => string | null
@@ -86,10 +85,6 @@ export function useNativeChatPtyComposerSend(args: {
         retry?.imagePaths ??
         (retry ? [] : args.imageAttachments.map((attachment) => attachment.path))
       if ((text.trim() === '' && imagePaths.length === 0) || args.disabled) {
-        return false
-      }
-      // Why: keep option-command and prompt writes from interleaving on the PTY input line.
-      if (args.isDispatchingSessionOption) {
         return false
       }
       const target = args.resolveTarget()

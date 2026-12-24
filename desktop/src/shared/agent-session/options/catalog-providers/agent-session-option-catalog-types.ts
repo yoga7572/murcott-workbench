@@ -6,7 +6,6 @@ import type {
   SessionOptionValue
 } from '../../../native-chat/input/native-chat-session-options'
 
-export type CatalogAgentInteractionDetection = 'claude-model-switch-confirmation'
 export type CatalogCommandDelivery = 'type'
 
 export type CatalogMidSessionApply =
@@ -14,7 +13,6 @@ export type CatalogMidSessionApply =
       kind: 'command'
       build: (value: SessionOptionValue) => string
       pickerCommand?: string
-      detectAgentInteraction?: CatalogAgentInteractionDetection
     }
   | { kind: 'toggle-command'; command: string }
   | { kind: 'agent-picker'; command: string; delivery?: CatalogCommandDelivery }

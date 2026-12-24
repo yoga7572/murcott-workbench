@@ -22395,6 +22395,10 @@
         "sessionAttachmentsFailed": "{{agent}} チャットを開けませんでした。チャットで [再試行] を使用して、ファイルを再度添付してください。",
         "moreControls": "その他のチャット操作",
         "exitPlanMode": "プランモードを終了",
+        "permissionAfterTurn": "このターンの後: {{saved}}",
+        "permissionAfterTurnNow": "{{saved}} はこのターンの終了時に適用されます。現在は {{active}} を使用しています",
+        "runningModel": "モデル: {{model}}",
+        "runningModelEffort": "モデル: {{model}}、エフォート: {{effort}}",
         "permissionAppliesNextMessage": "{{saved}} は次のメッセージから適用されます。現在は {{active}} を使用しています",
         "modelAndEffort": "モデルと推論レベル",
         "modelsLoading": "モデルを読み込み中…",
@@ -23181,8 +23185,7 @@
       "interruptedContinue": {
         "continue": "続行",
         "failed": "このチャットを続行できませんでした。もう一度試すか、メッセージを送信してください。",
-        "explanation": "続行すると、Agent はまず最後の手順が完了したかどうかを確認します。",
-        "usageLimitExplanation": "中断したところから続けるよう Agent に依頼します。上限がリセットされてから使ってください。"
+        "explanation": "続行すると、Agent はまず最後の手順が完了したかどうかを確認します。"
       },
       "rewind": {
         "unsupported": "このチャットは以前のメッセージに戻れません。",
@@ -23471,6 +23474,7 @@
         "commandUnavailable": "/{{name}} はチャットセッションでは使用できません。使用可能なコマンドはスラッシュメニューで確認してください。",
         "commandTakesNoArguments": "/{{name}} は引数なしで使用してください。",
         "commandUnsupportedByHost": "このチャットホストは /{{name}} に対応していません。",
+        "optionSetAtStart": "/{{name}} はここでは機能しません。モデルとエフォートは、このチャットのエージェントの起動時に決まります。",
         "modelPickerFailed": "モデル選択画面を開けませんでした。",
         "effortPickerFailed": "推論レベル選択画面を開けませんでした。",
         "modelApplyFailed": "モデル {{value}} を適用できませんでした。",

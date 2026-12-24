@@ -58,12 +58,26 @@ test('很長的指令整段在卡片上；再長就每段標明少了多少字�
   await w.ask({ tool_input:{ command:'x'.repeat(200_000), description:'短' } }); const { body } = w.card()
   assert.match(body.detail, /後面還有 \d+ 字/); assert.match(body.description, /^短$/m); assert.match(body.description, /少顯示 \d+ 字/)
 })
+test('改檔案的卡收合時就說出檔名、原本與改成；截掉的說少了多少，全部取代不藏起來', async t => {
+  const w = await chat(t), folded = async (tool_name, tool_input) => { await w.ask({ tool_name, tool_input }); return w.card().body.preview }
+  assert.deepEqual(await folded('Edit', { file_path:'/w/note.txt', old_string:'第 3 行\n  第 4 行', new_string:'改過', replace_all:false }),
+    ['note.txt（在 /w）','原本：第 3 行 ↵ 第 4 行','改成：改過'])
+  assert.deepEqual(await folded('Edit', { file_path:'/w/note.txt', old_string:'甲'.repeat(75), new_string:'', replace_all:true }),
+    ['note.txt（在 /w）','原本：'+'甲'.repeat(60)+'…（後面還有 15 字）','改成：（空）','全部取代：是'])
+  assert.match(w.card().body.detail, /^\/w\/note\.txt\n原本：甲{75}\n改成：（空）\n全部取代：是$/)
+  assert.deepEqual(await folded('Write', { file_path:'/w/a.txt', content:'一\n二' }), ['a.txt（在 /w）','內容：一 ↵ 二'])
+  assert.deepEqual((await folded('MultiEdit', { file_path:'/a', edits:Array(5).fill({ old_string:'x', new_string:'y' }) })).slice(-2), ['改成：y','後面還有 2 處改動'])
+  assert.deepEqual((await folded('Edit', { file_path:'/a', old_string:'x', new_string:'y', later:1 })).at(-1), '另有 1 項要展開才看得到')
+  assert.equal(await folded('Bash', { command:'ls' }), undefined); assert.equal(await folded('Edit', { old_string:'x' }), undefined)
+  for (const r of w.rows()) if (r.body.kind === 'approval') assert.doesNotMatch(JSON.stringify([r.body.preview,r.body.detail]), /old_string|new_string|replace_all|content/)
+  tested(w.rows())
+})
 test('許可卡只說人話：指令原樣，說明是一般文字，其他欄位逐行寫，不印整段原始資料', async t => {
   const w = await chat(t), said = async (tool_name, tool_input) => { await w.ask({ tool_name, tool_input }); const { detail, description } = w.card().body; return { detail, description } }
   assert.deepEqual(await said('Bash', { command:'touch a && ls', description:'建立空檔並確認' }), { detail:'touch a && ls', description:'建立空檔並確認' })
   assert.deepEqual(await said('Bash', { command:'ls', description:'列出', dangerouslyDisableSandbox:true }), { detail:'ls', description:'列出\ndangerouslyDisableSandbox：true' })
-  assert.deepEqual(await said('Write', { file_path:'/a.txt', content:'一\n二' }), { detail:'/a.txt\ncontent：\n  一\n  二', description:undefined })
-  assert.deepEqual(await said('Edit', { file_path:'/a.txt', old_string:'舊', new_string:'新' }), { detail:'/a.txt\nold_string：舊\nnew_string：新', description:undefined })
+  assert.deepEqual(await said('Write', { file_path:'/a.txt', content:'一\n二' }), { detail:'/a.txt\n內容：\n  一\n  二', description:undefined })
+  assert.deepEqual(await said('Edit', { file_path:'/a.txt', old_string:'舊', new_string:'新' }), { detail:'/a.txt\n原本：舊\n改成：新', description:undefined })
   assert.deepEqual(await said('mcp__x__y', { who:{ name:'甲', tags:['a'] }, n:1 }), { detail:'who：\n  name：甲\n  tags：\n    - a\nn：1', description:undefined })
   for (const r of w.rows()) if (r.body.kind === 'approval') assert.doesNotMatch(r.body.detail + '\n' + r.body.description, /\{"/)
   tested(w.rows())
@@ -139,6 +153,8 @@ test('許可模式：沒挑就是本人自己的設定，顯示 CLI 回報的；
   assert.deepEqual(picks, ['accept-edits']); assert.equal(current().permissionMode, 'accept-edits')
   assert.equal((await w.press('setOption', { key:'permissionMode', value:'auto' })).refusal.message.startsWith('No such mode here.'), true)
   assert.equal((await w.press('setOption', { key:'model', value:'x' })).refusal.code, 'structured_agent_session_unsupported')
+  assert.equal('permissionModeWaits' in current(), false)
+  known = { mode:'auto', waits:true }; assert.deepEqual([current().permissionMode, current().runningPermissionMode, current().permissionModeWaits], ['auto','ask',true], '挑了、還沒換：兩個都說')
   known = { mode:null, why:'群組成員不行。' }; assert.match((await w.press('setOption', { key:'permissionMode', value:'ask' })).refusal.message, /群組成員/)
 })
 test('從聊天送的斜線指令：CLI 不當成回合回報，聊天仍留著那一句，並說結果在哪裡看', async t => {

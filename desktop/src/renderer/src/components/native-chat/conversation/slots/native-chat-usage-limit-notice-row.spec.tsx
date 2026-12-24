@@ -105,7 +105,6 @@ function stopView(
     usageLimitCut,
     usageLimitTurnItemId: usageLimitCut?.turnItemId ?? null,
     currentTurnItemId: latestNativeChatTurnItemIdSinceSend(items, submissions),
-    continueUsageLimit: () => {},
     ...override
   }
 }
@@ -502,7 +501,9 @@ describe('pure usage-limit notice rows in the main transcript', () => {
 
       rerender(renderPair(freedView))
       expect(container.textContent).toContain('Antigravity can continue now')
-      expect(container.textContent).toContain('Continue')
+      // What the agent is told next is for the person to write.
+      expect(container.querySelector('[data-native-chat-usage-card]')).not.toBeNull()
+      expect(container.textContent).not.toContain('Continue')
       expect(container.textContent).not.toContain('Antigravity limit hit')
       expect(container.textContent).not.toContain('This sign-in reached its usage limit.')
     } finally {

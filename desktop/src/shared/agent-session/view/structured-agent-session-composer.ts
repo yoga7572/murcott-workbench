@@ -24,6 +24,8 @@ import {
 export type StructuredAgentSessionComposerOptions = {
   agent?: AgentType
   snapshot: readonly SessionOptionDescriptor[]
+  /** The session's CLI is started, so its model and effort are no longer picked from the chat. */
+  started?: boolean
   invokeAction: (id: string) => Promise<boolean>
   setOption: (
     id: string,
@@ -294,6 +296,13 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   }
   if (command.name !== 'model' && command.name !== 'effort') {
     return unavailable(command.name)
+  }
+  if (controller.started) {
+    return {
+      handled: true,
+      accepted: false,
+      ...structuredComposerFailure('optionSetAtStart', { name: command.name })
+    }
   }
   const descriptor = controller.snapshot.find((entry) => entry.id === command.name)
   if (!command.argument) {

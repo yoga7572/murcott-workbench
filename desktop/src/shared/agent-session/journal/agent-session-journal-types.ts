@@ -241,6 +241,8 @@ export type AgentJournalApprovalItem = {
   declineFeedback?: true
   /** The person moved this prompt to the terminal: the host's id of the tab it is answered in. */
   terminalTabId?: string
+  /** What the folded card shows in place of the first lines of `detail`: a line for each thing it would do. */
+  preview?: string[]
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution

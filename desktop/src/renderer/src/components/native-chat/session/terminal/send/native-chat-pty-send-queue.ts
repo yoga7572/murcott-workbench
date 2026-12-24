@@ -3,9 +3,6 @@ export type NativeChatPtySubmissionOutcome = 'not-submitted' | 'uncertain' | 'su
 // Why: Enter is delayed (busy-agent safety). Without a queue, a second send's
 // clear/body can interleave with the first Enter window and still glue or race
 // the agent composer. Each sequence owns the line until its Enter fires.
-//
-// Option commands (model switch) cancel/await this queue first so a delayed chat
-// Enter cannot land on Claude's model confirmation dialog.
 
 export type NativeChatPtySendQueueHandle = {
   /** `keepInput` skips the unsubmitted-input clear, e.g. while a dialog owns the agent's input. */
@@ -38,24 +35,6 @@ function getOrCreateState(ptyId: string): PtyQueueState {
     ptyQueues.set(ptyId, state)
   }
   return state
-}
-
-export function cancelNativeChatPtySends(ptyId: string): void {
-  const state = ptyQueues.get(ptyId)
-  if (!state) {
-    return
-  }
-  for (const handle of state.handles) {
-    handle.cancel()
-  }
-}
-
-export async function waitForNativeChatPtyIdle(ptyId: string): Promise<void> {
-  const state = ptyQueues.get(ptyId)
-  if (!state) {
-    return
-  }
-  await state.tail
 }
 
 /** Wait for earlier sends; start synchronously when idle to avoid deferring the body write. */

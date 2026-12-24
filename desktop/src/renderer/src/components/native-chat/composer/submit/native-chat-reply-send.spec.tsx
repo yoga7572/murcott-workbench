@@ -436,7 +436,6 @@ describe('replying to a message from a terminal chat', () => {
         draftScopeKey: ptyScope,
         imageAttachments: imagePaths.map((path) => ({ path })),
         disabled: false,
-        isDispatchingSessionOption: false,
         launchDraftResolved: true,
         resolveTarget: (): NativeChatResolvedTarget => ({ ptyId: 'pty-1' }),
         readTerminalDraft: () => inputLine,
@@ -595,7 +594,6 @@ describe('sent replies keep no record of the message they answered', () => {
         draftScopeKey: 'pane:unsent',
         imageAttachments: [],
         disabled: false,
-        isDispatchingSessionOption: false,
         launchDraftResolved: true,
         resolveTarget: (): NativeChatResolvedTarget => ({ ptyId: 'pty-1' }),
         // An input line too tall to clear: the send stops with "Message not sent".

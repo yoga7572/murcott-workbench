@@ -7,13 +7,15 @@ import {
   takeNativeChatStatusReport,
   type NativeChatStatusReportMemory
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-status-session-options'
-import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type {
+  RunningSessionOptions,
+  SessionOptionDescriptor
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { sayNativeChatSessionOptionTranslated } from '../controls/native-chat-session-option-labels-text'
 import {
   createNativeChatPtySessionOptions,
   type NativeChatPtySessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
-import type { NativeChatSessionOptionDispatchCommand } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
 import {
   ensureNativeChatModelEnrichment,
   readNativeChatEnrichedModels,
@@ -37,15 +39,16 @@ export function useNativeChatSessionOptions(args: {
   agent: AgentType
   terminalTabId: string
   targetPtyId: string | null
-  dispatchCommand: NativeChatSessionOptionDispatchCommand
   onAgentPicker?: () => void
   /** The pane whose agent status reports the session's model and effort, as it does on the phone. */
   paneKey?: string
 }): {
   surface: NativeChatPtySessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
+  /** What the pane's CLI reported that it runs with. */
+  running: RunningSessionOptions
 } {
-  const { agent, terminalTabId, targetPtyId, dispatchCommand, onAgentPicker, paneKey } = args
+  const { agent, terminalTabId, targetPtyId, onAgentPicker, paneKey } = args
   const status = useAgentStatus(targetPtyId ? paneKey : null)
   const reportedModel = status?.model
   const reportingSessionId = status?.providerSession?.id
@@ -102,7 +105,6 @@ export function useNativeChatSessionOptions(args: {
       ...(discoveryContext ? { initialModels: discoveredModels ?? undefined } : {}),
       mode: targetPtyId ? 'live' : 'draft',
       modelLabel: sayNativeChatSessionOptionTranslated('model'),
-      dispatchCommand,
       canSwitchOmpModel,
       onAgentPicker,
       ...(demandModelCatalog ? { demandModelCatalog } : {})
@@ -110,7 +112,6 @@ export function useNativeChatSessionOptions(args: {
   }, [
     agent,
     canSwitchOmpModel,
-    dispatchCommand,
     discoveryContext,
     onAgentPicker,
     requestEnrichment,
@@ -183,5 +184,12 @@ export function useNativeChatSessionOptions(args: {
     surface?.getSnapshot ?? getEmptySnapshot,
     surface?.getSnapshot ?? getEmptySnapshot
   )
-  return { surface, snapshot }
+  const running = useMemo(
+    () => ({
+      ...(reportedModel ? { model: reportedModel } : {}),
+      ...(reportedEffort ? { effort: reportedEffort } : {})
+    }),
+    [reportedModel, reportedEffort]
+  )
+  return { surface, snapshot, running }
 }

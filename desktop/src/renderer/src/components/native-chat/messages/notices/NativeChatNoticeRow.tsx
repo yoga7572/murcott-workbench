@@ -44,6 +44,7 @@ import {
 } from '../../../../../../shared/bots/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
 import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
+import { NativeChatSeatStopRow } from './NativeChatSeatStopRow'
 import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
@@ -126,6 +127,9 @@ export function NativeChatNoticeRow({
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
     )
+  }
+  if (block.seatStop) {
+    return <NativeChatSeatStopRow stop={block.seatStop} messageId={messageId} />
   }
   const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {

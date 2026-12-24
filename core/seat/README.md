@@ -34,3 +34,5 @@
 **主機接點**：`registerSeatRpc(host,driver)` 供已驗證的本人連線使用；list、outbox({seatId})、enqueue({seatId,body,origin,dedupeKey})、cancel({id})、resume({seatId}) 均有 `seat.` 前綴。訂閱 `seat.events` 收變更通知後重讀，連線關閉時執行取消函式。
 
 **界線**：終端貼上與 SQLite 無法組成同一交易；本人同時輸入完全相同文字時，單靠內容也無法辨別作者。無 hook 僅認終端閒置且計數比送出回條多一，跳號列下落不明。檔名提供本機觀測順序，不證明 CLI 內部因果；遺漏 hook 可能停等或逾期。同一使用者帳號的其他程式不受此機制隔離。互動 CLI、既有 hook 並用與真實許可流程仍待實機驗證。
+
+**CLI 還在不在（`holdsCli(id)`）。** 停住的席位，每輪檢查不看它的終端，所以 CLI 被殺掉又沒送 `SessionEnd` 時沒人知道。這個方法當場看：終端給的前景行程，加上 `ps` 的行程編號與名稱（不取參數）。回 `true`、`false`，或分不出來的 `null`；確定不在就把席位記成 `terminal_gone`。

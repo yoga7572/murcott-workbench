@@ -102,9 +102,9 @@ test('子代理：名稱、類型、最後一步、結果各在一列上更新�
 test('出錯的回合寫出 CLI 自己的說法，合成的錯誤句不再說一次；中斷由對話檔得知',async t => {
   const {f,hook,rows,words,sync} = await setup(t)
   await hook('UserPromptSubmit',2000,{prompt_id:'p',prompt:'go'})
-  f.user(1990,'p','go'); f.say(2090,'API Error: Rate limit reached',{model:'<synthetic>'})
+  f.user(1990,'p','go'); f.fail(2090,'API Error: Rate limit reached',{error:'rate_limit'})
   await hook('StopFailure',2100,{prompt_id:'p',error:'rate_limit',last_assistant_message:'API Error: Rate limit reached'})
-  assert.deepEqual(words(),['go','turn','status']); assert.equal(rows()[2].body.text,'API Error: Rate limit reached')
+  assert.deepEqual(words(),['go','turn','status']); assert.equal(rows()[2].body.seatStop.reason,'API Error: Rate limit reached')
   assert.equal(rows()[1].body.state,'interrupted')
   await hook('UserPromptSubmit',5000,{prompt_id:'q',prompt:'again'})
   f.user(4990,'q','again'); f.user(5100,'q',[{type:'text',text:'[Request interrupted by user]'}],{interruptedMessageId:'m'}); sync()

@@ -18,6 +18,7 @@ import type {
 } from '../agent-session/background-tasks/agent-session-background-task-wire'
 import type { AgentSessionTokenUsage } from '../agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionMurcottStop } from '../agent-session/lifecycle/stopping/agent-session-murcott-stop'
+import type { AgentSessionSeatStopFields } from '../agent-session/lifecycle/stopping/agent-session-seat-stop'
 import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type {
   AgentJournalBoundedPayload,
@@ -58,7 +59,7 @@ export const NATIVE_CHAT_SOURCE_PRIORITY: Record<NativeChatSource, number> = {
 export const NATIVE_CHAT_ROLES = ['user', 'assistant', 'tool', 'reasoning', 'system'] as const
 export type NativeChatRole = (typeof NATIVE_CHAT_ROLES)[number]
 
-export type NativeChatTextBlock = {
+export type NativeChatTextBlock = AgentSessionSeatStopFields & {
   type: 'text'
   text: string
   /** Optional journal display hints; readers narrow only the values they know. */

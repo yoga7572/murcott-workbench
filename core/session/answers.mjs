@@ -9,7 +9,10 @@ const OVER = () => no('agent_session_already_resolved','這張卡片已經有結
 const WHY = {over:OVER,terminal:() => no('agent_session_operation_invalid','CLI 已不在這張卡片上等，改在終端裡問。'),
   unfit:() => no('agent_session_operation_invalid','這個答案不適用於這張卡片。')}
 
-export function createAnswers({store,seatFor,driver,sync,gone,permissionOf}) {
+// The page words this itself, from `oldTabKept`.
+const KEPT = '原本的終端分頁還有程式在跑，所以留著沒關；CLI 已在旁邊的新分頁重新開好。'
+
+export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionOf,clock}) {
   const q = store.q
   // One press, one effect: the same operation asked again gets the first answer and does nothing. The
   // effect returns the value to report, or a refusal, or a promise of either.
@@ -102,5 +105,48 @@ export function createAnswers({store,seatFor,driver,sync,gone,permissionOf}) {
         e => no('agent_session_operation_invalid',e?.code === 'invalid_argument' ? e.message : '許可模式沒有換成。'))
     })
   }
-  return {respondToApproval,respondToQuestion,cancel,setOption}
+  // The button of the row that says why the seat stopped. The seat takes the next message again. It sends
+  // nothing, ever: the last message is not sent once more, and one that still waited in line is given back
+  // as not delivered, here as when the CLI has to be started again. A CLI that is gone is started again,
+  // going on with its conversation. Pressed twice, it does nothing the second time.
+  const pressing = new Map()
+  function takeAgain({sessionId:id,itemId}) {
+    const key = JSON.stringify([id,itemId])
+    if (!pressing.has(key)) pressing.set(key,letGo(id,itemId).finally(() => pressing.delete(key)))
+    return pressing.get(key)
+  }
+  async function letGo(id,itemId) {
+    const done = {ok:true}, over = () => store.get(id).stop?.key !== itemId
+    sync()
+    const s = store.get(id), chat = chatOf(id)
+    if (!s || !store.entry(s,itemId)?.body.seatStop) return no('agent_session_operation_invalid','沒有這一列。')
+    if (over()) return done
+    let seat = seatFor(id)
+    // The seat believes in its CLI until it hears otherwise, and a CLI that was killed says nothing.
+    if (seat && !gone(seat) && (!chat || chat.live()) && await driver.holdsCli(seat.id) !== false) {
+      sync()
+      if (over()) return done
+      seat = seatFor(id)
+      if (seat && !gone(seat)) {
+        for (const row of driver.outbox(seat.id)) if (row.status === 'queued') driver.cancel(row.id)
+        driver.resume(seat.id); sync()
+        return done
+      }
+    }
+    if (!chat) return no('agent_session_ownership_unknown','席位已結束或終端已離開。','noLiveOwner')
+    let kept
+    try { ({kept} = await chat.reopen({inPlace:true}) ?? {}) }
+    catch { return no('agent_session_owner_restart_failed','這位成員的 CLI 沒有重新開起來。') }
+    sync()
+    if (kept) {
+      store.tx(() => {
+        const now = store.get(id), {body} = store.entry(now,itemId)
+        store.set(now,itemId,{...body,text:body.text+KEPT,seatStop:{...body.seatStop,oldTabKept:true}},clock())
+        store.save(now)
+      })
+      sync()
+    }
+    return done
+  }
+  return {respondToApproval,respondToQuestion,cancel,setOption,takeAgain}
 }

@@ -26,6 +26,8 @@ export type NativeChatMurcottStopView = {
   /** The account the chat moved to, itself out of quota until `usageLimitContinueAt`. */
   usageLimitLimitedAccount?: string
   onUsageLimitHandOffStarted?: () => void
+  /** Has a seat that stopped take messages again. It sends nothing to the agent. */
+  takeAgain?: (itemId: string) => Promise<boolean>
 }
 
 export const NativeChatMurcottStopContext = createContext<NativeChatMurcottStopView>({

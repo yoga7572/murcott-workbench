@@ -145,6 +145,17 @@ export function useNativeChatInterruptedContinuation(input: {
       }
     })
   }, [offered, target, sessionId, reportComposerError, setAttempt])
+  const takeAgain = useCallback(
+    (itemId: string): Promise<boolean> =>
+      callStructuredAgentSession<{ ok: boolean }>(target, 'agentSession.takeAgain', {
+        sessionId,
+        itemId
+      }).then(
+        (result) => result?.ok === true,
+        () => false
+      ),
+    [target, sessionId]
+  )
   const remoteHost = target.kind === 'environment'
   const view = useMemo(
     () => ({
@@ -164,7 +175,8 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitContinueAt,
       usageLimitLimitedAccount,
       onUsageLimitHandOffStarted:
-        usageLimitAutoContinue?.kind === 'scheduled' ? usageLimitAutoContinue.cancel : undefined
+        usageLimitAutoContinue?.kind === 'scheduled' ? usageLimitAutoContinue.cancel : undefined,
+      takeAgain
     }),
     [
       hostLabel,
@@ -181,7 +193,8 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitAutoContinue,
       usageLimitAutoContinueUnavailable,
       usageLimitContinueAt,
-      usageLimitLimitedAccount
+      usageLimitLimitedAccount,
+      takeAgain
     ]
   )
   const failedText = t(

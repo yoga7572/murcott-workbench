@@ -3,6 +3,7 @@ import { toolDisposition } from './tool-events.mjs'
 import { randomUUID } from 'node:crypto'
 import { replyText, sameCall, sessionRules } from './asks.mjs'
 import { ASK_LEAVES_MS, readSpool, writeAnswer } from './hooks.mjs'
+import { holdsCli } from '../terminal/running.mjs'
 
 // Text of more than one line reaches the CLI as a paste, and the CLI reports a prompt that is one paste
 // and nothing else inside a pair of tags with one random id (seen with the real CLI, 2026-12-24):
@@ -33,7 +34,8 @@ const isCommand = row => Boolean(row) && !row.promptId && /^\s*\//u.test(row.bod
 // thing the person says is reason enough. After the others somebody has to look first.
 const SETTLED = new Set(['stop_failure','missing_reply','send_refused'])
 
-export function createSeatDriver({ store, terminal, spool, clock = Date.now, limits = {} }) {
+// `processes`: core/terminal/running.mjs; null from it means that nobody can tell what runs.
+export function createSeatDriver({ store, terminal, spool, processes = async () => null, clock = Date.now, limits = {} }) {
   const timeout = limits.eventTimeoutMs ?? 5 * 60_000
   if (!Number.isSafeInteger(timeout) || timeout < 1) throw Error('invalid eventTimeoutMs')
   const sawPermissionBlock = new Set(), freshPermission = new Set()
@@ -463,6 +465,20 @@ export function createSeatDriver({ store, terminal, spool, clock = Date.now, lim
       catch (e) { return { outcome:'failed', reason:String(e?.kind ?? e?.message ?? e) } }
       if (outcome === 'stopped' || outcome === 'unknown') pressed.set(id, clock())
       return { outcome }
+    },
+    // Is the CLI still in its terminal? True, false, or null where that cannot be told. The rounds do not
+    // look at a seat that has stopped, so a CLI that ended without a word is found out here, and the seat
+    // is then over as if a round had seen its terminal end.
+    async holdsCli(id) {
+      let holds = null
+      try { holds = holdsCli(...await Promise.all([terminal.inspect(store.seat(id).handle), processes()])) } catch { /* cannot tell */ }
+      collect()
+      if (holds === false) change(notify => {
+        const s = store.seat(id)
+        if (s.state === 'ended' || s.hookState === 'ended' || s.fault === 'terminal_gone') return
+        closeAsks(notify, id, everyAsk, 'ended'); halt(notify, id, 'terminal_gone')
+      })
+      return holds
     },
     resume(id) {
       return change(notify => {

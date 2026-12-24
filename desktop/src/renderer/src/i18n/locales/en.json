@@ -23156,6 +23156,19 @@
       "useKnownId": "Use known user ID \"{{value0}}\""
     },
     "native-chat": {
+      "seatStop": {
+        "usage": "Usage limit reached, so this turn stopped here.",
+        "usageResets": "Usage limit reached, so this turn stopped here. Resets {{time}}.",
+        "timeout": "The model took too long to answer, so this turn was not finished.",
+        "error": "An error ended this turn before it was finished.",
+        "other": "This turn was not finished.",
+        "reason": "The CLI said: {{reason}}",
+        "noReason": "The CLI gave no reason.",
+        "takeAgain": "Take messages again",
+        "takeAgainTip": "Lets this seat take messages again. It does not send anything for you.",
+        "oldTabKept": "Something is still running in the old terminal tab, so it was left open. The CLI started again in a new tab beside it.",
+        "takeAgainFailed": "That did not work. Try again, or look at the terminal tab."
+      },
       "install": {
         "checking": "Checking whether {{agent}} is ready on this host…",
         "cliInstall": "Install",
@@ -34328,6 +34341,8 @@
       "for": "for {{name}}"
     },
     "usageLimit": {
+      "noResetDetail": "The CLI did not say when it resets",
+      "hitTipNoTime": "{{agent}} hit its usage limit",
       "continuesAt": "Continues at {{time}}",
       "hitLimit": "Hit limit · resets {{time}}",
       "continuesTip": "Continues automatically at {{time}}",

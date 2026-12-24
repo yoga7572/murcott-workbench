@@ -18,6 +18,9 @@ export function transcript(t,cli) {
     size:() => statSync(path).size,
     user:(ms,pid,text,more = {}) => put(base('user',ms,{promptId:pid,message:{role:'user',content:text},...more})),
     say:(ms,text,more) => model(ms,{type:'text',text},more),
+    // What the CLI writes where an answer should have been. `fields` are those of tests/session-fixtures/failures.mjs.
+    fail:(ms,text,fields) => put(base('assistant',ms,{...fields,isApiErrorMessage:true,
+      message:{model:'<synthetic>',id:'m'+n,type:'message',role:'assistant',content:[{type:'text',text}],stop_reason:'stop_sequence'}})),
     call:(ms,id,name,input) => model(ms,{type:'tool_use',id,name,input},{stop_reason:'tool_use'}),
     result:(ms,pid,id,content,toolUseResult,error = false) => put(base('user',ms,{promptId:pid,toolUseResult,
       message:{role:'user',content:[{tool_use_id:id,type:'tool_result',content,is_error:error}]}})),

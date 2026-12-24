@@ -7,7 +7,7 @@
 | 席位證據 | 顯示 |
 |---|---|
 | UserPromptSubmit（本人或已配對發件匣） | driver 拆貼上標籤後的 user 訊息、running 回合；房間引文原樣。房間 operationId＝dedupeKey，本層 clientMessageId＝clientOperationId；兩者用畫面自己的 submission key 消除回顯。 |
-| 相符 Stop／延續 Stop | 有最後一句才寫 assistant；原回合 completed，補答另列；內部延續提示不是人的新訊息。StopFailure 中斷相符回合，不補寫回覆，另加一列 status 說 CLI 回報的原因。 |
+| 相符 Stop／延續 Stop | 有最後一句才寫 assistant；原回合 completed，補答另列；內部延續提示不是人的新訊息。StopFailure 中斷相符回合，不補寫回覆，另加一列 status 說是哪一種與 CLI 給的原因（見「回合沒做完」）。 |
 | PermissionRequest／解除 | 工具名、要做的事（指令原樣；說明寫成一般文字；其他欄位逐行寫「欄位：內容」，不印 JSON）與按鈕（允許、本次會話都允許、拒絕、改到終端回答；「本次會話」只在 CLI 建議了加規則時才有）。按過的列寫所按的選項與本人；改到終端回答的列帶 `terminalTabId`（席位 ID），畫面據此給一顆切到那個分頁的按鈕；在終端答的寫「已在終端處理」，不說是准是拒；退出或失去席位則 cancelled，不稱准許。 |
 | 非許可 blocked／解除；結束、終端消失或替換 | 狀態文字列／刪除通知；未獲 Stop 的 running 回合為 unverifiable，無結束時間，並加一列 status 說這一回合沒有做完。 |
 | PreToolUse | `tool-call` 列，`running`，輸入為截過的結構。 |
@@ -25,11 +25,22 @@
 - bot 的聊天：`said.mjs` 把回合中間說的話與工具全文合進同一份紀錄。hook 與對話檔誰先到不一定，兩邊互等最多 2 秒；等不到就照 hook 的內容顯示。列上只放前 16 KiB，記下在檔內的位置，`agentSession.item` 再回去讀整筆；檔案已不在時明確拒絕。
 - 專案分頁切到聊天：`native-chat.mjs` 的 `nativeChat.readSession`／`subscribe` 直接給畫面解好的對話，檔案有增加就補送。目前只認得 Claude 的格式，其他 CLI 明確拒絕。
 
+**回合沒做完。** `ending.mjs` 是純函式，只看兩樣：hook 的 StopFailure／Interrupt／Stop，與那個事件指名的對話檔裡同一回合的錯誤行；不看終端畫面。`failureOf(payload,line)` 分成 `usage`（額度或速率上限、餘額用完）、`timeout`、`error`、`other`（CLI 沒說），`turnEnd(event,line)` 回 `normal`／`error`／`usage`／`timeout`／`stopped`／`cancelled`。重置時間只取對話檔裡的數字，不從句子猜；對話檔的那一行最多等 2 秒。狀態列帶 `seatStop:{kind,reason?,resetsAt?,held?}`，`held` 表示席位還停著，畫面給「重新收話」，按下呼叫 `agentSession.takeAgain({sessionId,itemId})`：CLI 還在就只解除停住，不在就經 `chatOf` 在原地重開並接續；不打字、不重送上一句，再按一次沒有作用。本人直接再說一句（聊天或終端）也會解除。`subscribeStatus` 對停住的席位報 `idle`，額度另帶 `usageLimitStop:{resetsAt|null}`，其他帶 `turnOutcome:'failure'`，都不算 `attention`。
+
+**`ending.mjs` 的輸入輸出（別的包可直接用；純函式，不拋錯、不讀檔、不改狀態）。**
+
+- `errorLine(record) → line | null`。`record` 是 CLI 對話檔的一行（已 `JSON.parse`）。只認 `type:"assistant"` 且 `isApiErrorMessage:true`，其他回 `null`。`line` 是 `{error, apiError, text, spent?:true, resetsAt?}`：前三個是字串或 `null`，`resetsAt` 是毫秒，只在 CLI 自己給了數字時才有。
+- `failureOf(payload, line = null) → {kind, reason, resetsAt?}`。`payload` 是 `StopFailure` hook 的內容（用到 `error`、`last_assistant_message`、`error_details`，都可缺）。`kind` 是 `'usage' | 'timeout' | 'error' | 'other'`；`reason` 是 CLI 原話（最多 2000 字）或 `null`；`resetsAt`（毫秒）只在 `usage` 而且 `line` 有時才帶。
+- `turnEnd(event, line = null) → 'normal' | 'error' | 'usage' | 'timeout' | 'stopped' | 'cancelled' | null`。`event` 是席位驅動器 `eventsAfter()` 的一筆，只用 `{name, payload}`。`Stop` → `normal`；`StopFailure` → 同 `failureOf` 的 `kind`，其中 `other` 併入 `error`；`Interrupt` → 本人按停（`source` 缺或 `user`，且 `reason` 缺或 `stop`）是 `stopped`，其餘是 `cancelled`；其他事件或沒有事件回 `null`，表示這件事不結束任何回合。
+- 沒給 `line` 也能用，只是少了重置時間，有些逾時會認不出來。hook 可能比對話檔那一行早到（本層最多等兩秒）。CLI 直接消失時沒有這些事件，要看席位的 `terminal_gone`／`ended`。
+
+**「重新收話」（`takeAgain`）。** 永遠不送任何話：上一句不重送；還排著的話一律取消，聊天裡標成沒有送達，由本人再送。按下去先用 `driver.holdsCli` 看 CLI 還在不在那個終端：在，或分不出來，就只解除停住；不在就重開並接續原對話，新分頁開在舊分頁旁邊，再收掉舊分頁。舊分頁裡（含分割出來的窗格）有本人的程式佔著鍵盤時不收，那一列帶 `oldTabKept` 說明原因。
+
 **圖片與檔案。** `attachments.mjs` 收 `clipboard.*` 與 `agentSessionAttachment.*` 的上傳，存到狀態夾的 `agent-session-attachments/`。送出時 bot 的聊天在訊息前加 `@"路徑"`，這是 CLI 原生的引用寫法，原句會原樣回報，所以收據對得上。只交出本主機自己收下的檔。
 
 **聊天能力。** `abilities.mjs` 只列已安裝的 CLI 並只宣稱做得到的事；主機不能從畫面新建這種會話，`createSupport` 回不支援並附原因，兩個沒有來源的訂閱明確拒絕。
 
-**CLI 不在了的會話。** 選用的 `chatOf(id)` 回 `{live(),reopen()}`，表示這個會話的 CLI 可以由主機重開（bot 自己的聊天）；其他會話回 null，維持原樣：沒有席位就拒絕讀寫、訂閱收到 end。可重開的會話在席位沒了之後照樣能讀、訂閱不中斷，未完的回合記為 unverifiable。這時送話：先驗 fence 與內容，再 `reopen()`，同一個操作只入列一次；重開期間同一操作再來，等同一次重開並拿到同一張回條。重開失敗回 `agent_session_owner_restart_failed`，什麼都不留，可用原文再送。主機讓新的 CLI 接續原來的對話；`SessionStart` 說它是新開的（`startup`、`clear`）而上面已有回合時，加一列 status 說明 CLI 不記得先前內容，接續成功不加任何列。因為換許可模式而重開時，主機呼叫 `renewed({sessionId,seatId,mode})`，加一列 status 寫明改成哪個模式，每個席位只寫一次。舊席位上還沒有結果的訊息，由舊席位的發件匣補上結果。
+**CLI 不在了的會話。** 選用的 `chatOf(id)` 回 `{live(),reopen({inPlace}?)}`（`inPlace`：新分頁開好後收掉 CLI 已結束的舊分頁），表示這個會話的 CLI 可以由主機重開（bot 自己的聊天）；其他會話回 null，維持原樣：沒有席位就拒絕讀寫、訂閱收到 end。可重開的會話在席位沒了之後照樣能讀、訂閱不中斷，未完的回合記為 unverifiable。這時送話：先驗 fence 與內容，再 `reopen()`，同一個操作只入列一次；重開期間同一操作再來，等同一次重開並拿到同一張回條。重開失敗回 `agent_session_owner_restart_failed`，什麼都不留，可用原文再送。主機讓新的 CLI 接續原來的對話；`SessionStart` 說它是新開的（`startup`、`clear`）而上面已有回合時，加一列 status 說明 CLI 不記得先前內容，接續成功不加任何列。因為換許可模式而重開時，主機呼叫 `renewed({sessionId,seatId,mode})`，加一列 status 寫明改成哪個模式，每個席位只寫一次。舊席位上還沒有結果的訊息，由舊席位的發件匣補上結果。
 
 **讀寫。** 資料庫世代不隨 CLI 重開；每會話的變更序號遞增，列以首次位置排序、修訂不移位。保留最近 512 次變更供游標追補，不刪歷史列。無游標送 snapshot；有效游標送 batch（可為空），過舊、超前或跨世代以 reset＋尾頁重建。fence 是正整數，會話綁定、主機重開及 CLI SessionStart 時更新。send 先驗指紋、重放固定回條，再驗席位與 fence；跨庫先記意圖，只用驅動器排純文字，不確定不補送。queued/sending → pending，取得終端 turn → accepted，failed/cancelled → rejected（從聊天頁送的附 `rejection:{kind:'notDelivered'}`，畫面寫「沒有送達，請再送一次」），unknown 保留。停止、回答許可、回答提問、變更許可模式各走 `answers.mjs`；變更模型、技能一律正式拒絕並說原因。從聊天送的斜線指令沒有回合可對，那句話與一列說明留在聊天裡。options 僅顯示已知模型；modelCatalog 回 unknown。
 
@@ -37,4 +48,4 @@
 
 **`options` 另帶的。** `runs` 是 CLI 正在用的模型與力度（`core/agent/runs.mjs`）。回合中改了許可模式時 `permissionModeWaits` 為 true，`runningPermissionMode` 仍是現用的那個，直到 CLI 在回合結束後重開。頁面在每回合起訖、換過選項、席位重開（fence 變）時重讀。放在這裡而不放狀態流：主機沒有宣告 `agent-session.status-feed.v1`，頁面不訂閱它；宣告了，左欄會把同一個席位算兩次。
 
-**未提供。** 只註冊上述讀寫、item、subscribeStatus、四項回答（`respondToApproval`、`respondToQuestion`、`cancel`、`setOption`）、一項拒絕（`setTargetSelection`），以及三個固定答案：hold 回 `{held:true}`、release 回 `{released:true}`（原主機也不因此做事），handoffStatus 對認得的會話回 owner `native`、idle，不認得就拒絕。排隊編輯、搜尋、指令、重繞、命名、睡眠、重啟、用量、工具等皆未註冊，對應控制不可用；主機須自己處理未知方法（此基準預設 unary 回 null）。不宣告未實作的能力、不讀本視窗席位以外的對話檔、不替本人決定許可。未記入 hook 表的短暫終端狀態，停機期間無法還原；只補可證明的事件及現在。只驗證了供應的畫面資料函式與假終端，沒有驗證實際按鈕、傳輸框大小或 macOS。
+**未提供。** 只註冊上述讀寫、item、subscribeStatus、五項回答（`respondToApproval`、`respondToQuestion`、`cancel`、`setOption`、`takeAgain`）、一項拒絕（`setTargetSelection`），以及三個固定答案：hold 回 `{held:true}`、release 回 `{released:true}`（原主機也不因此做事），handoffStatus 對認得的會話回 owner `native`、idle，不認得就拒絕。排隊編輯、搜尋、指令、重繞、命名、睡眠、重啟、用量、工具等皆未註冊，對應控制不可用；主機須自己處理未知方法（此基準預設 unary 回 null）。不宣告未實作的能力、不讀本視窗席位以外的對話檔、不替本人決定許可。未記入 hook 表的短暫終端狀態，停機期間無法還原；只補可證明的事件及現在。只驗證了供應的畫面資料函式與假終端，沒有驗證實際按鈕、傳輸框大小或 macOS。

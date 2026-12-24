@@ -132,7 +132,9 @@ function deriveTurnFoldRow(
     reportsFailure: message.blocks.some(
       (block) =>
         block.type === 'text' &&
-        (block.tone === 'error' || block.failure?.kind === 'usageLimitReached') &&
+        (block.tone === 'error' ||
+          block.seatStop !== undefined ||
+          block.failure?.kind === 'usageLimitReached') &&
         block.presentation !== AGENT_SESSION_MURCOTT_STOP_PRESENTATION &&
         !reportsOnFinishedReply(block) &&
         !isFailedHookBlock(block)

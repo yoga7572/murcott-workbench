@@ -119,11 +119,11 @@ test('停止鍵：真的按到終端才算停；停不下來照實拒絕；沒�
 test('撞額度與 API 錯誤留在那個回合裡，本人再說一句就繼續收話；已送到的那句不冒充沒送到', async t => {
   const w = await chat(t); await w.hook('Stop', { prompt_id:'p', last_assistant_message:'好' })
   const go = () => Object.assign(w.x.states.get('a'), { idle:true, status:'idle' })
-  for (const [op, error, kind] of [['m1','rate_limit','usageLimitReached'],['m2','server_error','providerResponseFailed']]) {
+  for (const [op, error, kind] of [['m1','rate_limit','usage'],['m2','server_error','error']]) {
     go(); assert.equal(w.j.send(sendRequest(id, op, w.page().fence, op)).ok, true); await w.x.tick()
     await w.hook('UserPromptSubmit', { prompt:op, prompt_id:op }); await w.hook('StopFailure', { prompt_id:op, error, last_assistant_message:'API Error' })
-    const rows = w.rows(), row = rows.findLast(r => r.body.failure), turn = rows.findLast(r => r.body.kind === 'turn')
-    assert.equal(row.body.failure.kind, kind); assert.equal(row.turnScope.turnItemId, turn.itemId); assert.equal(turn.body.outcome, 'failure')
+    const rows = w.rows(), row = rows.findLast(r => r.body.seatStop), turn = rows.findLast(r => r.body.kind === 'turn')
+    assert.equal(row.body.seatStop.kind, kind); assert.equal(row.turnScope.turnItemId, turn.itemId); assert.equal(turn.body.outcome, 'failure')
     assert.equal(w.page().submissions.find(s => s.clientMessageId === op).dispatchState, 'accepted'); tested(rows)
   }
   assert.equal(w.card(), undefined)

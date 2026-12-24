@@ -247,6 +247,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     threadGoal: AgentJournalThreadGoalStateSchema.optional(),
     failure: AgentSessionFailureFactSchema.optional(),
     murcottStop: z.object({ cause: z.string().min(1) }).optional(),
+    seatStop: StatusRowSchemas.AgentSessionSeatStopSchema.optional(),
     forkedFrom: z
       .object({
         sessionId: z.string().min(1),

@@ -101,13 +101,17 @@ export function createReads({store,driver,describeSession,permissionOf = () => n
       if (!id || seatFor(id)?.id !== seat.id) continue
       const info = describeSession?.(id)
       if (!info?.workspaceId || typeof info.workspaceId !== 'string' || !coreParams.StructuredAgent.safeParse(info.agent).success) continue
-      const status = ['blocked','permission','stuck'].includes(seat.state) ? 'attention' : seat.state === 'busy' ? 'working'
-        : ['idle','ended'].includes(seat.state) ? 'idle' : null
+      // A failed turn leaves the seat held, but asks the person nothing: the next message is taken anyway.
+      const s = store.get(id), failed = seat.fault === 'stop_failure', state = failed ? seat.hookState : seat.state
+      const status = ['blocked','permission','stuck'].includes(state) ? 'attention' : state === 'busy' || failed && s?.working ? 'working'
+        : failed || ['idle','ended'].includes(state) ? 'idle' : null
+      const stop = status === 'idle' ? s?.stop : null
       const picked = permissionOf(id), runs = picked && seat.permissionMode ? pickOf(seat.permissionMode) : null
       all.set(id,{sessionId:id,workspaceId:info.workspaceId,agent:info.agent,status,latestPrompt:seat.prompt ?? '',
+        ...(stop ? stop.kind === 'usage' ? {usageLimitStop:{resetsAt:stop.resetsAt ?? null}} : {turnOutcome:'failure'} : {}),
         updatedAt:seat.updatedAt,...(Number.isSafeInteger(seat.stateSince) ? {statusStartedAt:seat.stateSince} : {}),
         ...(picked ? {permissionMode:picked.mode ?? 'own'} : {}),
-        ...(runs ? {...(picked.mode ? {runningPermissionMode:runs} : {}),runtimePermission:{fence:store.get(id)?.fence ?? 0,mode:runs}} : {}),
+        ...(runs ? {...(picked.mode ? {runningPermissionMode:runs} : {}),runtimePermission:{fence:s?.fence ?? 0,mode:runs}} : {}),
         ...(seat.model ? {reportedModel:seat.model} : {}),...(seat.lastMessage ? {lastAssistantMessage:seat.lastMessage} : {}),
         ...(seat.state === 'permission' ? waits(seat.permission) : {})})
     }

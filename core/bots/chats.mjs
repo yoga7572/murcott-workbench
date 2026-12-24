@@ -19,7 +19,7 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
   const standing = (worktree, seatId) => !!seatId && driver.seats().some(s => s.id === seatId && present(s)) &&
     book.list({ worktree }).tabs.some(t => t.type === 'terminal' && t.parentTabId === seatId)
 
-  async function openOne(botId) {
+  async function openOne(botId, beside) {
     const bot = bots.list().find(b => b.id === botId)
     if (!bot) throw new RpcError('bot_not_found', 'No such bot.')
     if (!book || !driver) refuse('This host has no terminal backend, so a bot cannot be started.')
@@ -38,7 +38,8 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
     }
     // The CLI goes on with what was said through the seat before, and with what was picked for this bot.
     const begin = { after: seatId, launch: bot.launch, permissionMode: bot.permissionMode }
-    const start = () => book.createTerminal({ worktree, agent: bot.agent, title: bot.name, select: false }, { chat, start: begin })
+    const start = () => book.createTerminal({ worktree, agent: bot.agent, title: bot.name, select: false,
+      ...(beside && seatId ? { afterTabId: seatId } : {}) }, { chat, start: begin })
     const made = await start().catch(missing) ?? await rescan().then(start).catch(missing)
     if (!made) refuse(why ?? `The ${bot.agent} CLI is not installed. Install it and sign in, then open this bot again.`)
     const { tab } = made
@@ -55,10 +56,11 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
   }
 
   // The page asks from several places at once, and again whenever the tab is not there.
-  function open(p) {
+  // `beside`: the host's own second argument. The new terminal stands next to the one it takes over from.
+  function open(p, { beside = false } = {}) {
     const botId = p?.botId
     if (typeof botId !== 'string' || !botId.trim()) invalid('botId')
-    if (!opening.has(botId)) opening.set(botId, openOne(botId).finally(() => opening.delete(botId)))
+    if (!opening.has(botId)) opening.set(botId, openOne(botId, beside).finally(() => opening.delete(botId)))
     return opening.get(botId)
   }
 
@@ -131,8 +133,19 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
     chatOf(sessionId) {
       const bot = book && driver && bots.list().find(b => b.chatSessionId === sessionId)
       return bot ? { live: () => standing(workspace(bot), bots.chats.seatOf(sessionId)),
-        // The page says only that it did not start; why is for the host's log.
-        reopen: () => chats.open({ botId: bot.id }).catch(e => { console.error('murcott bots: ' + String(e?.message ?? e)); throw e }) } : null
+        // The page says only that it did not start; why is for the host's log. `inPlace`: the new terminal
+        // takes the place of the one whose CLI is gone, as when another permission mode is picked. Unless a
+        // program of the person's runs in the old tab: that is not ours to end, and `kept` says it stays.
+        async reopen({ inPlace = false } = {}) {
+          const worktree = workspace(bot), { seatId } = bots.chats.of(bot.id)
+          try { await chats.open({ botId: bot.id }, { beside: inPlace }) }
+          catch (e) { console.error('murcott bots: ' + String(e?.message ?? e)); throw e }
+          const left = inPlace && seatId && seatId !== bots.chats.seatOf(sessionId) && book.list({ worktree }).tabs.some(t => t.parentTabId === seatId)
+          if (!left) return { kept: false }
+          if (await book.holdsWork({ worktree, tabId: seatId }) === true) return { kept: true }
+          await book.closeTab({ worktree, tabId: seatId }).catch(e => console.error('murcott bots: ' + String(e?.message ?? e)))
+          return { kept: false }
+        } } : null
     },
     update(p) {
       const bot = bots.update(p)

@@ -2645,6 +2645,7 @@
         "effortPickerFailed": "Could not open the effort picker.",
         "goalObjectiveMissing": "Describe the goal after /goal.",
         "modelApplyFailed": "Could not apply model {{value}}.",
+        "optionSetAtStart": "/{{name}} does nothing here: the model and effort are set when this chat's agent starts.",
         "modelPickerFailed": "Could not open the model picker."
       },
       "connectorAsker": {

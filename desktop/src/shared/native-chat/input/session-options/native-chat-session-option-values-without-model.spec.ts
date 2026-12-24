@@ -15,14 +15,12 @@ function launched(
 ) {
   const catalog = getAgentSessionOptionCatalog(agent)!
   const memory: NativeChatStatusReportMemory = new Map()
-  const during: { dispatch?: () => void } = {}
   seedNativeChatAppliedSessionOptions(scopeKey, agent, values)
   const surface = createNativeChatPtySessionOptions({
     agent,
     scopeKey,
     mode: 'live',
-    modelLabel: 'Model',
-    dispatchCommand: async () => during.dispatch?.()
+    modelLabel: 'Model'
   })!
   const report = (model: string) => {
     const reported = takeNativeChatStatusReport(memory, scopeKey, agent, catalog, catalog.models, {
@@ -42,7 +40,7 @@ function launched(
         : undefined
     return [current, row?.valueSource]
   }
-  return { surface, report, effort, value, during, catalog }
+  return { surface, report, effort, catalog }
 }
 
 it('keeps an effort launched without a model through the first model report, where that model offers it', () => {
@@ -61,31 +59,19 @@ it('keeps an effort launched without a model through the first model report, whe
   expect(composed.effort()).toEqual([undefined, 'unknown'])
 })
 
-it('lets a pick made before the model is known replace the launch effort and keep it after the report', async () => {
+it('lets an effort typed before the model is known replace the launch effort and keep it after the report', () => {
   const { surface, report, effort } = launched('claude', 'without-model-pick', { effort: 'high' })
-  await surface.setOption('effort', 'low')
+  surface.recordOutgoingCommand('/effort low')
   expect(effort()).toEqual(['low', 'dispatched'])
   report('claude-opus-5-5')
   expect(effort()).toEqual(['low', 'dispatched'])
 })
 
-it('keeps a pick made before the model is known when the first model report lands mid-dispatch', async () => {
-  const grok = launched('grok', 'without-model-pick-race', { effort: 'high' })
-  grok.during.dispatch = () => grok.report(grok.catalog.models.find((model) => model.isDefault)!.id)
-  await grok.surface.setOption('effort', 'low')
-  expect(grok.effort()).toEqual(['low', 'dispatched'])
-
-  const claude = launched('claude', 'without-model-flip-race', { fastMode: true })
-  claude.during.dispatch = () => claude.report('claude-opus-5-5')
-  await claude.surface.setOption('fastMode', false)
-  expect(claude.value('fastMode')).toEqual([false, 'applied'])
-})
-
-it('keeps the launch effort when the default model the session already runs is picked again', async () => {
+it('keeps the launch effort when the default model the session already runs is typed again', () => {
   const { surface, effort, catalog } = launched('grok', 'without-model-default-repick', {
     effort: 'low'
   })
   expect(effort()).toEqual(['low', 'applied'])
-  await surface.setOption('model', catalog.models.find((model) => model.isDefault)!.id)
+  surface.recordOutgoingCommand(`/model ${catalog.models.find((model) => model.isDefault)!.id}`)
   expect(effort()).toEqual(['low', 'applied'])
 })

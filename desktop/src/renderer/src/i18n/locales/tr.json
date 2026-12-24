@@ -23580,6 +23580,10 @@
         "imageUnavailable": "Önizleme kullanılamıyor",
         "exitPlanMode": "Plan modundan çık",
         "moreControls": "Diğer sohbet kontrolleri",
+        "permissionAfterTurn": "Bu turdan sonra: {{saved}}",
+        "permissionAfterTurnNow": "{{saved}} bu tur bitince geçerli olur; şu anda {{active}} kullanılıyor",
+        "runningModel": "Model: {{model}}",
+        "runningModelEffort": "Model: {{model}}, çaba: {{effort}}",
         "permissionAppliesNextMessage": "{{saved}} sonraki mesajınızda geçerli olur; şu anda {{active}} kullanılıyor",
         "bots": "Botlar",
         "noBots": "Bot yok",
@@ -24323,8 +24327,7 @@
       "interruptedContinue": {
         "continue": "Devam et",
         "failed": "Bu sohbete devam edilemedi. Yeniden deneyin veya bir mesaj gönderin.",
-        "explanation": "Devam ettiğinizde ajan önce son adımının tamamlanıp tamamlanmadığını kontrol eder.",
-        "usageLimitExplanation": "Ajandan kaldığı yerden devam etmesini ister. Kullanım sınırı sıfırlandıktan sonra kullanın."
+        "explanation": "Devam ettiğinizde ajan önce son adımının tamamlanıp tamamlanmadığını kontrol eder."
       },
       "claudeSignIn": {
         "signingIn": "Oturum açılıyor…"
@@ -24621,6 +24624,7 @@
         "commandUnavailable": "/{{name}} sohbet oturumlarında kullanılamaz. Kullanılabilir komutları görmek için eğik çizgi menüsünü kullanın.",
         "commandTakesNoArguments": "/{{name}} komutunu argümansız kullanın.",
         "commandUnsupportedByHost": "/{{name}} bu sohbet ana makinesi tarafından desteklenmiyor.",
+        "optionSetAtStart": "/{{name}} burada bir şey yapmaz: model ve çaba, bu sohbetin aracısı başlarken belirlenir.",
         "modelPickerFailed": "Model seçici açılamadı.",
         "effortPickerFailed": "Çaba seçici açılamadı.",
         "modelApplyFailed": "{{value}} modeli uygulanamadı.",

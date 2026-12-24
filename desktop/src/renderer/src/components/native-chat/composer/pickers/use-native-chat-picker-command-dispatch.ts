@@ -24,7 +24,6 @@ import {
 export function useNativeChatPickerCommandDispatch(args: {
   agent: AgentType
   disabled: boolean
-  isDispatchingSessionOption: boolean
   resolveTarget: () => NativeChatResolvedTarget | null
   onSlashCommand?: (command: string, output?: string) => void
   onCommandSent?: (command: string, delivery: NativeChatSendHandle) => void
@@ -42,7 +41,6 @@ export function useNativeChatPickerCommandDispatch(args: {
   const {
     agent,
     disabled,
-    isDispatchingSessionOption,
     resolveTarget,
     onSlashCommand,
     onCommandSent,
@@ -61,7 +59,7 @@ export function useNativeChatPickerCommandDispatch(args: {
     (command) => {
       const text = `/${command.name}`
       const target = resolveTarget()
-      if (!target || disabled || isDispatchingSessionOption) {
+      if (!target || disabled) {
         return
       }
       if (
@@ -109,7 +107,6 @@ export function useNativeChatPickerCommandDispatch(args: {
       clearImageAttachments,
       clearSkillOrigin,
       disabled,
-      isDispatchingSessionOption,
       onCommandSent,
       onSlashCommand,
       onSubmitted,

@@ -112,7 +112,9 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
     // person's own settings. Resolves once a CLI at rest runs in it, or at once where one is at work.
     permissionOf(sessionId) {
       const bot = bots.list().find(b => b.chatSessionId === sessionId)
-      return bot ? { mode: bot.permissionMode ?? null, async change(mode) {
+      // `waits`: picked, but its CLI still runs in the mode before, until it is started again.
+      return bot ? { mode: bot.permissionMode ?? null,
+        waits: !renewals.has(bot.id) && bots.chats.renewing().some(r => r.botId === bot.id), async change(mode) {
         if (mode !== 'own' && !isPermissionPick(mode)) refuse('Claude Code has no such permission mode. Pick another one.')
         if (bot.agent !== 'claude') refuse(`Murcott cannot change the permissions of the ${bot.agent} CLI yet.`)
         const before = bot.permissionMode ?? null, waited = bots.chats.renewing().some(r => r.botId === bot.id)

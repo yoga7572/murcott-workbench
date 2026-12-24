@@ -205,6 +205,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           {
             agent: props.agent,
             snapshot: controller.optionSnapshot,
+            started: controller.optionSurface.running !== undefined,
             invokeAction: async (id) => {
               setOptionPickerRequest({ id, consume: () => setOptionPickerRequest(null) })
               return true

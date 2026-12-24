@@ -1,10 +1,9 @@
-import { useNativeChatSessionOptionCommand } from '../../session/options/terminal/use-native-chat-session-option-command'
 import { useNativeChatSessionOptions } from '../../session/options/terminal/use-native-chat-session-options'
 import type { NativeChatComposerProps } from '../native-chat-composer-types'
 import type { NativeChatSendHandle } from '../../session/terminal/send/native-chat-runtime-send'
 import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
 import { nativeChatCommandOpensTerminal } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
@@ -16,23 +15,12 @@ type ComposerSessionOptionsArgs = Pick<
   | 'terminalTabId'
   | 'targetPtyId'
   | 'paneKey'
-  | 'onSlashCommand'
-  | 'onSubmitted'
   | 'onSwitchToTerminal'
   | 'structuredTransport'
-> &
-  Pick<
-    Parameters<typeof useNativeChatSessionOptionCommand>[0],
-    'disabled' | 'resolveTarget' | 'readTerminalDraft'
-  >
+>
 
 export function useNativeChatComposerSessionOptions({
   agent,
-  disabled,
-  onSlashCommand,
-  onSubmitted,
-  readTerminalDraft,
-  resolveTarget,
   terminalTabId,
   targetPtyId,
   onSwitchToTerminal,
@@ -41,7 +29,6 @@ export function useNativeChatComposerSessionOptions({
 }: ComposerSessionOptionsArgs): {
   /** What a PTY command send needs from the session options. */
   ptyCommandRouting: {
-    isDispatchingSessionOption: boolean
     sessionOptionsSurface: NativeChatPtySessionOptionsSurface | null
     /** Switches to Terminal once a command that opens a TUI screen is in. */
     onCommandSent: (command: string, delivery: NativeChatSendHandle) => void
@@ -49,19 +36,10 @@ export function useNativeChatComposerSessionOptions({
   surface: SessionOptionsSurface | null
   snapshot: SessionOptionDescriptor[]
 } {
-  const { dispatch, isDispatching } = useNativeChatSessionOptionCommand({
-    agent,
-    disabled,
-    onSlashCommand,
-    onSubmitted,
-    readTerminalDraft,
-    resolveTarget
-  })
   const pty = useNativeChatSessionOptions({
     agent,
     terminalTabId,
     targetPtyId,
-    dispatchCommand: dispatch,
     onAgentPicker: onSwitchToTerminal,
     paneKey
   })
@@ -79,13 +57,17 @@ export function useNativeChatComposerSessionOptions({
     },
     [agent, onSwitchToTerminal]
   )
+  // A terminal tab's CLI is already running by the time its chat is shown.
+  const terminalSurface = useMemo(
+    () => (pty.surface ? { ...pty.surface, running: pty.running } : null),
+    [pty.surface, pty.running]
+  )
   return {
     ptyCommandRouting: {
-      isDispatchingSessionOption: isDispatching,
       sessionOptionsSurface: pty.surface,
       onCommandSent
     },
-    surface: structuredTransport?.optionsSurface ?? pty.surface,
+    surface: structuredTransport?.optionsSurface ?? terminalSurface,
     snapshot: structuredTransport?.optionSnapshot ?? pty.snapshot
   }
 }

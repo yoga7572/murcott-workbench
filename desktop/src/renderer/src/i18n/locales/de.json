@@ -23585,6 +23585,10 @@
         "recent": "Zuletzt verwendet",
         "moreControls": "Weitere Chat-Steuerelemente",
         "exitPlanMode": "Planungsmodus verlassen",
+        "permissionAfterTurn": "Nach diesem Zug: {{saved}}",
+        "permissionAfterTurnNow": "{{saved}} gilt, wenn dieser Zug endet; derzeit wird {{active}} verwendet",
+        "runningModel": "Modell: {{model}}",
+        "runningModelEffort": "Modell: {{model}}, Aufwand: {{effort}}",
         "permissionAppliesNextMessage": "{{saved}} gilt für deine nächste Nachricht; derzeit wird {{active}} verwendet",
         "modelAndEffort": "Modell und Denkaufwand",
         "modelsLoading": "Modelle werden geladen…",
@@ -24327,8 +24331,7 @@
       "interruptedContinue": {
         "continue": "Fortfahren",
         "failed": "Dieser Chat konnte nicht fortgesetzt werden. Erneut versuchen oder eine Nachricht senden.",
-        "explanation": "Beim Fortfahren prüft der Agent zuerst, ob sein letzter Schritt abgeschlossen wurde.",
-        "usageLimitExplanation": "Fordert den Agenten auf, dort weiterzumachen, wo er aufgehört hat. Nach dem Zurücksetzen des Limits verwenden."
+        "explanation": "Beim Fortfahren prüft der Agent zuerst, ob sein letzter Schritt abgeschlossen wurde."
       },
       "signIn": {
         "title": "Bei {{agent}} anmelden, um zu chatten"
@@ -24561,6 +24564,7 @@
         "commandUnavailable": "/{{name}} ist in Chat-Sitzungen nicht verfügbar. Verfügbare Befehle werden im Slash-Menü angezeigt.",
         "commandTakesNoArguments": "/{{name}} ohne Argumente verwenden.",
         "commandUnsupportedByHost": "/{{name}} wird von diesem Chat-Host nicht unterstützt.",
+        "optionSetAtStart": "/{{name}} bewirkt hier nichts: Modell und Aufwand werden beim Start des Agenten dieses Chats festgelegt.",
         "modelPickerFailed": "Die Modellauswahl konnte nicht geöffnet werden.",
         "effortPickerFailed": "Die Auswahl des Denkaufwands konnte nicht geöffnet werden.",
         "modelApplyFailed": "Modell {{value}} konnte nicht angewendet werden.",

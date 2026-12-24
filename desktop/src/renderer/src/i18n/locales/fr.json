@@ -23306,6 +23306,10 @@
         "sessionAttachmentsStarting": "Le chat de {{agent}} est encore en cours d’ouverture. Attendez qu’il soit ouvert, puis joignez à nouveau les fichiers.",
         "moreControls": "Plus de commandes de conversation",
         "exitPlanMode": "Quitter le mode plan",
+        "permissionAfterTurn": "Après ce tour : {{saved}}",
+        "permissionAfterTurnNow": "{{saved}} s’applique à la fin de ce tour ; réglage utilisé actuellement : {{active}}",
+        "runningModel": "Modèle : {{model}}",
+        "runningModelEffort": "Modèle : {{model}}, effort : {{effort}}",
         "permissionAppliesNextMessage": "{{saved}} s’applique à votre prochain message ; réglage utilisé actuellement : {{active}}",
         "modelAndEffort": "Modèle et effort",
         "modelsLoading": "Chargement des modèles…",
@@ -24141,8 +24145,7 @@
       "interruptedContinue": {
         "continue": "Continuer",
         "failed": "Impossible de poursuivre cette conversation. Réessayez ou envoyez un message.",
-        "explanation": "Continuez, et l'agent vérifiera d'abord si sa dernière étape s'est terminée.",
-        "usageLimitExplanation": "Demande à l’agent de reprendre là où il s’était arrêté. À utiliser une fois la limite réinitialisée."
+        "explanation": "Continuez, et l'agent vérifiera d'abord si sa dernière étape s'est terminée."
       },
       "signIn": {
         "title": "Connectez-vous à {{agent}} pour commencer à discuter"
@@ -24415,6 +24418,7 @@
         "commandUnavailable": "/{{name}} n’est pas disponible dans les sessions de chat. Utilisez le menu des commandes / pour voir les commandes disponibles.",
         "commandTakesNoArguments": "Utilisez /{{name}} sans arguments.",
         "commandUnsupportedByHost": "/{{name}} n’est pas pris en charge par cet hôte de chat.",
+        "optionSetAtStart": "/{{name}} n’a aucun effet ici : le modèle et l’effort sont définis au démarrage de l’agent de ce chat.",
         "modelPickerFailed": "Impossible d’ouvrir le sélecteur de modèle.",
         "effortPickerFailed": "Impossible d’ouvrir le sélecteur d’effort.",
         "modelApplyFailed": "Impossible d’appliquer le modèle {{value}}.",

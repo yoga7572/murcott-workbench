@@ -66,6 +66,7 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   permissionOwnSupported?: boolean | null
   launchPermissionMode?: string
   runningPermissionMode?: string
+  permissionModeWaits?: boolean
   reportedPermissionMode?: string | null
 }): SessionOptionDescriptor | null {
   const support = agentChatPermissionModes(state.record.agent)
@@ -112,6 +113,7 @@ export function structuredAgentSessionPermissionDescriptor(state: {
     },
     valueSource: activeValue === undefined ? 'applied' : 'dispatched',
     ...(activeValue === undefined ? {} : { activeValue }),
+    ...(activeValue !== undefined && state.permissionModeWaits ? { appliesAfterTurn: true } : {}),
     transport: 'agent-session',
     settable: state.permissionOwnSupported !== null
   }

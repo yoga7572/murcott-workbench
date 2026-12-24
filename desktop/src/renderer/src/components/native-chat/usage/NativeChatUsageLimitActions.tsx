@@ -320,21 +320,9 @@ export function NativeChatUsageLimitActionsProvider({
       pane.agent
     ]
   )
-  const stopView = useMemo(
-    () => ({
-      ...view,
-      continueUsageLimit: (hadFocus?: boolean) => {
-        intent.current = { key: intentKey, pending: false }
-        setPreparing(null)
-        setPrepared(null)
-        view.continueUsageLimit(hadFocus)
-      }
-    }),
-    [intentKey, view]
-  )
   return (
     <UsageLimitActionsContext.Provider value={actions}>
-      <NativeChatMurcottStopContext.Provider value={stopView}>
+      <NativeChatMurcottStopContext.Provider value={view}>
         <NativeChatDock
           shown={dock.shown}
           active={pane.isVisible}

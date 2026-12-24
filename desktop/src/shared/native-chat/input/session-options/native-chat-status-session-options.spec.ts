@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { getAgentSessionOptionCatalog } from '../../../agent-session/options/agent-session-option-catalog'
 import { createNativeChatPtySessionOptions } from './native-chat-pty-session-options'
 import {
@@ -8,14 +8,13 @@ import {
 
 const claude = getAgentSessionOptionCatalog('claude')!
 
-function chip(scopeKey: string, dispatchCommand: () => Promise<void> = async () => {}) {
+function chip(scopeKey: string) {
   const memory: NativeChatStatusReportMemory = new Map()
   const surface = createNativeChatPtySessionOptions({
     agent: 'claude',
     scopeKey,
     mode: 'live',
-    modelLabel: 'Model',
-    dispatchCommand
+    modelLabel: 'Model'
   })!
   const report = (model: string, effort?: string, sessionId = 'session-a') => {
     const reported = takeNativeChatStatusReport(memory, scopeKey, 'claude', claude, claude.models, {
@@ -32,7 +31,7 @@ function chip(scopeKey: string, dispatchCommand: () => Promise<void> = async () 
   return { surface, report, shown, source }
 }
 
-it('fills only the options a chat holds no value for from the launch', async () => {
+it('fills only the options a chat holds no value for from the launch', () => {
   const launch = { model: 'opus', effort: 'high', fastMode: 'true' }
   const empty = chip('launch-fill-empty')
   empty.surface.fillAppliedSessionOptions(launch)
@@ -45,7 +44,7 @@ it('fills only the options a chat holds no value for from the launch', async () 
   expect(empty.source('fastMode')).toBe('unknown')
 
   const picked = chip('launch-fill-pick')
-  await picked.surface.setOption('effort', 'low')
+  picked.surface.recordOutgoingCommand('/effort low')
   picked.surface.fillAppliedSessionOptions(launch)
   expect([picked.shown('effort'), picked.source('effort')]).toEqual(['low', 'dispatched'])
 
@@ -64,66 +63,51 @@ it('shows the live Claude effort with its model and follows an /effort change', 
   expect([shown('model'), shown('effort')]).toEqual(['opus', 'max'])
 })
 
-it('keeps a newer model pick when only the reported effort changes', async () => {
+it('keeps a newer model pick when only the reported effort changes', () => {
   const { surface, report, shown } = chip('status-report-pick')
   report('claude-opus-5-5', 'high')
-  await surface.setOption('model', 'sonnet')
+  surface.recordOutgoingCommand('/model sonnet')
   // The hook model stays on Opus until the Stop read; a tool hook already names the new effort.
   report('claude-opus-5-5', 'low')
   expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'low'])
 })
 
-it('reports a restarted session afresh, even on the same model', async () => {
+it('reports a restarted session afresh, even on the same model', () => {
   const { surface, report, shown } = chip('status-report-restart')
   report('claude-opus-5-5', 'high')
-  await surface.setOption('model', 'sonnet')
+  surface.recordOutgoingCommand('/model sonnet')
   report('claude-opus-5-5', 'high', 'session-b')
   expect(shown('model')).toBe('opus')
 })
 
-it('keeps a newer effort pick when only the reported model changes', async () => {
+it('keeps a newer effort pick when only the reported model changes', () => {
   const { surface, report, shown } = chip('status-report-effort-pick')
   report('claude-opus-5-5', 'high')
-  await surface.setOption('model', 'sonnet')
-  await surface.setOption('effort', 'low')
+  surface.recordOutgoingCommand('/model sonnet')
+  surface.recordOutgoingCommand('/effort low')
   // The statusline confirms Sonnet before a hook reports the new effort.
   report('claude-sonnet-5-5', 'high')
   expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'low'])
 })
 
-it('checks a reported effort against the model the session switched to, not the hook model', async () => {
+it('checks a reported effort against the model the session switched to, not the hook model', () => {
   const { surface, report, shown } = chip('status-report-effort-target')
   report('claude-haiku-5-5', 'high')
-  await surface.setOption('model', 'sonnet')
+  surface.recordOutgoingCommand('/model sonnet')
   // Hooks still name Haiku, which offers no effort, while Sonnet runs at Max.
   report('claude-haiku-5-5', 'max')
   expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'max'])
 })
 
-it('shows the live effort on a model picked in the chip once the session confirms it', async () => {
+it('shows the live effort on a model typed as /model once the session confirms it', () => {
   const { surface, report, shown } = chip('status-report-confirmed-pick')
   report('claude-opus-5-5', 'max')
-  await surface.setOption('model', 'sonnet')
+  surface.recordOutgoingCommand('/model sonnet')
   report('claude-sonnet-5-5', 'max')
   expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'max'])
 })
 
-it('keeps an effort the session reports while a chip model pick is still being sent', async () => {
-  let sent: (() => void) | undefined
-  const { surface, report, shown } = chip(
-    'status-report-mid-dispatch',
-    () => new Promise<void>((resolve) => (sent = resolve))
-  )
-  report('claude-opus-5-5', 'high')
-  const pick = surface.setOption('model', 'sonnet')
-  await vi.waitFor(() => expect(sent).toBeDefined())
-  report('claude-sonnet-5-5', 'max')
-  sent!()
-  await pick
-  expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'max'])
-})
-
-it('disambiguates duplicate provider routes, preserves selected routes safely, and applies deferred effort on discovery', async () => {
+it('disambiguates duplicate provider routes, preserves selected routes safely, and applies deferred effort on discovery', () => {
   const scopeKey = 'status-report-provider-routes'
   const arn = 'arn:aws:bedrock:us-east-1:123:inference-profile/us.anthropic.claude-sonnet'
   const o = claude.models[2].options
@@ -147,15 +131,11 @@ it('disambiguates duplicate provider routes, preserves selected routes safely, a
     { id: arn, label: 'Bedrock ARN', options: o }
   ]
   const memory: NativeChatStatusReportMemory = new Map()
-  const dispatched: string[] = []
   const surface = createNativeChatPtySessionOptions({
     agent: 'claude',
     scopeKey,
     mode: 'live',
-    modelLabel: 'Model',
-    dispatchCommand: async (command) => {
-      dispatched.push(command)
-    }
+    modelLabel: 'Model'
   })!
   const shown = (id: 'model' | 'effort') => {
     const kind = surface.getSnapshot().find((row) => row.id === id)?.kind
@@ -198,21 +178,28 @@ it('disambiguates duplicate provider routes, preserves selected routes safely, a
   // Different dated release overrides prior route; bare upstream id preserves selected route.
   report('claude-sonnet-5-5-20260601', 'session-a', 'high')
   expect(shown('model')).toBe('claude-sonnet-5-5-20260601')
-  await surface.setOption('model', 'provider-b/claude-sonnet-5-5')
-  expect(dispatched).toEqual(['/model provider-b/claude-sonnet-5-5'])
+  surface.recordOutgoingCommand('/model provider-b/claude-sonnet-5-5')
   report('claude-sonnet-5-5', 'session-a', 'high')
   expect(shown('model')).toBe('provider-b/claude-sonnet-5-5')
 
   // Stale bare/dated reports never revert a newer pick (opus) when effort changes.
-  await surface.setOption('model', 'opus')
+  surface.recordOutgoingCommand('/model opus')
   report('claude-sonnet-5-5', 'session-a', 'low')
   report('claude-sonnet-5-5-20260514', 'session-a', 'medium')
   expect([shown('model'), shown('effort')]).toEqual(['opus', 'medium'])
 
   // Exact Bedrock ARN report selects the ARN row instead of sticking to a prior alias, and session restart resets.
-  await surface.setOption('model', 'bedrock/sonnet')
+  surface.recordOutgoingCommand('/model bedrock/sonnet')
   report(arn, 'session-a', 'medium')
   expect(shown('model')).toBe(arn)
   report('claude-sonnet-5-5', 'session-b', 'medium')
   expect(shown('model')).toBe('claude-sonnet-5-5')
+})
+
+it('takes no pick for a running session: there is no command to type for one', async () => {
+  const { surface, report, shown } = chip('status-report-no-pick')
+  report('claude-opus-5-5', 'high')
+  await expect(surface.setOption('model', 'sonnet')).rejects.toMatchObject({ code: 'startOnly' })
+  await expect(surface.invokeAction('model')).rejects.toMatchObject({ code: 'startOnly' })
+  expect([shown('model'), shown('effort')]).toEqual(['opus', 'high'])
 })

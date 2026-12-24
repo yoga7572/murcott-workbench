@@ -63,6 +63,8 @@ export type SessionOptionDescriptor = {
   disabledReason?: SessionOptionDisabledReason
   /** Active value when a saved selection intentionally waits for a later input. */
   activeValue?: string
+  /** The pick is taken over when the running turn ends; until then `activeValue` stays in force. */
+  appliesAfterTurn?: true
   /** Model-pill display only: a provider fallback runs in place of currentValue, which stays the selection. */
   fallbackModel?: string
   /** Picker-only/flip-only PTY commands need action rows rather than invented absolute control states. */
@@ -147,7 +149,12 @@ export type SessionOptionsCliUpdate = {
   openFailure: () => void
 }
 
+/** The model and effort a running session works with, as far as they are known. */
+export type RunningSessionOptions = { model?: string; effort?: string }
+
 export type SessionOptionsSurface = {
+  /** Present once the session's CLI is started: both were given to it then, so they are shown and not picked. */
+  running?: RunningSessionOptions
   demandModelCatalog?: () => void
   /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
   checkCliUpdate?: () => void

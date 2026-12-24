@@ -5,6 +5,8 @@ export const STRUCTURED_COMPOSER_FAILURE_COPY = {
     '/{{name}} is not available in chat sessions. Use the slash menu to see available commands.',
   commandTakesNoArguments: 'Use /{{name}} without arguments.',
   commandUnsupportedByHost: '/{{name}} is not supported by this chat host.',
+  optionSetAtStart:
+    "/{{name}} does nothing here: the model and effort are set when this chat's agent starts.",
   modelPickerFailed: 'Could not open the model picker.',
   effortPickerFailed: 'Could not open the effort picker.',
   modelApplyFailed: 'Could not apply model {{value}}.',

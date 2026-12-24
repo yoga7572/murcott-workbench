@@ -209,7 +209,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     })
 
-    // What option commands and PTY sends share to reach, and read, the agent's input line.
+    // What PTY sends share to reach, and read, the agent's input line.
     const ptyCommandTarget = {
       agent,
       disabled,
@@ -219,7 +219,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       readTerminalDraft: launchSeed?.readTerminalDraft
     }
     const sessionOptions = useNativeChatComposerSessionOptions({
-      ...ptyCommandTarget,
+      agent,
       terminalTabId,
       targetPtyId,
       onSwitchToTerminal,

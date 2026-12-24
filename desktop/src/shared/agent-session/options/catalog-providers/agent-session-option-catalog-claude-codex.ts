@@ -152,9 +152,7 @@ export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     midSession: {
       kind: 'command',
       build: (value) => `/model ${String(value)}`,
-      pickerCommand: '/model',
-      // Detect the actual cached-history confirmation prompt so ordinary model changes stay in native chat.
-      detectAgentInteraction: 'claude-model-switch-confirmation'
+      pickerCommand: '/model'
     }
   },
   unknownModelOptions: [claudeEffort(true), CLAUDE_FAST_MODE],

@@ -27,6 +27,10 @@ const COPY: Record<StructuredComposerFailureCode, (name: string, value: string) 
       EN.commandUnsupportedByHost,
       { name }
     ),
+  optionSetAtStart: (name) =>
+    translate('components.native-chat.composerErrors.optionSetAtStart', EN.optionSetAtStart, {
+      name
+    }),
   modelPickerFailed: () =>
     translate('components.native-chat.composerErrors.modelPickerFailed', EN.modelPickerFailed),
   effortPickerFailed: () =>

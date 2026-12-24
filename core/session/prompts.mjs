@@ -1,7 +1,7 @@
 // The cards of a conversation: what the CLI asks the person, and what became of it. The seat driver
 // keeps the request itself; a card only shows it, and is written once more when it is over.
 import { questionsOf } from '../seat/asks.mjs'
-import { lines,plain } from '../agent/plain.mjs'
+import { gist,lines,plain,worded } from '../agent/plain.mjs'
 
 const PENDING = {state:'pending',resolvedBy:null,selectedOptionId:null,resolvedAt:null}
 const over = (state,at,more = {}) => ({...PENDING,state,resolvedAt:at,...more})
@@ -43,12 +43,12 @@ function detailOf(input) {
   }
 }
 function approval(ask) {
-  const {detail,more,left} = detailOf(ask.input), waits = ask.waiting === 1
+  const {detail,more,left} = detailOf(worded(ask.tool,ask.input)), waits = ask.waiting === 1, preview = gist(ask.tool,ask.input)
   const said = [ask.agentId ? '子代理'+(ask.agentType ? '（'+ask.agentType+'）' : '')+'的請求。' : '',
     left ? '內容太長，這裡少顯示 '+left+' 字；要看全文請改到終端回答。' : '', waits ? '' : IN_TERMINAL].filter(Boolean).join('')
   const description = [more,said].filter(Boolean).join('\n')
   return {kind:'approval',title:!ask.tool ? '許可請求' : ask.waiting === null ? ask.tool : 'Allow '+ask.tool+'?',
-    ...(ask.tool ? {toolName:ask.tool} : {}),detail,...(description ? {description} : {}),
+    ...(ask.tool ? {toolName:ask.tool} : {}),detail,...(preview ? {preview} : {}),...(description ? {description} : {}),
     ...(waits ? {declineFeedback:true} : {}),
     options:waits ? [ALLOW,...(ask.rules.length ? [SESSION] : []),DENY,TERMINAL].map(o => ({...o})) : [],resolution:{...PENDING}}
 }

@@ -30,6 +30,8 @@ export type ChatApproval = {
   blockedPath?: string
   subject?: AgentJournalApprovalSubject
   detail?: string
+  /** Shown in place of `detail` while the card is folded; each line says itself what it leaves out. */
+  preview?: string[]
   /** `declines`: the choice refuses the request (a deny), drawn as such. */
   options: { label: string; send: string; declines?: true; intent?: AgentJournalPromptIntent }[]
   /**
@@ -56,6 +58,7 @@ export function chatApprovalFromJournal(
     ...(body.blockedPath ? { blockedPath: body.blockedPath } : {}),
     ...(body.subject ? { subject: body.subject } : {}),
     ...(body.detail ? { detail: body.detail } : {}),
+    ...(body.detail && body.preview?.length ? { preview: body.preview } : {}),
     options: body.options.map((option) => ({
       label: approvalJournalOptionLabel(option, say),
       send: option.id,

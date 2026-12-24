@@ -18,7 +18,6 @@ import {
 import { sayAgentSessionFailureTranslated } from '../messages/notices/agent-session-failure-words-text'
 import { useNativeChatMurcottStopView } from '../messages/notices/native-chat-murcott-stop-context'
 import { ProviderFrameRow } from '../messages/diagnostics/NativeChatProviderDetails'
-import { NativeChatInterruptedContinueButton } from './NativeChatInterruptedContinue'
 import { useNativeChatUsageLimitActions } from './native-chat-usage-limit-actions-context'
 import {
   openUsageLimitContinueSetting,
@@ -185,7 +184,8 @@ export function NativeChatUsageLimitCard({
   const moreRef = useRef<HTMLButtonElement>(null)
   const slotRef = useRef<HTMLDivElement>(null)
   const pendingFocus = useRef<UsageLimitPendingFocus>(null)
-  const slotKey = phase === 'ready' ? 'continue' : 'tools'
+  // Ready offers no button: what the agent is told next is the person's to write.
+  const slotKey = phase === 'ready' ? 'empty' : 'tools'
   useLayoutEffect(() => {
     const pending = pendingFocus.current
     pendingFocus.current = null
@@ -354,16 +354,7 @@ export function NativeChatUsageLimitCard({
                   />
                 ) : null}
               </>
-            ) : (
-              <NativeChatInterruptedContinueButton
-                onContinue={view.continueUsageLimit}
-                disabled={!actionable || view.usageLimitContinueDisabled}
-                explanation={t(
-                  'components.native-chat.interruptedContinue.usageLimitExplanation',
-                  'Asks the agent to continue where it left off. Use it once the limit resets.'
-                )}
-              />
-            )}
+            ) : null}
           </UsageLimitFocusSlot>
           <UsageLimitMoreMenu
             triggerRef={moreRef}

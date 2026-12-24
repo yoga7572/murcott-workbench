@@ -23574,6 +23574,10 @@
         "recent": "最近",
         "moreControls": "更多聊天控制項",
         "exitPlanMode": "結束計畫模式",
+        "permissionAfterTurn": "回合結束後換成{{saved}}",
+        "permissionAfterTurnNow": "回合結束後換成{{saved}}；目前使用{{active}}",
+        "runningModel": "模型：{{model}}",
+        "runningModelEffort": "模型：{{model}}，力度：{{effort}}",
         "permissionAppliesNextMessage": "{{saved}} 將從下一則訊息生效；目前使用 {{active}}",
         "modelAndEffort": "模型與推理強度",
         "modelsLoading": "正在載入模型…",
@@ -24318,8 +24322,7 @@
       "interruptedContinue": {
         "continue": "繼續",
         "failed": "無法繼續此聊天。請重試，或傳送一則訊息。",
-        "explanation": "繼續後，代理程式會先檢查其上一步是否已完成。",
-        "usageLimitExplanation": "請代理程式從中斷處繼續。請在上限重設後使用。"
+        "explanation": "繼續後，代理程式會先檢查其上一步是否已完成。"
       },
       "signIn": {
         "title": "登入 {{agent}} 以開始聊天"
@@ -24552,6 +24555,7 @@
         "commandUnavailable": "/{{name}} 在聊天工作階段中無法使用。請使用斜線選單查看可用指令。",
         "commandTakesNoArguments": "請使用 /{{name}}，不要附帶引數。",
         "commandUnsupportedByHost": "此聊天主機不支援 /{{name}}。",
+        "optionSetAtStart": "/{{name}} 在這裡不起作用：模型與力度在這個聊天的代理程式啟動時就定了。",
         "modelPickerFailed": "無法開啟模型選擇器。",
         "effortPickerFailed": "無法開啟推理強度選擇器。",
         "modelApplyFailed": "無法套用模型 {{value}}。",

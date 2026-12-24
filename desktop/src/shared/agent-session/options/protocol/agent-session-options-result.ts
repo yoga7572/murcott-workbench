@@ -75,6 +75,11 @@ export type AgentSessionOptionsResult = {
     permissionMode?: string
     /** Current startup report or accepted fresh-turn policy: null means reported but not a named Murcott mode. */
     reportedPermissionMode?: string | null
+    /** Picked during a turn: the child runs `runningPermissionMode` until it is started again at the turn's end. */
+    permissionModeWaits?: true
+    runningPermissionMode?: string
+    /** The model the child reported, and the effort it reported or was started with; an unknown one is absent. */
+    runs?: { model?: string; effort?: string }
     /** Provider-reported effective routing, distinct from the next-turn preference. */
     fastModeState?: AgentSessionFastModeState
     /** Values actually reported by the provider, beyond acceptance alone. Older hosts omit this, preserving unconfirmed values. */

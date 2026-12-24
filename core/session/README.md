@@ -33,4 +33,8 @@
 
 **讀寫。** 資料庫世代不隨 CLI 重開；每會話的變更序號遞增，列以首次位置排序、修訂不移位。保留最近 512 次變更供游標追補，不刪歷史列。無游標送 snapshot；有效游標送 batch（可為空），過舊、超前或跨世代以 reset＋尾頁重建。fence 是正整數，會話綁定、主機重開及 CLI SessionStart 時更新。send 先驗指紋、重放固定回條，再驗席位與 fence；跨庫先記意圖，只用驅動器排純文字，不確定不補送。queued/sending → pending，取得終端 turn → accepted，failed/cancelled → rejected（從聊天頁送的附 `rejection:{kind:'notDelivered'}`，畫面寫「沒有送達，請再送一次」），unknown 保留。停止、回答許可、回答提問、變更許可模式各走 `answers.mjs`；變更模型、技能一律正式拒絕並說原因。從聊天送的斜線指令沒有回合可對，那句話與一列說明留在聊天裡。options 僅顯示已知模型；modelCatalog 回 unknown。
 
+**許可卡的字。** `detail` 是整份請求，改檔案的工具把欄位寫成「原本」「改成」「內容」「全部取代」。這幾種工具另有 `preview`：卡片收合時整段顯示的幾行（檔名與所在資料夾、每段文字的開頭），截短的那行自己說後面還有多少字。
+
+**`options` 另帶的。** `runs` 是 CLI 正在用的模型與力度（`core/agent/runs.mjs`）。回合中改了許可模式時 `permissionModeWaits` 為 true，`runningPermissionMode` 仍是現用的那個，直到 CLI 在回合結束後重開。頁面在每回合起訖、換過選項、席位重開（fence 變）時重讀。放在這裡而不放狀態流：主機沒有宣告 `agent-session.status-feed.v1`，頁面不訂閱它；宣告了，左欄會把同一個席位算兩次。
+
 **未提供。** 只註冊上述讀寫、item、subscribeStatus、四項回答（`respondToApproval`、`respondToQuestion`、`cancel`、`setOption`）、一項拒絕（`setTargetSelection`），以及三個固定答案：hold 回 `{held:true}`、release 回 `{released:true}`（原主機也不因此做事），handoffStatus 對認得的會話回 owner `native`、idle，不認得就拒絕。排隊編輯、搜尋、指令、重繞、命名、睡眠、重啟、用量、工具等皆未註冊，對應控制不可用；主機須自己處理未知方法（此基準預設 unary 回 null）。不宣告未實作的能力、不讀本視窗席位以外的對話檔、不替本人決定許可。未記入 hook 表的短暫終端狀態，停機期間無法還原；只補可證明的事件及現在。只驗證了供應的畫面資料函式與假終端，沒有驗證實際按鈕、傳輸框大小或 macOS。

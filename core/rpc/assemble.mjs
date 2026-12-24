@@ -155,7 +155,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
         for (const room of made.list()) {
           const member = room.members.find(m => m.sessionId === id)
           const bot = member && all.list().find(b => b.id === member.botId)
-          if (member) return { workspaceId: HOME + room.folderWorkspaceId, agent: bot?.agent, permissionMode: bot?.permissionMode ?? null }
+          if (member) return { workspaceId: HOME + room.folderWorkspaceId, agent: bot?.agent, launch: bot?.launch, permissionMode: bot?.permissionMode ?? null }
         }
         return null
       }
@@ -169,7 +169,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
         },
         describeSession: id => {
           const bot = all.list().find(b => b.chatSessionId === id)
-          return bot ? { workspaceId: HOME + bot.folderWorkspaceId, agent: bot.agent } : memberOf(id)
+          return bot ? { workspaceId: HOME + bot.folderWorkspaceId, agent: bot.agent, launch: bot.launch } : memberOf(id)
         } })
       registerSessionRpc(host, sessions)
       chatting = true

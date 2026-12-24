@@ -26,8 +26,6 @@ export type NativeChatMurcottStopView = {
   /** The account the chat moved to, itself out of quota until `usageLimitContinueAt`. */
   usageLimitLimitedAccount?: string
   onUsageLimitHandOffStarted?: () => void
-  usageLimitContinueDisabled?: boolean
-  continueUsageLimit: (hadFocus?: boolean) => void
 }
 
 export const NativeChatMurcottStopContext = createContext<NativeChatMurcottStopView>({
@@ -36,8 +34,7 @@ export const NativeChatMurcottStopContext = createContext<NativeChatMurcottStopV
   continueAvailable: false,
   offeredTurnItemId: null,
   continueNow: () => {},
-  usageLimitTurnItemId: null,
-  continueUsageLimit: () => {}
+  usageLimitTurnItemId: null
 })
 
 export function useNativeChatMurcottStopView(): NativeChatMurcottStopView {

@@ -7223,6 +7223,7 @@ var KnownItemBody = discriminatedUnion("kind", [
     personOnly: literal(true).optional(),
     declineFeedback: literal(true).optional(),
     terminalTabId: string2().optional(),
+    preview: array(string2()).optional(),
     detail: string2().nullable(),
     options: array(PromptOption),
     resolution: Resolution
@@ -9504,9 +9505,7 @@ var CLAUDE_SESSION_OPTION_CATALOG = {
     midSession: {
       kind: "command",
       build: (value) => `/model ${String(value)}`,
-      pickerCommand: "/model",
-      // Detect the actual cached-history confirmation prompt so ordinary model changes stay in native chat.
-      detectAgentInteraction: "claude-model-switch-confirmation"
+      pickerCommand: "/model"
     }
   },
   unknownModelOptions: [claudeEffort(true), CLAUDE_FAST_MODE],

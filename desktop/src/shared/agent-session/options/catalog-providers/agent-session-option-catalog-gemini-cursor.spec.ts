@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionOptionValue } from '../../../native-chat/input/native-chat-session-options'
-import { buildNativeChatSessionOptionCommand } from '../../../native-chat/input/session-options/native-chat-session-option-commands'
-import { createNativeChatSessionOptionRecord } from '../../../native-chat/input/session-options/native-chat-session-option-state'
 import { CURSOR_SESSION_OPTION_CATALOG } from './agent-session-option-catalog-gemini-cursor'
 
 function compose(modelId: string, values: Record<string, SessionOptionValue>): string | undefined {
@@ -20,21 +18,6 @@ describe('CURSOR_SESSION_OPTION_CATALOG.composeModelValue', () => {
     expect(compose('claude-sonnet-4-6', { effort: '', fastMode: true })).toBe(
       'claude-sonnet-4-6-thinking-fast'
     )
-  })
-
-  it('builds a valid /model command when toggling fastMode on an unlisted model', () => {
-    const options = CURSOR_SESSION_OPTION_CATALOG.unknownModelOptions ?? []
-    expect(
-      buildNativeChatSessionOptionCommand({
-        optionId: 'fastMode',
-        value: true,
-        apply: { composedIntoModel: true },
-        modelId: 'gpt-5.4',
-        catalog: CURSOR_SESSION_OPTION_CATALOG,
-        models: [{ id: 'gpt-5.4', label: 'GPT-5.4', options }],
-        record: createNativeChatSessionOptionRecord('cursor')
-      })
-    ).toBe('/model gpt-5.4-fast')
   })
 
   it('prefixes cursor- only on suffixed Grok 4.6/4.5 ids, matching `cursor-agent models`', () => {

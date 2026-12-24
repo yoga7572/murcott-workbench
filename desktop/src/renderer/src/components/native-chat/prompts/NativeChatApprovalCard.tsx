@@ -105,6 +105,7 @@ export function NativeChatApprovalCard({
   const quiet = !parsedFromTerminal && url === null && !isPlanApprovalSubject(approval.subject)
   const {
     text: quietDetailText,
+    preview: quietDetailPreview,
     otherArguments: quietOtherArguments,
     textRef: quietDetailRef,
     otherArgumentsRef: quietOtherArgumentsRef,
@@ -355,10 +356,10 @@ export function NativeChatApprovalCard({
                         data-native-chat-code-content
                         className={cn(
                           'whitespace-pre-wrap break-words font-mono text-chat-code text-chat-code-foreground',
-                          !quietDetailOpen && 'line-clamp-3'
+                          !quietDetailOpen && quietDetailPreview === null && 'line-clamp-3'
                         )}
                       >
-                        {quietDetailText}
+                        {quietDetailPreview?.join('\n') ?? quietDetailText}
                       </div>
                       {quietOtherArguments !== null ? (
                         <div

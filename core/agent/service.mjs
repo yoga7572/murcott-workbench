@@ -12,6 +12,7 @@ import { openSeatStore } from '../seat/store.mjs'
 import { command } from './cli.mjs'
 import { launchOptions } from './options.mjs'
 import { openPast } from './past.mjs'
+import { runsSince, saidRuns } from './runs.mjs'
 import { agentStatus, face } from './status.mjs'
 
 // core/terminal/attach.mjs names a terminal "t7@<created>"; the seat's adapter wants the parts and the label.
@@ -38,6 +39,7 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, beginMs = 6
   const seated = new Set()
   const driver = createSeatDriver({ terminal, spool, clock, limits,
     store: { ...store, seats: () => store.seats().filter(s => seated.has(s.id)) } })
+  const told = new Map(), started = new Map() // by seat: what its CLI said it runs, and what it was started with
   const shown = new Map(), launches = new Set(), watches = new Map()
   let changed = () => {}, cancel = null, closed = false, said = null, trouble = null
 
@@ -61,9 +63,14 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, beginMs = 6
     if (closed || cancel || !seated.size) return
     cancel = after(everyMs, async () => { await round(); cancel = null; wake() })
   }
+  function runs(id) {
+    told.set(id, runsSince((after, n) => store.eventsAfter(id, after, n), told.get(id)))
+    return saidRuns(told.get(id).runs, started.get(id))
+  }
+  // Also after an event that leaves the seat as it was: it may tell of another model or effort.
   driver.subscribe(({ type, seatId }) => {
-    if (type !== 'seat' || closed || !shown.has(seatId)) return
-    const now = face(store.seat(seatId))
+    if (closed || !shown.has(seatId)) return
+    const now = face(store.seat(seatId), runs(seatId))
     if (now === shown.get(seatId)) return
     shown.set(seatId, now)
     changed(seatId)
@@ -71,7 +78,7 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, beginMs = 6
   function sit(id, handle) {
     const seat = driver.addSeat({ id, handle: seatHandle(handle, id), hooks: true })
     seated.add(id)
-    shown.set(id, face(seat))
+    shown.set(id, face(seat, runs(id)))
     wake()
   }
   // The settings file for one start: the hooks, what the person picked, and for a conversation to be gone
@@ -106,6 +113,7 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, beginMs = 6
   // what was under way. Two rounds: the one already running may have looked before the end.
   async function leave(id) {
     shown.delete(id)
+    told.delete(id); started.delete(id)
     seated.add(id)
     watches.get(id)?.(); watches.delete(id)
     for (const end of ['', '.try', '.stop']) rmSync(join(began, id + end), { force: true })
@@ -130,6 +138,9 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, beginMs = 6
       const text = prompt?.trim(), { args, settings } = launchOptions(agent, { launch, permissionMode })
       const resume = before ? past.of(before) : null
       past.launched(id, resume)
+      started.set(id, launch)
+      // One that goes on with a conversation does not say its model at first.
+      if (resume) told.set(id, { last: 0, runs: runsSince((after, n) => store.eventsAfter(before, after, n)).runs })
       const made = create({
         // After "--" a prompt that begins with a dash is still a prompt.
         argv: command(agent, how, { resume: resume?.id, args: ['--settings', settingsFor(settings, resume), ...args, ...(text ? ['--', text] : [])] }),
@@ -148,7 +159,7 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, beginMs = 6
       }
     },
     left(id) { return shown.has(id) ? leave(id) : Promise.resolve() },
-    status: (id, pane) => shown.has(id) ? agentStatus(store.seat(id), pane) : null,
+    status: (id, pane) => shown.has(id) ? agentStatus(store.seat(id), pane, runs(id)) : null,
     close() {
       if (closed) return
       closed = true

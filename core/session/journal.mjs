@@ -4,6 +4,7 @@ import { itemKey, mutation } from './lib/session-lib.generated.mjs'
 import { createWrites } from './write.mjs'
 import { createAnswers } from './answers.mjs'
 import { modeName,pickOf } from '../agent/options.mjs'
+import { runsAfter,runsSince,saidRuns } from '../agent/runs.mjs'
 import { createReads,unavailable } from './read.mjs'
 import { createSteps } from './steps.mjs'
 import { createPrompts } from './prompts.mjs'
@@ -70,6 +71,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
   function reduce(s,e,boxes) {
     const at = e.at, p = e.payload, key = k => keyOf(s.seat,e.id,k)
     helpersChanged(s,helperEvent(s.helpers ??= {},e,s.file?.path))
+    s.runs = runsAfter(s.runs,e)
     if (e.disposition === 'followup_submit') s.follow = {pid:e.promptId,turn:s.parent}
     if (steps.observe(s,e)) return
     steps.onStop(s,e)
@@ -226,6 +228,8 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
         }
         s.host = host; s.seat = seat.id; s.fence = nextFence(); store.change(s,'frame','',null)
       }
+      // A conversation written down before this was kept: what its seat has already told is read once more.
+      s.runs ??= runsSince((after,n) => driver.eventsAfter(seat.id,after,n),{},pos?.last ?? 0).runs
       const boxes = driver.outbox(seat.id), held = drain(s,seat.id,boxes,gone(seat))
       if (gone(seat)) { lost(s,seat.updatedAt,GONE); helpersChanged(s,settleHelpers(s.helpers ??= {},seat.updatedAt)); steps.closeAll(s,seat.updatedAt); endTurn(s,'unverifiable',seat.updatedAt) }
       commands(s,boxes) // before the card that says what one of them opened
@@ -291,10 +295,13 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
   function options({sessionId}) {
     available(); const seat = seatFor(sessionId)
     if (!seat && !readable(sessionId)) throw unavailable()
-    const picked = permissionOf(sessionId)
+    const picked = permissionOf(sessionId), mode = picked && seat?.permissionMode ? pickOf(seat.permissionMode) : null
     return {models:[],modelsKnown:false,acceptsImages:!!attachments,current:{acceptedInputSources:{},...(seat?.model ? {reportedModel:seat.model} : {}),
+      runs:saidRuns(store.get(sessionId)?.runs,describeSession?.(sessionId)?.launch) ?? {},
+      // Picked while the CLI was at work: it still runs in the old mode, and is started again when its turn ends.
+      ...(picked?.waits && mode ? {runningPermissionMode:mode,permissionModeWaits:true} : {}),
       // Nothing picked means the person's own settings decide; then what the CLI reports is what it says.
-      ...(picked ? {permissionMode:picked.mode ?? 'own',...(seat?.permissionMode ? {reportedPermissionMode:pickOf(seat.permissionMode)} : {})} : {})}}
+      ...(picked ? {permissionMode:picked.mode ?? 'own',...(mode ? {reportedPermissionMode:mode} : {})} : {})}}
   }
   // The page asks who holds a chat before it wakes anything in that workspace. The host does, also
   // while the CLI is not running; a session it does not know is refused.

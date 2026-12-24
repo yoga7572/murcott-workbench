@@ -28,6 +28,7 @@ export function useNativeChatComposerCatalog(
   const compactInstructions = structuredTransport?.compactInstructions
   const interactionModeSupported =
     structuredTransport?.optionSnapshot.some((entry) => entry.id === 'interactionMode') === true
+  const started = structuredTransport?.optionsSurface.running !== undefined
   const accountUsage = structuredTransport?.accountUsage !== undefined
   const mcpPanel = structuredTransport?.mcpPanel !== undefined
   const fork = structuredTransport?.fork !== undefined
@@ -43,7 +44,7 @@ export function useNativeChatComposerCatalog(
         interactionModeSupported,
         mcpPanel,
         menuAgent
-      }),
+      }).filter(({ name }) => !started || (name !== 'model' && name !== 'effort')),
       accountUsage,
       fork
     )
@@ -60,7 +61,8 @@ export function useNativeChatComposerCatalog(
     reported,
     structured,
     interactionModeSupported,
-    mcpPanel
+    mcpPanel,
+    started
   ])
   const sessionSkills = useMemo(
     () => nativeChatSessionSkills(menuAgent, reported),

@@ -16,8 +16,18 @@ export default defineConfig({
       'src/renderer/src/lib/files/os-open/this-computer-host.spec.ts',
       'src/renderer/src/components/status-bar/DemoDataStatusSegment.spec.tsx',
       'src/renderer/src/components/native-chat/prompts/NativeChatResolutionReceipt.terminal.spec.tsx',
+      'src/renderer/src/components/native-chat/prompts/NativeChatApprovalCard.preview.spec.tsx',
+      'src/renderer/src/components/native-chat/prompts/NativeChatApprovalCard.spec.tsx',
       'src/shared/agent-status/presentation/agent-tool-preview.spec.ts',
-      'src/renderer/src/components/bots/use-bot-now.terminal.spec.ts'
+      'src/renderer/src/components/bots/use-bot-now.terminal.spec.ts',
+      'src/renderer/src/components/native-chat/session/options/controls/NativeChatRunningOptionsLabel.spec.tsx',
+      'src/renderer/src/components/native-chat/session/options/controls/NativeChatPermissionModePicker.after-turn.spec.tsx',
+      'src/renderer/src/components/native-chat/composer/submit/native-chat-reply-send.spec.tsx',
+      'src/renderer/src/components/native-chat/conversation/slots/native-chat-usage-limit-notice-row.spec.tsx',
+      'src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor.spec.ts',
+      'src/shared/agent-session/view/structured-agent-session-composer.spec.ts',
+      'src/shared/native-chat/input/session-options/native-chat-session-option-values-without-model.spec.ts',
+      'src/shared/native-chat/input/session-options/native-chat-status-session-options.spec.ts'
     ],
     testTimeout: 60_000,
     hookTimeout: 60_000

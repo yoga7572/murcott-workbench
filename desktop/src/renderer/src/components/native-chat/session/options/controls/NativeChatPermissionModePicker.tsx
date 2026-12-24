@@ -99,7 +99,10 @@ export type NativeChatPermissionModePickerProps = {
   currentLabel?: string
   /** `icon` is the composer pill: the mode's neutral icon alone, named by its tooltip. */
   appearance?: 'icon' | 'compact' | 'form'
+  /** The mode the agent runs in now, while `current` is picked and not yet in force. */
   activeValue?: string
+  /** `current` comes into force when the running turn ends. */
+  appliesAfterTurn?: boolean
   onSelect: (mode: AgentChatPermissionMode) => void
   /** A first choice that sets no mode; shown as current while `current` is absent. */
   inherit?: { label: string; description: string; onSelect: () => void }
@@ -117,7 +120,8 @@ function NativeChatPermissionModePickerInner({
   currentLabel,
   appearance = 'compact',
   inherit,
-  activeValue
+  activeValue,
+  appliesAfterTurn = false
 }: NativeChatPermissionModePickerProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -147,16 +151,32 @@ function NativeChatPermissionModePickerInner({
     : activeValue === 'own'
       ? ownSettings
       : null
-  const label = activeLabel
-    ? t(
-        'components.native-chat.composer.permissionAppliesNextMessage',
-        '{{saved}} applies to your next message; currently using {{active}}',
-        { saved: selectedLabel, active: activeLabel }
-      )
-    : selectedLabel
+  // Said beside the icon and not only on hover: the turn goes on in the mode before.
+  // What Own reports is still the mode before, so the pick goes by the settings' name.
+  const picked = own ? ownSettings : selectedLabel
+  const afterTurn = appliesAfterTurn
+    ? t('components.native-chat.composer.permissionAfterTurn', 'After this turn: {{saved}}', {
+        saved: picked
+      })
+    : null
+  const label = afterTurn
+    ? activeLabel
+      ? t(
+          'components.native-chat.composer.permissionAfterTurnNow',
+          '{{saved}} applies when this turn ends; currently using {{active}}',
+          { saved: picked, active: activeLabel }
+        )
+      : afterTurn
+    : activeLabel
+      ? t(
+          'components.native-chat.composer.permissionAppliesNextMessage',
+          '{{saved}} applies to your next message; currently using {{active}}',
+          { saved: selectedLabel, active: activeLabel }
+        )
+      : selectedLabel
   // A reported mode is not an explicit pick, so its tooltip and name say where it comes from.
   const described =
-    own && !activeLabel && (shown !== current || ownPlan)
+    own && !activeLabel && !afterTurn && (shown !== current || ownPlan)
       ? t(
           'components.native-chat.composer.permissionFromAgentSettings',
           '{{mode}}, from {{agent}} settings',
@@ -166,7 +186,7 @@ function NativeChatPermissionModePickerInner({
   const hint = nativeChatPermissionSettingsHint({
     current,
     reported,
-    deferred: activeLabel !== null
+    deferred: activeLabel !== null || afterTurn !== null
   })
   const hintLabel =
     hint === 'unnamed-report'
@@ -184,9 +204,13 @@ function NativeChatPermissionModePickerInner({
         : null
   // The icon-only pill shows no name, so its tooltip always names the mode before any hint.
   const iconOnly = appearance === 'icon'
-  const TriggerIcon = isAgentChatPermissionMode(shown)
-    ? NATIVE_CHAT_PERMISSION_MODE_ICONS[shown]
-    : Icon
+  // It shows what the agent runs in: a pick is not in force before the agent has taken it over.
+  const inForce = activeValue ?? shown
+  const TriggerIcon = isAgentChatPermissionMode(inForce)
+    ? NATIVE_CHAT_PERMISSION_MODE_ICONS[inForce]
+    : inForce === 'plan'
+      ? PencilRuler
+      : Icon
   return (
     <DropdownMenu>
       <Tooltip>
@@ -195,7 +219,7 @@ function NativeChatPermissionModePickerInner({
             <Button
               type="button"
               variant={appearance === 'form' ? 'outline' : 'ghost'}
-              size={iconOnly ? 'icon-sm' : 'xs'}
+              size={iconOnly && !afterTurn ? 'icon-sm' : 'xs'}
               aria-label={
                 // An unrecognized value falls back to the title, which must not be said twice.
                 described === title
@@ -212,13 +236,16 @@ function NativeChatPermissionModePickerInner({
               className={
                 appearance === 'form'
                   ? 'h-8 w-64 max-w-full justify-between'
-                  : iconOnly
+                  : iconOnly && !afterTurn
                     ? 'size-7 pointer-coarse:size-11'
                     : 'min-w-0 shrink'
               }
             >
               {iconOnly ? (
-                <TriggerIcon className="size-3.5 shrink-0" aria-hidden />
+                <>
+                  <TriggerIcon className="size-3.5 shrink-0" aria-hidden />
+                  {afterTurn ? <span className="max-w-56 truncate">{afterTurn}</span> : null}
+                </>
               ) : isAgentChatPermissionMode(shown) ? (
                 <NativeChatPermissionModeName mode={shown} label={label} truncate />
               ) : (
@@ -322,6 +349,7 @@ export function NativeChatComposerPermissionPicker({
       activeValue={
         !switchAgent && descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined
       }
+      appliesAfterTurn={!switchAgent && descriptor.appliesAfterTurn === true}
       agent={switchSupport ? switchAgent : (agent ?? descriptor.kind.settingsAgent ?? null)}
       disabled={!descriptor.settable}
       onSelect={(mode) => {

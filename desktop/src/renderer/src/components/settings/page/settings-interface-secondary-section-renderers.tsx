@@ -108,10 +108,10 @@ export function renderInputSettingsSection(
 export function renderNotificationsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
-): React.JSX.Element | null {
+): React.JSX.Element {
   const { model, navigation, view } = context
   const serverName = getSettingsHostServerName(model, t)
-  return model.showDesktopOnlySettings ? (
+  return (
     <SettingsSection
       id="notifications"
       title={t('auto.components.settings.Settings.9907545fa3', 'Notifications')}
@@ -137,7 +137,7 @@ export function renderNotificationsSettingsSection(
         <NotificationsPane settings={model.settings} updateSettings={model.updateSettings} />
       )}
     </SettingsSection>
-  ) : null
+  )
 }
 
 export function renderShortcutsSettingsSection(

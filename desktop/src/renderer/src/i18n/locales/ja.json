@@ -22533,7 +22533,6 @@
         "runLiveAgent_other": "{{count}} 個の Agent を実行中",
         "runLivePlan_other": "計画を {{count}} 回更新中",
         "runLiveTool_other": "{{count}} 個のツールを使用中",
-        "openCurrentFile": "{{action}} (現在のバージョン)",
         "runRead_one": "{{count}} 個のファイルを読み取りました",
         "runSearch_one": "{{count}} 回検索しました",
         "runListFiles_one": "{{count}} 個のディレクトリを一覧表示しました",

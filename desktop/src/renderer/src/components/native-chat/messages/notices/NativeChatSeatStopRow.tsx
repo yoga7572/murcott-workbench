@@ -10,11 +10,23 @@ import { useNativeChatMurcottStopView } from './native-chat-murcott-stop-context
 
 type SeatStop = NonNullable<NativeChatTextBlock['seatStop']>
 
+/** No turn failed, so there are no words of the CLI's to show; the terminal has the rest. */
+const AT_TERMINAL = {
+  Icon: AlertTriangle,
+  tone: 'text-chat-warning',
+  atTerminal: true
+} as const
+
 function seatStopLook(
   stop: SeatStop,
   t: Translate,
   locale: string
-): { Icon: React.ComponentType<{ className?: string }>; tone: string; text: string } {
+): {
+  Icon: React.ComponentType<{ className?: string }>
+  tone: string
+  text: string
+  atTerminal?: true
+} {
   switch (stop.kind) {
     case 'usage':
       return {
@@ -50,6 +62,46 @@ function seatStopLook(
           'An error ended this turn before it was finished.'
         )
       }
+    case 'screen':
+      return {
+        ...AT_TERMINAL,
+        text: t(
+          'components.native-chat.seatStop.screen',
+          'This command opened a screen in the terminal tab. Read it and close it there, then take messages again.'
+        )
+      }
+    case 'unconfirmed':
+      return {
+        ...AT_TERMINAL,
+        text: t(
+          'components.native-chat.seatStop.unconfirmed',
+          'It is not clear whether the last message reached the CLI. Check the terminal tab, then take messages again. That message is not sent again.'
+        )
+      }
+    case 'replaced':
+      return {
+        ...AT_TERMINAL,
+        text: t(
+          'components.native-chat.seatStop.replaced',
+          'The CLI went over to another conversation, so what became of the last message is not known. What you say after taking messages again goes to the new one.'
+        )
+      }
+    case 'look':
+      return {
+        ...AT_TERMINAL,
+        text: t(
+          'components.native-chat.seatStop.look',
+          'This seat has stopped. Check the terminal tab, then take messages again.'
+        )
+      }
+    case 'unreadable':
+      return {
+        ...AT_TERMINAL,
+        text: t(
+          'components.native-chat.seatStop.unreadable',
+          'Part of the record of this conversation could not be read. What is in the terminal is not affected.'
+        )
+      }
     default:
       return {
         Icon: AlertTriangle,
@@ -68,7 +120,7 @@ export function NativeChatSeatStopRow({
   messageId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { Icon, tone, text } = seatStopLook(stop, t, useIntlLocale())
+  const { Icon, tone, text, atTerminal } = seatStopLook(stop, t, useIntlLocale())
   const { takeAgain } = useNativeChatMurcottStopView()
   const [press, setPress] = useState<'idle' | 'asked' | 'failed'>('idle')
   const { itemId } = stop
@@ -90,13 +142,15 @@ export function NativeChatSeatStopRow({
         </span>
         <div className="min-w-0 flex-1 space-y-1">
           <p className={tone}>{text}</p>
-          <p className="whitespace-pre-wrap text-chat-foreground-faint [overflow-wrap:anywhere]">
-            {stop.reason
-              ? t('components.native-chat.seatStop.reason', 'The CLI said: {{reason}}', {
-                  reason: stop.reason
-                })
-              : t('components.native-chat.seatStop.noReason', 'The CLI gave no reason.')}
-          </p>
+          {atTerminal ? null : (
+            <p className="whitespace-pre-wrap text-chat-foreground-faint [overflow-wrap:anywhere]">
+              {stop.reason
+                ? t('components.native-chat.seatStop.reason', 'The CLI said: {{reason}}', {
+                    reason: stop.reason
+                  })
+                : t('components.native-chat.seatStop.noReason', 'The CLI gave no reason.')}
+            </p>
+          )}
           {stop.oldTabKept ? (
             <p>
               {t(

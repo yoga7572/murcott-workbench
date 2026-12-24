@@ -78,7 +78,7 @@ test('a CLI that is gone is started again in place: going on with the conversati
   await hook('SessionStart'); await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'p' })
   await hook('StopFailure', { prompt_id: 'p', error: 'server_error' }); await hook('SessionEnd', { reason: 'other' })
   assert.equal(x.chats.chatOf(sessionId).live(), false)
-  await x.chats.chatOf(sessionId).reopen({ inPlace: true })
+  await x.chats.chatOf(sessionId).reopen()
   assert.equal(x.started.length, 2); assert.match(flags(1), new RegExp(conversation))
   assert.notEqual(x.chats.seatOf(sessionId), seat); assert.deepEqual(terminals(), [x.chats.seatOf(sessionId)])
 })

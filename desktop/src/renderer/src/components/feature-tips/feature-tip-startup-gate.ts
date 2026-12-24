@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 import {
   getCompletedFeatureTipIds,
   getOrderedUnseenFeatureTips,
@@ -79,7 +80,7 @@ export function getPendingFeatureTips(args: {
         !botsTipAudience(args.settings, args.webClient, args.botsEnabled) || args.hasBot !== false,
       featureInteractions: args.featureInteractions
     })
-  })
+  }).filter((tip) => isBuilt(`tip.${tip.id}`))
 }
 
 export function getFeatureTipsAppOpenDecision(args: {

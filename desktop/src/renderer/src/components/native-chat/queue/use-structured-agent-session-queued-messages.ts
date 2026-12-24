@@ -20,6 +20,7 @@ import {
   headSendableQueuedMessageCard,
   projectQueuedMessageCards
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { useShownQueueCards } from './use-shown-queue-cards'
 import { useStructuredAgentSessionWaitingAgentMail } from './use-structured-agent-session-waiting-agent-mail'
 import {
   alreadySentQueuedMessageNotice,
@@ -70,6 +71,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   chatAgent?: string
   nextWhileMonitoring?: string | null
   steerInterrupts: boolean
+  /** The host types a card only into an agent at rest, in its order: no card offers a send of its own. */
+  typesAtRest?: boolean
   stopping: boolean
   /** The pane draws a transcript, where other agents' waiting mail is drawn. */
   transcriptShown: boolean
@@ -83,14 +86,13 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 }) {
   const { composerScopeKey, enabled, hasPendingPrompt, mutate, submissions } = args
   const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
-  const { chatAgent, nextWhileMonitoring } = args
+  const { chatAgent, nextWhileMonitoring, sending = NO_SENDS } = args
   const { sessionId } = args.editTransport
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
   const queuePaused = queuePause !== null
-  const sending = args.sending ?? NO_SENDS
 
-  const allCards = useMemo(
+  const projected = useMemo(
     () => [
       ...projectQueuedMessageCards(queuedMessages, submissions, {
         // A command or cross-agent card offers no send while the agent works.
@@ -112,6 +114,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     ],
     [chatAgent, nextWhileMonitoring, isWorking, sending, queuePaused, queuedMessages, submissions]
   )
+  const allCards = useShownQueueCards(projected, args.typesAtRest === true)
   const editing = useStructuredAgentSessionQueuedEdit({
     transport: args.editTransport,
     messages: queuedMessages,

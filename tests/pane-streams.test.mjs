@@ -161,3 +161,14 @@ test('viewport is geometry only; unknown metadata cannot replace negotiated slot
   await r.json(Op.Ack,{bytes:1},7)
   assert.deepEqual(io.credits,[1])
 })
+
+test('a terminal that is over is said by one name, not in the backend\'s own words; any other failure as it was', async () => {
+  const refusal = kind => Object.assign(new Error('the Core refused (' + kind + '): t1 has finished'), { kind })
+  for (const [kind, said] of [['finished', 'terminal_has_ended'], ['not_found', 'terminal_has_ended'], ['denied', refusal('denied').message]]) {
+    const r = await rig()
+    r.t.attach = async () => { throw refusal(kind) }
+    await r.sub()
+    assert.deepEqual(r.events.filter(e => e.type === 'error').map(e => e.message), [said])
+    assert.equal(r.events.find(f => f.opcode === Op.Error).payload.toString(), said)
+  }
+})

@@ -26,7 +26,7 @@ import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/life
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 const ASK_STATUSES: ReadonlySet<string> = new Set(['waiting', 'blocked', 'permission'])
-const OUTCOME_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'unconfirmed'])
+const OUTCOME_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'limited', 'unconfirmed'])
 
 export type ActivityInboxKind = 'ask' | 'outcome'
 
@@ -95,6 +95,10 @@ function paneAttention(
   // A failed main agent outranks its still-live row: the list shows it as a Failed outcome.
   if (mark === 'failed') {
     return unread && (live !== null || isHistoricalActivityState(entry.state)) ? 'failed' : null
+  }
+  // A usage limit passes by itself: it is news like a finish, and nothing for you to fix.
+  if (mark === 'limited') {
+    return unread ? 'outcome' : null
   }
   if (live === 'waiting' || live === 'blocked') {
     // An agent blocked on you is a to-do: it lights the dot until it is answered, read or not.

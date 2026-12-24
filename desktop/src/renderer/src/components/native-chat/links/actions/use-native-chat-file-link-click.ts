@@ -15,6 +15,11 @@ import { useAppStore } from '../../../../store/index'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { resolveNativeChatFileLink } from './native-chat-file-link'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
+import {
+  openNativeChatFileGitDiff,
+  readNativeChatFileGitChange,
+  type NativeChatFileGitChange
+} from './native-chat-file-git-diff'
 import { nativeChatPlainLinkClickBehavior } from './native-chat-link-click-behavior'
 import {
   showFileLinkUnresolvedToast,
@@ -42,6 +47,10 @@ export type NativeChatFileOpener = {
   destinationFor: (href: string) => ExplicitFileOpenDestination
   /** Opens at exactly `destination`, ignoring link-click settings; a browser failure toasts, never the editor. */
   open: (href: string, options: { destination: ExplicitFileOpenDestination }) => void
+  /** What git now says of the file. Rejects when git cannot be asked. */
+  gitChange: (href: string) => Promise<NativeChatFileGitChange>
+  /** Opens the uncommitted change in the diff tab. */
+  openGitDiff: (change: Extract<NativeChatFileGitChange, { kind: 'changed' }>) => void
 }
 
 export function nativeChatExplicitFileDestination(
@@ -78,7 +87,13 @@ function createNativeChatExplicitFileOpener(
         : 'editor'
     },
     open: (href, { destination }) =>
-      openNativeChatFileHref(href, context, { explicitDestination: destination })
+      openNativeChatFileHref(href, context, { explicitDestination: destination }),
+    gitChange: (href) =>
+      readNativeChatFileGitChange(
+        resolveNativeChatFileLink(href, context)?.absolutePath ?? null,
+        context
+      ),
+    openGitDiff: (change) => openNativeChatFileGitDiff(change, context)
   }
 }
 

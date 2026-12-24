@@ -30,7 +30,7 @@ const STRAY = 'stray:'
 const given = title => typeof title === 'string' && title.replace(/\p{Cc}+/gu, ' ').trim().slice(0, 512) || null
 
 export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids = randomUUID, clock = Date.now, agents = null,
-  processes = async () => null, nameOf = () => null }) {
+  processes = async () => null, nameOf = () => null, launchDefaults = null, shell = () => null }) {
   const db = new DatabaseSync(path)
   const watchers = new Set()
   const opening = new Map()
@@ -244,7 +244,9 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     const there = (await stat(last.cwd).catch(() => null))?.isDirectory()
     try {
       const { tab, frameSeq } = await begun(key, () => createOne({ worktree, title: last.title, ...(last.agent ? { agent: last.agent } : {}) }, {
-        ...(there ? { cwd: last.cwd } : {}), ...(last.seat ? { start: { after: last.seat } } : {}),
+        ...(there ? { cwd: last.cwd } : {}),
+        // The person's own tab again (`remember` keeps no other), so the settings hold for it too.
+        ...(last.seat ? { start: { ...launchDefaults?.(last.agent), after: last.seat } } : {}),
         then: (b, parent) => {
           if (last.props) b.props = { ...b.props, [parent]: last.props }
           const now = grouped(b)
@@ -366,7 +368,9 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     const cwd = at ?? await resolveCwd(key), parent = ids(), leaf = ids()
     const create = ({ labels, ...launch } = {}) => terminals.create({ cwd, cols: 80, rows: 24, ...launch,
       labels: { worktree: key, parentTabId: parent, leafId: leaf, ...labels } })
-    const { handle } = await (agent ? agents.launch({ ...start, id: parent, agent, prompt: params.agentPrompt }, create) : create(run))
+    // Opened by the person without picking anything: the settings say how. Whoever gives `start` picks for itself.
+    const picked = start ?? (agent ? launchDefaults?.(agent) : null), argv = agent || run ? null : shell()
+    const { handle } = await (agent ? agents.launch({ ...picked, id: parent, agent, prompt: params.agentPrompt }, create) : create(run ?? (argv ? { argv } : {})))
     if (typeof handle !== 'string' || !handle) throw fault('invalid_terminal_handle')
     const pty = key + '@@' + ids(), inc = ids()
     const p = { parent, leaf, pty, inc, handle, ...(agent ? { agent } : {}), public: 'term_' + ids(), cwd,
@@ -404,8 +408,8 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     // Where the person is now, as far as the backend can tell; else where that terminal started.
     const here = (await Promise.resolve(terminals.inspect?.(from.handle)).catch(() => null))?.foreground?.cwd
     const cwd = typeof here === 'string' && isAbsolute(here) && (await stat(here).catch(() => null))?.isDirectory() ? here : from.cwd
-    const leaf = ids()
-    const { handle } = await terminals.create({ cwd, cols: size?.cols ?? 80, rows: size?.rows ?? 24,
+    const leaf = ids(), argv = shell()
+    const { handle } = await terminals.create({ cwd, ...(argv ? { argv } : {}), cols: size?.cols ?? 80, rows: size?.rows ?? 24,
       labels: { worktree: key, parentTabId: from.parent, leafId: leaf } })
     if (typeof handle !== 'string' || !handle) throw fault('invalid_terminal_handle')
     const p = { parent: from.parent, leaf, pty: key + '@@' + ids(), inc: ids(), handle, public: 'term_' + ids(), cwd }

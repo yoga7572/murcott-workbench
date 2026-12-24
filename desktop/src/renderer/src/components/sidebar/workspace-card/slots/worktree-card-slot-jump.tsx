@@ -2,6 +2,7 @@ import { useIntlLocale } from '@/i18n/use-translate'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import React, { useCallback, useState } from 'react'
 import { Activity, CircleX } from 'lucide-react'
+import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
@@ -38,6 +39,8 @@ export function SlotKindGlyph({
       return <AgentQuestionIcon className="size-2.5 shrink-0" />
     case 'failed':
       return <CircleX className="size-2.5 shrink-0 text-destructive" aria-hidden />
+    case 'limited':
+      return <GaugeMaxIcon className="size-2.5 shrink-0 text-status-warning" />
     case 'working':
       return monitoring ? (
         <Activity

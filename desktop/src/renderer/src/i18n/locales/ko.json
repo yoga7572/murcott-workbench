@@ -22555,8 +22555,7 @@
         "runBrowser_one": "브라우저 {{count}}번 사용함",
         "runPlan_one": "계획 {{count}}번 업데이트함",
         "runLiveBrowser_one": "브라우저 {{count}}번 사용하는 중",
-        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중",
-        "openCurrentFile": "{{action}} (현재 버전)"
+        "runLivePlan_one": "계획 {{count}}번 업데이트하는 중"
       },
       "status": {
         "responding": "에이전트가 응답 중",

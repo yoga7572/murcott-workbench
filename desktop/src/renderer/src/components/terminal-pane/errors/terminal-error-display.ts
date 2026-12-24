@@ -46,6 +46,9 @@ const PANE_OWNER_CHANGED_MARKER = 'terminal_pane_owner_changed'
 // Keep the English transport literal as a wire marker; localize it here with the surrounding banner.
 const REMOTE_TERMINAL_CLOSED_MARKER = 'Remote terminal was closed.'
 
+// The host's name for a terminal that is over (ENDED in core/pane/streams.mjs).
+const TERMINAL_ENDED_MARKER = 'terminal_has_ended'
+
 // Why: a lone /g regex carries lastIndex across .test() calls, so each token gets a stateless test form and a /g replace form.
 function tokenPattern(source: string): { match: RegExp; replaceAll: RegExp } {
   return { match: new RegExp(source), replaceAll: new RegExp(source, 'g') }
@@ -129,6 +132,11 @@ export function isExplainedTerminalError(error: string): boolean {
 /** The host no longer has this pane's terminal, so nothing can come back into it. */
 export function isRemoteTerminalClosedError(error: string): boolean {
   return error.includes(REMOTE_TERMINAL_CLOSED_MARKER)
+}
+
+/** The terminal behind this pane is over: something that ends, not something that went wrong. */
+export function isTerminalEndedError(error: string): boolean {
+  return error.split('\n').some((line) => line.includes(TERMINAL_ENDED_MARKER))
 }
 
 export function isPaneOwnerUnverifiedError(error: string): boolean {

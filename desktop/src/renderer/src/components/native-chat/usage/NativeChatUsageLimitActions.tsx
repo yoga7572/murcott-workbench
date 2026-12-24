@@ -44,6 +44,7 @@ import {
   useNativeChatUsageLimitActions,
   type UsageLimitActions
 } from './native-chat-usage-limit-actions-context'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export { UsageLimitActionsContext, useNativeChatUsageLimitActions, type UsageLimitActions }
 
@@ -146,6 +147,7 @@ export function NativeChatUsageLimitActionsProvider({
   const chatNaming = useStructuredChatTabNaming(chatTab)
   const request = prepared?.key === intentKey ? prepared.request : null
   const canHandOff =
+    isBuilt('agent.handOff') &&
     hasUsageLimitStop &&
     pane.isVisible &&
     recovery.epoch &&
@@ -301,7 +303,7 @@ export function NativeChatUsageLimitActionsProvider({
       showAutoSwitchLabel: pane.agent === 'codex',
       disabled,
       preparing: handOffPreparing,
-      ...(canHandOff || (loading && isTuiAgent(pane.agent))
+      ...(canHandOff || (isBuilt('agent.handOff') && loading && isTuiAgent(pane.agent))
         ? {
             handOff: () => {
               void openHandOff()

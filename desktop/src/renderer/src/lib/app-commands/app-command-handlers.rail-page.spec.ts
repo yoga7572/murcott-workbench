@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { APP_RAIL_DESTINATION_IDS } from '@/components/app-rail/app-rail-layout'
 import { getDefaultSettings } from '../../../../shared/murcott-profiles/constants'
 import { createAppCommandHandlers, type AppShortcutState } from './app-command-handlers'
+
+// The parts are tested whole here, also those this version does not show yet.
+vi.mock('../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
 
 // Invariant: with the rail on, a rail page hides the workspace list, so the list commands must first return to
 // Workspaces with the list showing, writing nothing else, and only then act. A board-open event that fires while the

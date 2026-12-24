@@ -122,6 +122,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const queue = {
     capability: queueCapability,
     followUpsQueue: queueFollowUps || options.sessionSupport.steerInterrupts,
+    typesAtRest: options.sessionSupport.typesAtRest,
     isWorking,
     stopping: stopControl.stopping,
     session: transportState,
@@ -217,7 +218,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     chatAgent: agent,
-    steerInterrupts: options.sessionSupport.steerInterrupts,
+    ...options.sessionSupport,
     stopping: stopControl.stopping,
     transcriptShown: messages.length > 0,
     // Hidden from the transcript, a queue send on its way reads as sending among the cards.
@@ -237,7 +238,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     rewind,
     conversationCommands: options.conversationCommands,
     accountUsage: options.accountUsage,
-    compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
       agentName,
       pending: commandPending,

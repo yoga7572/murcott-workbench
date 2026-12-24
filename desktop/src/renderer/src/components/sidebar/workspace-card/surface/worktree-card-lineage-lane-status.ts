@@ -5,13 +5,15 @@ import type { SlotException } from '../slots/worktree-card-slot-signal'
 const LANE_URGENCY: Partial<Record<WorktreeStatus, number>> = {
   permission: 0,
   failed: 1,
-  working: 2,
-  monitoring: 3,
-  unconfirmed: 4,
-  interrupted: 5
+  limited: 2,
+  working: 3,
+  monitoring: 4,
+  unconfirmed: 5,
+  interrupted: 6
 }
 
-/** The lane status collapsed descendants would claim: needs you, then failed, then working. */
+/** The lane status collapsed descendants would claim: needs you, then failed, then a usage
+ *  limit, then working. */
 export function lineageLaneStatus(exceptions: readonly SlotException[]): WorktreeStatus | null {
   let best: WorktreeStatus | null = null
   for (const exception of exceptions) {
@@ -20,11 +22,13 @@ export function lineageLaneStatus(exceptions: readonly SlotException[]): Worktre
         ? 'permission'
         : exception.kind === 'failed'
           ? 'failed'
-          : exception.kind === 'working'
-            ? exception.monitoring
-              ? 'monitoring'
-              : 'working'
-            : null
+          : exception.kind === 'limited'
+            ? 'limited'
+            : exception.kind === 'working'
+              ? exception.monitoring
+                ? 'monitoring'
+                : 'working'
+              : null
     if (status && (best === null || LANE_URGENCY[status]! < LANE_URGENCY[best]!)) {
       best = status
     }

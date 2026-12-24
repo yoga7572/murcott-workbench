@@ -29,6 +29,7 @@ import type {
   AgentJournalToolCallState
 } from '../agent-session/journal/agent-session-journal-types'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
+import type { NativeChatEditPatch } from './tools/native-chat-edit-patch'
 import type { NativeChatToolCallBlockMetadata } from './tools/native-chat-tool-identity'
 import type {
   AgentJournalAutomationSavedItem,
@@ -45,6 +46,8 @@ import type { PersonTypist } from '../agent-session/journal/agent-journal-typed-
 import type { BotItemNoteItem, BotItemNoteView } from '../bots/bot-item-note'
 import type { BotContextNote } from '../bots/bot-context-note'
 import type { AutomationResultNote } from '../bots/bot-automation-result-note'
+
+export type { NativeChatEditPatch, NativeChatEditPatchHunk } from './tools/native-chat-edit-patch'
 
 export const NATIVE_CHAT_SOURCES = ['transcript', 'hook', 'scrape'] as const
 export type NativeChatSource = (typeof NATIVE_CHAT_SOURCES)[number]
@@ -112,22 +115,6 @@ export type NativeChatToolCallBlock = NativeChatToolCallBlockMetadata & {
   state?: AgentJournalToolCallState
   /** See the journal tool-call item: read with `state` through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
-}
-
-/** One resolved hunk from a provider's edit result, carrying true file ranges. */
-export type NativeChatEditPatchHunk = {
-  oldStart: number
-  oldLines: number
-  newStart: number
-  newLines: number
-  /** Signed unified rows, as the provider emitted them. */
-  lines: string[]
-}
-
-/** Provider-resolved file hunks: Claude attaches them to results; Codex resolves ranges in its patch before sending. */
-export type NativeChatEditPatch = {
-  filePath?: string
-  hunks: NativeChatEditPatchHunk[]
 }
 
 /** The result returned to the agent for a prior tool call. */

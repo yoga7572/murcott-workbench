@@ -42,6 +42,7 @@ import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCom
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyMurcottIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyMurcottSessionIdMenuItem'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 type TerminalContextMenuProps = {
   open: boolean
@@ -256,10 +257,12 @@ function TerminalContextMenuItems({
       {canContinueAgentSessionInNewSession ? (
         <AgentSessionContinuationMenuItem onSelect={onContinueAgentSessionInNewSession} />
       ) : null}
-      <DropdownMenuItem onSelect={onForkAgentSession}>
-        <GitFork />
-        {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}
-      </DropdownMenuItem>
+      {isBuilt('agent.fork') ? (
+        <DropdownMenuItem onSelect={onForkAgentSession}>
+          <GitFork />
+          {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}
+        </DropdownMenuItem>
+      ) : null}
       <AgentSessionContextCopyMenuItem onSelect={onCopyAgentSessionContext} />
       {canToggleNativeChat ? (
         <DropdownMenuItem onSelect={onToggleNativeChat}>

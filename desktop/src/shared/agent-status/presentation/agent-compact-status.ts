@@ -6,7 +6,7 @@ import {
 } from '../../program-status/presentation'
 import { agentNoUpdateLabel, type AgentRowState } from './agent-row-decay-state'
 import { formatAgentToolPreview } from './agent-row-tool-preview'
-import { agentVerdictStatusLine } from './agent-verdict-status-line'
+import { agentVerdictStatusLine, type AgentVerdictLineLabels } from './agent-verdict-status-line'
 
 export type CompactAgentStatusEntry = Parameters<typeof agentVerdictStatusLine>[0] &
   Parameters<typeof formatAgentToolPreview>[0] &
@@ -20,8 +20,12 @@ export function compactAgentStatusLine(args: {
   state: AgentRowState
   presentation: ProgramStatusPresentation
   now: number
-  /** Without `noUpdate` the silence line reads in English, as mobile shows it. */
-  labels: { stopping: string; monitoring: string; noUpdate?: typeof agentNoUpdateLabel }
+  /** Without `noUpdate`, `failed` and `limited` those lines read in English, as mobile shows them. */
+  labels: AgentVerdictLineLabels & {
+    stopping: string
+    monitoring: string
+    noUpdate?: typeof agentNoUpdateLabel
+  }
   lastAssistantMessage?: string
 }): string | null {
   const { entry, state, presentation } = args
@@ -29,7 +33,7 @@ export function compactAgentStatusLine(args: {
   if (presentation.attention) {
     return programStatusAttentionLine(presentation.attention)
   }
-  const verdictLine = agentVerdictStatusLine(entry)
+  const verdictLine = agentVerdictStatusLine(entry, args.labels)
   if (verdictLine) {
     return verdictLine
   }

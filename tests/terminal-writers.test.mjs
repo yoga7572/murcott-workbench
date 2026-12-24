@@ -31,7 +31,9 @@ const page = sources(PAGE, /\.tsx?$/), shared = sources('desktop/src/shared/', /
 test('host: a terminal is typed into only for sent words, the stop key and the screen itself', () => {
   assert.deepEqual(calls(host, /\bterminal\.(?:send|interrupt)\(|\bfleet\.send\(/g), {
     'core/dispatch/dispatch.mjs': 2, // the earlier app (core/app.mjs), not started by the window
-    'core/seat/driver.mjs': 2, // the outbox; Stop
+    // The outbox: what the person sent, sent again or left waiting and then pressed Resume for, and /clear,
+    // each in the person's own words; and the Stop key.
+    'core/seat/driver.mjs': 2,
     'core/ui/surface.mjs': 1 // the earlier app
   })
   assert.deepEqual(calls(host, /\bio\.write(?:Automatic)?\(/g), {
@@ -43,7 +45,7 @@ test('host: only a sent message goes into the outbox', () => {
   assert.deepEqual(calls(host, /\b(?:driver|seats|store)\.enqueue\(/g), {
     'core/rooms/delivery.mjs': 1, 'core/rooms/seats.mjs': 1, // a message to a group, to each member it is for
     'core/seat/driver.mjs': 1, 'core/seat/rpc.mjs': 1,
-    'core/session/write.mjs': 1 // a message sent from the chat's box
+    'core/session/write.mjs': 1 // the chat's box: Send, or "Send again" on a message in doubt
   })
 })
 test('page: bytes for a terminal leave only from these places', () => {

@@ -1,12 +1,13 @@
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { isTypedClearCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-typed-line'
 import { withNativeChatReplyContext } from '../reply/native-chat-reply-quote'
 import type { NativeChatReplyTarget } from '../reply/native-chat-reply-target'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 
 /** The text a send carries for the picked reply, and that reply when this send uses it. */
 export function addressNativeChatReply(
-  transport: Pick<NativeChatStructuredComposerTransport, 'addressReply'>,
+  transport: Pick<NativeChatStructuredComposerTransport, 'addressReply' | 'typesAtRest'>,
   send: {
     text: string
     target: NativeChatReplyTarget | null
@@ -28,7 +29,7 @@ export function addressNativeChatReply(
   if (body.command && !send.hasAttachments) {
     return { text: body.text, reply: target }
   }
-  return send.command
+  return send.command || (transport.typesAtRest === true && isTypedClearCommand(text))
     ? { text, reply: null }
     : {
         text: withNativeChatReplyContext(body.text, target, formatAgentTypeLabel(send.agent)),

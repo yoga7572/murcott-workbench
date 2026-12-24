@@ -133,6 +133,7 @@ export function useStructuredAgentSessionSends(args: {
         sessionId,
         target,
         onCreated: request?.onCreated,
+        ...(request?.clientMessageId ? { clientMessageId: request.clientMessageId } : {}),
         text,
         attachments,
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),

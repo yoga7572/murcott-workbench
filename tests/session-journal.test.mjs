@@ -78,7 +78,8 @@ test('同一操作只入列一次，重啟仍還原第一次回條；過期畫�
   assert.equal(h.j.send(sendRequest(id,'operation-1',fence,'不同')).refusal.code,'agent_session_operation_conflict')
   await h.x.tick()
   const receipts = () => h.j.history({sessionId:id,direction:'tail'}).page.submissions
-  assert.equal(receipts()[0].dispatchState,'accepted')
+  assert.equal(receipts()[0].dispatchState,'pending','typed is not received'); assert.equal(receipts()[0].handedOverAt,100)
+  await h.hook('UserPromptSubmit',{prompt:'一二三',prompt_id:'p1'}); assert.equal(receipts()[0].dispatchState,'accepted')
   h.j.close(); h.open()
   assert.deepEqual(h.j.send(p),{...result,replayed:true})
   assert.equal(h.j.send(sendRequest(id,'new',fence,'過期')).refusal.code,'agent_session_checkpoint_stale')

@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import { hostedReviewBaseNeedsExactRefSupport } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
 import {
@@ -260,7 +261,10 @@ export function useCreatePullRequestDialogFields({
     imageUploadPending: images.pending,
     imageUploadPendingRef: images.pendingRef,
     onImageUploadPending: images.onPending,
-    aiGenerationEnabled: sourceControlAiActionsVisible && resolvedPullRequestAi?.ok === true,
+    aiGenerationEnabled:
+      isBuilt('ai.pullRequest') &&
+      sourceControlAiActionsVisible &&
+      resolvedPullRequestAi?.ok === true,
     initializedFromEligibility,
     base,
     setBase: setUserBase,

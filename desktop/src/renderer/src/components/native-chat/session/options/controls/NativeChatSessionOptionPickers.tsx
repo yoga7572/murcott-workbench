@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../../../shared/murcott/unbuilt-entries'
 import { memo, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
@@ -371,7 +372,7 @@ function NativeChatSessionOptionPickersInner({
   // Consume requests even without a usable picker so composer remounts cannot reopen them.
   useEffect(() => pickerRequest?.consume(), [pickerRequest])
   const reportedModel = snapshot.find((descriptor) => descriptor.category === 'model')
-  if (!surface || !reportedModel) {
+  if (!isBuilt('chat.modelMenu') || !surface || !reportedModel) {
     return null
   }
   const model = withPendingValue(reportedModel, pending.get(reportedModel.id) ?? null)

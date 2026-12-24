@@ -12,6 +12,7 @@ import {
 import type { Translate } from '@/i18n/use-translate'
 import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import type { ActivityBarItem } from './activity-bar-buttons'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export function getDefaultRightSidebarActivityItems({
   t,
@@ -37,7 +38,7 @@ export function getDefaultRightSidebarActivityItems({
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
 }): ActivityBarItem[] {
-  return [
+  const items: ActivityBarItem[] = [
     {
       id: 'explorer',
       icon: Files,
@@ -144,4 +145,5 @@ export function getDefaultRightSidebarActivityItems({
       remoteHostOnly: true
     }
   ]
+  return items.filter((item) => isBuilt(`panel.${item.id}`))
 }

@@ -67,6 +67,20 @@ it('says what the button does in every language, and promises to send nothing', 
   ])
 })
 
+it('sends the person to the terminal where no turn failed, and gives the CLI no words', () => {
+  for (const [kind, words] of [
+    ['screen', /opened a screen in the terminal tab/],
+    ['unconfirmed', /not clear whether the last message.*not sent again/],
+    ['replaced', /another conversation/],
+    ['look', /Check the terminal tab/]
+  ] as const) {
+    show({ kind, held: true })
+    expect(document.body.textContent).toMatch(words)
+    expect(document.body.textContent).not.toMatch(/The CLI (said|gave)/)
+    expect(button()).not.toBeNull()
+  }
+})
+
 it('says why the old terminal tab was left open', () => {
   show({ kind: 'error', oldTabKept: true })
   expect(document.body.textContent).toMatch(/still running in the old terminal tab/)
@@ -83,4 +97,17 @@ it('offers the button only while the seat waits, and says when it did not work',
   expect(takeAgain.mock.calls).toEqual([['row-1']])
   await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/did not work/))
   expect(button()).toHaveProperty('disabled', false)
+})
+
+it('says that part of a record could not be read, with no button, in every language', () => {
+  show({ kind: 'unreadable' })
+  expect(document.body.textContent).toBe(
+    'Part of the record of this conversation could not be read. What is in the terminal is not affected.'
+  )
+  expect(button()).toBeNull()
+  const words = [zh, zhHant].map((all) => all.components['native-chat'].seatStop.unreadable)
+  expect(words).toEqual([
+    '这段对话的记录有一部分读不进来，终端里的内容不受影响。',
+    '這段對話的紀錄有一部分讀不進來，終端裡的內容不受影響。'
+  ])
 })

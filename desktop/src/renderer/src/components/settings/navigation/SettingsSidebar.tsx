@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
@@ -327,7 +328,7 @@ export function SettingsSidebar({
           ))}
           count={repoSections.length}
           activeSectionId={activeSectionId}
-          progress={showSetupGuide ? setupGuideProgress : null}
+          progress={showSetupGuide && isBuilt('setupGuide') ? setupGuideProgress : null}
           onSelect={onSelectSection}
           onPreload={onPreloadSection}
           navItemClassName={navItemClassName}

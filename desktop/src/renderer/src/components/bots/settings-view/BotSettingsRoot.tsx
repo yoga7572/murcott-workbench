@@ -58,6 +58,7 @@ import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -159,6 +160,9 @@ function SoulAndMemoryGroup({
   )
 }
 
+// What the rows of Access stand for; without any of them the group is not drawn.
+const ACCESS_ROWS = ['bots.connections', 'bots.tools', 'page.skills']
+
 function AccessGroup({
   bot,
   open
@@ -181,38 +185,46 @@ function AccessGroup({
   )
   return (
     <SettingsInsetGroup title={t('bots.settingsView.access', 'Access')}>
-      <SettingsInsetRow
-        icon={<Plug />}
-        title={t('settings.bots.connectors', 'Connectors')}
-        value={values.connectors}
-        page="connectors"
-        onOpen={() => open('connectors')}
-      />
-      <SettingsInsetRow
-        icon={<Users />}
-        title={t('bots.settingsView.whoCanAsk', 'Who can ask')}
-        value={values.whoCanAsk}
-        page="who-can-ask"
-        onOpen={() => open('who-can-ask')}
-      />
-      <SettingsInsetRow
-        icon={<Wrench />}
-        title={t('settings.bots.tools.title', 'Tools')}
-        value={
-          view.status === 'ready'
-            ? countValue(view.tools.own.length + view.tools.inherited.length)
-            : null
-        }
-        page="tools"
-        onOpen={() => open('tools')}
-      />
-      <SettingsInsetRow
-        icon={<BookOpen />}
-        title={t('settings.bots.skills.title', 'Skills')}
-        value={skills}
-        page="skills"
-        onOpen={() => open('skills')}
-      />
+      {isBuilt('bots.connections') ? (
+        <>
+          <SettingsInsetRow
+            icon={<Plug />}
+            title={t('settings.bots.connectors', 'Connectors')}
+            value={values.connectors}
+            page="connectors"
+            onOpen={() => open('connectors')}
+          />
+          <SettingsInsetRow
+            icon={<Users />}
+            title={t('bots.settingsView.whoCanAsk', 'Who can ask')}
+            value={values.whoCanAsk}
+            page="who-can-ask"
+            onOpen={() => open('who-can-ask')}
+          />
+        </>
+      ) : null}
+      {isBuilt('bots.tools') ? (
+        <SettingsInsetRow
+          icon={<Wrench />}
+          title={t('settings.bots.tools.title', 'Tools')}
+          value={
+            view.status === 'ready'
+              ? countValue(view.tools.own.length + view.tools.inherited.length)
+              : null
+          }
+          page="tools"
+          onOpen={() => open('tools')}
+        />
+      ) : null}
+      {isBuilt('page.skills') ? (
+        <SettingsInsetRow
+          icon={<BookOpen />}
+          title={t('settings.bots.skills.title', 'Skills')}
+          value={skills}
+          page="skills"
+          onOpen={() => open('skills')}
+        />
+      ) : null}
     </SettingsInsetGroup>
   )
 }
@@ -315,24 +327,26 @@ export function BotSettingsRoot({
             <BotSharedFromLine bot={bot} />
           </div>
           <div data-slot="bot-settings-actions" className="flex shrink-0 items-center gap-0.5">
-            <Tooltip>
-              {/* The span keeps the tooltip on hover while the button is off (its host is offline). */}
-              <TooltipTrigger asChild>
-                <span className="inline-flex">
-                  <Button
-                    variant="muted-field-icon"
-                    size="icon-sm"
-                    className="size-7"
-                    aria-label={shareLabel}
-                    disabled={controlsOff}
-                    onClick={() => (sharingOffered ? open('sharing') : setSharingCopy(true))}
-                  >
-                    <Share2 className="size-3.5" />
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{shareLabel}</TooltipContent>
-            </Tooltip>
+            {isBuilt('bots.share') ? (
+              <Tooltip>
+                {/* The span keeps the tooltip on hover while the button is off (its host is offline). */}
+                <TooltipTrigger asChild>
+                  <span className="inline-flex">
+                    <Button
+                      variant="muted-field-icon"
+                      size="icon-sm"
+                      className="size-7"
+                      aria-label={shareLabel}
+                      disabled={controlsOff}
+                      onClick={() => (sharingOffered ? open('sharing') : setSharingCopy(true))}
+                    >
+                      <Share2 className="size-3.5" />
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{shareLabel}</TooltipContent>
+              </Tooltip>
+            ) : null}
           </div>
         </div>
       </div>
@@ -373,13 +387,15 @@ export function BotSettingsRoot({
       <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />
       </SettingsInsetGroup>
-      {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
+      {isBuilt('bots.schedule') && tidyUpSupported(bot.agent) ? (
+        <ScheduleGroup bot={bot} update={update} open={open} />
+      ) : null}
       <SettingsInsetGroup>
         <BotItemsSettingsGroup bot={bot} update={update} />
       </SettingsInsetGroup>
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
-      <AccessGroup bot={bot} open={open} />
-      <BotSharingGroup bot={bot} open={open} />
+      {ACCESS_ROWS.some((id) => isBuilt(id)) ? <AccessGroup bot={bot} open={open} /> : null}
+      {isBuilt('bots.share') ? <BotSharingGroup bot={bot} open={open} /> : null}
       <NotificationsGroup bot={bot} update={update} />
       <div>
         <Button

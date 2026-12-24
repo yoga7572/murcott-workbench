@@ -1,7 +1,7 @@
 import { RpcError } from '../rpc/host.mjs'
 import { coreParams as P,wire } from './lib/session-lib.generated.mjs'
 
-// Read schemas and the structured question schema are not exported by the generated subset.
+// Read schemas, those of a queued message's edit and the structured question schema are not exported by the generated subset.
 // Use its session identifiers, numeric bounds, envelope and provider vocabulary wherever possible.
 const obj = x => x !== null && typeof x === 'object' && !Array.isArray(x)
 const keys = (x,allowed) => obj(x) && Object.keys(x).every(k => allowed.includes(k))
@@ -23,6 +23,7 @@ function capabilities(c) {
 const subscribe = p => keys(p,['sessionId','cursor','capabilities']) && sid(p.sessionId) && opt(p.cursor,pos) && opt(p.capabilities,capabilities)
 const item = p => keys(p,['sessionId','itemId']) && sid(p.sessionId) && typeof p.itemId === 'string' && p.itemId.length > 0 && p.itemId.length <= 4096
 const hold = p => keys(p,['sessionId','holderId']) && sid(p.sessionId) && text(p.holderId)
+const commands = p => keys(p,['sessionId','pickedAgent']) && sid(p.sessionId) && opt(p.pickedAgent,obj)
 const catalog = p => keys(p,['agent','sessionId','worktree','waitForListing','savedOnly','relist','selectedModel'])
   && schema(P.StructuredAgent)(p.agent) && opt(p.sessionId,sid) && opt(p.worktree,text) && opt(p.selectedModel,text)
   && opt(p.waitForListing,x => typeof x === 'boolean') && opt(p.savedOnly,x => typeof x === 'boolean') && opt(p.relist,x => x === true)
@@ -39,6 +40,15 @@ function question(p) {
       && opt(a.attachments,x => Array.isArray(x) && x.length > 0 && x.length <= 10
         && x.every(path => typeof path === 'string' && path.length > 0 && path.length <= 4096)))
 }
+const sha = x => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)
+const one = p => schema(P.QueuedMessageActionParams)({envelope:p.envelope,messageId:p.messageId})
+// Pictures and skills pass here and are refused with the reason further in.
+const queuedUpdate = p => keys(p,['envelope','messageId','expectedBodyFingerprint','text','images','skills']) && one(p)
+  && sha(p.expectedBodyFingerprint) && typeof p.text === 'string' && Buffer.byteLength(p.text) <= 262144
+  && opt(p.images,Array.isArray) && opt(p.skills,Array.isArray)
+const queuedHold = p => keys(p,['sessionId','messageId','editId','action','expectedBodyFingerprint']) && sid(p.sessionId)
+  && text(p.messageId) && text(p.editId) && (p.action === 'acquire' ? sha(p.expectedBodyFingerprint)
+    : ['renew','release'].includes(p.action) && p.expectedBodyFingerprint === undefined)
 export function registerSessionRpc(host,sessions) {
   const checked = (valid,run) => (p,...args) => {
     if (!valid(p)) throw new RpcError('invalid_argument','Invalid session parameters')
@@ -49,13 +59,14 @@ export function registerSessionRpc(host,sessions) {
     }
   }
   for (const [name,valid] of Object.entries({history,options:schema(P.OptionsParams),modelCatalog:catalog,send:schema(P.SendParams),item,takeAgain:item,
-    handoffStatus:schema(P.OptionsParams)}))
+    handoffStatus:schema(P.OptionsParams),commands}))
     host.method('agentSession.'+name,checked(valid,p => sessions[name](p)))
   // What the original host answers too: watching a chat holds nothing, its CLI runs without a viewer.
   host.method('agentSession.release',checked(hold,() => ({released:true})))
   host.method('agentSession.hold',checked(hold,() => ({held:true})))
   for (const [name,valid] of Object.entries({cancel:schema(P.CancelParams),respondToApproval:schema(P.RespondParams),
-    respondToQuestion:question,setOption:schema(P.SetOptionParams)}))
+    respondToQuestion:question,setOption:schema(P.SetOptionParams),queuedMessageDelete:schema(P.QueuedMessageActionParams),
+    queuedMessageUpdate:queuedUpdate,queuedMessageEditHold:queuedHold,queuedMessagesResume:schema(P.QueuedMessagesResumeParams)}))
     host.method('agentSession.'+name,checked(valid,p => sessions[name](p)))
   host.method('agentSession.setTargetSelection',checked(schema(P.SetTargetSelectionParams),() => sessions.refuse('setTargetSelection')))
   for (const [name,valid] of [['subscribe',subscribe],['subscribeStatus',p => p == null || keys(p,[])]])

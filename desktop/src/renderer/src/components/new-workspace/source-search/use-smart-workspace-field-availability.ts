@@ -9,6 +9,7 @@ import {
 import { canUseGitLabSmartSource } from './smart-workspace-provider-availability'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
 import { useTranslate } from '../../../i18n/use-translate'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 type FieldState = ReturnType<typeof useWorkItemSourceState>
 
@@ -80,13 +81,17 @@ export function useSmartWorkspaceFieldAvailability({
     contextKey: expectedPreflightContextKey,
     lastKnown: lastKnownGlabByContext
   })
-  const gitlabSourceAvailable = repoBackedSearchTargets.some((target) =>
-    canUseGitLabSmartSource({
-      localGitlabAvailable,
-      repoBackedSourcesDisabled,
-      sourceHostId: target.gitlabSourceContext?.hostId
-    })
-  )
+  // No service is connected yet: only the project's own branches and a name of one's own are left.
+  const sourcesBuilt = isBuilt('workspace.sources')
+  const gitlabSourceAvailable =
+    sourcesBuilt &&
+    repoBackedSearchTargets.some((target) =>
+      canUseGitLabSmartSource({
+        localGitlabAvailable,
+        repoBackedSourcesDisabled,
+        sourceHostId: target.gitlabSourceContext?.hostId
+      })
+    )
   const availableTaskProviders = useMemo(
     () =>
       filterAvailableTaskProviders(['github', 'gitlab', 'linear'], {
@@ -95,13 +100,13 @@ export function useSmartWorkspaceFieldAvailability({
       }),
     [gitlabSourceAvailable, linearStatus.connected]
   )
-  const linearAvailable = availableTaskProviders.includes('linear')
+  const linearAvailable = sourcesBuilt && availableTaskProviders.includes('linear')
   const availableModes = getSmartWorkspaceNameModes(t).filter((item) => {
     if (textOnly) {
       return item.id === 'text'
     }
     if (item.id === 'github') {
-      return !repoBackedSourcesDisabled
+      return sourcesBuilt && !repoBackedSourcesDisabled
     }
     if (item.id === 'gitlab') {
       return gitlabSourceAvailable
@@ -110,7 +115,7 @@ export function useSmartWorkspaceFieldAvailability({
       return linearAvailable
     }
     if (item.id === 'jira') {
-      return jiraSourceConnected
+      return sourcesBuilt && jiraSourceConnected
     }
     if (item.id === 'branches') {
       return branchesEnabled && !repoBackedSourcesDisabled
@@ -120,8 +125,12 @@ export function useSmartWorkspaceFieldAvailability({
   // Why: an unknown status is not a disconnect; keep a chosen Linear tab until it settles.
   const mode =
     availableModes.some((item) => item.id === storedMode) ||
-    (storedMode === 'linear' && linearStatusPending && !textOnly) ||
-    (storedMode === 'gitlab' && !preflightStatusCurrent && !textOnly && !repoBackedSourcesDisabled)
+    (sourcesBuilt && storedMode === 'linear' && linearStatusPending && !textOnly) ||
+    (sourcesBuilt &&
+      storedMode === 'gitlab' &&
+      !preflightStatusCurrent &&
+      !textOnly &&
+      !repoBackedSourcesDisabled)
       ? storedMode
       : (availableModes[0]?.id ?? 'text')
   useEffect(() => {
@@ -132,7 +141,7 @@ export function useSmartWorkspaceFieldAvailability({
   const mrStateFilters = getMrStateFilters(t)
 
   useEffect(() => {
-    if (disabled || textOnly) {
+    if (disabled || textOnly || !sourcesBuilt) {
       return
     }
     if (!preflightStatusChecked || !preflightStatusCurrent) {
@@ -148,6 +157,7 @@ export function useSmartWorkspaceFieldAvailability({
     preflightStatusChecked,
     preflightStatusCurrent,
     refreshPreflightStatus,
+    sourcesBuilt,
     textOnly
   ])
 

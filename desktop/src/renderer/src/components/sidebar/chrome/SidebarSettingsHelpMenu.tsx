@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import React from 'react'
 import { CircleHelp, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -32,7 +33,10 @@ export function SettingsTooltipLabel(): React.JSX.Element {
 /** Milestones to show in Help, or null once core setup is done. Runs setup-guide refresh work while mounted. */
 export function useSetupMilestones(): SetupMilestones | null {
   const setupProgress = useSetupGuideProgress(true, false, false)
-  const show = setupProgress.ready && setupProgress.coreDoneCount < setupProgress.coreTotal
+  const show =
+    isBuilt('setupGuide') &&
+    setupProgress.ready &&
+    setupProgress.coreDoneCount < setupProgress.coreTotal
   const done = setupProgress.coreDoneCount
   const total = setupProgress.coreTotal
   return React.useMemo(() => (show ? { done, total } : null), [show, done, total])

@@ -43,6 +43,7 @@ import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { deleteConfirmedBot } from './use-delete-bot'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 const EMPTY_MUTED_MAP: Readonly<Record<string, boolean>> = {}
 
@@ -113,7 +114,8 @@ export function BotBatchContextMenuContent({
     deletableBots
   } = plan
 
-  const showWindowSection = supportsWindows && (isMainWindow() || poppedDirectClaims.length > 0)
+  const showWindowSection =
+    isBuilt('window.second') && supportsWindows && (isMainWindow() || poppedDirectClaims.length > 0)
 
   const handleOpenInNewWindow = (): void => {
     if (eligibleBotClaims.length === 0) {

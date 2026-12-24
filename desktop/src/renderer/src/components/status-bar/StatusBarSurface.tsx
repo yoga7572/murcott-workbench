@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
@@ -106,7 +107,11 @@ export function StatusBarSurface({
       }}
     >
       {!isPairedWebClientWindow() ? <PluginStatusBarItems alignment="left" /> : null}
-      <StatusBarUsageArea controller={controller} />
+      {isBuilt('statusBar.usage') ? (
+        <StatusBarUsageArea controller={controller} />
+      ) : (
+        <div className="flex-1" />
+      )}
 
       {/* Why: attention segments shrink only after usage reaches its minimum, then scroll instead of
           compressing; the row's padding keeps edge badges and focus rings inside the scroll box. */}
@@ -115,15 +120,15 @@ export function StatusBarSurface({
         className="-mx-1 flex min-w-0 items-center self-stretch overflow-x-auto scrollbar-none"
       >
         <div className="flex w-max items-center gap-3 px-1">
-          {!isPairedWebClientWindow() ? (
-            <PluginStatusBarItems alignment="right" />
-          ) : null}
+          {!isPairedWebClientWindow() ? <PluginStatusBarItems alignment="right" /> : null}
           <CaffeinateStatusSegment />
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           {petEnabled ? <PetStatusSegment.WithFallback fallback={null} /> : null}
           {showResourceUsage ? <ResourceUsageStatusSegment.WithFallback fallback={null} /> : null}
-          {showPorts ? <PortsStatusSegment.WithFallback fallback={null} /> : null}
-          {showSsh ? <RemoteHostStatus /> : null}
+          {showPorts && isBuilt('statusBar.ports') ? (
+            <PortsStatusSegment.WithFallback fallback={null} />
+          ) : null}
+          {showSsh && isBuilt('statusBar.ssh') ? <RemoteHostStatus /> : null}
           {showFloatingTerminalToggle && (
             <FloatingTerminalIconContextMenu currentLocation="status-bar" className="relative">
               <Tooltip>

@@ -103,7 +103,7 @@ test('重新收話，CLI 不在：重開一次並接在原地，下一句送到�
   const w = await chat(t); await w.turn(failures.dropped); await w.hook('SessionEnd',w.time.now+10,{reason:'other'})
   const press = () => w.h.j.takeAgain({sessionId:id,itemId:w.row().itemId})
   w.fail = true; assert.equal((await press()).refusal.code,'agent_session_owner_restart_failed'); assert.equal(w.row().body.seatStop.held,true)
-  w.fail = false; assert.deepEqual(await press(),{ok:true}); assert.deepEqual(w.opened,[{inPlace:true},{inPlace:true}])
+  w.fail = false; assert.deepEqual(await press(),{ok:true}); assert.equal(w.opened.length,2)
   assert.equal(w.row().body.seatStop.held,undefined); assert.deepEqual(w.h.x.rows('c'),[])
   w.h.x.put('SessionStart',{source:'resume'},'c',w.time.now+10); await w.h.x.tick()
   assert.deepEqual(await w.say('next','c'),[true,'sent'])

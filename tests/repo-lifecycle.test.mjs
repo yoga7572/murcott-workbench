@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
+import { agentWish } from '../core/repo/first-tabs.mjs'
+import { openSettings } from '../core/settings/store.mjs'
 import { shareInto, unshare } from '../core/repo/shared-paths.mjs'
 import { projects, scratch } from './repo-fixtures/git-scratch.mjs'
 
@@ -258,6 +260,41 @@ test('an agent starts with its workspace from the fields that were picked, never
   const failed = await create('two', { startupAgent: 'claude' })
   assert.deepEqual(failed.startupTerminal, { spawned: false })
   assert.match(failed.warning, /The agent could not be started: Agent claude is not installed/)
+})
+
+test('the CLI a workspace starts with gets the launch settings, and what the dialog picked wins', async t => {
+  const settings = openSettings({ path: ':memory:' }); t.after(() => settings.close())
+  const { page, create } = await opened(t, { launchDefaults: settings.launchDefaults }), tabs = book()
+  page.service.useTerminals(tabs.open)
+  const start = async (name, more) => { await create(name, { startupAgent: 'claude', ...more }); return tabs.opened.at(-1).start }
+  assert.deepEqual(await start('bare'), { env: {}, args: [], launch: { options: {} } })
+  settings.mutateAgentLaunch({ type: 'permission', choice: 'accept-edits' })
+  settings.mutateAgentLaunch({ type: 'launch-choices', agent: 'claude', patch: { model: 'claude-haiku-5-5', options: { effort: 'low' } } })
+  settings.mutateAgentLaunch({ type: 'launch-choices', agent: 'claude', userArgs: '--add-dir "/a b" --verbose' })
+  settings.mutateAgentLaunch({ type: 'environment-set', agent: 'claude', name: 'MY_VAR', value: 'here' })
+  const set = { env: { MY_VAR: 'here' }, args: ['--add-dir', '/a b', '--verbose'], launch: { model: 'claude-haiku-5-5', options: { effort: 'low' } }, permissionMode: 'accept-edits' }
+  assert.deepEqual(await start('as-set'), set)
+  // The same as a tab opened from the tab bar.
+  assert.deepEqual(settings.launchDefaults('claude'), set)
+  assert.deepEqual(await start('mode', { startupLaunchPreferences: { mode: 'ask' } }), { ...set, permissionMode: 'ask' })
+  assert.deepEqual(await start('model', { startupSessionOptions: { model: 'claude-opus-5-6' } }), { ...set, launch: { ...set.launch, model: 'claude-opus-5-6' } })
+  const { permissionMode, ...own } = set
+  assert.deepEqual(await start('own', { startupLaunchPreferences: { mode: 'own' } }), own)
+})
+
+test('an argument in Settings does not undo what the dialog picked', () => {
+  const defaults = () => ({ env: {}, args: ['--permission-mode', 'plan', '--dangerously-skip-permissions', '--model=x', '--verbose'] })
+  const args = more => agentWish({ startupAgent: 'claude', ...more }, defaults).start.args
+  assert.equal(args().length, 5)
+  assert.deepEqual(args({ startupLaunchPreferences: { mode: 'ask' } }), ['--model=x', '--verbose'])
+  assert.deepEqual(args({ startupSessionOptions: { model: 'y' } }), ['--permission-mode', 'plan', '--dangerously-skip-permissions', '--verbose'])
+})
+
+// A CLI needs the real terminal backend, so the host's own wiring is read here, not run.
+test('the host hands the launch settings to new workspaces as it does to new tabs', () => {
+  const wiring = readFileSync(new URL('../core/rpc/assemble.mjs', import.meta.url), 'utf8')
+  assert.match(wiring, /registerRepoRpc\(host, \{[^\n]*launchDefaults: settings\.launchDefaults\b/)
+  assert.match(wiring, /openTabBook\(\{[^\n]*launchDefaults: settings\?\.launchDefaults\b/)
 })
 
 test('the archive script runs before a deletion, and the workspace stays when it fails', async t => {

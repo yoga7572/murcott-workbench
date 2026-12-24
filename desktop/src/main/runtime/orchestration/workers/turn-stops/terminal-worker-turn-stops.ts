@@ -1,5 +1,8 @@
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
-import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import {
+  agentVerdictDisplayMark,
+  agentVerdictIsFault
+} from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   hookRowAgentPhase,
@@ -168,7 +171,7 @@ export class TerminalWorkerTurnStops {
     const reason: WorkerRest['reason'] =
       hookRowAgentPhase(stop.row) === 'needs-you'
         ? 'needs-input'
-        : agentVerdictDisplayMark(stop.row) === 'failed'
+        : agentVerdictIsFault(agentVerdictDisplayMark(stop.row))
           ? 'errored'
           : 'finished'
     // A failure the agent typed is worded as chat workers word it; the screen adds nothing.

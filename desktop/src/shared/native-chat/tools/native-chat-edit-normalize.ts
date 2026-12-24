@@ -1,7 +1,9 @@
 import { editFilesFromBeginPatch, unwrapBeginPatch } from './native-chat-begin-patch'
 import { editLinesFromContents } from './native-chat-edit-lcs'
+import { boundEditPatch } from './native-chat-edit-patch'
 import {
   finalizeEditFile,
+  MAX_EDIT_LINES,
   pushEditGap,
   type NativeChatEditFile,
   type NativeChatEditLine
@@ -83,7 +85,8 @@ function linesFromEditPatch(patch: NativeChatEditPatch): NativeChatEditLine[] {
 }
 
 /** Whole-file writes do not prove creation. Require positive evidence; falsely calling an overwrite new misrepresents every existing line. */
-const CREATED_FILE_RESULT = /^\s*File created successfully/
+// The second form is Claude's own result object, all a hook reports of the write.
+const CREATED_FILE_RESULT = /^\s*(?:File created successfully|\{"type":"create")/
 
 function wholeContentChangeKind(
   input: Record<string, unknown>,
@@ -240,15 +243,19 @@ export function editFilesFromToolPair(pair: {
     return null
   }
   const input = record(pair.input)
-  const patch = pair.result?.editPatch
-  if (patch && patch.hunks.length > 0) {
+  const whole = pair.result?.editPatch
+  if (whole && whole.hunks.length > 0) {
+    const patch = boundEditPatch(whole, MAX_EDIT_LINES)
     return [
       finalizeEditFile({
         path: patch.filePath ?? text(input?.file_path) ?? 'file',
         oldPath: null,
-        changeKind: 'edited',
+        changeKind: patch.created ? 'added' : 'edited',
         lines: linesFromEditPatch(patch),
-        lineNumbersKnown: true
+        lineNumbersKnown: true,
+        truncated: patch.truncated,
+        added: patch.added,
+        removed: patch.removed
       })
     ]
   }

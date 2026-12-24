@@ -7,6 +7,7 @@ export type WorktreeAgentActivitySummary = {
   hasLiveMonitoring: boolean
   /** A fresh failed main agent, also while its subagents run; kept apart from clean done. */
   hasFailed: boolean
+  hasLimited: boolean
   /** Fresh interrupted completion, kept separate from clean done outcomes. */
   hasInterrupted: boolean
   /** A fresh end Murcott cannot prove, likewise never a clean done. */

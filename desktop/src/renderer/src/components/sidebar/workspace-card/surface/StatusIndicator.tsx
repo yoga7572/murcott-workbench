@@ -24,6 +24,7 @@ const AGENT_STATUS_TOOLTIP_STATUSES = new Set<Status>([
   'monitoring',
   'permission',
   'failed',
+  'limited',
   'interrupted',
   'unconfirmed',
   'done'
@@ -34,6 +35,7 @@ const STATUS_GLYPH_INK: Partial<Record<Status, 'question' | 'activity' | 'small'
   monitoring: 'activity',
   permission: 'question',
   unconfirmed: 'question',
+  limited: 'question',
   failed: 'small',
   interrupted: 'small'
 }
@@ -91,15 +93,15 @@ const StatusIndicator = React.memo(function StatusIndicator({
         <span className="block size-1.5 rounded-full bg-muted-foreground" />
       </span>
     )
-  } else if (status === 'unconfirmed') {
-    // Reuse the missing-evidence glyph/tone without nesting its tooltip.
+  } else if (status === 'unconfirmed' || status === 'limited') {
+    // Reuse the agent rows' glyph/tone without nesting its tooltip.
     indicator = (
       <span
         className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
         data-status-glyph-ink={glyphInk}
         {...rest}
       >
-        <AgentStateDot state="unconfirmed" size="md" title={null} />
+        <AgentStateDot state={status} size="md" title={null} />
       </span>
     )
   } else if (status === 'permission') {

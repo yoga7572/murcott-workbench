@@ -11,6 +11,8 @@ import {
   isPerfNoticeOff,
   withPerfNoticeOff
 } from '../../../../../shared/perf-notices/perf-notice-settings'
+import { flushHostCopy, hasHostCopy, HOST_LAUNCH_SETTING_KEYS } from './host-copy'
+import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { mergeSettings, stripRetiredWebChatSettings } from './web-preference-normalization'
 import {
   getRuntimeBackedStoredSettings,
@@ -107,6 +109,16 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
             sanitizedUpdates.defaultWorktreeHostId
           )
         }
+        const launch = Object.fromEntries(
+          HOST_LAUNCH_SETTING_KEYS.filter((key) => key in sanitizedUpdates).map((key) => [
+            key,
+            sanitizedUpdates[key]
+          ])
+        )
+        if (hasHostCopy() && Object.keys(launch).length > 0) {
+          // First, so that a page never shows a choice the next CLI would not start with.
+          await callRuntimeResult('settings.update', launch, 15_000)
+        }
         const stored = getStoredSettings()
         Object.assign(sanitizedUpdates, legacyMatchTerminalSidebarWrite(stored, sanitizedUpdates))
         const localUpdates = { ...sanitizedUpdates }
@@ -120,7 +132,11 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates
         })
         writeStoredSettings(next)
-        return settingsForActiveVisibilityOwner(await syncRuntimeBackedSettings(sanitizedUpdates))
+        const settled = await syncRuntimeBackedSettings(sanitizedUpdates)
+        // Not waited for: a second quick click would start from the value before the first. A change
+        // the host does not keep is reported by the copy itself.
+        void flushHostCopy().catch(() => {})
+        return settingsForActiveVisibilityOwner(settled)
       },
       setActiveRuntimeEnvironmentPreference: async ({ environmentId }) => {
         const requestedEnvironmentId = environmentId?.trim() || null

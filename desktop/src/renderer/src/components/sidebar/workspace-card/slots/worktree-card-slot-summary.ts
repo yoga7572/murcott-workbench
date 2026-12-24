@@ -4,6 +4,7 @@ import type { SlotException } from './worktree-card-slot-signal'
 export type LineageSlotRecord = {
   needs: number
   failed: boolean
+  limited: boolean
   unread: boolean
   unreadAt: number | null
   working: boolean
@@ -15,6 +16,7 @@ export function toLineageSlotRecord(exceptions: readonly SlotException[]): Linea
   const record: LineageSlotRecord = {
     needs: 0,
     failed: false,
+    limited: false,
     unread: false,
     unreadAt: null,
     working: false,
@@ -28,6 +30,9 @@ export function toLineageSlotRecord(exceptions: readonly SlotException[]): Linea
         break
       case 'failed':
         record.failed = true
+        break
+      case 'limited':
+        record.limited = true
         break
       case 'unread':
         record.unread = true
@@ -50,6 +55,9 @@ export function fromLineageSlotRecord(record: LineageSlotRecord): SlotException[
   }
   if (record.failed) {
     exceptions.push({ kind: 'failed' })
+  }
+  if (record.limited) {
+    exceptions.push({ kind: 'limited' })
   }
   if (record.unread) {
     exceptions.push({ kind: 'unread', at: record.unreadAt, manual: false })

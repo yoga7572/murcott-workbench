@@ -69,6 +69,9 @@ export function resolveRecentWorkspaceTabStatus(
   if (verdicts.has('failed')) {
     return 'failed'
   }
+  if (verdicts.has('limited')) {
+    return 'limited'
+  }
   if (explicit === 'working') {
     const hasForegroundWork = panes.some(
       (pane) =>

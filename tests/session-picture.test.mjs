@@ -127,8 +127,8 @@ test('第二句排隊時不冒充已送，收下、失敗與下落不明各有�
   const send = (op,body) => h.j.send(sendRequest(param.sessionId,op,fence,body,{delivery:'queue-if-active'}))
   assert.ok(send('one','A').ok); await h.x.tick()
   assert.ok(send('two','B').ok); ui.read()
-  assert.deepEqual(h.x.sent.map(s => s.text),['A']); assert.equal(ui.receipts.get('two').dispatchState,'pending')
-  assert.equal(ui.receipts.get('two').handoverRecorded,true); assert.equal(ui.receipts.get('two').handedOverAt,undefined)
+  assert.deepEqual(h.x.sent.map(s => s.text),['A']); assert.equal(ui.receipts.has('two'),false,'a card, not a message on its way')
+  assert.deepEqual(h.j.history(param).page.queuedMessages.map(m => [m.messageId,m.state,m.body.blocks[0].text]),[['two','waiting','B']])
   await h.hook('UserPromptSubmit',{prompt_id:'p',prompt:'A'}); Object.assign(h.x.states.get('a'),{idle:true,status:'idle'})
   h.x.terminal.send = async () => { throw Object.assign(Error('before paste'),{notSent:true}) }
   await h.hook('Stop',{prompt_id:'p',last_assistant_message:'done'}); ui.read()

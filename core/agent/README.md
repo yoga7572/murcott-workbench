@@ -14,3 +14,5 @@ CLI 開始前分頁被關或電腦關機，下次仍接同一段；CLI 還沒開
 **本人選的（`options.mjs`）。** 模型、力度、許可變成 `--model`、`--effort`、`--permission-mode`；快速模式寫進設定檔的 `fastMode`。沒選的不帶，沿用本人的設定。做不到的選項以一句英文拒絕，不默默略過。啟動後不改，也不在 CLI 裡打 `/model`。
 
 **正在跑的（`runs.mjs`）。** 輸入框旁的模型與力度只說 CLI 自己報過的：hook 帶的 `model` 與 `effort.level`，子代理的不算。CLI 從沒報過力度，就用啟動時選的；報過又不再報（換成沒有力度的模型），或兩者都沒有，就不寫力度。沒報過模型就整個不寫。以 `--resume` 接續的 CLI 開始時不報模型，先沿用前一次報的，到下一個帶模型的 hook 為止。
+
+**上一回合沒做完（`stops.mjs`、`status.mjs`）。** 席位因失敗、逾時或用量上限停住時，分頁的 `agentStatus` 是 `done`，另帶 `mainAgent:{state:'done',outcome:'failure',stateStartedAt,failure:{error,held:true,usageLimit?:{resetsAt?}}}`；`error` 是 `error`、`timeout`、`other` 或 `rate_limit`（用量上限）。左欄的專案列、bot 列與右欄都讀這一份。`held` 表示由主機負責收回，畫面不因為過了三十分鐘就當它過期。收回的時機：重新收話、本人再說一句、新的回合開始、重置時間過了。CLI 已離開的席位只在聊天還給「重新收話」時才留著標記。重置時間由會話層給，經 `failures()` 接上、`look(seat)` 通知。不經 `agent-session.status-feed.v1`：那個能力仍不宣告。

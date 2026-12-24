@@ -11,7 +11,23 @@ export const QUEUED_MESSAGE_PAUSED_SEND_FAILED = 'send_failed' as const
 export type AgentSessionQueuedMessagePausedReason = typeof QUEUED_MESSAGE_PAUSED_SEND_FAILED
 
 /** Stop/failure pause automatic sends until Resume or a new turn starts; other agents' mail still runs, except after a usage limit. A restart holds the person's earlier cards until Resume or their next send, while other agents' mail runs. Send-now delivers one card; others wait for that turn. /clear holds are unpublished. Unknown reasons render a plain pause. */
-export type AgentSessionQueuePause = { reason: 'stopped' | 'failed' | 'restarted' }
+export type AgentSessionQueuePause = {
+  reason:
+    | 'stopped'
+    | 'failed'
+    | 'restarted'
+    /** From a host that types into the CLI's terminal: how the turn before ended, */
+    | 'error'
+    | 'usage'
+    | 'timeout'
+    | 'cancelled'
+    /** that its CLI is gone, */
+    | 'ended'
+    /** or what became of the message before. */
+    | 'not_sent'
+    | 'unconfirmed'
+    | 'terminal'
+}
 
 /** What rides beside a frame's `queuedMessages`, published together with the list. */
 export type AgentSessionQueuePublicationFields = {

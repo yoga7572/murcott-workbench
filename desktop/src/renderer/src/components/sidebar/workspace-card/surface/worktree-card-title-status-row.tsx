@@ -59,7 +59,7 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
         : OWN_FAILED_PILL
   const hasLoudPill =
     status.ownAttention !== null ||
-    status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
+    status.exceptions.some((e) => ['needs', 'failed', 'limited'].includes(e.kind))
   const showLiveWorkInTimeSlot =
     status.showStatus &&
     !status.vmState &&

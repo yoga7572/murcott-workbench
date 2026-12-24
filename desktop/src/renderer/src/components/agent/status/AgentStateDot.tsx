@@ -3,6 +3,7 @@ import { Activity, Check, CircleCheck, CircleDashed, CircleStop } from 'lucide-r
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
@@ -36,6 +37,8 @@ export function agentStateLabel(state: AgentDotState, t: Translate = translate):
       return t('auto.components.AgentStateDot.interrupted', 'Interrupted')
     case 'failed':
       return t('auto.components.AgentStateDot.failed', 'Failed')
+    case 'limited':
+      return t('workspace.activity.limited', 'Usage limit reached')
     case 'done':
       return t('auto.components.AgentStateDot.done', 'Done')
     case 'idle':
@@ -180,6 +183,16 @@ export const AgentStateDot = React.memo(function AgentStateDot({
         aria-label={stateLabel}
       >
         <CircleDashed className={cn('text-amber-500', icon)} aria-hidden="true" />
+      </span>
+    )
+  } else if (state === 'limited') {
+    // The amber gauge every other usage-limit mark uses: not a fault, and nothing to answer.
+    indicator = (
+      <span
+        className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
+        aria-label={stateLabel}
+      >
+        <GaugeMaxIcon className={cn('text-status-warning', icon)} />
       </span>
     )
   } else if (state === 'permission' || state === 'waiting' || state === 'blocked') {

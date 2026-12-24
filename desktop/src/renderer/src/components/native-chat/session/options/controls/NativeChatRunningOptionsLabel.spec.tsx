@@ -3,11 +3,24 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatComposerActions } from '../../../composer/controls/NativeChatComposerActions'
+import type * as UnbuiltEntries from '../../../../../../../shared/murcott/unbuilt-entries'
 import type {
   RunningSessionOptions,
   SessionOptionDescriptor,
   SessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+
+const modelMenu = vi.hoisted(() => ({ built: false }))
+vi.mock('../../../../../../../shared/murcott/unbuilt-entries', async (original) => {
+  const real = await original<typeof UnbuiltEntries>()
+  return {
+    ...real,
+    isBuilt: (id: string) => (modelMenu.built && id === 'chat.modelMenu') || real.isBuilt(id)
+  }
+})
+afterEach(() => {
+  modelMenu.built = false
+})
 
 beforeAll(() => {
   vi.stubGlobal(
@@ -91,7 +104,14 @@ it('leaves out an effort that is not known, and says nothing without a model', (
   expect(screen.queryByRole('button', { name: /Fable|Opus|Model/ })).toBeNull()
 })
 
-it('keeps the picker where nothing is started yet', () => {
+it('offers no model before a start while the host cannot say which there are', () => {
+  show()
+  expect(label()).toBeNull()
+  expect(screen.queryByRole('button', { name: /Fable|Opus|Model/ })).toBeNull()
+})
+
+it('keeps the picker where nothing is started yet, once the model menu is built', () => {
+  modelMenu.built = true
   show()
   expect(label()).toBeNull()
   expect(screen.getByRole('button', { name: /Fable 5\.2/ })).toBeTruthy()

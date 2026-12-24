@@ -1,3 +1,4 @@
+import { structuredAgentSessionTerminalCommand } from '../../../agent-session/view/structured-agent-session-typed-line'
 import { parseAgentSessionInteractionCommand } from '../../../agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import type { AgentSessionSlashCommand } from '../../../agent-session/agent-session-wire'
@@ -13,14 +14,16 @@ export function queuedMessageEditAcceptsText(
   reported: readonly AgentSessionSlashCommand[] | undefined,
   hostSetsGoals: boolean,
   hostSetsInteractionMode: boolean,
-  opensMcpPanel = false
+  opensMcpPanel = false,
+  typesAtRest = false
 ): boolean {
   return prepareQueuedMessageEditText(
     agent,
     reported,
     hostSetsGoals,
     hostSetsInteractionMode,
-    opensMcpPanel
+    opensMcpPanel,
+    typesAtRest
   )(text)
 }
 
@@ -29,9 +32,13 @@ export function prepareQueuedMessageEditText(
   reported: readonly AgentSessionSlashCommand[] | undefined,
   hostSetsGoals: boolean,
   hostSetsInteractionMode: boolean,
-  opensMcpPanel = false
+  opensMcpPanel = false,
+  typesAtRest = false
 ): (text: string) => boolean {
   const hostCommand = prepareStructuredAgentSessionComposerCommand(agent, reported)
+  if (typesAtRest) {
+    return (text) => structuredAgentSessionTerminalCommand(text) === null
+  }
   return (text) =>
     !(
       hostCommand(text) ||

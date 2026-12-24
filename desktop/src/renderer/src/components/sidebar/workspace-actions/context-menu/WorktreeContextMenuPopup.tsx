@@ -39,6 +39,7 @@ import {
 } from './use-worktree-context-menu-delete-shortcut'
 import { AgentRowAwareMenuContent } from './AgentRowMenuItems'
 import type { AgentRowMenuTarget } from './agent-row-menu-target'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 export function WorktreeContextMenuPopup({
   model,
@@ -212,7 +213,7 @@ export function WorktreeContextMenuPopup({
             onAssignWorkspaceStatus={handleAssignWorkspaceStatus}
             workspaceStatuses={workspaceStatuses}
           />
-          {isMultiContext && (
+          {isMultiContext && isBuilt('window.second') && (
             <WorktreeBatchWindowMenuItems
               worktrees={activeContextWorktrees}
               disabled={deletingContext}

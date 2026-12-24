@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
+import { isPaneOwnerRecoveryError, isTerminalEndedError } from '../errors/terminal-error-display'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 import { useAppStore } from '@/store/index'
@@ -21,6 +21,11 @@ const AgentSessionContinuationDialog = lazy(() =>
 const TerminalErrorToast = lazy(() =>
   import('../errors/TerminalErrorToast').then((module) => ({
     default: module.TerminalErrorToast
+  }))
+)
+const TerminalProcessExitOverlay = lazy(() =>
+  import('../process-exit/TerminalProcessExitOverlay').then((module) => ({
+    default: module.TerminalProcessExitOverlay
   }))
 )
 const TerminalSessionStateSaveFailureDialog = lazy(() =>
@@ -63,6 +68,7 @@ export function TerminalPaneLazyOverlays({
     closeTerminalLinkActions,
     daemonActions,
     dismissTerminalError,
+    handleCloseExitedPane,
     handleRequestClosePane,
     isActive,
     openDiskSpaceAnalyzer,
@@ -124,10 +130,27 @@ export function TerminalPaneLazyOverlays({
         }
       : undefined
 
+  const ended = visibleTerminalError !== null && isTerminalEndedError(visibleTerminalError.error)
+
   return (
     <>
+      {/* A terminal that is over is no error: say so, and offer what is left to do. The host cannot start
+          another one in its place, so there is no Restart. */}
+      {ended && isActive && activePane
+        ? createPortal(
+            <Suspense fallback={null}>
+              <TerminalProcessExitOverlay
+                processExit={{ paneId: activePane.id, reason: 'ended', startup: null }}
+                onClose={() => handleCloseExitedPane(activePane.id)}
+              />
+            </Suspense>,
+            activePane.container,
+            `terminal-ended-${activePane.id}`
+          )
+        : null}
       {/* Let SSH recovery and a stopped WSL distro's Start own the pane instead of the raw error toast. */}
       {visibleTerminalError &&
+      !ended &&
       isActive &&
       !showSshReconnectOverlay &&
       !errorReplacedByStartCard &&

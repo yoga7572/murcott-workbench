@@ -15,7 +15,9 @@ import type { MurcottHooks } from '../../../../../../shared/workspace-setup/murc
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { getRepositoryAgentTrustSearchEntry } from '../RepositoryAgentTrustSection'
 import { SettingsNavigationRow } from '../../form-controls/SettingsNavigationRow'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 export type ProjectSettingsSubpage =
   | 'general'
@@ -67,7 +69,9 @@ export function getProjectSubPageTitle(subpage: ProjectSettingsSubpage, t: Trans
     case 'hosts':
       return t('settings.project.hub.hosts', 'Hosts & runtime')
     case 'agents':
-      return t('settings.project.hub.agents', 'Agent trust & browser')
+      return isBuilt('settings.browser')
+        ? t('settings.project.hub.agents', 'Agent trust & browser')
+        : getRepositoryAgentTrustSearchEntry().title
     case 'mcp':
       return t('settings.project.hub.mcp', 'MCP servers')
     case 'source-control':
@@ -130,10 +134,17 @@ export function ProjectSettingsHub({
         <SettingsNavigationRow
           icon={<Settings2 className="size-4" />}
           title={t('settings.project.hub.general', 'General')}
-          description={t(
-            'settings.project.hub.generalDesc',
-            'Display name, icon, Jira project, and sidebar visibility'
-          )}
+          description={
+            isBuilt('settings.integrations')
+              ? t(
+                  'settings.project.hub.generalDesc',
+                  'Display name, icon, Jira project, and sidebar visibility'
+                )
+              : t(
+                  'settings.project.hub.generalLocalDesc',
+                  'Display name, icon, and sidebar visibility'
+                )
+          }
           onClick={() => onOpenSubpage('general')}
         />
       </SettingsGroup>
@@ -170,15 +181,17 @@ export function ProjectSettingsHub({
               onClick={() => onOpenSubpage('secrets')}
             />
           ) : null}
-          <SettingsNavigationRow
-            icon={<Plug className="size-4" />}
-            title={t('settings.project.hub.mcp', 'MCP servers')}
-            description={t(
-              'settings.project.hub.mcpDesc',
-              'Inherits global MCP servers; toggle overrides for this project'
-            )}
-            onClick={() => onOpenSubpage('mcp')}
-          />
+          {isBuilt('settings.mcp-servers') ? (
+            <SettingsNavigationRow
+              icon={<Plug className="size-4" />}
+              title={t('settings.project.hub.mcp', 'MCP servers')}
+              description={t(
+                'settings.project.hub.mcpDesc',
+                'Inherits global MCP servers; toggle overrides for this project'
+              )}
+              onClick={() => onOpenSubpage('mcp')}
+            />
+          ) : null}
           {hooksSupported ? (
             <SettingsNavigationRow
               icon={<Terminal className="size-4" />}
@@ -222,14 +235,18 @@ export function ProjectSettingsHub({
         ) : null}
         <SettingsNavigationRow
           icon={<ShieldCheck className="size-4" />}
-          title={t('settings.project.hub.agents', 'Agent trust & browser')}
-          description={t(
-            'settings.project.hub.agentsDesc',
-            'Folder trust policy and shared browser profile'
-          )}
+          title={getProjectSubPageTitle('agents', t)}
+          description={
+            isBuilt('settings.browser')
+              ? t(
+                  'settings.project.hub.agentsDesc',
+                  'Folder trust policy and shared browser profile'
+                )
+              : t('settings.project.hub.agentsTrustDesc', 'Whether agents trust its folders')
+          }
           onClick={() => onOpenSubpage('agents')}
         />
-        {!isFolder ? (
+        {!isFolder && isBuilt('project.sourceControl') ? (
           <SettingsNavigationRow
             icon={<GitBranch className="size-4" />}
             title={t('settings.project.hub.sourceControl', 'Source Control & GitHub')}

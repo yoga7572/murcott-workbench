@@ -33,6 +33,7 @@ import type {
 import { shortcutPlatform } from '../../app-shell/chrome/app-window-chrome'
 import '../../hooks/app-commands/use-app-shortcut-actions'
 import type { useAppShortcutActions } from '../../hooks/app-commands/use-app-shortcut-actions'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -123,7 +124,7 @@ export function createAppCommandHandlers(
     actionId: KeybindingActionId,
     tab: Parameters<AppShortcutActions['setRightSidebarTab']>[0]
   ): boolean =>
-    rightSidebarRevealable
+    rightSidebarRevealable && isBuilt(`panel.${tab}`)
       ? claim(actionId, () => {
           actions.setRightSidebarTab(tab)
           actions.setRightSidebarOpen(true)

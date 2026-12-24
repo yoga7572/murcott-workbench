@@ -23746,8 +23746,7 @@
         "runLivePlan_other": "Plan {{count}} kez güncelleniyor",
         "runLivePlan_one": "Plan {{count}} kez güncelleniyor",
         "runLiveTool_other": "{{count}} araç kullanılıyor",
-        "runLiveTool_one": "{{count}} araç kullanılıyor",
-        "openCurrentFile": "{{action}} (geçerli sürüm)"
+        "runLiveTool_one": "{{count}} araç kullanılıyor"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} bayt",

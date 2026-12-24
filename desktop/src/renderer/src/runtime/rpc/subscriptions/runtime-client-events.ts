@@ -1,3 +1,7 @@
+import {
+  hasHostCopy,
+  HOST_LAUNCH_SETTING_KEYS
+} from '@/web/preload-api/preferences/host-copy'
 import type {
   RuntimeClientEvent,
   RuntimeClientEventStreamMessage
@@ -129,6 +133,14 @@ function handleRuntimeClientEventResponse(
   }
   // The host's own PR auto-refresh setting governs this client's timers for that host's workspaces.
   if (message.type === 'settingsChanged') {
+    // The Agents page changes these on the host itself; menus here read them from the settings.
+    if (
+      hasHostCopy() &&
+      Array.isArray(message.keys) &&
+      HOST_LAUNCH_SETTING_KEYS.some((key) => message.keys.includes(key))
+    ) {
+      void import('@/store').then(({ useAppStore }) => useAppStore.getState().fetchSettings())
+    }
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
     }

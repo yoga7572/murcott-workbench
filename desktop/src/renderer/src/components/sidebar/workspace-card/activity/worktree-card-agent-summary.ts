@@ -16,6 +16,7 @@ export const SUMMARY_STATE_ORDER: readonly AgentDotState[] = [
   'permission',
   // Failures outrank live work, but pending questions come first.
   'failed',
+  'limited',
   'working',
   'monitoring',
   'unconfirmed',
@@ -37,6 +38,8 @@ export function formatSummaryStateLabel(state: AgentDotState, t: Translate = tra
       return t('sidebar.agentSummary.state.interrupted', 'interrupted')
     case 'failed':
       return t('sidebar.agentSummary.state.failed', 'failed')
+    case 'limited':
+      return t('sidebar.agentSummary.state.limited', 'usage limit reached')
     case 'working':
       return t('sidebar.agentSummary.state.working', 'working')
     case 'monitoring':
@@ -80,6 +83,11 @@ export function formatStateCount(
       return t('sidebar.agentSummary.stateCount.failed', '{{count}} failed', {
         count,
         defaultValue_one: '{{count}} failed'
+      })
+    case 'limited':
+      return t('sidebar.agentSummary.stateCount.limited', '{{count}} at usage limit', {
+        count,
+        defaultValue_one: '{{count}} at usage limit'
       })
     case 'working':
       return t('sidebar.agentSummary.stateCount.working', '{{count}} working', {
@@ -145,6 +153,11 @@ export function formatAllAgentsInState(
       return t('sidebar.agentSummary.allInState.failed', 'All {{count}} agents failed', {
         count,
         defaultValue_one: '{{count}} agent failed'
+      })
+    case 'limited':
+      return t('sidebar.agentSummary.allInState.limited', 'All {{count}} agents at usage limit', {
+        count,
+        defaultValue_one: '{{count}} agent at usage limit'
       })
     case 'working':
       return t('sidebar.agentSummary.allInState.working', 'All {{count}} agents working', {

@@ -38,6 +38,17 @@ test('send refuses '+name+', types nothing, and works once the terminal is idle'
   mode.get=get;await assert.rejects(d.send('d',BYTES),{code:'not_idle',notSent:true});assert.equal(count('terminal.send'),0)
   delete mode.get;await d.send('d',BYTES);assert.equal(d.status('d').phase,'sent')
 })
+test('after a failed turn the Core says "error": typed only for a caller that knows the turn is over',async t=>{
+  const {d,core,mode,open,count}=setup(t);await open()
+  mode.get={status:{state:'error'}}
+  const terminal=herdr({core}),h={address:core.t.address,created:core.t.created_ms,label:core.t.labels.murcott_dispatch}
+  const now=await terminal.inspect(h);assert.deepEqual([now.idle,now.failed,now.status],[false,true,'error'])
+  await assert.rejects(d.send('d',BYTES),{code:'not_idle',notSent:true})
+  await assert.rejects(terminal.send(h,'words'),{message:'not_idle',notSent:true});assert.equal(count('terminal.send'),0)
+  await terminal.send(h,'words',{turnOver:true})
+  const [,sent]=core.calls.find(([m])=>m==='terminal.send');assert.equal(sent.text,'words');assert.equal(sent.force,false);assert.ok(!('if' in sent))
+  mode.get={status:{state:'working'}};await assert.rejects(terminal.send(h,'words',{turnOver:true}),{message:'not_idle',notSent:true})
+})
 test('a refused send can be retried; a lost acknowledgment never is, also after a restart',async t=>{
   const {d,mode,open,make,count}=setup(t);await open()
   mode.refuse=true;await assert.rejects(d.send('d',BYTES),{code:'not_sent',notSent:true})

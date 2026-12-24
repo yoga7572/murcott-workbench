@@ -29,6 +29,8 @@ export type NativeChatStructuredComposerTransport = {
   ) => { text: string; command?: true } | { error: string }
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
+  /** The host types into the CLI's terminal: only `/clear` goes from here, as typed. */
+  typesAtRest?: boolean
   send: (
     text: string,
     attachments: readonly NativeChatComposerImageAttachment[],

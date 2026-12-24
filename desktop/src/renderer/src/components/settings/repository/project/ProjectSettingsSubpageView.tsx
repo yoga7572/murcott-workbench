@@ -8,6 +8,7 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import type { SourceControlAiSettingsPatch } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { useTranslate } from '@/i18n/use-translate'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
@@ -38,7 +39,7 @@ import {
   type SecretProviderDialogKind
 } from './ProjectSecretConnectorsSection'
 import { ProjectSecretsSection } from './ProjectSecretsSection'
-import type { ProjectSettingsSubpage } from './ProjectSettingsHub'
+import { getProjectSubPageTitle, type ProjectSettingsSubpage } from './ProjectSettingsHub'
 
 type ProjectSettingsSubpageViewProps = {
   subpage: ProjectSettingsSubpage
@@ -107,12 +108,14 @@ export function ProjectSettingsSubpageView(
             >
               <RepositoryIconPicker repo={repo} updateRepo={updateSelectedRepo} />
             </div>
-            <RepositoryJiraProjectSection
-              key={`${selectedHostId}:${repo.id}`}
-              repo={repo}
-              updateRepo={updateSelectedRepo}
-              forceVisible
-            />
+            {isBuilt('settings.integrations') ? (
+              <RepositoryJiraProjectSection
+                key={`${selectedHostId}:${repo.id}`}
+                repo={repo}
+                updateRepo={updateSelectedRepo}
+                forceVisible
+              />
+            ) : null}
           </SettingsGroup>
           <RepositorySidebarVisibilitySection
             repo={repo}
@@ -221,13 +224,15 @@ export function ProjectSettingsSubpageView(
       break
     case 'agents':
       content = (
-        <SettingsGroup title={t('settings.project.hub.agents', 'Agent trust & browser')}>
+        <SettingsGroup title={getProjectSubPageTitle('agents', t)}>
           <RepositoryAgentTrustSection repo={repo} updateRepo={updateSelectedRepo} forceVisible />
-          <RepositoryBrowserProfileSection
-            repo={repo}
-            updateRepo={updateSelectedRepo}
-            forceVisible
-          />
+          {isBuilt('settings.browser') ? (
+            <RepositoryBrowserProfileSection
+              repo={repo}
+              updateRepo={updateSelectedRepo}
+              forceVisible
+            />
+          ) : null}
         </SettingsGroup>
       )
       break

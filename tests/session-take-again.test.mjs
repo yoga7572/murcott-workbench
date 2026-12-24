@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createSessions } from '../core/session/journal.mjs'
-import { journalSchemas as schema } from '../core/session/lib/session-lib.generated.mjs'
+import { journalSchemas as schema, mutation } from '../core/session/lib/session-lib.generated.mjs'
 import { chatWorld } from './bots-fixtures/chat.mjs'
 import { sendRequest } from './session-fixtures/harness.mjs'
 import { until } from './patience.mjs'
@@ -73,18 +73,48 @@ test('a CLI that cannot be started again: said, the button stays, and works once
   w.x.installed = found
   assert.deepEqual(await w.press(), { ok: true }); assert.equal(w.x.started.length, 2)
 })
-test('a message that still waited in line is given back, not sent, whether the CLI is there or not', async t => {
+const looks = async w => { for (let i = 0; i < 2; i++) { w.x.timer.ring(500); await until(() => w.x.timer.lengths().includes(500)) } }
+const cards = w => w.page().queuedMessages.map(m => m.messageId)
+let presses = 0
+const resume = w => {
+  const envelope = { sessionId: w.sessionId, clientOperationId: 'resume-' + ++presses, expectedRuntimeFence: w.page().fence,
+    payloadFingerprint: mutation.structuredAgentSessionPayloadFingerprint({ method: 'agentSession.queuedMessagesResume', sessionId: w.sessionId, fields: {} }) }
+  return w.sessions.queuedMessagesResume({ envelope })
+}
+test('"take messages again" leaves what waits a card, paused and not sent, whether the CLI is there or not', async t => {
   for (const there of [true, false]) {
-    const w = await failed(t, 'still waiting'), driver = w.x.agents.seats
-    assert.deepEqual(driver.outbox(w.seat).map(r => r.status), ['queued'])
+    const w = await failed(t, 'still waiting')
     if (!there) w.x.processes = [shell]
-    assert.deepEqual(await w.press(), { ok: true })
-    for (let i = 0; i < 2; i++) { w.x.timer.ring(500); await until(() => w.x.timer.lengths().includes(500)) }
-    assert.deepEqual([w.x.typed, driver.outbox(w.seat).map(r => r.status)], [[], ['cancelled']])
-    if (!there) assert.deepEqual(driver.outbox(w.now()), [])
-    const told = w.page().submissions.find(r => r.clientMessageId === 'still waiting')
-    assert.deepEqual([told.dispatchState, told.rejection], ['rejected', { kind: 'notDelivered' }])
+    assert.deepEqual(await w.press(), { ok: true }); await looks(w)
+    assert.deepEqual([w.x.started.length, w.x.typed, cards(w), w.page().queuePause], [there ? 1 : 2, [], ['still waiting'], { reason: 'error' }])
+    assert.equal(w.page().submissions.some(r => r.clientMessageId === 'still waiting'), false)
   }
+})
+test('"Resume" with the CLI gone: started again once, on the same conversation, then the first card goes', async t => {
+  const w = await failed(t, 'first'); w.x.processes = [shell]
+  assert.equal((await w.sessions.send(sendRequest(w.sessionId, 'second', w.page().fence, 'second'))).ok, true)
+  assert.deepEqual((await resume(w)).value, { resumed: true })
+  assert.equal(w.x.started.length, 2); assert.match(w.x.started[1].argv.join(' '), new RegExp(conversation))
+  assert.notEqual(w.now(), w.seat); assert.deepEqual([w.x.typed, w.page().queuePause ?? null], [[], null])
+  w.x.processes = [shell, cli]
+  await w.hook('SessionStart', { source: 'resume' }); await looks(w)
+  assert.deepEqual([w.x.typed, cards(w)], [['first'], ['second']]); assert.equal(w.row().body.seatStop.held, undefined, 'one press was enough')
+})
+test('"Resume" where the CLI cannot be started: nothing is sent, the reason is given, the cards wait', async t => {
+  const w = await failed(t, 'first'), found = w.x.installed
+  w.x.processes = [shell]; w.x.installed = {}; await w.x.agents.refresh()
+  const no = await resume(w)
+  assert.deepEqual([no.ok, no.refusal.code], [false, 'agent_session_owner_restart_failed']); assert.ok(no.refusal.message)
+  await looks(w); assert.deepEqual([w.x.typed, cards(w), w.page().queuePause], [[], ['first'], { reason: 'error' }])
+  w.x.installed = found; assert.deepEqual((await resume(w)).value, { resumed: true })
+})
+test('the terminal is over and its tab closed: the cards stay in the chat, say so, and can be changed', async t => {
+  const w = await failed(t, 'first')
+  await w.sessions.takeAgain({ sessionId: w.sessionId, itemId: w.row().itemId })
+  w.x.live.delete(w.handle); await looks(w); await w.x.agents.left(w.seat); w.sessions.sync()
+  assert.deepEqual([cards(w), w.x.typed], [['first'], []]); assert.ok(w.page().queuePause)
+  assert.deepEqual((await resume(w)).value, { resumed: true }); assert.equal(w.x.started.length, 2)
+  await w.hook('SessionStart', { source: 'resume' }); await looks(w); assert.deepEqual(w.x.typed, ['first'])
 })
 const server = { pid: 80, ppid: 70, pgid: 80, name: 'node' }, OLD_TAB = /終端分頁還有程式在跑/
 test('the CLI is gone and the person runs something in its terminal: that tab stays, and the row says why', async t => {
@@ -110,4 +140,20 @@ test('where the backend does not say what runs, the old tab is closed as before'
   w.x.facts.delete(w.handle); w.x.processes = null
   assert.deepEqual(await w.press(), { ok: true })
   assert.deepEqual([w.terminals(), w.row().body.seatStop.oldTabKept], [[w.now()], undefined])
+})
+
+test('the CLI is gone and the person just says the next thing: the new terminal takes the old one\'s place too', async t => {
+  const w = await failed(t)
+  await w.hook('SessionEnd', { reason: 'other' })
+  w.x.facts.set(w.handle, { alive: false }); w.x.processes = []
+  assert.equal((await w.sessions.send(sendRequest(w.sessionId, 'next', w.page().fence, 'next'))).ok, true)
+  assert.deepEqual([w.x.started.length, w.terminals()], [2, [w.now()]]); assert.notEqual(w.now(), w.seat)
+  assert.deepEqual(w.x.book.list(w.x.where(w.bot)).retiredTerminalSurfaces.map(r => r.parentTabId), [w.seat])
+})
+test('but not where a program of the person\'s runs in the old one', async t => {
+  const w = await failed(t)
+  await w.hook('SessionEnd', { reason: 'other' })
+  w.x.facts.set(w.handle, front(80, ['node', 'server.js'])); w.x.processes = [shell, server]
+  assert.equal((await w.sessions.send(sendRequest(w.sessionId, 'next', w.page().fence, 'next'))).ok, true)
+  assert.deepEqual([w.x.live.has(w.handle), w.terminals()], [true, [w.seat, w.now()]])
 })

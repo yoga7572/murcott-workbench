@@ -164,8 +164,11 @@ export function statusPreviewForEntry(
 /** Keep grouping, labels and clear-completed on one verdict classifier. */
 export function activityThreadStatusId(thread: AgentPaneThread): ActivityThreadStatusId {
   // Why: a failed main agent outranks the subagent work still holding its row live.
-  if (thread.currentAgentEntry && agentVerdictDisplayMark(thread.currentAgentEntry) === 'failed') {
-    return 'failed'
+  const currentMark = thread.currentAgentEntry
+    ? agentVerdictDisplayMark(thread.currentAgentEntry)
+    : null
+  if (currentMark === 'failed' || currentMark === 'limited') {
+    return currentMark
   }
   const state = threadCurrentState(thread) ?? 'done'
   const verdictEntry = threadVerdictEntry(thread)
@@ -216,6 +219,8 @@ export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = tr
       return t('auto.components.activity.ActivityPrototypePage.interrupted', 'Interrupted')
     case 'failed':
       return t('auto.components.activity.ActivityPrototypePage.state.failed', 'Failed')
+    case 'limited':
+      return t('workspace.activity.limited', 'Usage limit reached')
     case 'done':
       return t('auto.components.activity.ActivityPrototypePage.state.done', 'Done')
     case 'idle':

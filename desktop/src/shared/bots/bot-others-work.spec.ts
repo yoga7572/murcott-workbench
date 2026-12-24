@@ -112,5 +112,5 @@ it('keeps live working status over a recent failed chat in the same bot home', (
   const hers = { paneKey: 'hers', state: 'done' as const }
 
   expect(readersWorktreeStatus([failedChat, workingChat, hers], scope, 'active')).toBe('working')
-  expect(readersWorktreeStatus([failedChat, hers], scope, 'active')).toBe('active')
+  expect(readersWorktreeStatus([failedChat, hers], scope, 'active')).toBe('failed')
 })

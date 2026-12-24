@@ -86,14 +86,19 @@ export function agentStatusEntryEqual(
 export function isAgentStatusFresh(
   entry: Pick<
     AgentStatusEntry,
-    'updatedAt' | 'evidenceObservedAt' | 'mirroredEvidenceReceivedAt' | 'restoredUnconfirmed'
+    | 'updatedAt'
+    | 'evidenceObservedAt'
+    | 'mirroredEvidenceReceivedAt'
+    | 'restoredUnconfirmed'
+    | 'mainAgent'
   >,
   now: number
 ): boolean {
   // Use shared reader-clock observation time like display gating; mirrored row stamps belong to host clocks.
   return (
     entry.restoredUnconfirmed !== true &&
-    now - agentStatusEvidenceObservedAt(entry) <= AGENT_STATUS_STALE_AFTER_MS
+    (entry.mainAgent?.failure?.held === true ||
+      now - agentStatusEvidenceObservedAt(entry) <= AGENT_STATUS_STALE_AFTER_MS)
   )
 }
 

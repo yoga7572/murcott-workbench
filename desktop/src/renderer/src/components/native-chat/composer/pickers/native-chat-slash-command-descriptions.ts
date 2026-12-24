@@ -37,6 +37,11 @@ const SHARED_SLASH_COMMAND_DESCRIPTIONS: SlashCommandDescriptionCopy = {
         'components.native-chat.slashCommandDescriptions.clearHistory',
         'Clear conversation history'
       ),
+    'Start over. The CLI forgets what was said above.': (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.clearStartOver',
+        'Start over. The CLI forgets what was said above.'
+      ),
     'Clear conversation context': (t) =>
       t('components.native-chat.composer.clearDescription', 'Clear conversation context')
   },

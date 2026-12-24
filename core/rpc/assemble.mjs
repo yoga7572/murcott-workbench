@@ -4,15 +4,12 @@ import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { CHAT_CAPABILITIES } from '../session/capabilities.mjs'
 import { createClientEvents } from './client-events.mjs'
 
 // The page's id for a workspace that is a plain folder (a bot's home, a room's home).
 const HOME = 'folder:'
 const namesHome = params => /"(?:id:)?folder:[^"]/.test(JSON.stringify(params ?? null))
-// What a chat's host can do for its cards: take a structured answer, take back one card, stop the whole
-// conversation without a turn's name, stop again without harm, and set the permission mode.
-const SESSION_CAPABILITIES = ['agent-session.question-answers.v1', 'agent-session.prompt-cancel.v1', 'agent-session.conversation-stop.v1',
-  'agent-session.repeated-stop.v1', 'agent-session.permission-modes.v1', 'agent-session.permission-own.v1']
 // No terminal backend: no member can be started. The turn fails with the reason, it does not wait.
 const noSeats = { subscribe: () => () => {}, cancel() {}, enqueue() { throw Error('no seat') },
   ensure() { throw Object.assign(Error('This host has no terminal backend, so a room member cannot be started.'), { code: 'no_terminal_backend' }) } }
@@ -22,6 +19,17 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   const file = name => stateDir ? path.join(stateDir, name) : ':memory:'
   const events = createClientEvents()
   events.register(host)
+
+  // What the person set. Other parts read it from `settings`, a page through its methods.
+  let settings = null, settingsCapabilities = []
+  if (!demo) {
+    const { openSettings } = await import('../settings/store.mjs')
+    const { registerSettingsRpc, SETTINGS_CAPABILITIES } = await import('../settings/rpc.mjs')
+    settings = openSettings({ path: file('settings.sqlite'), env, emit: event => events.emit(event) })
+    registerSettingsRpc(host, settings)
+    settingsCapabilities = SETTINGS_CAPABILITIES
+    closing.push(() => settings.close())
+  }
 
   // Bots and group chat rooms: who exists, what was said, and a folder for each. Kept in the state
   // folder, so without one they stay absent. A bot here is a name and a kind of CLI; nothing is
@@ -41,7 +49,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // of a bot or a room is a workspace too: its files can be read and written, and git stays inside it.
   if (!demo) {
     const { registerRepoRpc } = await import('../repo/rpc.mjs')
-    projects = registerRepoRpc(host, { db: file('repo.sqlite'), events, folderOf: id => bots?.homes.pathOf(id) ?? null,
+    projects = registerRepoRpc(host, { db: file('repo.sqlite'), events, workspaces: settings.workspaces, launchDefaults: settings.launchDefaults, folderOf: id => bots?.homes.pathOf(id) ?? null,
       // The terminals come further down; without a backend nothing runs that would have to end.
       vacate: async of => tabs ? tabs.vacate(of) : { release() {}, forget() {} } })
     fileCapabilities = [...(await import('../repo/write.mjs')).FILE_CAPABILITIES, ...(await import('../repo/actions.mjs')).GIT_CAPABILITIES]
@@ -72,8 +80,9 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       catch (error) { unavailable = { kind: error.kind ?? 'core_failed', message: String(error.message ?? error) }; console.error('murcott terminals: ' + unavailable.message) }
     }
     if (socket) {
-      const { openTerminals, personsOwn } = await import('../terminal/attach.mjs')
-      terminals = openTerminals({ socket, bridge: env.MURCOTT_TERM, base: personsOwn(env) })
+      const { openTerminals } = await import('../terminal/attach.mjs')
+      const { personsOwn } = await import('../terminal/without.mjs')
+      terminals = openTerminals({ socket, bridge: env.MURCOTT_TERM, ...personsOwn(env) })
       agents = await realAgents(host, { stateDir, db: file('seat.sqlite'), env: { ...env, MURCOTT_CORE_SOCKET: socket }, closing, beginMs })
     }
   }
@@ -82,7 +91,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const { openTabBook } = await import('../pane/tabs.mjs')
     const { registerPaneRpc } = await import('../pane/rpc.mjs')
     const { processes } = await import('../terminal/running.mjs')
-    tabs = await openTabBook({ path: file('pane.sqlite'), terminals, agents, processes, resolveCwd,
+    tabs = await openTabBook({ path: file('pane.sqlite'), terminals, agents, processes, resolveCwd, launchDefaults: settings?.launchDefaults, shell: settings?.shell,
       nameOf: key => key.startsWith(HOME) ? bots?.homes.nameOf(key.slice(HOME.length)) ?? null : null })
     if (env.MURCOTT_TRACE) tabs = { ...tabs, ...traced({ createTerminal: tabs.createTerminal }, env.MURCOTT_TRACE) }
     registerPaneRpc(host, { tabs, terminals })
@@ -94,6 +103,8 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const { registerNoTerminals } = await import('../pane/unbuilt.mjs')
     registerNoTerminals((name, answer) => host.method(name, answer), unavailable?.message)
   }
+  // A CLI is started in a terminal of the real backend only: without one, none can be used here.
+  if (!demo && !agents) (await import('../agent/rpc.mjs')).registerAgentRpc(host, { installed: () => [], refresh: async () => [] })
 
   // Pictures and files put into a chat, and a CLI tab read as a chat from the file its CLI writes.
   const attachments = !demo && stateDir ? (await import('../session/attachments.mjs')).openAttachments(stateDir) : null
@@ -102,6 +113,17 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const nativeChat = (await import('../session/native-chat.mjs')).createNativeChat({ driver: agents.seats, attachments })
     nativeChat.register(host)
     closing.push(() => nativeChat.close())
+  }
+  if (!demo) {
+    const { registerMemoryRpc } = await import('../desk/memory.mjs')
+    registerMemoryRpc(host, {
+      terminals: async () => !tabs ? [] : Promise.all((await tabs.inventory()).map(async row =>
+        ({ ...row, ptyId: row.ptyId ?? row.terminal, pid: (await terminals.inspect(row.handle).catch(() => null))?.pid ?? null }))),
+      placeOf: key => {
+        if (!key.startsWith(HOME)) return projects.placeOf(key)
+        const id = key.slice(HOME.length), name = bots?.homes.nameOf(id) ?? null
+        return { name, repoId: 'folder-workspace:' + id, repoName: name }
+      } })
   }
   if (!demo) (await import('../session/abilities.mjs')).registerAbilities(host, { agents, pictures: !!attachments })
 
@@ -177,6 +199,13 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
         } })
       registerSessionRpc(host, sessions)
       chatting = true
+      // The side lists read a seat's state off its tab. When a usage limit resets stands only in the CLI's
+      // file, which the chat reads, a moment after the hook.
+      agents.failures(sessions.stopOf)
+      sessions.subscribeStatus({}, ({ type, session }) => {
+        const seat = type === 'status' && (chats.seatOf(session.sessionId) ?? seats.seatOf?.(session.sessionId))
+        if (seat) agents.look(seat)
+      })
       // Which seat speaks for a session changes when a chat is opened or a member is started. What the
       // old seat reported is written down first; what the new one reports is read once it is known.
       const told = fn => async (...args) => {
@@ -198,13 +227,13 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // host that says it keeps bots). Only what is really here is named. A bot can be chatted with only
   // where its CLI can be started and what that CLI reports can be read back, so the two the page asks
   // for before it offers an agent for a new bot, and lists bots at the side, come with the terminal backend.
-  const capabilities = [...fileCapabilities, ...(tabs ? ['session-tabs.move-pane-to-new-tab.v1'] : []),
+  const capabilities = [...settingsCapabilities, ...fileCapabilities, ...(tabs ? ['session-tabs.move-pane-to-new-tab.v1'] : []),
     ...(projects ? ['worktree.archive-failure-blocking.v1',
     ...(tabs ? ['worktree.run-approved-setup.v1'] : []),
     // An agent is started together with its workspace, by what was picked and never by a command line.
     ...(agents ? ['worktree.create-agent-options.v1', 'agent.launch.v2'] : [])] : []),
     ...(bots ? ['bots.create.v1', 'bots.groups.v1',
-    ...(chatting ? ['agent-session.structured.v1', 'agent-session.item-detail.v1', 'agent-session.attachments.v1', 'bots.mobile.v1', ...SESSION_CAPABILITIES] : [])] : [])]
+    ...(chatting ? CHAT_CAPABILITIES : [])] : [])]
   // First of all: nothing the person asked git for may land after the window has gone.
   const stopGit = async () => { await projects?.stopGit() }
   closing.push(stopGit)
@@ -246,7 +275,8 @@ function traced(terminals, file) {
   const t0 = Date.now(), note = row => appendFileSync(file, JSON.stringify({ ms: Date.now() - t0, ...row }) + '\n')
   return Object.fromEntries(Object.entries(terminals).map(([name, fn]) => [name, async (...args) => {
     const began = Date.now()
-    note({ call: name, args: JSON.stringify(args).slice(0, 300) })
+    // Long enough for a whole command line. Variables only by name: a person's own may be keys.
+    note({ call: name, args: JSON.stringify(args, (key, value) => key === 'env' && value && typeof value === 'object' ? Object.keys(value) : value).slice(0, 4000) })
     try {
       const result = await fn(...args)
       note({ done: name, took: Date.now() - began, result: name === 'attach' ? 'stream' : JSON.stringify(result ?? null).slice(0, 200) })

@@ -29,6 +29,7 @@ import type {
   NormalizedWorkItemSourceSearchProps,
   RepoBackedSearchTarget
 } from '../name-field/smart-workspace-name-field-model'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearchProps) {
   const {
@@ -158,7 +159,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
   // Why: Linear's status must come from the host the search runs on, not the focused one (#32924).
   const hasLinearSearchSource = linearSourceContext !== null
   const linearConnection = useLinearSourceConnection({
-    enabled: hasLinearSearchSource && !disabled && !textOnly,
+    enabled: isBuilt('workspace.sources') && hasLinearSearchSource && !disabled && !textOnly,
     sourceContext: linearSourceContext
   })
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
@@ -193,6 +194,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
   const jiraSource = useJiraUrlSource({
     value,
     enabled:
+      isBuilt('workspace.sources') &&
       !disabled &&
       !textOnly &&
       (state.mode === 'smart' || state.mode === 'jira') &&
@@ -227,6 +229,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     jiraSourceConnected
   })
   const linearUrlIntentOwnsInput =
+    isBuilt('workspace.sources') &&
     parseBoundedSmartWorkspaceLinearIssueUrlIntent(value) !== null &&
     (state.mode === 'smart' || state.mode === 'linear')
   const query = linearUrlIntentOwnsInput ? value : state.debouncedQuery

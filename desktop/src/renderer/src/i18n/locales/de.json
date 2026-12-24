@@ -23743,8 +23743,7 @@
         "runLivePlan_other": "Plan wird {{count}}-mal aktualisiert",
         "runLivePlan_one": "Plan wird {{count}}-mal aktualisiert",
         "runLiveTool_one": "{{count}} Werkzeug wird verwendet",
-        "runLiveTool_other": "{{count}} Werkzeuge werden verwendet",
-        "openCurrentFile": "{{action}} (aktuelle Version)"
+        "runLiveTool_other": "{{count}} Werkzeuge werden verwendet"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} Byte",

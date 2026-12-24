@@ -1,5 +1,6 @@
 // A bot chat, worker or run stopped on its agent's usage limit, as its host's status feed says it.
 import type { AgentSessionStatusSummary } from '../agent-session/agent-session-wire'
+import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
 import type { AgentSessionStatusSnapshot } from '../agent-session/view/agent-session-status-snapshot-fold'
 import { formatUsageLimitResetClock } from '../agent-session/failures/agent-session-usage-limit'
 import type { BotChatTranslate as Translate } from './bot-chat-tree'
@@ -34,6 +35,28 @@ export type NamedUsageLimitStop = UsageLimitStop & {
   sessionId: string
   name: string | null
   agent: AgentSessionStatusSummary['agent']
+}
+
+/** The same of an agent in a terminal: a host that sends no status for a chat says it on the row of the
+ *  terminal the chat speaks through. That row does not name the chat, so neither does the stop. */
+export function terminalUsageLimitStop(
+  entry: Pick<AgentStatusEntry, 'paneKey' | 'worktreeId' | 'agentType' | 'mainAgent'>,
+  now: number
+): (NamedUsageLimitStop & { workspaceId: string }) | null {
+  const failure = entry.mainAgent?.state === 'done' ? entry.mainAgent.failure : undefined
+  const stop =
+    failure?.held === true && failure.usageLimit
+      ? usageLimitStopOf({ usageLimitStop: { resetsAt: failure.usageLimit.resetsAt ?? null } }, now)
+      : null
+  return stop && entry.worktreeId
+    ? {
+        ...stop,
+        sessionId: entry.paneKey,
+        workspaceId: entry.worktreeId,
+        name: null,
+        agent: 'claude'
+      }
+    : null
 }
 
 /** Every stopped session the host lists, with its workspace, soonest first. */

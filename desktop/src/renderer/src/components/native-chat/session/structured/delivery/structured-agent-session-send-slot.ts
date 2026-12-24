@@ -57,6 +57,8 @@ export type StructuredAgentSessionSendInput = {
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
   onCreated?: (clientMessageId: string) => void
+  /** The id it goes out under, where asking twice must come to one message. */
+  clientMessageId?: string
   /** Read when the message comes back to the chat's composer: the reply custody its send took the
    *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
    *  the chat's reply since; otherwise the words keep their quote. */
@@ -72,6 +74,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'usageLimitContinuationOfTurnItemId'
   | 'skills'
   | 'onCreated'
+  | 'clientMessageId'
   | 'prepareAttachments'
   | 'replyCustody'
   | 'targetSelection'
@@ -119,7 +122,8 @@ export function takeStructuredAgentSessionSendSlot(
   }
   const attachments = input.attachments ?? []
   const entry: StructuredAgentSessionPendingSend = {
-    clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
+    clientMessageId:
+      input.clientMessageId ?? createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
     body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
     previewUris: attachments.map((attachment) => attachment.previewUri),

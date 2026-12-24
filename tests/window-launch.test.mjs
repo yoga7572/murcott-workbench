@@ -7,7 +7,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SESSION, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf } from '../shell/window/home.mjs'
-import { openTerminals, personsOwn } from '../core/terminal/attach.mjs'
+import { openTerminals } from '../core/terminal/attach.mjs'
+import { personsOwn } from '../core/terminal/without.mjs'
 import { findCore } from '../core/terminal/core-process.mjs'
 import { STUCK } from './patience.mjs'
 
@@ -102,7 +103,7 @@ test('start.sh without a backend program opens nothing and says what is missing'
 
 test('a terminal gets the person\'s own settings folders, not the backend\'s', { timeout: STUCK }, async t => {
   assert.deepEqual(personsOwn({ XDG_CONFIG_HOME: '/Users/a/cfg', HOME: '/Users/a' }),
-    { XDG_CONFIG_HOME: '/Users/a/cfg', XDG_STATE_HOME: '', XDG_RUNTIME_DIR: '' })
+    { base: { XDG_CONFIG_HOME: '/Users/a/cfg' }, unset: ['XDG_STATE_HOME', 'XDG_RUNTIME_DIR'] })
   const root = place(t), socket = join(root, 's'), asked = []
   const server = net.createServer(c => c.on('data', d => {
     for (const row of String(d).trim().split('\n').map(JSON.parse)) {
@@ -111,9 +112,25 @@ test('a terminal gets the person\'s own settings folders, not the backend\'s', {
     }
   }))
   await new Promise(yes => server.listen(socket, yes)); t.after(() => server.close())
-  const terminals = openTerminals({ socket, bridge: '/none', base: personsOwn({}) })
-  await terminals.create({ cwd: root, argv: ['/bin/sh'], env: { MURCOTT_SEAT: 's1' }, cols: 80, rows: 24 })
-  assert.deepEqual(asked.at(-1).params.env, { ...personsOwn({}), MURCOTT_SEAT: 's1' })
+  const started = async (own, spec) => {
+    await openTerminals({ socket, bridge: '/none', ...personsOwn(own) }).create({ cwd: root, cols: 80, rows: 24, ...spec })
+    const { argv, env } = asked.at(-1).params
+    return { argv, env }
+  }
+  const cli = ['/bin/zsh', '-ilc', 'claude "$@"', 'claude', '', '--settings', '/s', '--', '-u X=1'], seat = { MURCOTT_SEAT: 's1' }
+  const none = ['-u', 'XDG_CONFIG_HOME', '-u', 'XDG_STATE_HOME', '-u', 'XDG_RUNTIME_DIR']
+  // A tab of a CLI and a tab of a shell: no empty value, the three taken out, the command itself untouched.
+  assert.deepEqual(await started({}, { argv: cli, env: seat }), { argv: ['/usr/bin/env', ...none, ...cli], env: seat })
+  assert.deepEqual(await started({}, { argv: ['/bin/sh'] }), { argv: ['/usr/bin/env', ...none, '/bin/sh'], env: {} })
+  const shell = process.env.SHELL || '/bin/zsh'
+  assert.deepEqual((await started({}, {})).argv, ['/usr/bin/env', ...none, shell, '-l'])
+  // One the person has set comes along as it is; so does one this terminal is given.
+  assert.deepEqual(await started({ XDG_STATE_HOME: '/Users/a/state' }, { argv: cli }),
+    { argv: ['/usr/bin/env', ...none.slice(0, 2), ...none.slice(4), ...cli], env: { XDG_STATE_HOME: '/Users/a/state' } })
+  assert.deepEqual(await started({ XDG_STATE_HOME: '/s' }, { argv: ['/bin/sh'], env: { XDG_CONFIG_HOME: '/given' } }),
+    { argv: ['/usr/bin/env', '-u', 'XDG_RUNTIME_DIR', '/bin/sh'], env: { XDG_STATE_HOME: '/s', XDG_CONFIG_HOME: '/given' } })
+  const all = { XDG_CONFIG_HOME: '/c', XDG_STATE_HOME: '/s', XDG_RUNTIME_DIR: '/r' }
+  assert.deepEqual(await started(all, { argv: cli }), { argv: cli, env: all }, 'nothing to take out, nothing in front')
 })
 
 test('stop.sh with nothing running starts nothing', { timeout: STUCK }, async t => {

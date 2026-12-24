@@ -9,6 +9,7 @@ import {
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import type { Bot } from '../../../../../shared/bot-types'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { botFolderDisplay } from '../bot-presentation'
@@ -34,7 +35,8 @@ export function BotComputerPage({
   const t = useTranslate()
   const host = useBotHostLabel(bot.hostId)
   const name = useBotComputerName(bot)
-  const serverAccount = useBotHostMurcottAccount(bot.hostId)
+  const hasAccounts = isBuilt('settings.murcott-account')
+  const serverAccount = useBotHostMurcottAccount(bot.hostId, hasAccounts)
   const serverAccountSettled = useBotHostMurcottAccountSettled(bot.hostId)
   const ownAccount = useAppStoreKey('murcottProfileAuthStatus')
   const offline = useBotHostOffline(bot.hostId)
@@ -79,11 +81,13 @@ export function BotComputerPage({
             : t('bots.settingsView.thisComputerDetail', 'This computer')
         }
       />
-      <SettingsInsetRow
-        icon={<UserRound />}
-        title={t('bots.settingsView.murcottAccount', 'Murcott account')}
-        detail={accountLine()}
-      />
+      {hasAccounts ? (
+        <SettingsInsetRow
+          icon={<UserRound />}
+          title={t('bots.settingsView.murcottAccount', 'Murcott account')}
+          detail={accountLine()}
+        />
+      ) : null}
       <SettingsInsetRow
         icon={<Folder />}
         title={t('bots.settingsView.folder', 'Folder')}

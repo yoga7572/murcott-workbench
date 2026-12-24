@@ -1,15 +1,12 @@
 import '../assets/renderer.css'
 
-import { Suspense } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import ReactDOM from 'react-dom/client'
-import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
-import { I18nProvider } from '../i18n/I18nProvider'
-import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
 import { installOsFileDropCancellationGuard } from '../lib/files/drop/os-file-drop-cancellation-guard'
 import { installBodyOverlayAttributes } from '../lib/overlay-interaction/body-overlay-attributes'
 import { installAppKeyboardRouter } from '../lib/keyboard/app-keyboard-router'
 import { installLocalRuntimeEnvironment, takeLocalHostToken } from './local-runtime-environment'
+import { installHostCopy } from './preload-api/preferences/host-copy'
+import { callRuntimeResult } from './runtime/client/web-runtime-calls'
 import { installWebPreloadApi } from './web-preload-api'
 
 // The shell window's entry: same app as main.tsx, connected to the local host without pairing.
@@ -17,42 +14,30 @@ installOsFileDropCancellationGuard()
 installBodyOverlayAttributes()
 installAppKeyboardRouter()
 
-const token = takeLocalHostToken(window)
-if (token) {
-  installLocalRuntimeEnvironment(window.location.host, token)
-  installWebPreloadApi()
-  // Why: imported after the preload API, which the app store reads.
-  void import('./window-shortcuts').then((shortcuts) => shortcuts.installWindowShortcuts())
-  void Promise.all([import('./window-awake'), import('../store')]).then(([awake, { useAppStore }]) =>
-    awake.installWindowAwake(useAppStore)
+function sayNotKept(error: unknown): void {
+  console.error('Settings were not kept by the host:', error)
+  void import('@/i18n/i18n').then(({ translate }) =>
+    toast.error(translate('settings.hostCopy.notKept', 'Your settings could not be saved'), {
+      id: 'settings-not-kept',
+      description: error instanceof Error ? error.message : String(error)
+    })
   )
 }
-const App = lazy(() => import('../App'))
 
-function LocalRoot(): React.JSX.Element {
-  const t = useTranslate()
-  if (!token) {
-    throw new Error('This page must be opened by the Murcott window: the host token is missing.')
+async function start(): Promise<void> {
+  const token = takeLocalHostToken(window)
+  if (token) {
+    installLocalRuntimeEnvironment(window.location.host, token)
+    await installHostCopy(callRuntimeResult, sayNotKept)
+    installWebPreloadApi()
+    // Why: imported after the preload API, which the app store reads.
+    void import('./window-shortcuts').then((shortcuts) => shortcuts.installWindowShortcuts())
+    void Promise.all([import('./window-awake'), import('../store')]).then(
+      ([awake, { useAppStore }]) => awake.installWindowAwake(useAppStore)
+    )
   }
-  return (
-    <RecoverableRenderErrorBoundary
-      boundaryId="web.root"
-      surface="web-root"
-      title={t('app.recoverableError.webTitle', 'Murcott web hit a renderer error.')}
-      description={t(
-        'app.recoverableError.webDescription',
-        'Retry the web client or reconnect to the paired runtime.'
-      )}
-    >
-      <Suspense fallback={<div className="min-h-dvh bg-background" />}>
-        <App />
-      </Suspense>
-    </RecoverableRenderErrorBoundary>
-  )
+  const { renderLocalRoot } = await import('./local-root')
+  renderLocalRoot(token !== null)
 }
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-  <I18nProvider>
-    <LocalRoot />
-  </I18nProvider>
-)
+void start()

@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 // A project whose WSL distro isn't installed is a user state: the setting's next steps, no issue link.
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { terminalSpawnRepairRefusal } from '../../../../../shared/execution-host/project-runtime-terminal-refusal'
 import { TerminalErrorToast } from './TerminalErrorToast'
+
+// The parts are tested whole here, also those this version does not show yet.
+vi.mock('../../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
 
 afterEach(cleanup)
 

@@ -13,7 +13,7 @@ import { createCrawler } from './crawl.mjs'
 import { compareBranch, diffBranchFile, diffFile } from './compare.mjs'
 import { ignoredPaths, readChunk, readDirectory, readPreview, readText, statFile } from './files.mjs'
 import { createGit, gitReason, gitWithin } from './git.mjs'
-import { folderId, isCheckout, notRepository } from './folder.mjs'
+import { belongsToRepository, folderId, isCheckout, notRepository } from './folder.mjs'
 import { agentWish, openFirst, openSetup } from './first-tabs.mjs'
 import { createHistory, localBranches, searchRefs } from './history.mjs'
 import { commit, stage, stageScope, unstage } from './index.mjs'
@@ -77,6 +77,8 @@ const wireRepo = ({ settings, ...row }) => ({ ...row, kind: 'git', externalWorkt
 export function registerRepoRpc(host, { db, events, home = os.homedir(), clock = Date.now, ids = randomUUID,
   git = createGit(), workspaces = () => ({}), limits = {}, folderOf = () => null, trash = createTrash(),
   crawler = createCrawler(),
+  // What Settings has for a CLI ({ args, env, launch?, permissionMode? }), for the one a new workspace starts with.
+  launchDefaults = () => null,
   // Ends what runs in a workspace (its id) or in all of a project ({ repoId }) before that is taken away.
   // While it is held nothing new starts there. It throws when something would not end.
   vacate = async () => ({ release() {}, forget() {} }) }) {
@@ -150,7 +152,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   }
   /** One that asks git. In a plain folder it is refused, or answered by `otherwise` where the page has a way to show that. */
   const inRepository = (answer, otherwise = () => { throw notRepository() }) => inWorktree(async (root, p, options, place) =>
-    await place.plain() ? otherwise(p) : answer(place.git, root, p, options, place))
+    await place.plain() ? otherwise(p, root, options) : answer(place.git, root, p, options, place))
   // A request the page can give up on comes as a subscription: it gets its one answer and stays open.
   const both = (name, answer) => {
     host.method(name, answer)
@@ -416,7 +418,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     const nested = p.nestWorkspaces ?? settings.nestWorkspaces
     const root = nested ? path.join(top, path.basename(repo.path).replace(/\.git$/, '')) : top
     // Everything that can be refused is, while there is nothing to clean up.
-    const wish = agentWish(p)
+    const wish = agentWish(p, launchDefaults)
     mustBeDecided(repo, (await hooksIn(repo.path)).hooks, p.setupDecision)
     const { row, branch, baseRef, links, warning } = await addWorktree(git, repo, root, p, settings, { fetchTimeout: limits.fetchTimeout })
     const now = clock(), meta = { managed: true, createdAt: now, lastActivityAt: now }
@@ -484,7 +486,9 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
 
   const status = inRepository((git, root, p, { signal }) => readStatus(git, root, p, signal),
     // The words the page's own host uses for a folder, whatever repository may lie around it.
-    () => ({ entries: [], conflictOperation: 'unknown', readError: 'fatal: not a git repository (or any of the parent directories): .git' }))
+    async (p, root, { signal }) => ({ entries: [], conflictOperation: 'unknown', readError: 'fatal: not a git repository (or any of the parent directories): .git',
+      // Said only to who asks, so that a page can word it as it is.
+      ...(p.includeOuterRepository === true && await belongsToRepository(git, root, { signal }) ? { insideRepository: true } : {}) }))
   // Asked for as a subscription it answers once and stays open, as the recorded host does; the page asks again.
   both('git.status', status)
   host.method('git.upstreamStatus', inRepository((git, root, p, { signal }) => readUpstream(git, root, { pushTarget: p.pushTarget, signal }),
@@ -594,6 +598,13 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     stopGit,
     useTerminals(open) { terminals = open && { open } },
     get watching() { return watches.size },
+    /** What a workspace's id stands for: { name, repoId, repoName }, or null when it is of no project here. */
+    placeOf(id) {
+      const cut = id.indexOf('::'), repo = cut > 0 ? store.repo(id.slice(0, cut)) : null
+      if (!repo) return null
+      const at = id.slice(cut + 2)
+      return { name: store.meta(repo.id, at)?.displayName || path.basename(at), repoId: repo.id, repoName: repo.displayName }
+    },
     // True when a request is about one of these projects: it carries a project's id or folder.
     names(params) {
       const text = params === undefined ? '' : JSON.stringify(params)

@@ -22831,8 +22831,7 @@
         "runLivePlan_one": "Actualizando el plan {{count}} veces",
         "runLiveTool_one": "Usando {{count}} herramienta",
         "runLiveTool_other": "Usando {{count}} herramientas",
-        "runLiveTool_many": "Usando {{count}} herramientas",
-        "openCurrentFile": "{{action}} (versión actual)"
+        "runLiveTool_many": "Usando {{count}} herramientas"
       },
       "status": {
         "responding": "El agente está respondiendo",

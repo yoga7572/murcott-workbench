@@ -1,6 +1,7 @@
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
+  agentStatusHeldByHost,
   agentStatusEvidenceObservedAt
 } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
@@ -84,11 +85,11 @@ export function forEachPaneDisplayer(paneKey: string, visit: (worktreeId: string
 
 /**
  * The moment a live entry stops being fresh, or null when time alone never changes it
- * (unconfirmed restores are never fresh; host-owned structured sessions always are).
+ * (unconfirmed restores are never fresh; what its host holds always is).
  * Mirrors `isAgentStatusFresh`: fresh while `now - evidence <= staleAfter`.
  */
 export function agentStatusStaleAt(entry: AgentStatusEntry): number | null {
-  if (entry.restoredUnconfirmed === true || entry.structuredHostOwned === true) {
+  if (entry.restoredUnconfirmed === true || agentStatusHeldByHost(entry)) {
     return null
   }
   return agentStatusEvidenceObservedAt(entry) + AGENT_STATUS_STALE_AFTER_MS

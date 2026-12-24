@@ -7065,6 +7065,28 @@ var toolMetadataFields = () => ({
   webSearchResults: array(object({ title: string2(), url: string2() })).optional(),
   outputImagePaths: array(string2()).optional()
 });
+var EditPatch = lazyZodSchema(
+  () => object({
+    filePath: string2().optional(),
+    hunks: array(
+      object({
+        oldStart: number2(),
+        oldLines: number2(),
+        newStart: number2(),
+        newLines: number2(),
+        lines: array(string2())
+      })
+    ),
+    created: boolean2().optional(),
+    truncated: boolean2().optional(),
+    added: number2().optional(),
+    removed: number2().optional()
+  })
+);
+var toolResultFields = () => ({
+  output: BoundedPayload.optional(),
+  editPatch: EditPatch.optional()
+});
 
 // desktop/src/shared/agent-session/journal/agent-session-journal-schemas.ts
 var ProviderCallId = string2().refine((value) => value.trim().length > 0, "callId must contain a non-whitespace character");
@@ -7215,7 +7237,7 @@ var KnownItemBody = discriminatedUnion("kind", [
     state: string2().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: string2().min(1).optional(),
-    output: BoundedPayload.optional(),
+    ...toolResultFields(),
     mcpApp: JournalMcpApp.optional()
   }),
   object({
@@ -11230,6 +11252,38 @@ function deliveredAgentMailRow(row, queuedMessageId) {
   return next;
 }
 
+// desktop/src/shared/agent-session/requests/agent-session-sent-again.ts
+var agent_session_sent_again_exports = {};
+__export(agent_session_sent_again_exports, {
+  readSentAgainMessageId: () => readSentAgainMessageId,
+  sentAgainMessageId: () => sentAgainMessageId
+});
+var COPY = /^(.+):again:(\d+)$/;
+function sentAgainMessageId(clientMessageId, last) {
+  return last?.out ? null : `${clientMessageId}:again:${last ? last.copy + 1 : 0}`;
+}
+function readSentAgainMessageId(id) {
+  const match = COPY.exec(id);
+  return match ? { clientMessageId: match[1], copy: Number(match[2]) } : null;
+}
+
+// desktop/src/shared/agent-session/view/structured-agent-session-typed-line.ts
+var structured_agent_session_typed_line_exports = {};
+__export(structured_agent_session_typed_line_exports, {
+  isTypedClearCommand: () => isTypedClearCommand,
+  structuredAgentSessionTerminalCommand: () => structuredAgentSessionTerminalCommand,
+  typedCommandName: () => typedCommandName
+});
+function typedCommandName(text2) {
+  return /^\s*\/([^\s/]*)(?:\s|$)/.exec(text2)?.[1] ?? null;
+}
+function isTypedClearCommand(text2) {
+  return text2.trim() === "/clear";
+}
+function structuredAgentSessionTerminalCommand(text2) {
+  return isTypedClearCommand(text2) ? null : typedCommandName(text2);
+}
+
 // desktop/src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation.ts
 var structured_agent_session_mutation_exports = {};
 __export(structured_agent_session_mutation_exports, {
@@ -11448,6 +11502,8 @@ export {
   agent_session_journal_schemas_exports as journalSchemas,
   structured_agent_session_mutation_exports as mutation,
   agent_session_wire_refusals_exports as refusals,
+  agent_session_sent_again_exports as sentAgain,
   agent_journal_turn_lifecycle_exports as turnLifecycle,
+  structured_agent_session_typed_line_exports as typedLine,
   agent_session_wire_exports as wire
 };

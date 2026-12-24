@@ -138,6 +138,8 @@ export type GitStatusResult = {
   branchLineTotalUnavailable?: string
   // Git's error when status could not be read; empty entries then do not mean a clean tree.
   readError?: string
+  /** Beside `readError`, when asked for: the folder belongs to a repository it is not the main folder of. */
+  insideRepository?: boolean
 }
 
 // Without hasUpstream, ahead/behind 0/0 are placeholders, not proof of sync. Explicit upstream refreshes can fail independently of worktree status.

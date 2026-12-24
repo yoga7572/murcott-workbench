@@ -1,3 +1,5 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
@@ -66,11 +68,21 @@ export function isRailDestinationShown(
   s: Pick<AppState, 'settings'> & Partial<Pick<AppState, 'appRailPreview'>>,
   id: AppRailDestinationId
 ): boolean {
-  if (id === 'skills' && !s.settings?.skillsPageAvailable) {
+  if (!isBuilt(`page.${id}`) || (id === 'skills' && !s.settings?.skillsPageAvailable)) {
     return false
   }
   return (
     s.appRailPreview?.preferences[DESTINATION_SETTING[id]] ?? DESTINATION_VISIBLE[id](s.settings)
+  )
+}
+
+/** The destinations the Customize menu can switch on and off. */
+export function customizableRailDestinations(skillsPageAvailable: boolean): AppRailDestinationId[] {
+  return APP_RAIL_DESTINATION_IDS.filter(
+    (id) =>
+      isBuilt(`page.${id}`) &&
+      (id !== 'plugins' || !isWebClientLocation()) &&
+      (id !== 'skills' || skillsPageAvailable)
   )
 }
 

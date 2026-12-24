@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CHAT_CAPABILITIES } from '../core/session/capabilities.mjs'
 import { assemble } from '../core/rpc/assemble.mjs'
 import { createRpcHost } from '../core/rpc/host.mjs'
 import { STUCK, until } from './patience.mjs'
@@ -14,7 +15,7 @@ import { sendRequest } from './session-fixtures/harness.mjs'
 
 const here = p => fileURLToPath(new URL(p, import.meta.url))
 const core = process.env.MURCOTT_HERDR_CORE
-const CHAT = ['agent-session.structured.v1', 'bots.mobile.v1']
+const CHAT = CHAT_CAPABILITIES
 
 async function page(env, stateDir, beginMs) {
   const host = createRpcHost(), parts = await assemble(host, { env, stateDir, beginMs }), waiting = new Map()

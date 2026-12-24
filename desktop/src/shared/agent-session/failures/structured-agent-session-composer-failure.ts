@@ -5,6 +5,8 @@ export const STRUCTURED_COMPOSER_FAILURE_COPY = {
     '/{{name}} is not available in chat sessions. Use the slash menu to see available commands.',
   commandTakesNoArguments: 'Use /{{name}} without arguments.',
   commandUnsupportedByHost: '/{{name}} is not supported by this chat host.',
+  commandBelongsInTerminal:
+    'Words that begin with / are a command to the CLI. The chat can only send /clear; type any other in the terminal tab next to this chat. If this is not a command, begin it another way and send it again.',
   optionSetAtStart:
     "/{{name}} does nothing here: the model and effort are set when this chat's agent starts.",
   modelPickerFailed: 'Could not open the model picker.',

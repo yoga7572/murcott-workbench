@@ -1,3 +1,4 @@
+import { useStructuredAgentSessionHostTypesAtRest } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -227,10 +228,16 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       hostAgent,
       support?.fence === fence ? support.steering : undefined
     )
-  const fullSessionSupport = { ...sessionSupport, steerInterrupts }
+  const typesAtRest = useStructuredAgentSessionHostTypesAtRest(target)
+  const compactInstructions = support?.compactInstructions === true
+  const fullSessionSupport = {
+    ...sessionSupport,
+    steerInterrupts,
+    typesAtRest,
+    compactInstructions
+  }
   return {
     conversationCommands: support?.commands,
-    compactInstructions: support?.compactInstructions === true,
     /** Absent unless this host and session can change the goal. */
     accountUsage: support?.accountUsage,
     threadGoal: support?.threadGoal,

@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 import { ensureCore, findCore, stopCore } from '../../core/terminal/core-process.mjs'
 import { coreSocket } from '../../core/terminal/herdr.mjs'
+import { asked } from '../../core/terminal/without.mjs'
 import { SESSION, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf } from './home.mjs'
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -27,7 +28,7 @@ async function start() {
 const oneLine = text => String(text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
 // Tabs of a CLI run it through a long line of the shell's; the title says more than that line.
 const what = t => {
-  const said = oneLine((t.argv ?? []).join(' '))
+  const said = oneLine((asked(t.argv) ?? []).join(' '))
   return [said.length > 60 ? said.slice(0, 59) + '…' : said, oneLine(t.title), t.cwd].filter(Boolean).join('  ·  ')
 }
 async function stop() {

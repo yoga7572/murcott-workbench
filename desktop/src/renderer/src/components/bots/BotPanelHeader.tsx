@@ -35,10 +35,12 @@ import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
 import { formatWaitTime } from './bot-wait-copy'
 import { useBotStatusWorkerWorkspaces } from './use-bot-worker-statuses'
+import { useBotHomeStatus } from './use-bot-home-status'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from './BotUsageLimitMark'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { appStoreActions } from '@/store/actions'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 type BotNowCounts = Pick<BotNow, 'needsYou' | 'working'>
 
@@ -104,9 +106,23 @@ function BotNowLine({
 }): React.JSX.Element {
   // Paused and an asking chat's words still come first; its count is the Items tab's.
   const rowLine = useBotRowLine(bot, home, needsYou)
-  const { line, now } = rowLine
+  const { line, now, status } = rowLine
+  const t = useTranslate()
   // A running automation is live work: its line beats another session's stop, as its mark does.
   const limit = quiet.running === null ? rowLine.limit : null
+  // Its last turn failed and nothing of it has gone on since: neither idle nor its next run says so.
+  if (
+    status === 'failed' &&
+    !limit &&
+    quiet.running === null &&
+    (!line || line.kind === 'activity' || line.kind === 'wait')
+  ) {
+    return (
+      <BotPanelHostLine hostId={bot.hostId} offline={offline}>
+        {() => t('sidebar.cardSlot.failedLabel', 'Last turn failed')}
+      </BotPanelHostLine>
+    )
+  }
   if (line || limit) {
     return (
       <BotPanelHostLine hostId={bot.hostId} offline={offline}>
@@ -135,7 +151,8 @@ function BotNowLine({
 const NOTHING_RUNS: BotQuietFacts = { running: null, next: null }
 
 /** The picture's corner while nothing waits or runs: the stopped mark when a chat, worker or run is
- *  held at its usage limit, else Idle, so a stopped bot never reads as fine. */
+ *  held at its usage limit, the failed one when its last turn failed, else Idle, so a stopped bot
+ *  never reads as fine. */
 function QuietMark({ bot, home }: { bot: Bot; home: FolderWorkspace }): React.JSX.Element {
   const statusWorkers = useBotStatusWorkerWorkspaces(bot, home)
   const workspaces = useMemo(
@@ -143,10 +160,11 @@ function QuietMark({ bot, home }: { bot: Bot; home: FolderWorkspace }): React.JS
     [home.id, statusWorkers]
   )
   const [stop] = useBotUsageLimitStops(bot, workspaces)
+  const status = useBotHomeStatus(bot, folderWorkspaceKey(home.id))
   return stop ? (
     <UsageLimitStopMark stop={stop} className="size-2.5" />
   ) : (
-    <AgentStateDot state="idle" title={null} />
+    <AgentStateDot state={status === 'failed' ? 'failed' : 'idle'} />
   )
 }
 
@@ -293,7 +311,7 @@ function BotPanelHeaderActions({
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
-            {sharingOffered ? (
+            {isBuilt('bots.share') && sharingOffered ? (
               <DropdownMenuItem onSelect={() => setSharing('people')}>
                 <UserPlus />
                 {t('bots.teamShare.shareWithTeammates', 'Share with teammates…')}
@@ -309,12 +327,14 @@ function BotPanelHeaderActions({
               {bot.paused ? <Play /> : <Pause />}
               {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setSharing('copy')}>
-              <Share2 />
-              {sharingOffered
-                ? t('bots.share.shareCopy', 'Send a copy…')
-                : t('bots.share.shareBot', 'Share bot…')}
-            </DropdownMenuItem>
+            {isBuilt('bots.share') ? (
+              <DropdownMenuItem onSelect={() => setSharing('copy')}>
+                <Share2 />
+                {sharingOffered
+                  ? t('bots.share.shareCopy', 'Send a copy…')
+                  : t('bots.share.shareBot', 'Share bot…')}
+              </DropdownMenuItem>
+            ) : null}
             {folderPath ? (
               <>
                 <DropdownMenuSeparator />

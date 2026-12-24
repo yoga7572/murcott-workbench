@@ -20,6 +20,7 @@ const EMPTY_CHILD_REFS: readonly LineageChildRef[] = []
 const STATUS_ORDER: readonly WorktreeStatus[] = [
   'permission',
   'failed',
+  'limited',
   'working',
   'monitoring',
   'unconfirmed',

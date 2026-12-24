@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ExternalLink, FolderPlus, GitBranchPlus, Star, X } from 'lucide-react'
 import { cn } from '../../../lib/class-names'
@@ -304,7 +305,13 @@ export default function Landing(): React.JSX.Element {
 
       {showGitHubSupportFooter && (
         <div className="row-start-3 flex min-w-0 max-w-full items-end justify-center pb-6 @max-xs:px-2">
-          <GitHubStarButton hasRepos={repos.length > 0} state={starState} setState={setStarState} />
+          {isBuilt('help.links') ? (
+            <GitHubStarButton
+              hasRepos={repos.length > 0}
+              state={starState}
+              setState={setStarState}
+            />
+          ) : null}
         </div>
       )}
     </div>

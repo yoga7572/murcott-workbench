@@ -63,6 +63,8 @@ import { createWorkspaceCleanupApi } from './preload-api/workspaces/web-workspac
 import { createWebWorkspaceSpaceApi } from './preload-api/workspaces/web-workspace-space-api'
 import { createWebWorkspaceSessionApi } from './preload-api/workspaces/web-workspace-session-api'
 import { createWorktreesApi } from './preload-api/workspaces/web-worktrees-api'
+import { parseRuntimeHostSnapshot } from '../components/status-bar/host-connections/runtime-host-resources'
+import { isThisComputerEnvironment } from '../lib/files/os-open/this-computer-host'
 import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environment'
 import { createWindowAwakeApi } from './window-awake'
 import { createNotificationClickUiApi } from './window-notification-clicks'
@@ -141,7 +143,13 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
         }))
     },
     memory: {
-      getSnapshot: () => Promise.resolve(null),
+      // The window's own host runs on this computer, so its sample is this computer's.
+      getSnapshot: async () =>
+        isThisComputerEnvironment(webRuntimeState.activeEnvironment?.id)
+          ? parseRuntimeHostSnapshot(
+              await callRuntimeResult('diagnostics.memory', { includeAgents: true })
+            )
+          : null,
       // The web client reads no local host, so it has nothing to warn about.
       readPerfNoticeSignals: () => Promise.resolve(null),
       countHiddenBrowserPages: () => Promise.resolve(0),

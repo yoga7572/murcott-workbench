@@ -23,6 +23,7 @@ const DOT_STATES = hostUnionArms<AgentDotState>({
   waiting: true,
   interrupted: true,
   failed: true,
+  limited: true,
   done: true,
   idle: true,
   unverifiable: true,

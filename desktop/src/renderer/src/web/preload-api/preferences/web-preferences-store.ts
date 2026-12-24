@@ -4,6 +4,7 @@ import { getDefaultSettings } from '../../../../../shared/murcott-profiles/const
 import { normalizeWorktreeVisibilityDefaults } from '../../../../../shared/worktree/visibility/external-worktree-visibility'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { PersistedUIState } from '../../../../../shared/murcott-profiles/persisted-ui-state-types'
+import { hasHostCopy, HOST_LAUNCH_SETTING_KEYS } from './host-copy'
 import { osc52ClipboardDefaultOnOverridesPersistedOff } from '../../../../../shared/terminal/clipboard/osc52-clipboard-settings'
 import {
   applyPRBotAuthorOverride,
@@ -144,6 +145,13 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
         currentEnvironment?.id === requestedEnvironment.id
       )
     )
+    if (hasHostCopy()) {
+      for (const key of HOST_LAUNCH_SETTING_KEYS) {
+        if (key in result.settings) {
+          Object.assign(runtimeSettings, { [key]: result.settings[key] })
+        }
+      }
+    }
     if (typeof result.settings.minimaxGroupId === 'string') {
       runtimeSettings.minimaxGroupId = result.settings.minimaxGroupId
     }

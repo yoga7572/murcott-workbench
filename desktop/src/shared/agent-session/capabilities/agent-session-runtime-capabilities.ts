@@ -72,6 +72,10 @@ export const AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY =
 // Advertise in-place update/edit holds separately from mid-turn queueing: kept/mail cards remain editable while queueing is off. Never fall back to copy/delete.
 export const AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY =
   'agent-session.queued-message-edit.v1' as const
+// This host types into the CLI's own terminal, and only while that CLI is at rest: nothing joins a
+// running turn, so no steer is offered, and a slash command is the CLI's own, not the chat's.
+export const AGENT_SESSION_TYPED_AT_REST_RUNTIME_CAPABILITY =
+  'agent-session.typed-at-rest.v1' as const
 // Strict update params accept skills only when advertised; omission keeps legacy editing.
 export const AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY =
   'agent-session.queued-message-skills-edit.v1' as const

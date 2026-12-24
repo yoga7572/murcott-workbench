@@ -37,6 +37,7 @@ export type AgentMessageSenderView = Readonly<{
     | 'waiting'
     | 'interrupted'
     | 'failed'
+    | 'limited'
     | 'done'
     | 'idle'
     | 'unverifiable'

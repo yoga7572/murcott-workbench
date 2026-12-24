@@ -169,7 +169,10 @@ export function createRpcHost({ runtimeId = randomUUID(), demoDir, tapeDir, call
       }
       active.set(id, entry)
       try {
-        const handler = (stream ? streams : methods).get(method)
+        // A call that the page may give up on comes as a stream too. Where only a method answers, it
+        // gets that one answer, and not a recorded one.
+        const once = !stream || (!streams.has(method) && methods.has(method))
+        const handler = (once ? methods : streams).get(method)
         if (!handler) {
           const allowed = mayStandIn(method, params) !== false
           const example = allowed ? demo(method, params, stream) : undefined
@@ -190,7 +193,7 @@ export function createRpcHost({ runtimeId = randomUUID(), demoDir, tapeDir, call
         entry.source = 'real'
         record(method, stream, entry.source)
         const ctx = context(entry)
-        if (!stream) {
+        if (once) {
           success(entry, await handler(params, ctx))
           retire(entry)
           return

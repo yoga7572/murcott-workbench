@@ -1,3 +1,4 @@
+import type { AgentSessionSentAgain } from '../requests/agent-session-sent-again'
 import type { AgentJournalMcpApp } from '../../native-chat/mcp-apps/native-chat-mcp-app'
 import type { AgentJournalBotMessageFields } from './agent-journal-bot-message-fields'
 import type { AgentJournalTypedBy } from './agent-journal-typed-by'
@@ -16,7 +17,11 @@ import type { UnreadAgentSessionFailureFact } from '../failures/agent-session-fa
 import type { AgentSessionFailureRowWords } from '../failures/agent-session-failure-words'
 import type { AgentSessionQuestionAnswer } from '../requests/prompts/agent-session-question-answer'
 import type { NativeChatToolMetadata } from '../../native-chat/tools/native-chat-tool-identity'
-import type { NativeChatBlock, NativeChatRole } from '../../native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatEditPatch,
+  NativeChatRole
+} from '../../native-chat/native-chat-types'
 import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../requests/structured-agent-session-send-mutation'
@@ -117,6 +122,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
    *  both through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
   output?: AgentJournalBoundedPayload
+  /** What a landed file edit changed, as the provider resolved it. */
+  editPatch?: NativeChatEditPatch
   /** The MCP App this call rendered, captured once it completed. */
   mcpApp?: AgentJournalMcpApp
 }
@@ -444,6 +451,8 @@ export type AgentJournalSubmission = {
   /** The queued draft this submission hands off; absent for a direct send. Read this, never
    *  a draft id compared with `clientMessageId`. */
   queuedMessageId?: string
+  /** The copy of this message the person had sent again, from a host that types into a terminal. */
+  sentAgain?: AgentSessionSentAgain
   /** Host-only: who asked for this turn — a person over the client send RPC, or Murcott itself.
    *  A restart or a close keeps only a person's Send cut short as a card. The snapshot still
    *  carries it; no released client reads it. */

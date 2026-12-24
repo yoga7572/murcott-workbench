@@ -32,6 +32,9 @@ import { BotSharingGroup, BotSharingPage } from './settings-view/BotSharingPage'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import BotChatsPanel from './BotChatsPanel'
 
+// The parts are tested whole here, also those this version does not show yet.
+vi.mock('../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
+
 const bot: Bot = {
   id: 'agent-1',
   name: 'Atlas',

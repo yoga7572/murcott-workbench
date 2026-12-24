@@ -27,6 +27,11 @@ const COPY: Record<StructuredComposerFailureCode, (name: string, value: string) 
       EN.commandUnsupportedByHost,
       { name }
     ),
+  commandBelongsInTerminal: () =>
+    translate(
+      'components.native-chat.composerErrors.commandBelongsInTerminal',
+      EN.commandBelongsInTerminal
+    ),
   optionSetAtStart: (name) =>
     translate('components.native-chat.composerErrors.optionSetAtStart', EN.optionSetAtStart, {
       name

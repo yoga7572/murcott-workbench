@@ -15,6 +15,7 @@ import { useSmartWorkspaceGithubSearch } from './use-smart-workspace-github-sear
 import { useSmartWorkspaceGitlabSearch } from './use-smart-workspace-gitlab-search'
 import { useWorkItemSourcePresentation } from './use-work-item-source-presentation'
 import { useSmartWorkspaceSecondarySearches } from './use-smart-workspace-secondary-searches'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export function useWorkItemSourceSearch({
   jiraSourceContext = null,
@@ -30,7 +31,7 @@ export function useWorkItemSourceSearch({
   useUiLanguageRevision()
   const normalizedProps: NormalizedWorkItemSourceSearchProps = {
     ...props,
-    jiraSourceContext,
+    jiraSourceContext: isBuilt('workspace.sources') ? jiraSourceContext : null,
     disabled,
     textOnly,
     branchesEnabled,
@@ -62,7 +63,10 @@ export function useWorkItemSourceSearch({
   }, [repoWorktrees, detectedRepoWorktrees])
   const { linearLoading, setLinearUrlLoadingFeedbackQuery } = foundation
   const linearUrlIntent = useMemo(
-    () => parseBoundedSmartWorkspaceLinearIssueUrlIntent(foundation.value),
+    () =>
+      isBuilt('workspace.sources')
+        ? parseBoundedSmartWorkspaceLinearIssueUrlIntent(foundation.value)
+        : null,
     [foundation.value]
   )
   const linearUrlIntentOwnsInput =
@@ -86,6 +90,7 @@ export function useWorkItemSourceSearch({
     return () => window.clearTimeout(timer)
   }, [linearLoading, setLinearUrlLoadingFeedbackQuery, linearQuery, linearUrlIntentOwnsInput])
   const shouldQueryGithub =
+    isBuilt('workspace.sources') &&
     sourceQueryWithinLimit &&
     !repoBackedSourcesDisabled &&
     !foundation.jiraSource.intent &&

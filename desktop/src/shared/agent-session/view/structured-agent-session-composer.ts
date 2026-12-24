@@ -20,6 +20,7 @@ import {
   type StructuredComposerFailureCode,
   type StructuredComposerFailureParams
 } from '../failures/structured-agent-session-composer-failure'
+import { structuredAgentSessionTerminalCommandOutcome } from './structured-agent-session-terminal-command'
 
 export type StructuredAgentSessionComposerOptions = {
   agent?: AgentType
@@ -42,6 +43,8 @@ export type StructuredAgentSessionComposerOptions = {
     instructions?: string,
     onSent?: () => void
   ) => Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'>>
+  /** The host types into the CLI's terminal: `/clear` goes as typed, any other command belongs there. */
+  typesAtRest?: boolean
   /** Without host goal support, /goal remains agent-handled text. */
   changeThreadGoal?: (change: AgentSessionThreadGoalChange) => Promise<boolean>
   /** Without it, /mcp remains agent-handled text. */
@@ -132,9 +135,12 @@ export function isStructuredAgentSessionHostCommand(
   opensMcpPanel = false,
   ownership?: Pick<
     StructuredAgentSessionComposerOptions,
-    'conversationCommands' | 'sessionCommands'
+    'conversationCommands' | 'sessionCommands' | 'typesAtRest'
   >
 ): boolean {
+  if (ownership?.typesAtRest) {
+    return structuredAgentSessionTerminalCommandOutcome(text).handled
+  }
   const command = commandParts(text, agent)
   if (command && isAgentOwnedCompact(command.typed, ownership)) {
     return false
@@ -228,6 +234,9 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   onSent?: () => void,
   options?: StructuredAgentSessionOptionWriteOptions
 ): Promise<StructuredAgentSessionCommandOutcome> {
+  if (controller.typesAtRest) {
+    return structuredAgentSessionTerminalCommandOutcome(text)
+  }
   const interaction = agentSessionInteractionCommand(controller.agent ?? '', text)
   if (interaction !== null && controller.snapshot.some((entry) => entry.id === 'interactionMode')) {
     return {

@@ -12,8 +12,9 @@ import { openSeatStore } from '../seat/store.mjs'
 import { command } from './cli.mjs'
 import { launchOptions } from './options.mjs'
 import { openPast } from './past.mjs'
-import { runsSince, saidRuns } from './runs.mjs'
+import { runsAfter, runsSince, saidRuns } from './runs.mjs'
 import { agentStatus, face } from './status.mjs'
+import { stopAfter, stopOf } from './stops.mjs'
 
 // core/terminal/attach.mjs names a terminal "t7@<created>"; the seat's adapter wants the parts and the label.
 function seatHandle(handle, label) {
@@ -40,13 +41,15 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
   const seated = new Set()
   const driver = createSeatDriver({ terminal, spool, processes, clock, limits,
     store: { ...store, seats: () => store.seats().filter(s => seated.has(s.id)) } })
-  const told = new Map(), started = new Map() // by seat: what its CLI said it runs, and what it was started with
+  const told = new Map(), started = new Map() // by seat: what its CLI said of itself, and what it was started with
   const shown = new Map(), launches = new Set(), watches = new Map()
+  const resets = new Set() // seats at a usage limit that ends at a known time
+  let moreOf = () => null
   let changed = () => {}, cancel = null, closed = false, said = null, trouble = null
 
-  const look = () => Promise.resolve().then(find).then(found => { trouble = null; return found },
+  const search = () => Promise.resolve().then(find).then(found => { trouble = null; return found },
     e => { report(e); trouble = e?.code === 'shell_silent' ? e.message : null; return {} })
-  let installed = look()
+  let installed = search()
 
   function report(error) {
     const text = String(error?.message ?? error)
@@ -59,27 +62,39 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
     await Promise.allSettled(launches)
     if (closed) return
     try { for (const w of (await driver.tick()).warnings) report('unreadable hook event ' + w.file) } catch (e) { report(e) }
+    for (const id of [...resets]) look(id)
   }
   function wake() {
     if (closed || cancel || !seated.size) return
     cancel = after(everyMs, async () => { await round(); cancel = null; wake() })
   }
-  function runs(id) {
-    told.set(id, runsSince((after, n) => store.eventsAfter(id, after, n), told.get(id)))
-    return saidRuns(told.get(id).runs, started.get(id))
+  // What the CLI of a seat has told so far: what it runs, and how its last turn failed.
+  function heard(id) {
+    let { last = 0, runs = {}, turn = {} } = told.get(id) ?? {}, events
+    do {
+      events = store.eventsAfter(id, last, 256)
+      for (const e of events) { runs = runsAfter(runs, e); turn = stopAfter(turn, e); last = e.id }
+    } while (events.length === 256)
+    told.set(id, { last, runs, turn })
+    const seat = store.seat(id), now = clock()
+    // The chat has also read the CLI's own file, which knows more of a failure than the hook.
+    const said = turn.failed && moreOf(id), stop = stopOf(seat, said || turn.failed, now, !!said)
+    if (stop?.held && stop.kind === 'usage' && stop.resetsAt) resets.add(id); else resets.delete(id)
+    return [saidRuns(runs, started.get(id)), stop]
+  }
+  function look(id) {
+    if (closed || !shown.has(id)) return
+    const now = face(store.seat(id), ...heard(id))
+    if (now === shown.get(id)) return
+    shown.set(id, now)
+    changed(id)
   }
   // Also after an event that leaves the seat as it was: it may tell of another model or effort.
-  driver.subscribe(({ type, seatId }) => {
-    if (closed || !shown.has(seatId)) return
-    const now = face(store.seat(seatId), runs(seatId))
-    if (now === shown.get(seatId)) return
-    shown.set(seatId, now)
-    changed(seatId)
-  })
+  driver.subscribe(({ seatId }) => look(seatId))
   function sit(id, handle) {
     const seat = driver.addSeat({ id, handle: seatHandle(handle, id), hooks: true })
     seated.add(id)
-    shown.set(id, face(seat, runs(id)))
+    shown.set(id, face(seat, ...heard(id)))
     wake()
   }
   // The settings file for one start: the hooks, what the person picked, and for a conversation to be gone
@@ -110,16 +125,17 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
       watch(id)
     }))
   }
-  // The terminal is over. What waited is cancelled, and the driver sees the end itself and settles
-  // what was under way. Two rounds: the one already running may have looked before the end.
+  // The terminal is over. What waited is not typed any more: the person's own cards are kept for the CLI
+  // that goes on with their chat. The driver sees the end itself and settles what was under way. Two
+  // rounds: the one already running may have looked before the end.
   async function leave(id) {
     shown.delete(id)
-    told.delete(id); started.delete(id)
+    told.delete(id); started.delete(id); resets.delete(id)
     seated.add(id)
     watches.get(id)?.(); watches.delete(id)
     for (const end of ['', '.try', '.stop']) rmSync(join(began, id + end), { force: true })
     try {
-      for (const row of driver.outbox(id)) if (row.status === 'queued') driver.cancel(row.id)
+      driver.setAside(id)
       await round(); await round()
     } catch (e) { report(e) }
     seated.delete(id)
@@ -128,11 +144,12 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
   return {
     seats: driver,
     installed: async () => Object.keys(await installed),
-    refresh: async () => Object.keys(await (installed = look())),
+    refresh: async () => Object.keys(await (installed = search())),
     // `create` starts the terminal with what it is given. The seat exists before anybody hears of the tab.
     // `after`: the seat this one takes over from; the CLI goes on with the conversation of that one.
     // `launch`, `permissionMode`: what the person picked, as options.mjs reads it.
-    async launch({ id, agent, prompt, after: before = null, launch, permissionMode }, create) {
+    // `args`, `env`: more arguments and variables from the settings, already checked there (core/settings).
+    async launch({ id, agent, prompt, after: before = null, launch, permissionMode, args: more = [], env: own = {} }, create) {
       const how = (await installed)[agent]
       if (!how && trouble) throw new RpcError('agent_lookup_failed', trouble + ' The ' + agent + ' CLI was not started.')
       if (!how) throw new RpcError('agent_not_installed', `Agent ${agent} is not installed on this host.`)
@@ -144,8 +161,8 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
       if (resume) told.set(id, { last: 0, runs: runsSince((after, n) => store.eventsAfter(before, after, n)).runs })
       const made = create({
         // After "--" a prompt that begins with a dash is still a prompt.
-        argv: command(agent, how, { resume: resume?.id, args: ['--settings', settingsFor(settings, resume), ...args, ...(text ? ['--', text] : [])] }),
-        env: { ...hooks.env, MURCOTT_SEAT: id, ...(resume ? { MURCOTT_BEGAN: join(began, id) } : {}) }, labels: { murcott_dispatch: id }
+        argv: command(agent, how, { resume: resume?.id, args: ['--settings', settingsFor(settings, resume), ...args, ...more, ...(text ? ['--', text] : [])] }),
+        env: { ...own, ...hooks.env, MURCOTT_SEAT: id, ...(resume ? { MURCOTT_BEGAN: join(began, id) } : {}) }, labels: { murcott_dispatch: id }
       }).then(made => { sit(id, made.handle); if (resume) watch(id); return made })
       launches.add(made)
       try { return await made } finally { launches.delete(made) }
@@ -159,8 +176,12 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
         if (!seated.has(s.id) && !s.fault && s.state !== 'ended') void leave(s.id)
       }
     },
+    // `more(id)`: { kind, resetsAt? } where somebody knows more of the failure of that seat's last turn than
+    // its hooks told, else null. Whoever gives it calls `look(id)` when it has something new.
+    failures(more) { moreOf = more },
+    look,
     left(id) { return shown.has(id) ? leave(id) : Promise.resolve() },
-    status: (id, pane) => shown.has(id) ? agentStatus(store.seat(id), pane, runs(id)) : null,
+    status: (id, pane) => shown.has(id) ? agentStatus(store.seat(id), pane, ...heard(id)) : null,
     close() {
       if (closed) return
       closed = true

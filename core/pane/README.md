@@ -41,3 +41,5 @@
 **聊天分頁。** `type:'agent-session'` 的分頁是一段會話的入口，不是終端，也不是席位；編號是 `agent-session:<sessionId>`（畫面自己這樣拼），排在終端分頁前面，跟著帳本保存。只有主機自己能放：`showChat({worktree, sessionId, title, agent, pinned})`，或 `createTerminal(params, {chat})` 讓聊天與它的終端在同一次更新裡出現；RPC 帶 `chat` 沒有作用。`hideChat` 與 `session.tabs.close` 只收掉入口，終端照跑；關終端會結束 CLI，聊天分頁留著。
 
 **標題。** 使用者給的標題優先，其次是 `nameOf(工作區鍵)`（主機注入；資料夾工作區回它的名字，其他回 `null`），最後才是路徑末段。名字在輸出時才取，所以舊帳本裡的 `folder:<編號>` 也會變好；改名後呼叫 `renamed({worktree})` 通知正在看的畫面。
+
+**已結束的終端。** 分頁還在、它的終端已經結束或後端不認得時，接上去的回答是 `error`，訊息固定為 `terminal_has_ended`。畫面據此說「終端機已結束」並給一顆關閉，不顯示錯誤框，也不再重試。

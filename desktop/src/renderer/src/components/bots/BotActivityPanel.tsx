@@ -69,6 +69,7 @@ import {
   useBotItemsShownRead
 } from './items/use-bot-items-shown-list'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 /** Focus after the panel shows Activity again: the gear that opened settings. */
 function focusGearAfterClose(panel: HTMLElement | null): void {
@@ -364,18 +365,20 @@ function BotActivityTab({
               readOnly={readOnly || offline}
               onOpenBotSettings={() => setBotSettingsPlace('panel', { botId: bot.id, page: null })}
             />
-            <BotUpcomingSection
-              bot={bot}
-              rows={automationRows}
-              hiddenKeys={hiddenCardKeys}
-              deletion={deletion}
-              panelFallback={scroll}
-              upNext={activity.upNext?.state}
-              hasAutomations={activity.automations.length + activity.waits.length > 0}
-              hasConnectorNeed={hasConnectorNeed}
-              now={clock}
-            />
-            {activity.upNext ? (
+            {isBuilt('bots.schedule') ? (
+              <BotUpcomingSection
+                bot={bot}
+                rows={automationRows}
+                hiddenKeys={hiddenCardKeys}
+                deletion={deletion}
+                panelFallback={scroll}
+                upNext={activity.upNext?.state}
+                hasAutomations={activity.automations.length + activity.waits.length > 0}
+                hasConnectorNeed={hasConnectorNeed}
+                now={clock}
+              />
+            ) : null}
+            {isBuilt('bots.schedule') && activity.upNext ? (
               <BotUpNextSection key={bot.id} bot={bot} upNext={activity.upNext} />
             ) : null}
           </>

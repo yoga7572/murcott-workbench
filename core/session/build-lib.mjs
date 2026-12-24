@@ -25,12 +25,16 @@ export const MODULES = {
   batchAdmission: 'shared/agent-session/view/live-read/structured-agent-session-batch-admission',
   echoRows: 'shared/agent-session/view/structured-agent-session-echo-rows',
   refusals: 'shared/agent-session/failures/agent-session-wire-refusals',
+  sentAgain: 'shared/agent-session/requests/agent-session-sent-again',
+  typedLine: 'shared/agent-session/view/structured-agent-session-typed-line',
   mutation: 'shared/agent-session/lifecycle/operations/structured-agent-session-mutation',
   currentWork: 'shared/agent-session/requests/agent-session-current-work-wire'
 }
 
 const READING = {
   decodeLine: ['main/native-chat/transcript-decoding/transcript-line-decoders-claude', 'decodeClaudeChatTranscriptLine'],
+  editPatch: ['main/native-chat/transcript-decoding/claude-edit-patch', 'claudeWholeEditPatch'],
+  boundPatch: ['shared/native-chat/tools/native-chat-edit-patch', 'boundEditPatch'],
   decodeLifecycle: ['main/native-chat/transcript-decoding/transcript-turn-lifecycle', 'decodeClaudeTurnLifecycle'],
   plainImage: ['main/runtime/rpc/methods/native-chat/native-chat-rpc-image-block', 'sanitizeNativeChatRpcImageBlock']
 }

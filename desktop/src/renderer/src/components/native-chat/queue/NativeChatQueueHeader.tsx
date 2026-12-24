@@ -1,7 +1,7 @@
 import { useId, type Ref } from 'react'
 import { AlertCircle, ChevronDown, ChevronUp, Play, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { QueuedMessagesPendingAction } from './use-structured-agent-session-queued-messages'
 import { NativeChatPendingIcon } from './NativeChatPendingIcon'
@@ -9,6 +9,65 @@ import {
   queueBatchBlockText,
   type AgentSessionQueueBatchBlock
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+
+/** Why the queue waits for the person, where the host says more than that it does. */
+function queuePauseReason(reason: string | undefined, t: Translate): string | null {
+  switch (reason) {
+    case 'stopped':
+      return t(
+        'components.native-chat.queuedMessages.pausedStopped',
+        'You stopped the last turn, so these have not been sent. Resume sends them in order.'
+      )
+    case 'error':
+    case 'failed':
+      return t(
+        'components.native-chat.queuedMessages.pausedFailed',
+        'The last turn ended with an error, so these have not been sent. Resume sends them in order.'
+      )
+    case 'usage':
+      return t(
+        'components.native-chat.queuedMessages.pausedUsageLimit',
+        'The usage limit was reached, so these have not been sent. Resume once it has reset.'
+      )
+    case 'timeout':
+      return t(
+        'components.native-chat.queuedMessages.pausedTimeout',
+        'The model took too long to answer the last turn, so these have not been sent. Resume sends them in order.'
+      )
+    case 'cancelled':
+      return t(
+        'components.native-chat.queuedMessages.pausedCancelled',
+        'The last turn was cut short, so these have not been sent. Resume sends them in order.'
+      )
+    case 'ended':
+      return t(
+        'components.native-chat.queuedMessages.pausedEnded',
+        'The CLI is no longer running, so these have not been sent. Resume starts it again, goes on with this conversation and sends them in order.'
+      )
+    case 'restarted':
+      return t(
+        'components.native-chat.queuedMessages.pausedRestarted',
+        'The CLI was started again, so these have not been sent. Resume sends them in order.'
+      )
+    case 'not_sent':
+      return t(
+        'components.native-chat.queuedMessages.pausedNotSent',
+        'The last message did not get into the terminal, so these have not been sent. Check the terminal tab, then resume.'
+      )
+    case 'unconfirmed':
+      return t(
+        'components.native-chat.queuedMessages.pausedUnconfirmed',
+        'It is not clear whether the last message arrived, so these have not been sent. Check the terminal tab, then resume.'
+      )
+    case 'terminal':
+      return t(
+        'components.native-chat.queuedMessages.pausedTerminal',
+        'The terminal tab needs a look before anything more is sent. Check it, then resume.'
+      )
+    default:
+      return null
+  }
+}
 
 export function NativeChatQueueHeader({
   foldRef,
@@ -46,6 +105,7 @@ export function NativeChatQueueHeader({
   const state = pause
     ? t('components.native-chat.queuedMessages.paused', 'Paused')
     : t('components.native-chat.queuedMessages.queued', 'Queued')
+  const pauseReason = queuePauseReason(pause?.reason, t)
   // Rows already show how many are queued; only a collapsed list needs the count.
   const hiddenCount = t('components.native-chat.queuedMessages.queuedCount', '{{count}} queued', {
     count,
@@ -138,6 +198,11 @@ export function NativeChatQueueHeader({
           </>
         ) : null}
       </div>
+      {pauseReason ? (
+        <p className={cn('px-3 text-xs text-muted-foreground', !expanded && 'pb-1')}>
+          {pauseReason}
+        </p>
+      ) : null}
       {batchReason ? (
         <p id={reasonId} className={cn('px-3 text-xs text-muted-foreground', !expanded && 'pb-1')}>
           {batchReason}

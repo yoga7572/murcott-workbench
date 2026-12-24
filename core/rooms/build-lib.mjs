@@ -49,7 +49,8 @@ for (const input of Object.values(result.metafile.inputs)) {
 }
 const foreign = [...external].filter(name => !name.startsWith('node:'))
 if (foreign.length) throw new Error('rooms lib must stand alone, but needs: ' + foreign.join(', '))
-const bytes = result.outputFiles[0].contents
+// The same bytes from a worktree whose node_modules is a link to another one's.
+const bytes = Buffer.from(result.outputFiles[0].text.replace(/^(\/\/ |\s*")\S*?desktop\/node_modules\//gm, '$1desktop/node_modules/'))
 if (bytes.length > LIMIT) throw new Error(`rooms lib grew to ${bytes.length} bytes`)
 if (process.argv.includes('--check')) {
   const same = createHash('sha256').update(bytes).digest('hex') ===

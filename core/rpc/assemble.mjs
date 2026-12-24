@@ -86,6 +86,9 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     if (env.MURCOTT_TRACE) tabs = { ...tabs, ...traced({ createTerminal: tabs.createTerminal }, env.MURCOTT_TRACE) }
     registerPaneRpc(host, { tabs, terminals })
     closing.push(() => tabs.close())
+    const book = tabs
+    // A new workspace opens its first terminals itself: the agent or a shell, and the setup script.
+    projects?.useTerminals((params, extra) => book.createTerminal(params, extra))
   } else if (!demo) {
     const { registerNoTerminals } = await import('../pane/unbuilt.mjs')
     registerNoTerminals((name, answer) => host.method(name, answer), unavailable?.message)
@@ -194,7 +197,12 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // host that says it keeps bots). Only what is really here is named. A bot can be chatted with only
   // where its CLI can be started and what that CLI reports can be read back, so the two the page asks
   // for before it offers an agent for a new bot, and lists bots at the side, come with the terminal backend.
-  const capabilities = [...fileCapabilities, ...(tabs ? ['session-tabs.move-pane-to-new-tab.v1'] : []), ...(bots ? ['bots.create.v1', 'bots.groups.v1',
+  const capabilities = [...fileCapabilities, ...(tabs ? ['session-tabs.move-pane-to-new-tab.v1'] : []),
+    ...(projects ? ['worktree.archive-failure-blocking.v1',
+    ...(tabs ? ['worktree.run-approved-setup.v1'] : []),
+    // An agent is started together with its workspace, by what was picked and never by a command line.
+    ...(agents ? ['worktree.create-agent-options.v1', 'agent.launch.v2'] : [])] : []),
+    ...(bots ? ['bots.create.v1', 'bots.groups.v1',
     ...(chatting ? ['agent-session.structured.v1', 'agent-session.item-detail.v1', 'agent-session.attachments.v1', 'bots.mobile.v1', ...SESSION_CAPABILITIES] : [])] : [])]
   // First of all: nothing the person asked git for may land after the window has gone.
   const stopGit = async () => { await projects?.stopGit() }

@@ -8926,6 +8926,8 @@
           "addWslHostDetailNative": "在 WSL 2 發行版中執行 Murcott 伺服器。"
         },
         "AddRepoNestedImportStep": {
+          "openFolderTitle": "開啟此資料夾？",
+          "openFolderDescription": "「作為資料夾開啟」會把整個資料夾當成一個專案，可使用其中的檔案、搜尋和終端機。上面勾選的存放庫也可以各自加入為專案；要在其中使用 Git 請這樣做。",
           "496f68cf8c": "掃描存放庫。按一下停止。",
           "2f8298f3c3": "停止掃描",
           "8db50afe1a": "從資料夾匯入存放庫",
@@ -27314,6 +27316,7 @@
     }
   },
   "quickOpen": {
+    "stillListing": "仍在列出此資料夾，這裡可能缺少一些檔案。結果會自動補齊。",
     "moreMatchesAvailable": "可能還有更多符合項目。請縮小搜尋範圍。",
     "recentValidationFailed": "無法檢查最近的檔案：{{error}}",
     "installRipgrepOnRemote": "在遠端主機上安裝 <code>ripgrep</code>，即可快速列出檔案，並遵循 gitignore 規則：",
@@ -28653,7 +28656,9 @@
         "uncountedShort": "未提交",
         "uncommittedPlusShort_one": "{{count}}+ 未提交",
         "uncommittedPlusShort_other": "{{count}}+ 未提交",
-        "uncommittedPlusShort": "{{count}}+ 項未提交"
+        "uncommittedPlusShort": "{{count}}+ 項未提交",
+        "unpushed_one": "{{count}} 個提交尚未推送",
+        "unpushed_other": "{{count}} 個提交尚未推送"
       },
       "unsavedSuffix": "（未儲存）",
       "onHost": "位於 {{host}}",

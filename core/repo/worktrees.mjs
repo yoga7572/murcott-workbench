@@ -1,4 +1,5 @@
 // Which worktrees a project has, asked of git, joined with the notes kept for them.
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { RpcError } from '../rpc/host.mjs'
 import { gitReason, mustGit } from './git.mjs'
@@ -41,6 +42,15 @@ export async function listGitWorktrees(git, repoPath, options) {
     if (own === common) rows[0].path = repoPath
   }
   return rows
+}
+
+// `kind` is kept among a project's settings, and only when it is not the usual one.
+export const isPlain = repo => repo.settings.kind === 'folder'
+/** The workspaces of a project: what git lists, or for a plain folder the folder itself. */
+export async function listRows(git, repo, options) {
+  if (!isPlain(repo)) return listGitWorktrees(git, repo.path, options)
+  if (!(await stat(repo.path).catch(() => null))?.isDirectory()) throw new RpcError('folder_not_found', `The folder ${repo.path} is not there.`)
+  return [{ path: repo.path, head: '', branch: '', isBare: false, isMainWorktree: true }]
 }
 
 const NOTES = ['suppressedGitHubPR', 'manualOrder', 'createdAt', 'createdWithAgent', 'baseRef', 'pushTarget',

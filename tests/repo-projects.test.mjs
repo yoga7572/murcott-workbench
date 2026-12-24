@@ -38,7 +38,6 @@ test('what cannot be added says why in words the page can show', async t => {
     assert.deepEqual(answer.error, { code: 'not_a_git_repository', message: 'Not a valid git repository: ' + wrong })
   }
   await assert.rejects(ask('repo.add', { path: 'relative' }), { code: 'invalid_argument' })
-  await assert.rejects(ask('repo.add', { path: plain, kind: 'folder' }), { code: 'unsupported' })
   await assert.rejects(ask('repo.update', { repo: 'nobody', updates: {} }), { code: 'repo_not_found' })
   assert.deepEqual(announced, [])
 })
@@ -101,12 +100,12 @@ test('the folder picker lists home and ordinary folders, folders first, and mark
   await assert.rejects(ask('files.browseServerDir', { path: '~/file.txt' }), /is not a folder/)
 })
 
-test('the scan before adding only says whether the folder is a repository', async t => {
+test('the scan before adding says whether the folder is a repository, and which ones are in it', async t => {
   const place = scratch(t), root = place.repository('outer/shop'), { ask } = projects(t, place)
   const yes = await ask('projectGroup.scanNested', { path: root })
   assert.deepEqual([yes.selectedPath, yes.selectedPathKind, yes.repos, yes.timedOut], [root, 'git_repo', [], false])
   const no = await ask('projectGroup.scanNested', { path: path.join(place.dir, 'outer') })
-  assert.deepEqual([no.selectedPathKind, no.repos], ['non_git_folder', []])
+  assert.deepEqual([no.selectedPathKind, no.repos], ['non_git_folder', [{ path: root, displayName: 'shop', depth: 1 }]])
   assert.equal(realpathSync(root), root)
 })
 

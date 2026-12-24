@@ -22,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { DialogDisclosure, DialogWarning } from '@/components/ui/dialog-parts'
 import { deleteWorktreeLossLine } from './DeleteWorktreeChangesSummary'
+import { deleteWorktreeUnpushedText } from './DeleteWorktreeChangesFileList'
 
 function getCollisionIds(worktrees: readonly Worktree[]): ReadonlySet<string> {
   const seen = new Set<string>()
@@ -84,6 +85,14 @@ export function DeleteWorktreeTargetPreview({
     const ignored = [...(atRiskLocalFilesByIdentity?.values() ?? [])].some(
       (state) => state.status === 'complete' && state.files.count > 0
     )
+    const unpushed = deleteWorktreeUnpushedText(
+      [...(atRiskLocalFilesByIdentity?.values() ?? [])].reduce(
+        (total, state) =>
+          total + (state.status === 'complete' ? (state.files.unpushed?.count ?? 0) : 0),
+        0
+      ),
+      t
+    )
     const dirtyCounts = [...dirtyChangeCountsByWorktreeId.values()]
     const loss = deleteWorktreeLossLine(
       dirtyCounts.length > 0
@@ -98,6 +107,7 @@ export function DeleteWorktreeTargetPreview({
     return (
       <>
         {loss ? <DialogWarning>{loss}</DialogWarning> : null}
+        {unpushed ? <DialogWarning>{unpushed}</DialogWarning> : null}
         {unknown ? (
           <p className="text-settings-detail text-muted-foreground">
             {t('worktree.delete.changesIncomplete', 'Some changes couldn’t be fully checked.')}

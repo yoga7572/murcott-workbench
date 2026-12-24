@@ -12,7 +12,7 @@ export const FOLDER_TIME = 8_000
 const SEARCHED_SIZE = 5 * 1024 * 1024
 // What tools put there for themselves (desktop/src/shared/quick-open/quick-open-filter.ts). Editor
 // settings such as .vscode stay visible: people write those.
-const SKIPPED = new Set(['.git', '.jj', '.hg', '.svn', 'node_modules', '.next', '.nuxt', '.cache', '.yarn', '.pnpm-store',
+export const SKIPPED = new Set(['.git', '.jj', '.hg', '.svn', 'node_modules', '.next', '.nuxt', '.cache', '.yarn', '.pnpm-store',
   '.terraform', '.npm', '.npm-global', '.gvfs', '__pycache__', '.venv'])
 
 const FOLDER = /^(?:id:)?folder:([^]+)$/
@@ -88,7 +88,7 @@ function tester(patterns) {
   const script = new vm.Script('texts.map(text => patterns.some(pattern => pattern.test(text)))')
   return (texts, timeout) => { context.texts = texts; return script.runInContext(context, { timeout: Math.max(1, Math.ceil(timeout)) }) }
 }
-function chosen(files, include, exclude) {
+export function chosen(files, include, exclude) {
   if (!include.length && !exclude.length) return files
   const expressions = globs => {
     try { return globs.map(glob => new RegExp(globExpression(glob), 's')) }

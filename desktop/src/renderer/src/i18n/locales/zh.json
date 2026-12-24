@@ -7809,6 +7809,8 @@
           "6ed14c0281": "未选择服务器文件夹"
         },
         "AddRepoNestedImportStep": {
+          "openFolderTitle": "打开此文件夹？",
+          "openFolderDescription": "“作为文件夹打开”会把整个文件夹作为一个项目，可使用其中的文件、搜索和终端。上面勾选的存储库也可以各自添加为项目；要在其中使用 Git 请这样做。",
           "496f68cf8c": "扫描存储库，单击停止",
           "2f8298f3c3": "停止扫描",
           "8db50afe1a": "从文件夹导入存储库",
@@ -27309,6 +27311,7 @@
     }
   },
   "quickOpen": {
+    "stillListing": "仍在列出此文件夹，这里可能缺少一些文件。结果会自动补齐。",
     "moreMatchesAvailable": "可能还有更多匹配项，请优化搜索条件以缩小结果范围",
     "recentValidationFailed": "无法检查最近的文件：{{error}}",
     "installRipgrepOnRemote": "在远程主机上安装 <code>ripgrep</code>，即可按 .gitignore 规则快速列出文件：",
@@ -28629,7 +28632,9 @@
         "uncountedShort": "未提交",
         "uncommittedPlusShort_one": "{{count}}+ 未提交",
         "uncommittedPlusShort_other": "{{count}}+ 未提交",
-        "uncommittedPlusShort": "{{count}}+ 项未提交"
+        "uncommittedPlusShort": "{{count}}+ 项未提交",
+        "unpushed_one": "{{count}} 个提交尚未推送",
+        "unpushed_other": "{{count}} 个提交尚未推送"
       },
       "unsavedSuffix": "（未保存）",
       "onHost": "位于 {{host}}",

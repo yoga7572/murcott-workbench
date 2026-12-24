@@ -66,6 +66,19 @@ export function deleteWorktreeUnsavedLossText(
   return deleteWorktreeLossLine(undefined, unsavedFileCount, t)
 }
 
+/** Commits that exist on this computer only; null when every commit was pushed. */
+export function deleteWorktreeUnpushedText(
+  count: number,
+  t: Translate = translate
+): string | null {
+  return count > 0
+    ? t('worktree.delete.loss.unpushed', '{{count}} unpushed commits', {
+        count,
+        defaultValue_one: '{{count}} unpushed commit'
+      })
+    : null
+}
+
 /** Memoized so status, scan and focus updates of the line never rebuild a long list. */
 export const DeleteWorktreeChangesFileList = memo(function DeleteWorktreeChangesFileList({
   preview,

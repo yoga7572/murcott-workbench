@@ -3,7 +3,7 @@
 import vm from 'node:vm'
 import { RpcError } from '../rpc/host.mjs'
 import { ANSWER_LIMIT } from './files.mjs'
-import { searchFolder } from './folder.mjs'
+import { chosen, searchFolder } from './folder.mjs'
 import { gitReason } from './git.mjs'
 import { confine } from './paths.mjs'
 
@@ -138,7 +138,7 @@ export function shownMatch(line, text, start, length) {
     displayColumn: shownFrom - from + lead.length + 1, displayMatchLength: Math.max(0, Math.min(start + length, to) - shownFrom) }
 }
 
-export async function searchText(git, root, p, { signal, timeout = SEARCH_TIMEOUT, plain = false } = {}) {
+export async function searchText(git, root, p, { signal, timeout = SEARCH_TIMEOUT, plain = false, crawler } = {}) {
   const { query, useRegex = false, wholeWord = false, caseSensitive = false } = p
   if (typeof query !== 'string' || !query || query.includes('\0') || query.length > 4096) throw invalid('Invalid search text')
   for (const key of ['includePattern', 'excludePattern']) if (p[key] != null && typeof p[key] !== 'string') throw invalid('Invalid ' + key)
@@ -158,7 +158,11 @@ export async function searchText(git, root, p, { signal, timeout = SEARCH_TIMEOU
 
   const asked = { query, regex: useRegex, word: wholeWord, exact: caseSensitive }, limits = { include, exclude, most, timeout, signal }
   let found
-  if (plain) {
+  if (crawler) {
+    const kept = new Map()
+    const keeps = file => { if (!kept.has(file)) kept.set(file, chosen([file], include, []).length > 0); return kept.get(file) }
+    found = await crawler.search(root, p, { exclude, keeps, most, timeout, signal })
+  } else if (plain) {
     const [pattern] = expressions(asked)
     if (!pattern) throw new RpcError('invalid_search', 'This is not a valid regular expression.')
     // Without `g`: whether a line has it, not where.

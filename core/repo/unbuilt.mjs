@@ -35,9 +35,7 @@ const REFUSED = {
   'git.taskFolderPushMember': 'push from a task folder',
   'git.taskFolderPushReviewedMember': 'push from a task folder',
 
-  'repo.create': 'create a project',
-  'repo.clone': 'clone a repository',
-  'repo.cloneCancellable': 'clone a repository',
+  'repo.cloneCancellable': 'clone a repository this way',
   'repo.cloneCancel': 'cancel a clone',
   'repo.addRemote': 'add a project on another machine',
   'repo.setBaseRef': 'change the base branch this way',
@@ -49,11 +47,9 @@ const REFUSED = {
   'worktree.archive': 'archive a workspace this way',
   'worktree.restore': 'restore a workspace this way',
   'worktree.sleep': 'put a workspace to sleep',
-  'worktree.forceDeleteBranch': 'delete a branch',
   // Only a plan, but one the page asks to have confirmed and carried out. An empty plan would look approved.
   'worktree.previewNestedRemoval': 'delete nested workspaces together',
   'worktree.adoptProvisionedRoot': 'use a workspace made on another machine',
-  'worktree.runApprovedSetup': 'run a setup script',
   'worktree.teardownMissingTerminals': 'close the terminals of a missing workspace',
   'worktree.releaseBotHome': 'release a bot home',
   'worktree.autoName.retry': 'name a workspace automatically',
@@ -74,13 +70,10 @@ const EMPTY = {
   'git.taskFolderMemberDiff': () => emptyDiff,
   'git.taskFolderStatus': () => ({ workspaceRoot: '', repositories: [], totalChangedFiles: 0, scannedAt: Date.now() }),
   'git.submoduleStatus': () => ({ entries: [], conflictOperation: 'unknown' }),
-  // `complete: false`: nobody looked, so a deletion must not be told that nothing is at risk.
-  'git.atRiskLocalFiles': () => ({ count: 0, samplePaths: [], paths: [], complete: false }),
   'git.localBaseBranchSyncStatus': () => ({ status: 'unknown' }),
   'git.discoverCommitMessageModels': () => ({ success: false, error: sentence('list the models of an agent') }),
 
   'repo.setupScriptImports': () => [],
-  'repo.defaultCreateParent': askAnotherWay,
   'repo.issueCommandRead': () => ({ status: 'ok', localContent: null, sharedContent: null, effectiveContent: null, localFilePath: '', source: 'none' }),
 
   'worktree.resolvePrBase': () => ({ error: sentence('start from a pull request') }),

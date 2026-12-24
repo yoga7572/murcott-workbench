@@ -118,14 +118,14 @@ test('a failing post-checkout hook leaves a workspace with a warning, not an err
   assert.match(made.warning, /was created/)
 })
 
-test('deleting a clean workspace removes the folder, keeps the branch, and says so', async t => {
+test('deleting a clean workspace removes the folder and its unused branch, and says so', async t => {
   const { ask, announced, create, branches, rows } = await shop(t)
   const { worktree } = await create({ name: 'done' })
   announced.length = 0
   const answer = await ask('worktree.rm', { worktree: 'id:' + worktree.id })
-  assert.deepEqual(answer, { removed: true, branchDeleted: false, branchDeleteOutcome: 'preserved' })
+  assert.deepEqual(answer, { removed: true, branchDeleted: true, branchDeleteOutcome: 'deleted' })
   assert.equal(existsSync(worktree.path), false)
-  assert.deepEqual(branches(), ['done', 'main'])
+  assert.deepEqual(branches(), ['main'])
   assert.equal(announced.length, 1)
   assert.equal((await rows()).length, 1)
   // Made again at the same place, it starts without the old notes.
@@ -180,7 +180,7 @@ test('a workspace whose folder is already gone is taken off git\'s list', async 
   assert.equal((await ask('worktree.rm', selector)).removed, true)
   assert.equal((await rows()).length, 1)
   assert.ok(existsSync(worktree.path + '-elsewhere'))
-  assert.deepEqual(branches(), ['lost', 'main'])
+  assert.deepEqual(branches(), ['main'])
 })
 
 test('a folder that is not a worktree is left on disk; commits on no branch are named', async t => {

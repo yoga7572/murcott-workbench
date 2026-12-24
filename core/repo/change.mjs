@@ -1,10 +1,13 @@
 // The two things that change a repository: adding a worktree and removing one. Both go through git;
-// nothing here deletes a directory or a branch.
+// nothing here deletes a directory, and a branch goes only when merged.mjs has proven it merged.
 import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { RpcError } from '../rpc/host.mjs'
+import { prefixOf, refreshBase } from './base.mjs'
 import { WRITE_TIMEOUT, gitReason } from './git.mjs'
+import { dropIfMerged } from './merged.mjs'
 import { defaultBase, listBranches, remoteNames, splitRemoteRef } from './refs.mjs'
+import { ownLinks, shareInto, unshare } from './shared-paths.mjs'
 import { listGitWorktrees } from './worktrees.mjs'
 
 const present = file => lstat(file).then(() => true, () => false)
@@ -32,7 +35,7 @@ const branchTaken = (branch, where) =>
 const folderTaken = target =>
   new RpcError('path_exists', `Folder "${path.basename(target)}" already exists locally at ${target}. Pick a different name.`)
 
-async function resolveBase(git, repo, wanted) {
+export async function resolveBase(git, repo, wanted) {
   const name = wanted || repo.settings.worktreeBaseRef || await defaultBase(git, repo.path) || 'HEAD'
   // A branch wins over a tag of the same name, as it does in the picker.
   const candidates = name === 'HEAD' || name.startsWith('refs/') ? [name] : ['refs/heads/' + name, 'refs/remotes/' + name, name]
@@ -86,13 +89,21 @@ async function realTarget(target) {
   }
 }
 
-/** Answers { row, branch, baseRef, warning? }; `row` is the new worktree as git lists it. */
-export async function addWorktree(git, repo, root, params) {
+/**
+ * Answers { row, branch, baseRef, links, warning? }; `row` is the new worktree as git lists it, `links` are
+ * the shared paths that were linked into it. `settings` is what the host keeps about branch names.
+ */
+export async function addWorktree(git, repo, root, params, settings = {}, { fetchTimeout } = {}) {
   if (params.sparseCheckout) throw new RpcError('unsupported', 'Sparse checkout is not supported yet.')
   const requested = params.name || params.branchNameOverride || ''
   const target = await realTarget(path.join(root, folderName(requested)))
-  const branch = params.branchNameOverride || branchName(requested)
-  const base = await resolveBase(git, repo, params.baseBranch)
+  // A name the person wrote out is theirs as it is; one Murcott makes from the workspace's name gets the prefix.
+  const prefix = params.branchNameOverride ? '' : await prefixOf(git, repo.path, settings)
+  const own = params.branchNameOverride || branchName(requested)
+  const branch = prefix && !own.startsWith(prefix + '/') ? prefix + '/' + own : own
+  let base = await resolveBase(git, repo, params.baseBranch)
+  const stale = await refreshBase(git, repo.path, base.ref, { timeout: fetchTimeout })
+  if (!stale) base = await resolveBase(git, repo, params.baseBranch)
   const rows = await listGitWorktrees(git, repo.path)
   const choice = await chooseBranch(git, repo, { branch, intent: params.branchIntent, base, rows })
   if (await present(target) || rows.some(row => fold(row.path) === fold(target))) throw folderTaken(target)
@@ -107,9 +118,11 @@ export async function addWorktree(git, repo, root, params) {
   const row = (await listGitWorktrees(git, repo.path))
     .find(entry => entry.path === target && entry.branch === 'refs/heads/' + branch)
   if (!row) throw new RpcError('git_failed', `Could not create the workspace. ${failure || 'Git does not list it.'}`)
+  const { links, problems } = await shareInto(repo.path, target, repo.settings.symlinkPaths)
   // A post-checkout hook that fails makes git report failure although the worktree is there.
-  return { row, branch, baseRef: base.ref.startsWith('refs/remotes/') ? base.ref : base.name === 'HEAD' ? undefined : base.name,
-    ...(failure ? { warning: 'The workspace was created, but git reported a problem: ' + failure } : {}) }
+  const warnings = [failure && 'The workspace was created, but git reported a problem: ' + failure, stale, ...problems].filter(Boolean)
+  return { row, branch, links, baseRef: base.ref.startsWith('refs/remotes/') ? base.ref : base.name === 'HEAD' ? undefined : base.name,
+    ...(warnings.length ? { warning: warnings.join('\n') } : {}) }
 }
 
 // The page decides what to offer next from these words (shared/worktree/removal/removal.ts):
@@ -129,8 +142,9 @@ function lockedRefusal(reason) {
 }
 
 // What `git worktree remove` would refuse without force, asked beforehand: the programs that run in the
-// folder are ended before it goes, and that must not happen for a removal that is then refused.
-async function refuseUnclean(git, target) {
+// folder are ended before it goes, and that must not happen for a removal that is then refused. `links` are
+// the links made for the workspace that are still the same: they are taken away first, so they do not count.
+async function refuseUnclean(git, target, links) {
   const ask = async args => {
     const answer = await git(target, args, { timeout: WRITE_TIMEOUT })
     if (answer.code !== 0) throw removalRefusal(target, gitReason(answer))
@@ -142,14 +156,18 @@ async function refuseUnclean(git, target) {
   for (const place of [kept, ...inner]) {
     if (await present(place)) throw removalRefusal(target, 'working trees containing submodules cannot be moved or removed')
   }
-  if ((await ask(['-c', 'status.showUntrackedFiles=normal', 'status', '--porcelain', '--ignore-submodules=none'])).trim()) {
+  if ((await ask(['-c', 'status.showUntrackedFiles=normal', 'status', '--porcelain', '--ignore-submodules=none',
+    '--', '.', ...links.map(link => ':(exclude,literal)' + link.path)])).trim()) {
     throw removalRefusal(target, 'contains modified or untracked files')
   }
 }
 
-/** `vacate` is called once nothing speaks against the removal any more, just before it; when it fails, nothing is removed.
- *  Answers what `worktree.rm` replies. The branch always stays. */
-export async function removeWorktree(git, repo, target, { force = false, requireMissingCheckout = false, vacate = async () => {} } = {}) {
+/**
+ * Answers what `worktree.rm` replies. `links` are the shared paths linked when it was made, `baseRef` what it started from.
+ * `before(row)` runs while everything still stands, and stops the deletion by throwing. `vacate` is called once nothing
+ * speaks against the deletion any more, just before it; when it fails, nothing is removed. */
+export async function removeWorktree(git, repo, target, { force = false, requireMissingCheckout = false, links, baseRef,
+  before, vacate = async () => {} } = {}) {
   const rows = await listGitWorktrees(git, repo.path)
   const row = rows.find(entry => entry.path === target)
   if (row?.isMainWorktree || target === repo.path) {
@@ -170,13 +188,20 @@ export async function removeWorktree(git, repo, target, { force = false, require
   // Commits made without a branch are held by nothing once the worktree is gone; the page then shows how to get them back.
   const unsaved = !row.branch && /[1-9a-f]/.test(row.head) &&
     !(await git(repo.path, ['for-each-ref', '--count=1', '--contains', row.head])).stdout.trim()
-  if (!force && there) await refuseUnclean(git, target)
+  if (there) await before?.(row)
+  if (!force && there) await refuseUnclean(git, target, await ownLinks(target, links))
   await vacate()
+  // Our own links go first: they are no change of the person's, and nothing may follow them.
+  const putBack = await unshare(target, links)
   // The setting matters: with untracked files hidden, git would take the worktree for clean and delete them.
-  const answer = await git(repo.path, ['-c', 'status.showUntrackedFiles=normal', 'worktree', 'remove',
-    ...(force ? ['--force'] : []), target], { timeout: WRITE_TIMEOUT })
-  if (answer.code !== 0) throw removalRefusal(target, gitReason(answer))
-  return { removed: true, branchDeleted: false, branchDeleteOutcome: row.branch ? 'preserved' : 'detached',
+  let answer
+  try {
+    answer = await git(repo.path, ['-c', 'status.showUntrackedFiles=normal', 'worktree', 'remove',
+      ...(force ? ['--force'] : []), target], { timeout: WRITE_TIMEOUT })
+  } catch (error) { await putBack(); throw error }
+  if (answer.code !== 0) { await putBack(); throw removalRefusal(target, gitReason(answer)) }
+  return { removed: true, ...(row.branch ? await dropIfMerged(git, repo, row.branch.replace(/^refs\/heads\//, ''), baseRef)
+    : { branchDeleted: false, branchDeleteOutcome: 'detached' }),
     ...(unsaved ? { unsavedDetachedHead: row.head,
       warning: `Its commits are on no branch. Recover them with: git branch <name> ${row.head}` } : {}) }
 }

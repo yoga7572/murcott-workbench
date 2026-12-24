@@ -40,6 +40,8 @@ export type RuntimeFileListState = {
   loadError: string | null
   recentError?: string | null
   truncated?: boolean
+  /** The host is still collecting names, so files can be missing; the list is asked for again by itself. */
+  incomplete?: boolean
   operationOwner?: FileExplorerOperationOwner
   /** The host never listed this query (too large for a remote path search), so empty is not a miss. */
   querySkipped?: boolean
@@ -50,8 +52,11 @@ type RuntimeFileListing = {
   requestKey: string
   files: string[]
   truncated: boolean
+  incomplete?: boolean
   recentError?: string | null
 }
+
+const INCOMPLETE_RETRY_MS = 1_500
 
 const NO_LISTING: RuntimeFileListing = { requestKey: '', files: [], truncated: false }
 
@@ -188,7 +193,20 @@ export function useRuntimeFileListForWorktree({
       connectionId
     }
 
-    const listFiles = (nameFilter?: string) =>
+    let retryTimer: number | undefined
+    const searchPaths = (refresh: boolean) =>
+      searchRuntimeFilePaths(requestContext, {
+        includeIgnored,
+        ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
+        followSymlinks,
+        query: remoteQuery,
+        limit: 32,
+        excludePaths,
+        ...(connectionId ? { requestToken } : {}),
+        refresh,
+        signal: requestAbortController.signal
+      })
+    const listFiles = (nameFilter?: string): Promise<Omit<RuntimeFileListing, 'requestKey'>> =>
       listRuntimeFiles(requestContext, {
         includeIgnored,
         ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
@@ -204,23 +222,13 @@ export function useRuntimeFileListForWorktree({
         files,
         truncated: files.length >= QUICK_OPEN_LISTING_MAX_RESULTS
       }))
-    const request =
+    const request: Promise<Omit<RuntimeFileListing, 'requestKey'>> =
       usesRuntimePathSearch && remoteQuery.length > 0
         ? debounceRuntimeFileRequest(120, requestAbortController.signal, () => {
             // Why: only the first search that runs after a Refresh click bypasses the legacy cache.
             const refresh = refreshNonce !== consumedRefreshNonceRef.current
             consumedRefreshNonceRef.current = refreshNonce
-            return searchRuntimeFilePaths(requestContext, {
-              includeIgnored,
-              ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
-              followSymlinks,
-              query: remoteQuery,
-              limit: 32,
-              excludePaths,
-              ...(connectionId ? { requestToken } : {}),
-              refresh,
-              signal: requestAbortController.signal
-            })
+            return searchPaths(refresh)
           })
         : hostNameFilter
           ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
@@ -233,14 +241,36 @@ export function useRuntimeFileListForWorktree({
         if (cancelled) {
           return
         }
-        const publish = (next: typeof result & { recentError?: string }): void => {
+        const publish = (next: Omit<RuntimeFileListing, 'requestKey'>): void => {
           if (!cancelled) {
-            setListing({ requestKey, ...next })
+            setListing((current) => ({
+              requestKey,
+              ...(current.requestKey === requestKey ? { recentError: current.recentError } : {}),
+              ...next
+            }))
             setListedOperationOwner(requestOperationOwner)
           }
         }
         publish(result)
         setLoadingRequest({ requestKey, loading: false })
+        // The rows stay while the rest of a very large folder comes in.
+        const askAgain = (): void => {
+          retryTimer = window.setTimeout(() => {
+            void searchPaths(false).then(
+              (next) => {
+                publish(next)
+                if (!cancelled && next.incomplete) {
+                  askAgain()
+                }
+              },
+              // The rows on screen keep saying that they are not all there is.
+              () => undefined
+            )
+          }, INCOMPLETE_RETRY_MS)
+        }
+        if (result.incomplete) {
+          askAgain()
+        }
         if (!usesRuntimePathSearch && !hostNameFilter) {
           setCappedLocalListing((current) =>
             nextCappedLocalListing(current, listingKey, result.truncated)
@@ -285,6 +315,7 @@ export function useRuntimeFileListForWorktree({
 
     return () => {
       cancelled = true
+      window.clearTimeout(retryTimer)
       requestAbortController.abort()
       // Abort host/relay scans on close/workspace switch; abandoned SSH scans would starve filesystem RPCs past their 30s timeout (#7721).
       clearQuickOpenRecentCache(eligibleRecentCache, true)
@@ -319,6 +350,7 @@ export function useRuntimeFileListForWorktree({
     loading: loading || connectionPending,
     loadError,
     truncated: currentListing.truncated,
+    incomplete: currentListing.incomplete,
     recentError: currentListing.recentError,
     operationOwner: listedOperationOwner,
     querySkipped: enabled && usesRuntimePathSearch && remoteQueryTooLarge

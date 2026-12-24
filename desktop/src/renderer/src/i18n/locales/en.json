@@ -8988,6 +8988,8 @@
           "addWslHostDetailNative": "Run an Murcott server inside a WSL 2 distro."
         },
         "AddRepoNestedImportStep": {
+          "openFolderTitle": "Open this folder?",
+          "openFolderDescription": "Open as Folder makes the whole folder one project, with its files, search and terminals. The repositories checked above can also be added as projects of their own; do that to use Git in them.",
           "496f68cf8c": "Scanning repositories. Click to stop.",
           "2f8298f3c3": "Stop scan",
           "8db50afe1a": "Import repositories from folder",
@@ -27387,6 +27389,7 @@
     }
   },
   "quickOpen": {
+    "stillListing": "This folder is still being listed, so some files may be missing here. The results fill in by themselves.",
     "moreMatchesAvailable": "More matches may be available. Refine your search to narrow the results.",
     "recentValidationFailed": "Recent files could not be checked: {{error}}",
     "installRipgrepOnRemote": "Install <code>ripgrep</code> on the remote to enable fast, gitignore-aware listing:",
@@ -28792,7 +28795,9 @@
         "uncountedShort": "Uncommitted",
         "uncommittedPlusShort_one": "{{count}}+ uncommitted",
         "uncommittedPlusShort_other": "{{count}}+ uncommitted",
-        "uncommittedPlusShort": "{{count}}+ uncommitted"
+        "uncommittedPlusShort": "{{count}}+ uncommitted",
+        "unpushed_one": "{{count}} unpushed commit",
+        "unpushed_other": "{{count}} unpushed commits"
       },
       "unsavedSuffix": "(unsaved)",
       "onHost": "On {{host}}",

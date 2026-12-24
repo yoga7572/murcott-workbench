@@ -347,7 +347,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       worktree: t.labels.worktree, parent: t.labels.parentTabId ?? '', leaf: t.labels.leafId ?? '', cwd: t.cwd, title: null, agent: null, stray: true }))
     return [...rows, ...lost]
   }
-  async function createOne(params, { chat, start, cwd: at, then } = {}) {
+  async function createOne(params, { chat, start, run, cwd: at, then } = {}) {
     const key = worktreeId(params.worktree)
     // A wish, not an address. Before the page has the host's group it makes one of its own, keeps it, and
     // names it here; it then puts the new tab there itself. As in the original host, a group this book does
@@ -365,7 +365,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     const cwd = at ?? await resolveCwd(key), parent = ids(), leaf = ids()
     const create = ({ labels, ...launch } = {}) => terminals.create({ cwd, cols: 80, rows: 24, ...launch,
       labels: { worktree: key, parentTabId: parent, leafId: leaf, ...labels } })
-    const { handle } = await (agent ? agents.launch({ ...start, id: parent, agent, prompt: params.agentPrompt }, create) : create())
+    const { handle } = await (agent ? agents.launch({ ...start, id: parent, agent, prompt: params.agentPrompt }, create) : create(run))
     if (typeof handle !== 'string' || !handle) throw fault('invalid_terminal_handle')
     const pty = key + '@@' + ids(), inc = ids()
     const p = { parent, leaf, pty, inc, handle, ...(agent ? { agent } : {}), public: 'term_' + ids(), cwd,
@@ -469,6 +469,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     // to start a shell would give it two tabs, so the second caller gets the first one's tab.
     // `chat` is the host's own second argument, never part of a request: the chat's tab and the
     // terminal it speaks through appear in one change, so the page never draws one without the other.
+    // `run`: { argv, env } of a program of the host's own (a setup script) instead of a shell.
     // `start`: which seat this one takes over from and what the person picked (core/agent/service.mjs).
     async createTerminal(params, extra) {
       const key = worktreeId(params.worktree)

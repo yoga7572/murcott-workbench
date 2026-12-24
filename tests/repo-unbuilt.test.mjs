@@ -36,8 +36,6 @@ test('every read that is not built has one answer, asked either way', async t =>
       else assert.equal(answers[0].error.code, 'method_not_found', method)
     }
   }
-  // Nobody looked for files a deletion would lose, so the answer must not read as "none".
-  assert.equal((await page.ask('git.atRiskLocalFiles', { worktree })).complete, false)
 })
 
 test('the names are ones the page has, and none is both refused and answered', () => {

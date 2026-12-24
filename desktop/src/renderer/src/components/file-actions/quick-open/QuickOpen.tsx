@@ -92,7 +92,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const [selectedPath, setSelectedPath] = useState('')
   const worktreePath = workspaceFileRoot(activeWorktree)
   const history = useQuickOpenHistory(activeWorktreeId, worktreePath)
-  const { files, loading, loadError, truncated, recentError } = useRuntimeFileListForWorktree({
+  const { files, loading, loadError, truncated, incomplete, recentError } = useRuntimeFileListForWorktree({
     enabled: visible && !absoluteQuery && !isSymbolMode && !isDeferredSymbolMode,
     worktreeId: activeWorktreeId,
     query: parsedTarget.pathQuery,
@@ -344,7 +344,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
             )
           })
         )}
-        {!isSymbolMode && truncated && !loading && !loadError ? (
+        {!isSymbolMode && truncated && !incomplete && !loading && !loadError ? (
           <div className="px-3 py-2 text-center text-xs text-muted-foreground">
             {t(
               'quickOpen.moreMatchesAvailable',
@@ -353,6 +353,18 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
           </div>
         ) : null}
       </CommandList>
+      {/* Below the list, not at its end: files may be missing even when the results run past the fold. */}
+      {!isSymbolMode && truncated && incomplete && !loading && !loadError ? (
+        <div
+          role="status"
+          className="border-t border-border/60 px-3.5 py-2 text-xs text-muted-foreground"
+        >
+          {t(
+            'quickOpen.stillListing',
+            'This folder is still being listed, so some files may be missing here. The results fill in by themselves.'
+          )}
+        </div>
+      ) : null}
       <div className="flex items-center justify-end border-t border-border/60 px-3.5 py-2.5 text-[11px] text-muted-foreground/82">
         <div className="flex items-center gap-2">
           <FooterKey>{t('auto.components.QuickOpen.250e5b2dfb', 'Enter')}</FooterKey>

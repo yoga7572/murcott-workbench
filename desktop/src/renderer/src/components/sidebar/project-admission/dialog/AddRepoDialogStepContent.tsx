@@ -42,7 +42,6 @@ type AddRepoDialogStepContentProps = {
   remoteError: string | null
   isAddingRemote: boolean
   nestedScan: NestedRepoScanResult | null
-  nestedIsSsh?: boolean
   nestedSelectedPaths: Set<string>
   nestedGroupName: string
   createName: string
@@ -113,7 +112,6 @@ export function AddRepoDialogStepContent({
   remoteError,
   isAddingRemote,
   nestedScan,
-  nestedIsSsh,
   nestedSelectedPaths,
   nestedGroupName,
   createName,
@@ -251,7 +249,6 @@ export function AddRepoDialogStepContent({
         selectedPaths={nestedSelectedPaths}
         isAdding={isAdding}
         scanInProgress={nestedScanInProgress}
-        isSsh={nestedIsSsh}
         onGroupNameChange={onNestedGroupNameChange}
         onSelectedPathsChange={onNestedSelectedPathsChange}
         onImport={onImportNestedRepos}

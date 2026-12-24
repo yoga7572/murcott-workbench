@@ -182,7 +182,7 @@ export async function searchRuntimeFilePaths(
     signal?: AbortSignal
     refresh?: boolean
   }
-): Promise<{ files: string[]; truncated: boolean }> {
+): Promise<{ files: string[]; truncated: boolean; incomplete?: boolean }> {
   const target = context.target
   if (target.kind !== 'environment') {
     if (!context.connectionId || !context.worktreePath) {
@@ -284,7 +284,8 @@ export async function searchRuntimeFilePaths(
     files: result.files
       .map((entry) => entry.relativePath)
       .filter((relativePath) => !shouldExcludeQuickOpenRelPath(relativePath, excludePrefixes)),
-    truncated: result.truncated
+    truncated: result.truncated,
+    ...(result.incomplete ? { incomplete: true } : {})
   }
 }
 

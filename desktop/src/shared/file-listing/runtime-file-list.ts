@@ -11,4 +11,6 @@ export type RuntimeFileListResult = {
   totalCount: number
   truncated: boolean
   quickOpenSearchVersion?: number
+  /** The host is still collecting names: files can be missing from this answer. Ask again. */
+  incomplete?: boolean
 }

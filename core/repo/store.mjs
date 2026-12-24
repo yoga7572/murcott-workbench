@@ -45,8 +45,8 @@ export function openRepoStore(source) {
     addRepo: row => transaction(() => {
       const known = repoRow(get('SELECT * FROM repos WHERE path=?', row.path))
       if (known) return { repo: known, created: false }
-      run(`INSERT INTO repos SELECT ?,?,?,?,?,COALESCE(MAX(position),-1)+1,'{}' FROM repos`,
-        row.id, row.path, row.displayName, row.badgeColor, row.addedAt)
+      run(`INSERT INTO repos SELECT ?,?,?,?,?,COALESCE(MAX(position),-1)+1,? FROM repos`,
+        row.id, row.path, row.displayName, row.badgeColor, row.addedAt, JSON.stringify(row.settings ?? {}))
       return { repo: repo(row.id), created: true }
     }),
     updateRepo: (id, change) => transaction(() => {

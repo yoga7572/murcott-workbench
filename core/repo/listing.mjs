@@ -7,7 +7,7 @@ import { RpcError } from '../rpc/host.mjs'
 import { ANSWER_LIMIT, extension, isBinaryName } from './files.mjs'
 import { walkFolder } from './folder.mjs'
 import { gitReason, mustGit } from './git.mjs'
-import { confine, isInside } from './paths.mjs'
+import { confine, isInside, relativePath } from './paths.mjs'
 import { parseStatus } from './status.mjs'
 
 export const LIST_LIMIT = 5000
@@ -23,6 +23,10 @@ const strings = (value, what, most) => {
   return value
 }
 
+// The page names folders to leave out, mostly other worktrees inside this one, by their full path.
+const leftOut = (root, excludePaths) => strings(excludePaths, 'excludePaths', 10_000).map(file => path.relative(root, path.resolve(root, file)))
+  .filter(file => file && isInside(root, path.join(root, file)))
+
 /**
  * → { files, stopped, partial }: tracked files that are there and untracked ones that are not ignored,
  * in order. Only a plain folder can be `stopped` by a limit, or `partial` where it could not be read.
@@ -30,9 +34,7 @@ const strings = (value, what, most) => {
  */
 export async function listFiles(git, root, { signal, excludePaths, includeIgnored = false, plain = false, folder } = {}) {
   await confine(root, '')
-  // The page names folders to leave out, mostly other worktrees inside this one, by their full path.
-  const left = strings(excludePaths, 'excludePaths', 10_000).map(file => path.relative(root, path.resolve(root, file)))
-    .filter(file => file && isInside(root, path.join(root, file)))
+  const left = leftOut(root, excludePaths)
   const finish = files => files.filter(file => !left.some(folder => isInside(folder, file))).sort((a, b) => a < b ? -1 : 1)
   if (plain) {
     const { files, stopped, unreadable } = await walkFolder(root, { signal, ...folder })
@@ -72,6 +74,11 @@ async function listIgnored(git, root, { signal, skip, ...limits }) {
 const entry = file => ({ relativePath: file, basename: path.posix.basename(file), kind: isBinaryName(file) ? 'binary' : 'text' })
 
 export async function listPage(git, root, options) {
+  if (options.crawler) {
+    await confine(root, '')
+    const { files, partial, incomplete } = await options.crawler.list(root, { most: LIST_LIMIT + 1, signal: options.signal })
+    return { files: files.slice(0, LIST_LIMIT).map(entry), totalCount: files.length, truncated: partial || incomplete || files.length > LIST_LIMIT }
+  }
   const { files, partial } = await listFiles(git, root, options)
   return { files: files.slice(0, LIST_LIMIT).map(entry), totalCount: files.length, truncated: partial || files.length > LIST_LIMIT }
 }
@@ -80,8 +87,20 @@ export async function listPage(git, root, options) {
 export async function listAll(git, root, p, options) {
   if (p.maxResults !== undefined && !(Number.isSafeInteger(p.maxResults) && p.maxResults > 0)) throw invalid('Invalid maxResults')
   const candidates = p.candidatePaths === undefined ? null : new Set(strings(p.candidatePaths, 'candidatePaths', 100))
-  let { files, stopped, ignored = [] } = await listFiles(git, root, { ...options, excludePaths: p.excludePaths, includeIgnored: p.includeIgnored === true })
   const most = Math.min(p.maxResults ?? LIST_ALL_LIMIT, LIST_ALL_LIMIT)
+  let files, stopped, ignored = []
+  if (options.crawler) {
+    const left = leftOut(root, p.excludePaths)
+    await confine(root, '')
+    // Whether a few named files are still there needs no list of a million others.
+    if (candidates) return (await Promise.all([...candidates].map(async file => {
+      const there = !left.some(folder => isInside(folder, file)) &&
+        await (async () => lstat(await confine(root, relativePath(file))))().catch(() => null)
+      return there?.isFile() ? [file] : []
+    }))).flat().sort().slice(0, most)
+    const found = await options.crawler.list(root, { most, left, signal: options.signal })
+    files = found.files; stopped = found.incomplete || found.partial
+  } else ({ files, stopped, ignored = [] } = await listFiles(git, root, { ...options, excludePaths: p.excludePaths, includeIgnored: p.includeIgnored === true }))
   const tooMany = () => new RpcError('listing_too_large', 'This workspace has too many files to list. Search for a file by name instead.')
   if (stopped && files.length < most) throw tooMany()
   // Files opened lately: which of them are still there.
@@ -100,7 +119,9 @@ export async function listAll(git, root, p, options) {
 }
 
 export async function listMarkdown(git, root, options) {
-  const { files: all, stopped } = await listFiles(git, root, options), files = all.filter(file => MARKDOWN.has(extension(file)))
+  const found = options.crawler ? await confine(root, '').then(() => options.crawler.list(root, { most: LIST_ALL_LIMIT, endings: [...MARKDOWN], signal: options.signal })) : null
+  const { files: all, stopped } = found ? { files: found.files, stopped: found.incomplete || found.files.length >= LIST_ALL_LIMIT }
+    : await listFiles(git, root, options), files = all.filter(file => MARKDOWN.has(extension(file)))
   const documents = files.map(file => {
     const basename = path.posix.basename(file)
     return { filePath: root.replace(/\/$/, '') + '/' + file, relativePath: file, basename, name: basename.slice(0, -extension(file).length) }
@@ -150,6 +171,14 @@ export async function findFiles(git, root, p, options) {
   const { query = '', limit = 16 } = p
   if (typeof query !== 'string' || query.length > 256) throw invalid('Invalid query')
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 32) throw invalid('Invalid limit')
+  if (options.crawler && query.trim()) {
+    const left = leftOut(root, p.excludePaths)
+    await confine(root, '')
+    const found = await options.crawler.find(root, query, { limit, left, signal: options.signal })
+    // `incomplete`: names are still being collected; the page says so and asks again.
+    return { files: found.files.map(entry), totalCount: found.total, truncated: found.partial || found.incomplete || found.total > limit,
+      ...(found.incomplete ? { incomplete: true } : {}), quickOpenSearchVersion: 3 }
+  }
   // Asked with an empty query the page only wants to know whether this host can search at all.
   const { files, partial, ignored, ignoredPartial = false } = query.trim()
     ? await listFiles(git, root, { ...options, excludePaths: p.excludePaths, includeIgnored: p.includeIgnored === true }) : { files: [], partial: false }

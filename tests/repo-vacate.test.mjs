@@ -1,7 +1,7 @@
 // What runs in a folder is ended before the folder goes, and not for a removal that git would refuse.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { projects, scratch } from './repo-fixtures/git-scratch.mjs'
 
@@ -63,4 +63,30 @@ test('a program that will not end keeps the folder and the project', async t => 
   assert.equal((await x.ask('repo.rm', { repo: x.repo.id })).removed, true)
   assert.deepEqual(x.log.slice(-3), [['vacate', { repoId: x.repo.id }, true], ['forget'], ['release', true]])
   assert.ok(existsSync(x.path), 'only Murcott forgets the project')
+})
+
+test('the archive script comes first, then the programs end, then folder and merged branch go; links Murcott made do not count', async t => {
+  const x = await shop(t), { git } = x.place, shared = path.join(x.place.dir, 'shared')
+  x.place.write(path.join(shared, 'dep.js'), 'dep'); x.place.write(path.join(x.root, 'deep/kept.txt'), 'x')
+  symlinkSync(shared, path.join(x.root, 'deep/linked'))
+  await x.ask('repo.update', { repo: x.repo.id, updates: { symlinkPaths: ['deep/linked'],
+    hookSettings: { scripts: { archive: 'exit 3' }, commandSourcePolicy: 'local-only' } } })
+  const { worktree } = await x.ask('worktree.create', { repo: x.repo.id, name: 'linked' }), link = path.join(worktree.path, 'deep/linked')
+  const remove = more => x.ask('worktree.rm', { worktree: 'id:' + worktree.id, ...more })
+  x.path = worktree.path
+  assert.equal(readlinkSync(link), path.join(x.root, 'deep/linked'))
+  await assert.rejects(remove({ runHooks: true }), { code: 'worktree_archive_hook_failed' })
+  writeFileSync(path.join(worktree.path, 'deep/new.txt'), 'mine')
+  await assert.rejects(remove(), { code: 'worktree_dirty' })
+  rmSync(path.join(worktree.path, 'deep/new.txt'))
+  assert.deepEqual(x.log, [], 'nothing is ended for either refusal')
+  x.fail = Error('still there')
+  await assert.rejects(remove())
+  assert.equal(readlinkSync(link), path.join(x.root, 'deep/linked'), 'the link is still there for what still runs')
+  assert.notEqual(git(x.root, 'branch', '--list', 'linked'), '')
+  x.fail = null; x.log.length = 0
+  const answer = await remove()
+  assert.deepEqual([answer.removed, answer.branchDeleted], [true, true])
+  assert.deepEqual(x.log, [['vacate', worktree.id, true], ['forget'], ['release', false]])
+  assert.ok(existsSync(path.join(shared, 'dep.js')))
 })

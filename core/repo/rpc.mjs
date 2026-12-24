@@ -7,27 +7,35 @@ import path from 'node:path'
 import { RpcError } from '../rpc/host.mjs'
 import { registerActions } from './actions.mjs'
 import { browseDirectory } from './browse.mjs'
-import { addWorktree, initialLabel, removeWorktree } from './change.mjs'
+import { addWorktree, initialLabel, removeWorktree, resolveBase } from './change.mjs'
+import { atRisk } from './at-risk.mjs'
+import { createCrawler } from './crawl.mjs'
 import { compareBranch, diffBranchFile, diffFile } from './compare.mjs'
 import { ignoredPaths, readChunk, readDirectory, readPreview, readText, statFile } from './files.mjs'
 import { createGit, gitReason, gitWithin } from './git.mjs'
 import { folderId, isCheckout, notRepository } from './folder.mjs'
+import { agentWish, openFirst, openSetup } from './first-tabs.mjs'
 import { createHistory, localBranches, searchRefs } from './history.mjs'
 import { commit, stage, stageScope, unstage } from './index.mjs'
 import { findFiles, listAll, listMarkdown, listPage } from './listing.mjs'
-import { confine } from './paths.mjs'
+import { checkTarget, cloneInto, cloneTarget, createProject } from './make.mjs'
+import { findNested } from './nested.mjs'
+import { confine, isInside } from './paths.mjs'
 import { defaultBase, remoteNames, searchBranches } from './refs.mjs'
 import { searchText } from './search.mjs'
+import { dropAnyway } from './merged.mjs'
+import { archiveScript, runArchive } from './archive.mjs'
+import { hooksAt, hooksIn, mustBeDecided, planSetup } from './setup.mjs'
 import { pausedOperation, readStatus, readUpstream } from './status.mjs'
 import { openRepoStore } from './store.mjs'
 import { createTrash } from './trash.mjs'
 import { registerUnbuilt } from './unbuilt.mjs'
 import { watchTree } from './watch.mjs'
-import { META_KEYS, describeWorktree, listGitWorktrees, splitWorktreeId, worktreeId } from './worktrees.mjs'
+import { META_KEYS, describeWorktree, isPlain, listRows, splitWorktreeId, worktreeId } from './worktrees.mjs'
 import { createFile, createFolder, meantForHere, writeFile, writeIfUnchanged } from './write.mjs'
 
 const NEUTRAL = '#737373'
-// Settings the page keeps on a project. Hook settings and linked paths are remembered, not acted on yet.
+// Settings the page keeps on a project.
 const REPO_SETTINGS = ['repoIcon', 'upstream', 'hookSettings', 'editorFormatter', 'worktreeBaseRef', 'worktreeBasePath',
   'symlinkPaths', 'dictationTerms', 'issueSourcePreference', 'defaultJiraProject', 'ghAccount', 'forkSyncMode',
   'agentWorkspaceTrust', 'externalWorktreeVisibility', 'externalWorktreeVisibilityPromptDismissedAt',
@@ -60,7 +68,7 @@ const wireRepo = ({ settings, ...row }) => ({ ...row, kind: 'git', externalWorkt
 /**
  * `git` belongs to the service: closing the one ends the other.
  * `db` is a file path, ':memory:' or an open DatabaseSync. `workspaces()` answers the page's own
- * { workspaceDir, nestWorkspaces } once the host keeps settings; until then the default place is used.
+ * { workspaceDir, nestWorkspaces, branchPrefix, branchPrefixCustom } once the host keeps settings; until then the default place is used.
  * `folderOf(id)` is the absolute path of the plain folder behind a workspace `folder:<id>`, or null when
  * there is none (any more).
  * `trash(files)` puts full paths into the Trash; tests bring their own.
@@ -68,10 +76,15 @@ const wireRepo = ({ settings, ...row }) => ({ ...row, kind: 'git', externalWorkt
  */
 export function registerRepoRpc(host, { db, events, home = os.homedir(), clock = Date.now, ids = randomUUID,
   git = createGit(), workspaces = () => ({}), limits = {}, folderOf = () => null, trash = createTrash(),
+  crawler = createCrawler(),
   // Ends what runs in a workspace (its id) or in all of a project ({ repoId }) before that is taken away.
   // While it is held nothing new starts there. It throws when something would not end.
   vacate = async () => ({ release() {}, forget() {} }) }) {
   const store = openRepoStore(db)
+  // Terminals come later than projects, and on some hosts not at all: { open(params, extra) } or null.
+  let terminals = null
+  const archiving = new Set()
+  const stopGit = async () => { for (const stop of archiving) stop(); await git.close?.() }
   const reposChanged = () => events.emit({ type: 'reposChanged' })
   const worktreesChanged = (repoId, more) => events.emit({ type: 'worktreesChanged', repoId, ...more })
 
@@ -100,7 +113,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     const by = /^(path|branch):([^]*)$/.exec(value)
     if (by) {
       for (const repo of store.repos()) {
-        const rows = await listGitWorktrees(git, repo.path, options).catch(() => [])
+        const rows = await listRows(git, repo, options).catch(() => [])
         const row = rows.find(entry => by[1] === 'path' ? entry.path === by[2]
           : by[2] && entry.branch === 'refs/heads/' + by[2].replace(/^refs\/heads\//, ''))
         if (row) return { repo, row }
@@ -109,7 +122,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     }
     const named = splitWorktreeId(value.replace(/^id:/, '')), repo = named && store.repo(named.repoId)
     if (!repo) throw gone()
-    const row = (await listGitWorktrees(git, repo.path, options)).find(entry => entry.path === named.path)
+    const row = (await listRows(git, repo, options)).find(entry => entry.path === named.path)
     if (!row) throw gone()
     return { repo, row }
   }
@@ -123,6 +136,11 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       return { id, root: given, git: own, plain: async () => !await isCheckout(own, root, options) }
     }
     const { repo, row } = await findWorktree(selector, options)
+    if (isPlain(repo)) {
+      const real = await realpath(row.path), own = gitWithin(git, real)
+      return { id: worktreeId(repo.id, row.path), root: row.path, git: own, crawler,
+        plain: async () => !await isCheckout(own, real, options) }
+    }
     return { id: worktreeId(repo.id, row.path), root: row.path, git, plain: async () => false }
   }
   /** A method that needs only the folder of the workspace it is about. */
@@ -164,24 +182,38 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   }
 
   host.method('repo.list', () => ({ repos: store.repos().map(wireRepo), repoIconIds: {} }))
-  host.method('repo.add', async p => {
-    const requested = text(p?.path, 'Missing repo path')
-    if (!path.isAbsolute(requested)) throw invalid('Project path must be an absolute path')
-    if (p.kind === 'folder') {
-      throw new RpcError('unsupported', 'Opening a folder without git is not supported yet. Add a folder that is a git repository.')
-    }
+  const label = (p, root) => (typeof p.displayName === 'string' && p.displayName.trim()) || path.basename(root).replace(/\.git$/, '') || root
+  const record = (root, displayName, settings) => store.addRepo({ id: ids(), path: root, badgeColor: NEUTRAL, addedAt: clock(), displayName, settings })
+  /** → { repo, created }; `changed` when a project that was a plain folder is a repository now. */
+  async function addRepository(requested, p = {}) {
     const { root, common } = await inspect(requested)
     // A worktree of a project that is already here is that project.
     const real = file => realpath(file).catch(() => null)
     const main = await real(common)
     for (const repo of store.repos()) {
-      if (repo.path === root || [await real(repo.path), await real(path.join(repo.path, '.git'))].includes(main)) {
-        return { repo: wireRepo(repo) }
+      // The folder itself was added before it had a repository: from now on it is one.
+      if (isPlain(repo) && repo.path === root) {
+        return { repo: store.updateRepo(repo.id, ({ settings: { kind, ...settings }, ...row }) => ({ ...row, settings })), created: false, changed: true }
+      }
+      if (!isPlain(repo) && (repo.path === root || [await real(repo.path), await real(path.join(repo.path, '.git'))].includes(main))) {
+        return { repo, created: false }
       }
     }
-    const { repo, created } = store.addRepo({ id: ids(), path: root, badgeColor: NEUTRAL, addedAt: clock(),
-      displayName: (typeof p.displayName === 'string' && p.displayName.trim()) || path.basename(root).replace(/\.git$/, '') || root })
-    if (created) reposChanged()
+    return record(root, label(p, root))
+  }
+  async function addFolder(requested, p) {
+    const root = await realpath(requested).catch(() => null)
+    if (!root || !(await stat(root)).isDirectory()) throw new RpcError('folder_not_found', 'There is no folder at ' + requested)
+    // One that is a repository itself can do all a folder can, and more.
+    const own = await inspect(root).catch(error => { if (error.code !== 'not_a_git_repository') throw error; return null })
+    return own?.root === root ? addRepository(root, p) : record(root, label(p, root), { kind: 'folder' })
+  }
+  host.method('repo.add', async p => {
+    const requested = text(p?.path, 'Missing repo path')
+    if (!path.isAbsolute(requested)) throw invalid('Project path must be an absolute path')
+    const { repo, created, changed } = await (p.kind === 'folder' ? addFolder : addRepository)(requested, p)
+    if (created || changed) reposChanged()
+    if (changed) worktreesChanged(repo.id)
     return { repo: wireRepo(repo) }
   })
   host.method('repo.rm', async p => {
@@ -195,7 +227,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   host.method('repo.update', p => {
     const { id } = findRepo(p?.repo), updates = p.updates
     if (!isObject(updates)) throw invalid('Missing updates')
-    if (updates.kind !== undefined && updates.kind !== 'git') throw new RpcError('unsupported', 'A project cannot be turned into a plain folder yet.')
+    if (updates.kind !== undefined && updates.kind !== wireRepo(findRepo(p.repo)).kind) throw new RpcError('unsupported', 'Whether a project is a git repository cannot be changed here. Add its folder again.')
     for (const key of PATH_LISTS) {
       if (updates[key] !== undefined && !(Array.isArray(updates[key]) && updates[key].every(row => typeof row === 'string'))) throw invalid('Invalid ' + key)
     }
@@ -223,38 +255,91 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     reposChanged()
     return { status: 'applied' }
   })
-  host.method('repo.baseRefDefault', async p => {
+  both('repo.baseRefDefault', async p => {
     const repo = findRepo(p?.repo)
+    if (isPlain(repo)) return { defaultBaseRef: null, remoteCount: 0 }
     return { defaultBaseRef: await defaultBase(git, repo.path), remoteCount: (await remoteNames(git, repo.path)).length }
   })
-  host.method('repo.searchRefs', (p, ctx) => {
+  both('repo.searchRefs', (p, ctx) => {
     const repo = findRepo(p?.repo)
     if (typeof p.query !== 'string') throw invalid('Missing query')
+    if (isPlain(repo)) return { refs: [], refDetails: [], truncated: false }
     return searchBranches(git, repo.path, { query: p.query, limit: Math.min(limitOf(p.limit, 25), REF_LIMIT),
       remoteOnly: p.namespace === 'remote' }, { signal: ctx?.signal })
   })
   host.method('repo.sparsePresets', p => { findRepo(p?.repo); return { presets: [] } })
-  host.method('repo.hooksCheck', p => {
-    findRepo(p?.repo)
-    return { status: 'ok', hasHooks: false, hooks: null, mayNeedUpdate: false }
+  // What murcott.yaml asks for, read where the new workspace will start, or else in the project's folder.
+  both('repo.hooksCheck', async p => {
+    const repo = findRepo(p?.repo), source = p.createSource
+    let found = null
+    if (source && !isPlain(repo)) {
+      const base = await resolveBase(git, repo, (source.kind === 'branch' && source.ref) || source.baseBranch).catch(() => null)
+      if (base) found = await hooksAt(git, repo.path, base.oid)
+    }
+    const { exists, hooks } = found ?? await hooksIn(repo.path)
+    return { status: 'ok', hasHooks: exists, hooks, mayNeedUpdate: false }
+  })
+  both('repo.gitAvailable', async () => ({ available: await git(home, ['--version']).then(answer => answer.code === 0, () => false) }))
+  both('repo.defaultCreateParent', () => ({ parentPath: path.join(home, 'murcott/projects') }))
+  host.method('repo.create', async p => {
+    const { root, ...refused } = await createProject(git, p ?? {})
+    if (!root) return refused
+    const { repo, created } = await (p.kind === 'folder' ? addFolder : addRepository)(root, {})
+    if (created) reposChanged()
+    return { repo: wireRepo(repo) }
+  })
+  both('repo.checkCloneTarget', async p => ({ target: await checkTarget(p) }))
+  both('repo.clone', async (p, ctx) => {
+    cloneTarget(p)
+    const { repo, created } = await addRepository(await cloneInto(git, p, { signal: ctx?.signal }))
+    if (created) reposChanged()
+    return { repo: wireRepo(repo) }
   })
 
-  host.method('files.browseServerDir', p => browseDirectory(p?.path, home, { markGitRepos: p?.markGitRepos === true }))
-  host.method('projectGroup.scanNested', async p => {
+  both('files.browseServerDir', p => browseDirectory(p?.path, home, { markGitRepos: p?.markGitRepos === true }))
+  both('projectGroup.scanNested', async p => {
     const selectedPath = text(p?.path, 'Missing folder path'), startedAt = performance.now()
     const isRepo = await inspect(selectedPath).then(() => true, error => {
       // Anything but a plain "no" is for repo.add to explain, which the page calls next.
       if (error.code === 'not_a_git_repository') return false
       return true
     })
-    return { selectedPath, selectedPathKind: isRepo ? 'git_repo' : 'non_git_folder', repos: [], truncated: false,
-      timedOut: false, stopped: false, durationMs: Math.round(performance.now() - startedAt), maxDepth: 0, maxRepos: 0, timeoutMs: null }
+    const found = isRepo ? { repos: [], truncated: false, timedOut: false, maxDepth: 0, maxRepos: 0, timeoutMs: null } : await findNested(selectedPath)
+    return { selectedPath, selectedPathKind: isRepo ? 'git_repo' : 'non_git_folder', stopped: false, ...found,
+      durationMs: Math.round(performance.now() - startedAt) }
+  })
+  host.method('projectGroup.importNested', async p => {
+    const parent = text(p?.parentPath, 'Missing folder path')
+    if (!Array.isArray(p.projectPaths) || !p.projectPaths.length || p.projectPaths.some(row => typeof row !== 'string')) throw invalid('Missing projectPaths')
+    if (p.mode !== 'separate') {
+      throw new RpcError('unsupported', 'Murcott cannot make one project out of several repositories, or group them, yet. Import them separately.')
+    }
+    const inside = await realpath(parent).catch(() => null), projects = []
+    let changed = false
+    for (const file of new Set(p.projectPaths)) {
+      const failed = (errorCode, error) => { projects.push({ path: file, status: 'failed', errorCode, error }) }
+      const real = path.isAbsolute(file) ? await realpath(file).catch(() => null) : null
+      if (!inside || !real || real === inside || !isInside(inside, real)) { failed('not_in_scan', 'This folder is not inside the one that was chosen.'); continue }
+      try {
+        // Somewhere inside a repository is not one of its own.
+        if ((await inspect(real)).root !== real) throw new RpcError('not_a_git_repository', 'Not a valid git repository: ' + file)
+        const { repo, created, changed: turned } = await addRepository(real)
+        changed ||= created || turned
+        projects.push({ path: file, projectId: repo.id, status: created ? 'imported' : 'already-known' })
+      } catch (error) {
+        if (!(error instanceof RpcError)) throw error
+        failed(error.code === 'not_a_git_repository' ? 'not_git_repository' : 'import_failed', error.message)
+      }
+    }
+    if (changed) reposChanged()
+    const count = status => projects.filter(row => row.status === status).length
+    return { projects, importedCount: count('imported'), alreadyKnownCount: count('already-known'), failedCount: count('failed') }
   })
 
-  host.method('worktree.detectedList', async (p, ctx) => {
-    const repo = findRepo(p?.repo), answer = { repoId: repo.id, repoKind: 'git' }
+  both('worktree.detectedList', async (p, ctx) => {
+    const repo = findRepo(p?.repo), answer = { repoId: repo.id, repoKind: isPlain(repo) ? 'folder' : 'git' }
     try {
-      const rows = await listGitWorktrees(git, repo.path, { signal: ctx?.signal })
+      const rows = await listRows(git, repo, { signal: ctx?.signal })
       return { ...answer, authoritative: true, source: 'git', worktrees: rows.map(row => describe(repo, row)) }
     } catch (error) {
       if (!(error instanceof RpcError)) throw error
@@ -262,11 +347,11 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       return { ...answer, authoritative: false, source: 'metadata-fallback', worktrees: [], unavailableReason: error.message }
     }
   })
-  host.method('worktree.list', async p => {
+  both('worktree.list', async p => {
     const limit = limitOf(p?.limit, 200), repos = p?.repo ? [findRepo(p.repo)] : store.repos()
     const lists = await Promise.all(repos.map(async repo => {
       // One unreadable project does not hide the others; asked for alone, it says why.
-      const rows = await listGitWorktrees(git, repo.path).catch(error => { if (p?.repo) throw error; return [] })
+      const rows = await listRows(git, repo).catch(error => { if (p?.repo) throw error; return [] })
       return rows.map(row => describe(repo, row)).filter(row => row.visible)
     }))
     const worktrees = lists.flat()
@@ -280,7 +365,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   host.method('worktree.prefetchCreateBase', p => { findRepo(p?.repo); return null })
 
   // The review notes are read from here before a new one is added to them.
-  host.method('worktree.show', async p => {
+  both('worktree.show', async p => {
     const { repo, row } = await findWorktree(p?.worktree)
     return { worktree: describe(repo, row) }
   })
@@ -317,23 +402,45 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     for (const [repoId, sortOrders] of byRepo) worktreesChanged(repoId, { sortOrderOnly: true, sortOrders })
     return { updated: rows.length }
   })
+  const folderProject = what => new RpcError('folder_project', `This project is a plain folder without git, so ${what}.`)
   host.method('worktree.create', async p => {
     const repo = findRepo(p?.repo)
+    if (isPlain(repo)) throw folderProject('it has no branches to make another workspace from')
     for (const key of ['name', 'baseBranch', 'branchNameOverride', 'compareBaseRef', 'displayName', 'comment']) {
       if (p[key] != null && typeof p[key] !== 'string') throw invalid('Invalid ' + key)
     }
-    const settings = { workspaceDir: path.join(home, 'murcott/workspaces'), nestWorkspaces: true, ...workspaces() }
+    // Until the host keeps settings of its own, the page sends the ones it has with each request.
+    const sent = Object.fromEntries(['branchPrefix', 'branchPrefixCustom'].filter(key => typeof p[key] === 'string').map(key => [key, p[key]]))
+    const settings = { workspaceDir: path.join(home, 'murcott/workspaces'), nestWorkspaces: true, ...sent, ...workspaces() }
     const top = path.resolve(repo.path, repo.settings.worktreeBasePath || settings.workspaceDir)
     const nested = p.nestWorkspaces ?? settings.nestWorkspaces
     const root = nested ? path.join(top, path.basename(repo.path).replace(/\.git$/, '')) : top
-    const { row, branch, baseRef, warning } = await addWorktree(git, repo, root, p)
+    // Everything that can be refused is, while there is nothing to clean up.
+    const wish = agentWish(p)
+    mustBeDecided(repo, (await hooksIn(repo.path)).hooks, p.setupDecision)
+    const { row, branch, baseRef, links, warning } = await addWorktree(git, repo, root, p, settings, { fetchTimeout: limits.fetchTimeout })
     const now = clock(), meta = { managed: true, createdAt: now, lastActivityAt: now }
     for (const key of META_KEYS) if (p[key] != null && !['createdAt', 'lastActivityAt', 'baseRef', 'sortOrder'].includes(key)) meta[key] = p[key]
     const label = initialLabel(p, branch), base = p.compareBaseRef || baseRef
     // Whatever was noted about an earlier worktree at this path is not about this one.
-    store.putMeta(repo.id, row.path, { ...meta, ...(label ? { displayName: label } : {}), ...(base ? { baseRef: base } : {}) })
+    store.putMeta(repo.id, row.path, { ...meta, ...(label ? { displayName: label } : {}), ...(base ? { baseRef: base } : {}),
+      ...(links.length ? { links } : {}) })
     worktreesChanged(repo.id)
-    return { worktree: describe(repo, row), lineage: null, workspaceLineage: null, ...(warning ? { warning } : {}) }
+    const worktree = describe(repo, row)
+    const { answer, warnings } = await openFirst(terminals, git, repo, worktree,
+      { wish, draft: p.startupDraft, plan: planSetup(repo, (await hooksIn(row.path)).hooks, p) })
+    const notes = [warning, ...warnings].filter(Boolean).join('\n')
+    return { worktree, lineage: null, workspaceLineage: null, ...answer, ...(notes ? { warning: notes } : {}) }
+  })
+  // The commands of a branch that differed from the approved ones, now that the person has read them.
+  host.method('worktree.runApprovedSetup', async p => {
+    const { repo, row } = await findWorktree(p?.worktree)
+    if (isPlain(repo)) throw folderProject('it has no setup')
+    const { receipt, script, mismatch } = planSetup(repo, (await hooksIn(row.path)).hooks, { setupDecision: 'run', approvedSetupHash: p.approvedSetupHash })
+    if (mismatch) return { status: 'mismatch', setupTrustMismatch: mismatch }
+    if (!script) return { status: receipt.state }
+    await openSetup(terminals, git, repo, describe(repo, row), script)
+    return { status: 'started' }
   })
   host.method('worktree.rm', async p => {
     const named = splitWorktreeId(text(p?.worktree, 'Missing worktree selector').replace(/^id:/, ''))
@@ -341,16 +448,38 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     // "Gone" would make the page drop a folder that is still there.
     if (folderId(p.worktree)) { await findFolder(p.worktree); throw noWorktree() }
     if (!repo) throw gone()
+    if (isPlain(repo)) throw folderProject('its only workspace is the folder itself. Remove the project instead; its files stay')
     if (p.approvedNestedWorktrees) throw new RpcError('unsupported', 'Deleting nested workspaces together is not supported yet. Delete the inner one first.')
+    const { links, baseRef } = store.meta(repo.id, named.path) ?? {}
+    let archived = {}
+    // The page asks before it lets a repository's own script run; without that it sends runHooks: false.
+    const before = async row => {
+      const script = p.runHooks === true && archiveScript(repo, (await hooksIn(row.path)).hooks)
+      if (script) archived = await runArchive(git, repo, { path: row.path, id: worktreeId(repo.id, row.path) }, script,
+        { force: p.force === true, waived: p.allowFailedArchiveHook === true, links, timeout: limits.archiveTimeout, running: archiving })
+    }
     let held
     try {
       const result = await removeWorktree(git, repo, named.path, { force: p.force === true, requireMissingCheckout: p.requireMissingCheckout === true,
-        vacate: async () => { held = await vacate(repo.id + '::' + named.path) } })
+        links, baseRef, before, vacate: async () => { held = await vacate(repo.id + '::' + named.path) } })
       store.removeMeta(repo.id, named.path)
       worktreesChanged(repo.id)
       held?.forget()
-      return result
+      return { ...result, ...archived }
     } finally { held?.release() }
+  })
+
+  both('git.atRiskLocalFiles', async (p, ctx) => {
+    const { repo, row } = await findWorktree(p?.worktree, { signal: ctx?.signal })
+    if (isPlain(repo)) throw folderProject('git ignores nothing in it')
+    return atRisk(git, row.path, repo.path, { signal: ctx?.signal })
+  })
+  // The page names the workspace that is gone; what is left of it is the branch.
+  host.method('worktree.forceDeleteBranch', async p => {
+    const named = splitWorktreeId(text(p?.worktree, 'Missing worktree selector').replace(/^id:/, '')), repo = named && store.repo(named.repoId)
+    if (!repo || isPlain(repo)) throw gone()
+    await dropAnyway(git, repo, p)
+    return { deleted: true }
   })
 
   const status = inRepository((git, root, p, { signal }) => readStatus(git, root, p, signal),
@@ -382,8 +511,11 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
 
   // Searching and listing. What .gitignore leaves out stays out, but opening a file by name can ask for it.
   // A plain folder has no such list; there the folders tools keep for themselves are left out.
-  const inListing = answer => inWorktree(async (root, p, { signal }, { id, git, plain }) =>
-    answer(git, root, p, { signal, plain: await plain(), folder: limits.folder }, id))
+  // A folder the person opened can hold any number of files, a bot's own holds few.
+  const inListing = answer => inWorktree(async (root, p, { signal }, { id, git, plain, crawler }) => {
+    const folder = await plain()
+    return answer(git, root, p, { signal, plain: folder, folder: limits.folder, ...(folder && crawler ? { crawler } : {}) }, id)
+  })
   both('files.search', inListing((git, root, p, options) => searchText(git, root, p, { ...options, timeout: limits.searchTimeout })))
   const paged = answer => inListing(async (git, root, p, options, id) => ({ worktree: id, rootPath: root, ...await answer(git, root, p, options) }))
   both('files.searchPaths', paged(findFiles))
@@ -442,7 +574,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   host.method('hostedReview.getCreationEligibility', async p => {
     const repo = findRepo(p?.repo), head = typeof p.branch === 'string' && p.branch.trim() || null
     return { provider: 'unsupported', review: null, reviewLookupOutcome: 'not_found',
-      defaultBaseRef: await defaultBase(git, repo.path), head, canCreate: false,
+      defaultBaseRef: isPlain(repo) ? null : await defaultBase(git, repo.path), head, canCreate: false,
       blockedReason: head && head !== 'HEAD' ? 'unsupported_provider' : 'detached_head', nextAction: null }
   })
   const noPullRequest = p => { findRepo(p?.repo); return { kind: 'no-pr', fetchedAt: clock() } }
@@ -457,9 +589,10 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     async close() {
       for (const { stop } of watches.values()) stop()
       watches.clear()
-      try { await git.close?.() } finally { store.close() }
+      try { await Promise.all([stopGit(), crawler?.close()]) } finally { store.close() }
     },
-    stopGit: () => git.close?.(),
+    stopGit,
+    useTerminals(open) { terminals = open && { open } },
     get watching() { return watches.size },
     // True when a request is about one of these projects: it carries a project's id or folder.
     names(params) {

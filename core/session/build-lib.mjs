@@ -61,7 +61,7 @@ async function build(lib, modules) {
   const foreign = [...external].filter(name => !name.startsWith('node:'))
   if (foreign.length) throw new Error(lib + ' must stand alone, but needs: ' + foreign.join(', '))
   // The same bytes from a worktree whose node_modules is a link to another one's.
-  const bytes = Buffer.from(result.outputFiles[0].text.replace(/^\/\/ \S*?desktop\/node_modules\//gm, '// desktop/node_modules/'))
+  const bytes = Buffer.from(result.outputFiles[0].text.replace(/^(\/\/ |\s*")\S*?desktop\/node_modules\//gm, '$1desktop/node_modules/'))
   if (bytes.length > LIMIT) throw new Error(`${lib} grew to ${bytes.length} bytes`)
   if (process.argv.includes('--check')) {
     const same = createHash('sha256').update(bytes).digest('hex') ===

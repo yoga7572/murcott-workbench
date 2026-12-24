@@ -25,7 +25,7 @@ export function usageLimitStopMeta(t: Translate, stop: UsageLimitStop): string {
 /** One line: the reassurance while Murcott continues it, else whose limit stopped it. */
 export function usageLimitStopTip(
   t: Translate,
-  stop: Pick<NamedUsageLimitStop, 'at' | 'auto' | 'agent'>
+  stop: UsageLimitStop & Pick<NamedUsageLimitStop, 'agent'>
 ): string {
   if (stop.auto) {
     return t('bots.usageLimit.continuesTip', 'Continues automatically at {{time}}', {
@@ -35,6 +35,9 @@ export function usageLimitStopTip(
   const agent = isTuiAgent(stop.agent)
     ? getAgentLabel(stop.agent)
     : formatAgentTypeLabel(stop.agent)
+  if (stop.at === null) {
+    return t('bots.usageLimit.hitTipNoTime', '{{agent}} hit its usage limit', { agent })
+  }
   return t('bots.usageLimit.hitTip', '{{agent}} hit its usage limit · resets {{time}}', {
     agent,
     time: formatUsageLimitResetClock(stop.at)
@@ -51,10 +54,17 @@ export function usageLimitStopBadgeTip(
   now: number,
   locale: string
 ): UsageLimitStopBadgeTip {
+  const title = t('bots.usageLimit.reachedTitle', 'Usage limit reached')
+  if (stop.at === null) {
+    return {
+      title,
+      detail: t('bots.usageLimit.noResetDetail', 'The CLI did not say when it resets')
+    }
+  }
   // The app's language, not the OS's, so the date reads like the words around it.
   const time = formatUsageLimitResetClock(stop.at, now, locale)
   return {
-    title: t('bots.usageLimit.reachedTitle', 'Usage limit reached'),
+    title,
     detail: stop.auto
       ? t('bots.usageLimit.resumesDetail', 'Resumes {{time}}', { time })
       : t('bots.usageLimit.resetsDetail', 'Resets {{time}}', { time })
@@ -65,7 +75,7 @@ export function UsageLimitStopMark({
   stop,
   className
 }: {
-  stop: Pick<NamedUsageLimitStop, 'at' | 'auto' | 'agent'>
+  stop: UsageLimitStop & Pick<NamedUsageLimitStop, 'agent'>
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()

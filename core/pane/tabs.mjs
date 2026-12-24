@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { RpcError } from '../rpc/host.mjs'
 import { fitGroups, orderTabs, placeTab, splitGroup } from './groups.mjs'
 import { fitLayout, leaves, splitLeaf } from './layout.mjs'
+import { holdsWork } from '../terminal/running.mjs'
 
 // How many closed panes a workspace remembers, for the page to know them by.
 const RETIRED = 64
@@ -29,7 +30,7 @@ const STRAY = 'stray:'
 const given = title => typeof title === 'string' && title.replace(/\p{Cc}+/gu, ' ').trim().slice(0, 512) || null
 
 export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids = randomUUID, clock = Date.now, agents = null,
-  nameOf = () => null }) {
+  processes = async () => null, nameOf = () => null }) {
   const db = new DatabaseSync(path)
   const watchers = new Set()
   const opening = new Map()
@@ -516,6 +517,13 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       const b = load(worktreeId(selector)), p = b.panes.find(p => p.parent + ':' + p.leaf === paneKey)
       return { terminal: p ? { handle: p.public, tabId: p.parent, leafId: p.leaf, ptyId: p.pty,
         connected: true, worktreeId: b.key, executionHostId: 'local', incarnationId: p.inc, hostPlatform: process.platform } : null }
+    },
+    // Does a program of the person's hold the keyboard in any pane of this tab? Null: the backend does not say.
+    async holdsWork({ worktree, tabId }) {
+      const panes = load(worktreeId(worktree)).panes.filter(p => p.parent === tabId), list = await processes()
+      const found = await Promise.all(panes.map(async p =>
+        holdsWork(await Promise.resolve(terminals.inspect?.(p.handle)).catch(() => null), list, { agent: p.agent })))
+      return found.includes(true) || (found.includes(null) ? null : false)
     },
     // A tab id closes the tab with all its panes; a row's own id (`tab::leaf`), or a leafId, one pane.
     async closeTab({ worktree, tabId, leafId }) {

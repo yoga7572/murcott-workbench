@@ -23,8 +23,9 @@ function seatHandle(handle, label) {
 }
 
 // `dir`: a private folder for the hook files. `db`: the seats' database. `terminal`: core/terminal/herdr.mjs.
+// `processes`: what runs on this Mac (core/terminal/running.mjs).
 // `find`: () => { agentId: how to start it }, as cli.mjs gives it; it rejects when that cannot be told.
-export function openAgents({ dir, db, terminal, find, everyMs = 500, beginMs = 60_000, kill = process.kill, clock = Date.now, limits, after = wait,
+export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, beginMs = 60_000, kill = process.kill, clock = Date.now, limits, after = wait,
   log = text => console.error('murcott agents: ' + text) }) {
   // One settings file and one spool for all: neither names a seat. Which seat an event belongs to comes
   // from the environment of the terminal it was sent from.
@@ -37,7 +38,7 @@ export function openAgents({ dir, db, terminal, find, everyMs = 500, beginMs = 6
   // The driver has no way to remove a seat, and looks at every seat the store names on every round.
   // So the store it gets names only those that have a tab; the others keep their history.
   const seated = new Set()
-  const driver = createSeatDriver({ terminal, spool, clock, limits,
+  const driver = createSeatDriver({ terminal, spool, processes, clock, limits,
     store: { ...store, seats: () => store.seats().filter(s => seated.has(s.id)) } })
   const told = new Map(), started = new Map() // by seat: what its CLI said it runs, and what it was started with
   const shown = new Map(), launches = new Set(), watches = new Map()

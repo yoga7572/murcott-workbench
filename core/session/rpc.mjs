@@ -48,7 +48,7 @@ export function registerSessionRpc(host,sessions) {
       throw err
     }
   }
-  for (const [name,valid] of Object.entries({history,options:schema(P.OptionsParams),modelCatalog:catalog,send:schema(P.SendParams),item,
+  for (const [name,valid] of Object.entries({history,options:schema(P.OptionsParams),modelCatalog:catalog,send:schema(P.SendParams),item,takeAgain:item,
     handoffStatus:schema(P.OptionsParams)}))
     host.method('agentSession.'+name,checked(valid,p => sessions[name](p)))
   // What the original host answers too: watching a chat holds nothing, its CLI runs without a viewer.

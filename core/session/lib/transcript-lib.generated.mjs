@@ -7924,6 +7924,20 @@ var SubagentEntry = lazyZodSchema(
   })
 );
 
+// desktop/src/shared/agent-session/lifecycle/stopping/agent-session-seat-stop.ts
+var AgentSessionSeatStopSchema = object({
+  /** Open: a newer host may name a kind this build does not know, which reads as `other`. */
+  kind: string2().min(1),
+  /** The CLI's own words. Absent where it gave none. */
+  reason: string2().optional(),
+  /** When the limit resets, only where the CLI gave the time itself. */
+  resetsAt: number2().optional(),
+  /** The seat still waits to be told to take messages again. */
+  held: literal(true).optional(),
+  /** The CLI was started again in a new tab, and the old one stays: a program still runs in it. */
+  oldTabKept: literal(true).optional()
+});
+
 // desktop/src/shared/agent-session/journal/agent-session-status-row-schemas.ts
 var AgentSessionChangeOriginSchema = lazyZodSchema(() => {
   const id = string2().min(1).max(256);
@@ -8224,6 +8238,7 @@ var KnownItemBody = discriminatedUnion("kind", [
     threadGoal: AgentJournalThreadGoalStateSchema.optional(),
     failure: AgentSessionFailureFactSchema.optional(),
     murcottStop: object({ cause: string2().min(1) }).optional(),
+    seatStop: AgentSessionSeatStopSchema.optional(),
     forkedFrom: object({
       sessionId: string2().min(1),
       sourceForked: literal(true).optional(),
@@ -14515,6 +14530,7 @@ function structuredAgentSessionStatusBlock(body, turnScope, itemId) {
     ...body.tone !== void 0 ? { tone: body.tone } : modelFallback ? { tone: "notice" } : {},
     ...body.providerFrame ? { providerFrame: body.providerFrame } : {},
     ...failure2 ? { failure: failure2 } : {},
+    ...body.seatStop ? { seatStop: { ...body.seatStop, ...itemId ? { itemId } : {} } } : {},
     ...body.liveRetryShown === true ? { liveRetryShown: true } : {},
     ...body.ciResultAt !== void 0 ? { ciResultAt: body.ciResultAt } : {},
     ...automationResult ? { automationResult } : {},

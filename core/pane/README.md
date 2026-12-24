@@ -36,7 +36,7 @@
 
 **還沒做的。** 每個都要在 `unbuilt.mjs` 有一條；`tests/pane-actions.test.mjs` 會掃畫面源碼，出現沒登記的 `terminal.*`／`session.*` 就失敗。
 
-**有沒有東西在跑。** `terminal.inspectProcess` 比對後端給的兩個行程：終端自己的程式，和目前佔著鍵盤的程式。同一個且還是原來的 shell 才算閒置；代理的窗格一律算在跑；後端沒給就不下結論（畫面會問）。只看得到前景：丟到背景的工作（`sleep 100 &`）看不到。後端不給行程開始時間與 tty，所以 `foregroundProcessEvidence` 是 `unverifiable`，只說明誰在何時看的是哪個終端；有沒有東西在跑寫在 `childProcessEvidence`。
+**有沒有東西在跑。** `terminal.inspectProcess` 比對後端給的兩個行程：終端自己的程式，和目前佔著鍵盤的程式。同一個且還是原來的 shell 才算閒置；代理的窗格一律算在跑；後端沒給就不下結論（畫面會問）。只看得到前景：丟到背景的工作（`sleep 100 &`）看不到。後端不給行程開始時間與 tty，所以 `foregroundProcessEvidence` 是 `unverifiable`，只說明誰在何時看的是哪個終端；有沒有東西在跑寫在 `childProcessEvidence`。主機自己要收掉一個分頁前，用 `book.holdsWork({worktree, tabId})` 問同一件事（`core/terminal/running.mjs`）：`true`、`false`，或後端沒說時的 `null`。停在提示字元的 shell 不算；丟到背景的工作一樣看不到。
 
 **聊天分頁。** `type:'agent-session'` 的分頁是一段會話的入口，不是終端，也不是席位；編號是 `agent-session:<sessionId>`（畫面自己這樣拼），排在終端分頁前面，跟著帳本保存。只有主機自己能放：`showChat({worktree, sessionId, title, agent, pinned})`，或 `createTerminal(params, {chat})` 讓聊天與它的終端在同一次更新裡出現；RPC 帶 `chat` 沒有作用。`hideChat` 與 `session.tabs.close` 只收掉入口，終端照跑；關終端會結束 CLI，聊天分頁留著。
 

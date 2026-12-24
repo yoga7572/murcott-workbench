@@ -81,7 +81,8 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   if (terminals) {
     const { openTabBook } = await import('../pane/tabs.mjs')
     const { registerPaneRpc } = await import('../pane/rpc.mjs')
-    tabs = await openTabBook({ path: file('pane.sqlite'), terminals, agents, resolveCwd,
+    const { processes } = await import('../terminal/running.mjs')
+    tabs = await openTabBook({ path: file('pane.sqlite'), terminals, agents, processes, resolveCwd,
       nameOf: key => key.startsWith(HOME) ? bots?.homes.nameOf(key.slice(HOME.length)) ?? null : null })
     if (env.MURCOTT_TRACE) tabs = { ...tabs, ...traced({ createTerminal: tabs.createTerminal }, env.MURCOTT_TRACE) }
     registerPaneRpc(host, { tabs, terminals })
@@ -225,6 +226,7 @@ async function realAgents(host, { stateDir, db, env, closing, beginMs }) {
   const { findAgents } = await import('../agent/cli.mjs')
   const { registerAgentRpc } = await import('../agent/rpc.mjs')
   const { open } = await import('../terminal/herdr.mjs')
+  const { processes } = await import('../terminal/running.mjs')
   let dir = stateDir && path.join(path.resolve(stateDir), 'agent')
   if (!dir) {
     dir = mkdtempSync(path.join(tmpdir(), 'murcott-agent-'))
@@ -233,7 +235,7 @@ async function realAgents(host, { stateDir, db, env, closing, beginMs }) {
     process.once('exit', clean)
     closing.push(() => { process.off('exit', clean); clean() })
   }
-  const agents = openAgents({ dir, db, beginMs, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }) })
+  const agents = openAgents({ dir, db, beginMs, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes })
   closing.push(() => agents.close())
   registerAgentRpc(host, agents)
   return agents

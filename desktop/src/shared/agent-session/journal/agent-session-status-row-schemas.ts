@@ -37,3 +37,5 @@ export const AgentJournalCompactionTokensSchema = lazyZodSchema(() =>
     idle: z.literal(true).optional()
   })
 )
+
+export { AgentSessionSeatStopSchema } from '../lifecycle/stopping/agent-session-seat-stop'

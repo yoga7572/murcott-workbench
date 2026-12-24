@@ -23088,6 +23088,19 @@
       "useKnownId": "使用已知的使用者 ID「{{value0}}」"
     },
     "native-chat": {
+      "seatStop": {
+        "usage": "額度用完了，這一回合停在這裡。",
+        "usageResets": "額度用完了，這一回合停在這裡。{{time}} 重設。",
+        "timeout": "等模型回應太久，逾時了，這一回合沒有做完。",
+        "error": "這一回合出錯了，沒有做完。",
+        "other": "這一回合沒有做完。",
+        "reason": "CLI 說：{{reason}}",
+        "noReason": "CLI 沒說原因。",
+        "takeAgain": "重新收話",
+        "takeAgainTip": "讓這個席位可以再收話；不會替你送任何話。",
+        "oldTabKept": "原本的終端分頁還有程式在跑，所以留著沒關；CLI 已在旁邊的新分頁重新開好。",
+        "takeAgainFailed": "沒有成功。請再按一次，或到終端分頁看一眼。"
+      },
       "install": {
         "checking": "正在檢查 {{agent}} 是否已在此主機上準備就緒…",
         "cliInstall": "安裝",
@@ -32634,6 +32647,8 @@
       "projectSection": "專案"
     },
     "usageLimit": {
+      "noResetDetail": "CLI 沒說什麼時候重設",
+      "hitTipNoTime": "{{agent}} 已達使用上限",
       "continuesAt": "將於 {{time}} 繼續",
       "continuesShort": "{{time}} 繼續",
       "reachedTitle": "已達使用上限",

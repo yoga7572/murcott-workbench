@@ -4,6 +4,7 @@
 // Two witnesses tell of one turn, and neither waits for the other. A row keeps the place it first got, so
 // whichever is ahead waits for the other, HOLD milliseconds at most. A file that is missing, unreadable or
 // silent holds nothing back: then the chat shows what the hooks alone told, as before.
+import { errorLine } from './ending.mjs'
 import { interrupted, isTranscript, linesFrom, readLine, sizeOf, unreadWords } from './transcript.mjs'
 
 export const HOLD = 2000
@@ -63,8 +64,11 @@ export function createSaid({store,steps,clock,message,endTurn}) {
         if (c.type === 'tool_result' && typeof c.tool_use_id === 'string') put({kind:'result',ts,call:c.tool_use_id,record:r,block:c})
       return
     }
-    // An error the CLI made into words is told by its StopFailure; an empty filler was said by nobody.
-    if (r.isApiErrorMessage === true || r.message.model === '<synthetic>') return
+    // An error the CLI made into words is told by its StopFailure, which knows less of it than this line;
+    // an empty filler was said by nobody.
+    const failed = errorLine(r)
+    if (failed) return put({kind:'failure',ts,failed})
+    if (r.message.model === '<synthetic>') return
     ;(Array.isArray(content) ? content : [{type:'text',text:content}]).forEach((c,i) => {
       if (c.type === 'text' && typeof c.text === 'string' && c.text.trim()) put({kind:'text',ts,id:`${r.uuid ?? line.at}:${i}`,text:c.text})
       else if (c.type === 'tool_use' && typeof c.id === 'string') { b.calls.add(c.id); put({kind:'use',ts,call:c.id,input:c.input}) }
@@ -97,6 +101,7 @@ export function createSaid({store,steps,clock,message,endTurn}) {
     const wait = !all && fresh(item.ts)
     if (item.kind === 'use') return steps.fill(s,item.call,{input:item.input,path:s.file.path,at:item.at}) || !wait
     if (item.kind === 'result') { steps.fill(s,item.call,{result:item,path:s.file.path,at:item.at}); return true }
+    if (item.kind === 'failure') { s.failed = {pid:item.pid,line:item.failed}; return true }
     const turn = turnOf(s,item.pid)
     if (item.kind === 'interrupt') {
       if (turn && turn === s.turn) endTurn(s,'interrupted',item.ts,'cancellation')
@@ -130,8 +135,11 @@ export function createSaid({store,steps,clock,message,endTurn}) {
       const ahead = b.items.filter(i => i.end > s.file.at && i.pid === e.promptId)
       return !ahead.length && covered(s,e)
     }
+    if (e.disposition === 'stop_failure') return !!failed(s,e)
     return true
   }
+  /** What the file says of the failure an event tells of, or null. */
+  const failed = (s,e) => s.failed && s.failed.pid === (e.promptId ?? s.pid) ? s.failed.line : null
   /** At a Stop: true when its last words already stand in the chat. */
   function told(s,e) {
     if (s.file && covered(s,e)) return true
@@ -143,5 +151,5 @@ export function createSaid({store,steps,clock,message,endTurn}) {
     const b = buffers.get(s.id), file = b && s.file && sizeOf(s.file.path)
     return !!file && (file.size !== b.size || b.next > s.file.at)
   }
-  return {before,eat,told,waiting,forget:id => buffers.delete(id)}
+  return {before,eat,told,failed,waiting,forget:id => buffers.delete(id)}
 }

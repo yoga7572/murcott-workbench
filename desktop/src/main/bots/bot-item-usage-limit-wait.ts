@@ -6,9 +6,13 @@ import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../shared/agent-session/agent-session-wire'
-import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isLiveBotItemWorker } from '../../shared/bots/bot-items'
 import { AUTO_CONTINUE_GRACE_MS, usageLimitStopOf } from '../../shared/bots/bot-usage-limit-stop'
+import {
+  botItemUsageLimitWaitText,
+  usageLimitCutTime,
+  type BotUsageLimitCut
+} from './bot-item-usage-limit-wait-text'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
@@ -16,32 +20,6 @@ import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-
-/** A session's stop: its agent, when it ends (Murcott's continue, else the reset) and whether Murcott
- *  continues it. */
-export type BotUsageLimitCut = { agent: string; at: number; auto: boolean }
-
-/** What an item waits on when every live worker (by its session) is stopped; null when one isn't, or
- *  none is live. */
-export function botItemUsageLimitWaitText(
-  liveSessions: readonly (string | null)[],
-  cuts: ReadonlyMap<string, BotUsageLimitCut>,
-  locale?: string
-): string | null {
-  const stops = liveSessions.map((id) => (id === null ? undefined : cuts.get(id)))
-  if (stops.length === 0 || stops.some((stop) => stop === undefined)) {
-    return null
-  }
-  const soonest = stops.reduce((a, b) => (b!.at < a!.at ? b : a))!
-  const agent = tuiAgentDisplayName(soonest.agent) ?? soonest.agent
-  const when = new Intl.DateTimeFormat(locale, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit'
-  }).format(new Date(soonest.at))
-  return soonest.auto ? `${agent} continues ${when}` : `${agent} usage resets ${when}`
-}
 
 /** The store calls a pass makes. */
 export type BotItemUsageLimitStore = Pick<
@@ -130,7 +108,7 @@ export async function moveItemsOnUsageLimits(
 
 function cutOf(summary: AgentSessionStatusSummary, now: number): BotUsageLimitCut | null {
   const stop = usageLimitStopOf(summary, now)
-  return stop ? { agent: summary.agent, at: stop.at, auto: stop.auto } : null
+  return stop ? { ...stop, agent: summary.agent } : null
 }
 
 function sameCut(a: BotUsageLimitCut | undefined, b: BotUsageLimitCut | null | undefined): boolean {
@@ -318,7 +296,7 @@ export class BotItemUsageLimitWaits {
     let soonest = Number.POSITIVE_INFINITY
     for (const cut of this.cuts.values()) {
       // Mirrors usageLimitStopOf: an auto stop holds through its grace, so expiring sooner rescans every cut per event.
-      soonest = Math.min(soonest, cut.at + (cut.auto ? AUTO_CONTINUE_GRACE_MS : 0))
+      soonest = Math.min(soonest, usageLimitCutTime(cut) + (cut.auto ? AUTO_CONTINUE_GRACE_MS : 0))
     }
     this.nextCutExpiryAt = soonest
   }

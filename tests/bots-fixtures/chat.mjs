@@ -12,16 +12,19 @@ export async function chatWorld(t) {
   t.after(async () => { for (const f of clean) await f() })
   const f = fixture({ after: fn => clean.push(fn) }), live = new Map(), started = []
   let last = 0
-  const x = { ...f, live, started, installed: { claude: '/opt/claude' }, renewed: [], bots: null, book: null, agents: null, chats: null, timer: null,
+  const x = { ...f, live, started, installed: { claude: '/opt/claude' }, renewed: [],
+    // What a terminal says of itself beyond being there, by handle; and the processes of this Mac (null: cannot tell).
+    facts: new Map(), processes: null, typed: [], bots: null, book: null, agents: null, chats: null, timer: null,
     async start() {
       x.bots = f.open(); x.timer = handTimer()
       const name = key => key.startsWith('folder:') ? x.bots.homes.nameOf(key.slice(7)) : null
       const path = key => key.startsWith('folder:') ? x.bots.homes.pathOf(key.slice(7)) : f.dir
       const terminal = { async inspect(h) {
-        return { alive: live.get(h.address + '@' + h.created)?.labels.murcott_dispatch === h.label, idle: true, turn: 0, status: 'idle' }
-      } }
+        const handle = h.address + '@' + h.created
+        return { alive: live.get(handle)?.labels.murcott_dispatch === h.label, idle: true, turn: 0, status: 'idle', ...x.facts.get(handle) }
+      }, async send(h, text) { x.typed.push(text); return { turn: 0, started: true } } }
       x.agents = openAgents({ dir: join(f.dir, 'agent'), db: join(f.dir, 'seat.db'), terminal, find: async () => x.installed,
-        after: x.timer.after, everyMs: 500, log() {} })
+        processes: async () => x.processes, after: x.timer.after, everyMs: 500, log() {} })
       const terminals = {
         async create(spec) {
           await x.held
@@ -30,9 +33,10 @@ export async function chatWorld(t) {
           return { handle }
         },
         async list() { return [...live].map(([handle, { labels }]) => ({ handle, labels, alive: true })) },
+        async inspect(handle) { return { alive: live.has(handle), ...x.facts.get(handle) } },
         async kill(handle) { live.delete(handle) }
       }
-      x.book = await openTabBook({ path: join(f.dir, 'pane.db'), terminals, agents: x.agents, resolveCwd: async key => path(key), nameOf: name })
+      x.book = await openTabBook({ path: join(f.dir, 'pane.db'), terminals, agents: x.agents, processes: async () => x.processes, resolveCwd: async key => path(key), nameOf: name })
       x.chats = createBotChats({ bots: x.bots, book: x.book, driver: x.agents.seats, rescan: () => x.agents.refresh(),
         renewed: e => x.renewed.push(e) })
     },

@@ -21896,6 +21896,19 @@
   },
   "components": {
     "native-chat": {
+      "seatStop": {
+        "usage": "额度用完了，这一回合停在这里。",
+        "usageResets": "额度用完了，这一回合停在这里。{{time}} 重置。",
+        "timeout": "等模型回应太久，超时了，这一回合没有做完。",
+        "error": "这一回合出错了，没有做完。",
+        "other": "这一回合没有做完。",
+        "reason": "CLI 说：{{reason}}",
+        "noReason": "CLI 没说原因。",
+        "takeAgain": "重新收话",
+        "takeAgainTip": "让这个席位可以再收话；不会替你发送任何话。",
+        "oldTabKept": "原来的终端标签页还有程序在运行，所以留着没关；CLI 已在旁边的新标签页重新打开。",
+        "takeAgainFailed": "没有成功。请再按一次，或到终端标签页看一眼。"
+      },
       "install": {
         "checking": "正在检查 {{agent}} 是否已在此主机上就绪…",
         "cliInstall": "安装",
@@ -32355,6 +32368,8 @@
       }
     },
     "usageLimit": {
+      "noResetDetail": "CLI 没说什么时候重置",
+      "hitTipNoTime": "{{agent}} 已达使用上限",
       "continuesAt": "将于 {{time}} 继续",
       "hitLimit": "已达上限 · {{time}} 重置",
       "continuesTip": "将于 {{time}} 自动继续",

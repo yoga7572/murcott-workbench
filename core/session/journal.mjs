@@ -10,7 +10,8 @@ import { createSteps } from './steps.mjs'
 import { createPrompts } from './prompts.mjs'
 import { openJournal } from './store.mjs'
 import { createSaid } from './said.mjs'
-import { clip,helperBlocks,helperEvent,settleHelpers } from './helpers.mjs'
+import { failureOf } from './ending.mjs'
+import { helperBlocks,helperEvent,settleHelpers } from './helpers.mjs'
 
 export const message = (role,text) => ({kind:'message',role,blocks:[{type:'text',text}]})
 export const bodyHash = (sessionId,body) => mutation.structuredAgentSessionPayloadFingerprint({
@@ -28,14 +29,13 @@ const keyOf = (seat,id,kind) => JSON.stringify([seat,id,kind])
 const clientId = (row,id) => row.origin?.kind === 'session' && row.origin.sessionId === id
   ? row.origin.clientMessageId : row.origin?.kind === 'room' ? row.dedupeKey : null
 
-// What a turn failed of, in the CLI's own words where it gave any.
-const failureWords = p => {
-  const text = [p.last_assistant_message,p.error_details,p.error].find(v => typeof v === 'string' && v.trim())
-  return text ? clip(text.trim(),2000) : 'CLI 回報這一回合出錯，沒有說原因。'
-}
+// The page words the kind itself, from `seatStop`; this is what a reader without it shows.
+const FAILED = {usage:'額度用完了，這一回合停在這裡。',timeout:'等模型回應太久，逾時了，這一回合沒有做完。',
+  error:'這一回合出錯了，沒有做完。',other:'這一回合沒有做完。'}
+const failureWords = ({kind,reason}) => FAILED[kind]+(reason ? 'CLI 說：'+reason : 'CLI 沒說原因。')
 
 // `chatOf(id)`: optional. For a conversation whose CLI the host may start again when the person speaks
-// to it, { live(), reopen() }; null for any other, whose reads and writes need a seat.
+// to it, { live(), reopen({ inPlace }) }; null for any other, whose reads and writes need a seat.
 // `permissionOf(id)`: what the person picked, { mode, change(mode) }, or { mode, why } where it cannot be
 // changed; null when nobody knows.
 export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatOf = () => null,permissionOf = () => null,attachments = null,clock = Date.now,ids = randomUUID}) {
@@ -61,6 +61,12 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
   // The CLI went away in the middle of a turn: that has to be said, or the turn only looks unfinished.
   function lost(s,at,why) {
     if (s.turn) store.set(s,JSON.stringify([s.turn,'lost']),{kind:'status',tone:'warning',text:why},at,s.turn)
+  }
+  // The seat takes messages again: the row that said why it stopped keeps its words and loses its button.
+  function takesAgain(s,at) {
+    const row = s.stop && store.entry(s,s.stop.key)
+    if (row) { const {held:_held,...about} = row.body.seatStop; store.set(s,s.stop.key,{...row.body,seatStop:about},at) }
+    s.stop = null
   }
   function helpersChanged(s,changed) {
     for (const h of changed) {
@@ -90,7 +96,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
         break
       case 'outbox_submit': case 'owner_turn': {
         // An intervening submit is not a receipt for the previous turn.
-        endTurn(s,'unverifiable',at); s.parent = null
+        endTurn(s,'unverifiable',at); s.parent = null; takesAgain(s,at)
         const row = e.disposition === 'outbox_submit' && boxes.find(b => b.sessionId === e.sessionId && b.promptId === e.promptId)
         const cid = row && clientId(row,s.id), text = typed(p.prompt)
         const user = cid ? itemKey.agentJournalSubmissionKey(cid) : key('user')
@@ -128,9 +134,10 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
         break
       case 'stop_failure':
         if (!e.promptId || e.promptId === s.pid) {
-          const text = failureWords(p)
-          store.set(s,key('failure'),{kind:'status',text,failure:p.error === 'rate_limit' ? {kind:'usageLimitReached'}
-            : {kind:'providerResponseFailed',detail:{text,audience:'person'}}},at,s.turn)
+          const {kind,reason,resetsAt} = failureOf(p,said.failed(s,e)), about = {kind,...(reason ? {reason} : {}),...(resetsAt ? {resetsAt} : {})}
+          takesAgain(s,at)
+          s.stop = {key:key('failure'),seat:s.seat,kind,...(resetsAt ? {resetsAt} : {})}
+          store.set(s,s.stop.key,{kind:'status',tone:kind === 'usage' ? 'warning' : 'error',text:failureWords(about),seatStop:{...about,held:true}},at,s.turn)
           endTurn(s,'interrupted',at,'failure')
         }
         break
@@ -232,6 +239,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       s.runs ??= runsSince((after,n) => driver.eventsAfter(seat.id,after,n),{},pos?.last ?? 0).runs
       const boxes = driver.outbox(seat.id), held = drain(s,seat.id,boxes,gone(seat))
       if (gone(seat)) { lost(s,seat.updatedAt,GONE); helpersChanged(s,settleHelpers(s.helpers ??= {},seat.updatedAt)); steps.closeAll(s,seat.updatedAt); endTurn(s,'unverifiable',seat.updatedAt) }
+      if (s.stop && (s.stop.seat !== seat.id || seat.fault !== 'stop_failure' && !gone(seat))) takesAgain(s,clock())
       commands(s,boxes) // before the card that says what one of them opened
       prompts.settle(s,seat.updatedAt,gone(seat)); prompts.stuck(s,gone(seat) ? null : seat,boxes,seat.updatedAt)
       const elsewhere = !gone(seat) && prompts.elsewhere(seat)
@@ -286,7 +294,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     sync()
   }
   const writes = createWrites({store,seatFor,chatOf,driver,sync,gone,attachments})
-  const answers = createAnswers({store,seatFor,driver,sync,gone,permissionOf})
+  const answers = createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionOf,clock})
   const off = driver.subscribe(sync)
   function close() {
     if (closed) return

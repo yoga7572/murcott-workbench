@@ -72,3 +72,13 @@ test('the old terminal leaves its tab and is named as closed, so the page does n
   await hook('Stop', { prompt_id: 'q' }); await until(() => told.length === 2)
   assert.deepEqual(told[1], { sessionId, seatId: x.chats.seatOf(sessionId), mode: null }); assert.equal(terminals().length, 1)
 })
+test('a CLI that is gone is started again in place: going on with the conversation, one terminal tab as before', async t => {
+  const { x, bot, sessionId, hook, flags } = await world(t), seat = x.chats.seatOf(sessionId)
+  const terminals = () => x.tabs(bot).filter(t => t.type === 'terminal').map(t => t.parentTabId)
+  await hook('SessionStart'); await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'p' })
+  await hook('StopFailure', { prompt_id: 'p', error: 'server_error' }); await hook('SessionEnd', { reason: 'other' })
+  assert.equal(x.chats.chatOf(sessionId).live(), false)
+  await x.chats.chatOf(sessionId).reopen({ inPlace: true })
+  assert.equal(x.started.length, 2); assert.match(flags(1), new RegExp(conversation))
+  assert.notEqual(x.chats.seatOf(sessionId), seat); assert.deepEqual(terminals(), [x.chats.seatOf(sessionId)])
+})

@@ -2,6 +2,7 @@ import type { AgentSessionForkedFromMark } from '../conversation-naming/agent-se
 import type { AgentSessionProviderContextBoundary } from '../conversation-context/agent-session-provider-context'
 import type { AgentSessionCompactionTokens } from '../conversation-context/agent-session-compaction'
 import type { AgentSessionHarnessSwitchRow } from '../lifecycle/provider-switch/agent-session-provider-switch'
+import type { AgentSessionSeatStop } from '../lifecycle/stopping/agent-session-seat-stop'
 import type { AgentJournalTurnLifecycle } from './agent-journal-turn-lifecycle'
 import type {
   AgentJournalBoundedPayload,
@@ -30,6 +31,8 @@ export type AgentJournalStatusItemFields = {
   /** On the row about a reply Murcott's own stop cut off: why Murcott stopped. Its cause is open (a newer
    *  host may name one this build does not know), so read it with `readAgentSessionMurcottStop`. */
   murcottStop?: { cause: string }
+  /** On the row about a turn its CLI could not finish. */
+  seatStop?: AgentSessionSeatStop
   /** On the derived "Forked from" row: the chat this one was forked from. */
   forkedFrom?: AgentSessionForkedFromMark
   /** On a harness-switched divider row: which harnesses the chat switched between. */

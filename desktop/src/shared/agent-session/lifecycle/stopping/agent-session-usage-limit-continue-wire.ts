@@ -18,3 +18,11 @@ export type AgentSessionUsageLimitContinue = {
   limitedAccountMethod?: AntigravityChatAuthConfig['method']
   state: 'scheduled' | 'cancelled' | 'failed' | 'off'
 }
+
+/** What a chat's status says of a usage limit that ended its last turn. */
+export type AgentSessionUsageLimitFields = {
+  usageLimitContinue?: AgentSessionUsageLimitContinue
+  /** The host waits for the person and continues nothing by itself. `resetsAt` is null where the CLI
+   *  did not say when the limit resets. Older hosts omit it. */
+  usageLimitStop?: { resetsAt: number | null }
+}

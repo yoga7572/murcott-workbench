@@ -1,0 +1,56 @@
+// What runs in a terminal now: whether the CLI is still in it, and whether something else is. Both answer
+// true, false or null; null is "cannot be told", and is never to be read as false.
+// `fact` is what inspect() in herdr.mjs says; `list` is what processes() below says, or null.
+import { execFile } from 'node:child_process'
+import { basename } from 'node:path'
+
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh', 'nu', 'xonsh', 'elvish', 'pwsh'])
+const nameOf = path => basename(String(path ?? '')).replace(/^-/, '')
+const isShell = path => SHELLS.has(nameOf(path))
+const pidOf = v => Number.isSafeInteger(v?.pid) ? v.pid : null
+
+// Every process of this Mac by number and name, without its arguments: those may hold secrets.
+export function processes() {
+  return new Promise(done => execFile('/bin/ps', ['-axo', 'pid=,ppid=,pgid=,comm='], { env: {}, timeout: 3000, maxBuffer: 8 * 1024 * 1024 }, (error, text) => {
+    if (error) return done(null)
+    done(text.split('\n').flatMap(line => {
+      const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line)
+      return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), name: m[4] }] : []
+    }))
+  }))
+}
+function under(list, pid) {
+  const found = new Set([pid])
+  for (let size = 0; size !== found.size;) {
+    size = found.size
+    for (const p of list) if (found.has(p.ppid)) found.add(p.pid)
+  }
+  return list.filter(p => found.has(p.pid))
+}
+// Besides shells, what shares the process group of the terminal's own program. An agent's line keeps its
+// CLI there (core/agent/cli.mjs); what the person's startup files put in the background is not in it.
+const beside = (list, pid) => list.filter(p => p.pgid === pid && !isShell(p.name))
+
+export function holdsCli(fact, list, cli = 'claude') {
+  if (fact?.alive === false) return false
+  const own = pidOf(fact), front = pidOf(fact?.foreground)
+  if (fact?.alive !== true || own === null || front === null || !list?.some(p => p.pid === own)) return null
+  if (under(list, own).some(p => nameOf(p.name) === cli)) return true
+  // Under another process name, but started from a path that says what it is.
+  if (fact.foreground.argv?.some(a => String(a).split('/').some(part => part === cli || part === cli + '-code')) && front !== own) return true
+  return front !== own || !beside(list, own).length ? false : null
+}
+
+// A shell that waits for a command, not one that runs a script or a line it was given.
+const atPrompt = argv => isShell(argv[0]) && argv.slice(1).every(a => /^(-[il]+|--login)$/.test(a))
+
+// Does a program of the person's hold this terminal? `agent`: it was opened for a CLI, which is not counted.
+// Only what is in front is seen; a job sent to the background is not.
+export function holdsWork(fact, list, { agent = null } = {}) {
+  if (fact?.alive === false) return false
+  const own = pidOf(fact), front = pidOf(fact?.foreground), argv = fact?.foreground?.argv
+  if (fact?.alive !== true || own === null || front === null || !argv?.length) return null
+  if (front !== own) return !atPrompt(argv)
+  if (!agent) return isShell(fact.argv?.[0]) && !isShell(argv[0])
+  return list ? beside(list, own).some(p => nameOf(p.name) !== agent) : null
+}

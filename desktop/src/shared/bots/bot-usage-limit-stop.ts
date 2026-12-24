@@ -5,8 +5,8 @@ import { formatUsageLimitResetClock } from '../agent-session/failures/agent-sess
 import type { BotChatTranslate as Translate } from './bot-chat-tree'
 import type { BotRowLine } from './bot-row-line'
 
-/** `at`: when Murcott continues it (`auto`), else when the limit resets. */
-export type UsageLimitStop = { at: number; auto: boolean }
+/** `at`: when Murcott continues it (`auto`), else when the limit resets; null when nobody said. */
+export type UsageLimitStop = { at: number; auto: boolean } | { at: null; auto: false }
 
 /** How long a stop Murcott continues keeps showing past its time, while its send waits on a fresh
  *  usage reading or a retry; a chat it has continued drops its cut sooner. */
@@ -14,12 +14,13 @@ export const AUTO_CONTINUE_GRACE_MS = 10 * 60_000
 
 /** A session's stop while its limit still holds; a reset already past is no stop. */
 export function usageLimitStopOf(
-  summary: Pick<AgentSessionStatusSummary, 'usageLimitContinue'> | undefined,
+  summary: Pick<AgentSessionStatusSummary, 'usageLimitContinue' | 'usageLimitStop'> | undefined,
   now: number
 ): UsageLimitStop | null {
   const cut = summary?.usageLimitContinue
   if (!cut) {
-    return null
+    const at = summary?.usageLimitStop?.resetsAt
+    return at === undefined || (at !== null && at <= now) ? null : { at, auto: false }
   }
   const stop = {
     at: cut.continueAt ?? cut.resetsAt,
@@ -53,11 +54,16 @@ export function usageLimitStops(
       })
     }
   }
-  return stops.sort((a, b) => a.at - b.at || a.sessionId.localeCompare(b.sessionId))
+  return stops.sort(
+    (a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || a.sessionId.localeCompare(b.sessionId)
+  )
 }
 
 /** "Continues at 9:50 PM", or "Hit limit · resets 9:50 PM" when Murcott won't continue it. */
 export function usageLimitStopText(t: Translate, stop: UsageLimitStop): string {
+  if (stop.at === null) {
+    return t('bots.usageLimit.reachedTitle', 'Usage limit reached')
+  }
   const time = formatUsageLimitResetClock(stop.at)
   return stop.auto
     ? t('bots.usageLimit.continuesAt', 'Continues at {{time}}', { time })

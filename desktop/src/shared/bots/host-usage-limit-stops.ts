@@ -20,6 +20,9 @@ type HostUsageLimitStops = {
 
 const indexes = new WeakMap<UsageLimitStopFeed, HostUsageLimitStops>()
 
+const holdsCut = (summary: AgentSessionStatusSummary | undefined): boolean =>
+  Boolean(summary?.usageLimitContinue || summary?.usageLimitStop)
+
 /** The fields a stop reads; any other status change leaves every stop as it was. */
 function sameStopFacts(
   a: AgentSessionStatusSummary | undefined,
@@ -27,13 +30,14 @@ function sameStopFacts(
 ): boolean {
   const cutA = a?.usageLimitContinue
   const cutB = b?.usageLimitContinue
-  if (!cutA || !cutB) {
-    return cutA === cutB
+  if (!a || !b || !holdsCut(a) || !holdsCut(b)) {
+    return holdsCut(a) === holdsCut(b)
   }
   return (
-    cutA.state === cutB.state &&
-    cutA.resetsAt === cutB.resetsAt &&
-    cutA.continueAt === cutB.continueAt &&
+    cutA?.state === cutB?.state &&
+    cutA?.resetsAt === cutB?.resetsAt &&
+    cutA?.continueAt === cutB?.continueAt &&
+    a.usageLimitStop?.resetsAt === b.usageLimitStop?.resetsAt &&
     a.workspaceId === b.workspaceId &&
     a.agent === b.agent &&
     a.conversationName === b.conversationName
@@ -52,7 +56,7 @@ function createHostUsageLimitStops(feed: UsageLimitStopFeed): HostUsageLimitStop
   const readAll = (): Map<string, AgentSessionStatusSummary> => {
     const next = new Map<string, AgentSessionStatusSummary>()
     for (const summary of feed.getSnapshot().values()) {
-      if (summary.usageLimitContinue) {
+      if (holdsCut(summary)) {
         next.set(summary.sessionId, summary)
       }
     }
@@ -81,7 +85,7 @@ function createHostUsageLimitStops(feed: UsageLimitStopFeed): HostUsageLimitStop
           continue
         }
         changed = true
-        if (summary?.usageLimitContinue) {
+        if (summary && holdsCut(summary)) {
           cut.set(sessionId, summary)
         } else {
           cut.delete(sessionId)

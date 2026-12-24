@@ -8,6 +8,7 @@ import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
 } from '../terminal-themes/terminal-theme-defaults'
+import { DEFAULT_TERMINAL_LINE_HEIGHT } from '../terminal/appearance/terminal-line-height-settings'
 import { DEFAULT_TERMINAL_FONT_SIZE } from '../terminal/appearance/terminal-font-size-default'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
 import { getDefaultTerminalQuickCommands } from '../terminal/quick-commands/terminal-quick-commands'
@@ -17,7 +18,7 @@ import { DEFAULT_APP_ICON_ID } from '../app-lifecycle/identity/app-icon'
 import { DEFAULT_OPEN_IN_APPLICATIONS } from '../editor/launch/open-in-applications'
 import { DEFAULT_BROWSER_MEMORY_SAVER_HOURS } from '../browser/guest-lifecycle/browser-memory-saver'
 import { DEFAULT_DISABLED_TUI_AGENTS } from '../agent-launch/catalog/tui-agent-selection'
-import { UI_LANGUAGE_ENGLISH } from '../i18n/ui-language'
+import { UI_LANGUAGE_SYSTEM } from '../i18n/ui-language'
 import {
   DEFAULT_LEFT_SIDEBAR_TINT_COLOR,
   DEFAULT_LEFT_SIDEBAR_TINT_OPACITY
@@ -65,7 +66,7 @@ export function buildDefaultSettings(args: {
     leftSidebarAppearanceMode: 'default',
     leftSidebarTintColor: DEFAULT_LEFT_SIDEBAR_TINT_COLOR,
     leftSidebarTintOpacity: DEFAULT_LEFT_SIDEBAR_TINT_OPACITY,
-    uiLanguage: UI_LANGUAGE_ENGLISH,
+    uiLanguage: UI_LANGUAGE_SYSTEM,
     uiLanguagePortugueseMigrationApplied: true,
     appIcon: DEFAULT_APP_ICON_ID,
     appFontFamily: args.appFontFamily,
@@ -92,7 +93,7 @@ export function buildDefaultSettings(args: {
     terminalFontWeight: args.terminalFontWeight,
     terminalFontWeightWindowsRegular: args.terminalFontWeightWindowsRegular,
     terminalFontWeightBold: DEFAULT_TERMINAL_FONT_WEIGHT_BOLD,
-    terminalLineHeight: 1,
+    terminalLineHeight: DEFAULT_TERMINAL_LINE_HEIGHT,
     terminalScrollSensitivity: 1.15,
     terminalFastScrollSensitivity: 5,
     terminalTuiScrollSensitivity: 1,

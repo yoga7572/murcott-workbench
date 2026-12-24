@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_LINE_HEIGHT } from '../../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import {
   DEFAULT_TERMINAL_FONT_WEIGHT_BOLD,
   TERMINAL_FONT_WEIGHT_MAX,
@@ -105,7 +106,7 @@ export function TerminalAdvancedTypographyControls({
           label={t('auto.components.settings.TerminalAppearanceSection.d9c0df9673', 'Line height')}
           description=""
           value={settings.terminalLineHeight}
-          defaultValue={1}
+          defaultValue={DEFAULT_TERMINAL_LINE_HEIGHT}
           min={1}
           max={3}
           step={0.1}

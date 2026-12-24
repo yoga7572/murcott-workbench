@@ -227,6 +227,7 @@ export function botRowLineAge(
 /** The second line: its text truncates first, the trailing control stays. */
 export function BotRowLineView({
   line,
+  limit = null,
   failed = false,
   fallback = null,
   unread,
@@ -236,6 +237,8 @@ export function BotRowLineView({
   trailing = null
 }: {
   line: BotRowLine | null
+  /** Stopped at its usage limit: said in place of the line. */
+  limit?: BotRowLimit | null
   failed?: boolean
   /** Shown when there is no line: the bot's purpose, so the row has no blank line. */
   fallback?: string | null
@@ -253,7 +256,14 @@ export function BotRowLineView({
       {leading}
       {/* No title: the row's hover card shows the whole line. */}
       <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
-        <BotRowLineText line={line} failed={failed} fallback={fallback} now={now} down={down} />
+        <BotRowLineText
+          line={line}
+          limit={limit}
+          failed={failed}
+          fallback={fallback}
+          now={now}
+          down={down}
+        />
       </span>
       {trailing}
     </div>

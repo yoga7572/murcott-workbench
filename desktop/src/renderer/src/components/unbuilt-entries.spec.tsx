@@ -2,7 +2,7 @@
 // What this version cannot do is not offered. Each entry is looked for where it would be drawn, next to a
 // neighbour that has to stay; taking its line out of shared/murcott/unbuilt-entries.ts brings it back.
 import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
@@ -34,9 +34,17 @@ import { StatusBarVisibilityMenu } from './status-bar/composition/StatusBarVisib
 import { RepoHeaderWindowMenuItems } from './sidebar/worktree-list/rows/RepoHeaderWindowMenuItems'
 import { getWorktreeLineageDropTargetIdentity } from './sidebar/worktree-list/drag/worktree-lineage-drag-drop'
 import { WorktreeCardDisplayMenuItem } from './sidebar/workspace-card/surface/worktree-card-display-menu'
+import { SidebarGroupByToggle } from './sidebar/worktree-list/controls/SidebarGroupByToggle'
 import { WorktreeCardPropertiesMenuItem } from './sidebar/workspace-card/surface/worktree-card-option-items'
 import { getResourceManagerAriaLabel } from './status-bar/resources/popover/resource-manager-terminal-copy'
 import { writeWebKeybindingAction } from '@/web/preload-api/keybindings/web-keybindings-api'
+import { WorkspaceOptionsMenuItems } from './sidebar/worktree-list/controls/workspace-options-menu-items'
+import SidebarFilter from './sidebar/worktree-list/controls/SidebarFilter'
+import { ActivityScopeFilterMenuItems } from './activity/thread-list/activity-scope-filter-controls'
+import { WorktreeCardStyleSetting } from './settings/appearance/WorktreeCardStyleSetting'
+import { getWorktreeCardStyleEntry } from './settings/appearance/appearance-worktree-card-style-search'
+import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
+import { useAppStore } from '@/store'
 import zhHant from '@/i18n/locales/zh-Hant.json'
 import zh from '@/i18n/locales/zh.json'
 import { TerminalErrorToast } from './terminal-pane/errors/TerminalErrorToast'
@@ -455,6 +463,116 @@ it('has no row for issues or reviews in the menus of what a card shows', () => {
   openSub(/More/)
   expect(screen.getByText('Details')).toBeTruthy()
   expect(screen.queryByText('Trackers')).toBeNull()
+})
+
+it('groups by no state of a pull request, and has no row for automations on a card', () => {
+  render(<SidebarGroupByToggle groupBy="repo" setGroupBy={() => {}} />)
+  expect(screen.getAllByRole('radio').map((item) => item.textContent)).toEqual([
+    'None',
+    'Status',
+    'Project'
+  ])
+  cleanup()
+  for (const [Item, sub] of [
+    [WorktreeCardPropertiesMenuItem, [/Show properties/]],
+    [WorktreeCardDisplayMenuItem, [/Card display/, /More/]]
+  ] as const) {
+    render(
+      <DropdownMenu open>
+        <DropdownMenuTrigger />
+        <DropdownMenuContent>
+          <Item preserveWorkspaceBoardOpen={false} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+    for (const name of sub) {
+      const trigger = screen.getByRole('menuitem', { name })
+      trigger.focus()
+      fireEvent.keyDown(trigger, { key: 'ArrowRight' })
+    }
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Host' })).toBeTruthy()
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Automation' })).toBeNull()
+    cleanup()
+  }
+})
+
+it('has no filter for workspaces made by automations, in the options or in the search', () => {
+  render(
+    <DropdownMenu open>
+      <DropdownMenuTrigger />
+      <DropdownMenuContent>
+        <WorkspaceOptionsMenuItems showClearProjectFilter={false} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  expect(screen.getByText('Hide CLI-created')).toBeTruthy()
+  expect(screen.queryByText('Hide automation-created')).toBeNull()
+  cleanup()
+  render(
+    <TooltipProvider>
+      <SidebarFilter />
+    </TooltipProvider>
+  )
+  fireEvent.click(screen.getAllByRole('button')[0]!)
+  fireEvent.keyDown(screen.getAllByRole('button')[0]!, { key: 'Enter' })
+  expect(screen.getByText('Hide CLI-created')).toBeTruthy()
+  expect(screen.queryByText('Hide automation-created')).toBeNull()
+  cleanup()
+  render(
+    <DropdownMenu open>
+      <DropdownMenuTrigger />
+      <DropdownMenuContent>
+        <ActivityScopeFilterMenuItems />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  expect(screen.getByText('Hide CLI-created')).toBeTruthy()
+  expect(screen.queryByText('Hide automation-created')).toBeNull()
+  expect(JSON.stringify(getAppearancePaneSearchEntries())).not.toMatch(/automation-created/i)
+})
+
+it('offers no card that puts the pull request first; whoever had picked it gets the usual one', () => {
+  const picked = {
+    worktreeCardStyleInSettings: true,
+    experimentalNewWorktreeCardStyle: true,
+    experimentalWorktreeCardV2: false
+  }
+  const entry = getWorktreeCardStyleEntry()
+  render(
+    <TooltipProvider>
+      <WorktreeCardStyleSetting
+        entry={entry}
+        settings={as(picked)}
+        updateSettings={() => {}}
+        forceVisible
+      />
+    </TooltipProvider>
+  )
+  expect(screen.getAllByRole('radio').map((item) => item.textContent)).toEqual([
+    'Classic',
+    'Minimal'
+  ])
+  expect(screen.getByRole('radio', { name: 'Minimal' }).getAttribute('aria-checked')).toBe('true')
+  expect(entry.keywords).toContain('Minimal')
+  expect(entry.keywords).not.toContain('PR focused')
+  cleanup()
+  useAppStore.setState({ settings: as(picked) })
+  onTestFinished(() => useAppStore.setState({ settings: null }))
+  expect(selectDrawnWorktreeCardStyle(useAppStore.getState())).toBe('v2')
+  render(
+    <DropdownMenu open>
+      <DropdownMenuTrigger />
+      <DropdownMenuContent>
+        <WorkspaceOptionsMenuItems showClearProjectFilter={false} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  const trigger = screen.getByRole('menuitem', { name: /Card style/ })
+  expect(trigger.textContent).toContain('Minimal')
+  trigger.focus()
+  fireEvent.keyDown(trigger, { key: 'ArrowRight' })
+  expect(screen.getByRole('menuitemradio', { name: 'Classic' })).toBeTruthy()
+  expect(screen.queryByRole('menuitemradio', { name: 'PR focused' })).toBeNull()
 })
 
 it('opens no project in a second window', () => {

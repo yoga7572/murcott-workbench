@@ -67,8 +67,11 @@ export function isPluginUiLanguage(value: unknown): value is PluginUiLanguage {
   return typeof value === 'string' && PLUGIN_UI_LANGUAGE_RE.test(value)
 }
 
-/** No saved language, or one that is not known, means English: following the system is a choice. */
+/** No saved language follows the system; one that is not known means English. */
 export function normalizeUiLanguage(value: unknown): UiLanguage {
+  if (value === undefined || value === null) {
+    return UI_LANGUAGE_SYSTEM
+  }
   if (isPluginUiLanguage(value)) {
     return value
   }

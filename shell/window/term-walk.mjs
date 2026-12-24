@@ -20,7 +20,7 @@ const log = [], t0 = Date.now()
 const say = (...a) => { const s = String(Date.now() - t0).padStart(6) + ' ' + a.join(' '); log.push(s); console.log(s) }
 
 const app = await _electron.launch({ executablePath: require('electron'), args: [path.join(here, 'main.mjs')],
-  env: { ...process.env, MURCOTT_WINDOW_HIDDEN: '1', MURCOTT_WINDOW_STATE: state }, timeout: SLOW })
+  env: { ...process.env, MURCOTT_WINDOW_HIDDEN: '1', MURCOTT_LANGUAGES: 'en', MURCOTT_WINDOW_STATE: state }, timeout: SLOW })
 const page = await app.firstWindow({ timeout: SLOW })
 const problems = []
 page.on('pageerror', e => problems.push('uncaught: ' + String(e.stack ?? e).slice(0, 400)))

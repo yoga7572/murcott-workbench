@@ -104,6 +104,19 @@ it('leaves out an effort that is not known, and says nothing without a model', (
   expect(screen.queryByRole('button', { name: /Fable|Opus|Model/ })).toBeNull()
 })
 
+it('names no effort for a model that New bot says has none, whatever the CLI reports', () => {
+  for (const model of ['haiku', 'claude-haiku-5-5', 'claude-haiku-5-5-20261001']) {
+    show({ model, effort: 'medium' })
+    expect(label()?.textContent, model).toMatch(/^Haiku[^·]*$/)
+    expect(label()?.title, model).not.toMatch(/effort|Medium/)
+  }
+  show({ model: 'claude-haiku-5-5', effort: 'medium' })
+  expect(label()?.textContent).toBe('Haiku 5.5')
+  // One that the list does not have is taken at the CLI's word.
+  show({ model: 'claude-novel-9', effort: 'medium' })
+  expect(label()?.textContent).toBe('Novel 9 · Medium')
+})
+
 it('offers no model before a start while the host cannot say which there are', () => {
   show()
   expect(label()).toBeNull()

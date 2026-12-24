@@ -1,9 +1,11 @@
 import { create } from 'zustand'
 import {
+  detectUiLanguage,
   getBrowserLanguageDetection,
   setRendererLanguageDetection,
   type UiLanguageDetection
 } from '../../../shared/i18n/ui-locale'
+import { windowBridge } from '../web/window-bridge'
 import { isWebClientLocation } from '../app-shell/platform/web-client-location'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 
@@ -38,6 +40,11 @@ export function initializeLanguageDetection(): Promise<UiLanguageDetection> {
     return Promise.resolve(currentDetection)
   }
   detectionPromise ??= (async () => {
+    // The shell window knows what macOS is set to; its page is only told what Chromium has a file for.
+    const languages = windowBridge()?.languages
+    if (languages?.length) {
+      return publishLanguageDetection(detectUiLanguage(languages, 'native'))
+    }
     let detection: UiLanguageDetection | null = null
     const browserClient = isWebClientLocation()
     const browserDetection = getBrowserLanguageDetection(

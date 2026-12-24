@@ -1,6 +1,8 @@
 // The terminal backend behind the window. It outlives the window: the CLIs in it go on.
 //   node backend.mjs start   finds it, or starts it; prints its socket
 //   node backend.mjs term    prints the path of murcott-term
+//   node backend.mjs bots    prints where new bots and rooms get their folders
+//   node backend.mjs list    lists what runs in it; starts and ends nothing
 //   node backend.mjs stop    lists what still runs in it, then ends it all (asks first at a terminal; --yes: does not)
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -9,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { ensureCore, findCore, stopCore } from '../../core/terminal/core-process.mjs'
 import { coreSocket } from '../../core/terminal/herdr.mjs'
 import { asked } from '../../core/terminal/without.mjs'
-import { SESSION, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf } from './home.mjs'
+import { SESSION, botsOf, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf } from './home.mjs'
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const home = homeOf(), places = placesOf(home), session = SESSION, env = coreEnv(process.env, home)
@@ -31,14 +33,21 @@ const what = t => {
   const said = oneLine((asked(t.argv) ?? []).join(' '))
   return [said.length > 60 ? said.slice(0, 59) + '…' : said, oneLine(t.title), t.cwd].filter(Boolean).join('  ·  ')
 }
-async function stop() {
+// Prints what runs. → the backend and its live terminals, or null when there is no backend.
+async function list() {
   const now = await findCore({ session, env })
-  if (!now) return console.log("Murcott's terminal backend is not running.")
+  if (!now) return console.log("Murcott's terminal backend is not running."), null
   const { terminals } = await coreSocket(now.socket).call('terminal.list', { all: false })
   const live = terminals.filter(t => t.state === 'live')
   console.log(live.length ? `${live.length} terminal${live.length > 1 ? 's' : ''} still running:` : 'No terminal is running.')
   const rows = await Promise.all(live.map(t => coreSocket(now.socket).call('terminal.get', { terminal: t.address }).catch(() => t)))
   for (const t of rows) console.log(`  ${t.address}  ${what(t)}`)
+  return { now, live }
+}
+async function stop() {
+  const found = await list()
+  if (!found) return
+  const { now, live } = found
   if (live.length && process.stdin.isTTY && !process.argv.includes('--yes')) {
     const ask = createInterface({ input: process.stdin, output: process.stdout })
     const answer = await ask.question('End them all? [y/N] ')
@@ -53,10 +62,10 @@ async function stop() {
 }
 const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
 
-const verbs = { start, stop, term: () => console.log(findTermProgram({ home, repo })) }
+const verbs = { start, list, stop, bots: () => console.log(botsOf(home)), term: () => console.log(findTermProgram({ home, repo })) }
 try {
   const verb = verbs[process.argv[2]]
-  if (!verb) throw Error('usage: backend.mjs start|stop|term')
+  if (!verb) throw Error('usage: backend.mjs start|list|stop|term|bots')
   await verb()
 } catch (error) {
   console.error('murcott: ' + (error?.message ?? error))

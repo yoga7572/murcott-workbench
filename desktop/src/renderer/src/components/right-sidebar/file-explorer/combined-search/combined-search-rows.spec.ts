@@ -220,7 +220,7 @@ describe('combined search text intent rows', () => {
           textResult: { files: [], totalMatches: 0, truncated: true }
         })
       ).slice(-2)
-    ).toEqual(['refine:text', 'search-text'])
+    ).toEqual(['unfinished:text', 'search-text'])
     expect(
       keys(createCombinedSearchRows({ ...shared, textResult: null, textNotice: 'too long' }))
     ).not.toContain('search-text')

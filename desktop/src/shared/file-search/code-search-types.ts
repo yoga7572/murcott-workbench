@@ -18,6 +18,8 @@ export type SearchResult = {
   files: SearchFileResult[]
   totalMatches: number
   truncated: boolean
+  /** Why it is `truncated`: as many as are shown, the time, or a part that could not be searched. */
+  stoppedBy?: 'limit' | 'time' | 'part'
   /** The host is still looking: these are the files found so far, or since the last part. */
   incomplete?: true
 }

@@ -119,7 +119,7 @@ export async function searchFolder(root, { pattern, include, exclude, most, time
   let stopped = walked.stopped || walked.unreadable
   for (const file of chosen(walked.files, include, exclude).sort()) {
     if (signal?.aborted) throw new RpcError('cancelled', 'Cancelled')
-    if (performance.now() >= until) { stopped = true; break }
+    if (performance.now() >= until) { stopped = 'timeout'; break }
     let read
     try { read = await readRegular(await confine(root, file), SEARCHED_SIZE + 1, file) }
     // Gone since it was listed, or not ours to read.

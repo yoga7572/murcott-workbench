@@ -12493,6 +12493,7 @@
           "3a05b51211": "Dark divider color"
         },
         "TerminalWindowSection": {
+          "opacityRange": "0 to 1",
           "1705318506": "ANSI magenta color",
           "e86e09b5c7": "Override individual terminal colors.",
           "1d1920dc8a": "Hide the mouse cursor when typing in the terminal.",
@@ -16778,7 +16779,7 @@
           "fontSmoothingGrayscale": "Grayscale",
           "fontSmoothingNative": "Native",
           "typographyKw": "typography",
-          "fontSizeDesc": "Applies to editors and diffs. Leave blank to match the terminal.",
+          "fontSizeDesc": "Applies to editors and diffs. Leave blank for the default (14).",
           "sizeKw": "size",
           "fontWeightDesc": "Applies to editors and diffs. Leave blank for regular (400).",
           "weightKw": "weight",
@@ -28286,6 +28287,8 @@
       "textInWorkspace": "Text in workspace",
       "showAll": "Show all {{count}}",
       "noResults": "No results",
+      "outOfTime": "Time ran out; results may be incomplete",
+      "notAllSearched": "Not all was searched; results may be incomplete",
       "refine": "Too many matches",
       "searching": "Searching…",
       "noFiles": "No files",
@@ -31348,7 +31351,7 @@
       "new": "New bot or group",
       "expandAll": "Expand all bots",
       "collapseAll": "Collapse all bots",
-      "emptyCardDetail": "Assign tasks or schedule work.",
+      "emptyCardDetail": "Hand it work.",
       "skipHint": "Turn off bots on this computer"
     },
     "errors": {

@@ -8,6 +8,9 @@ import { flushWorktreePointerDragFrame } from './pointer-flush'
 import type { WorktreeDropCommitContext } from './drop-commit-context'
 import type { WorktreePointerDrag } from './row-state'
 
+// These cases are for a version with a second window; without one see window-drop.one-window.spec.ts.
+vi.mock('../../../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
+
 function mountBoardDom(): { sheet: HTMLDivElement; cleanup: () => void } {
   const sheet = document.createElement('div')
   sheet.setAttribute('data-workspace-board-sheet', '')

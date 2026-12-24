@@ -179,8 +179,23 @@ export function useBotAvatarIntakeHost(
   useEffect(() => {
     const root = rootRef.current
     const host = root?.closest<HTMLElement>('[role="dialog"]') ?? root
-    if (!enabled || !isBuilt('bots.pictureUpload') || !root || !host) {
+    if (!enabled || !root || !host) {
       return
+    }
+    if (!isBuilt('bots.pictureUpload')) {
+      // Not taken, and not left to the window either, which would go to the picture's address.
+      const refuse = (event: DragEvent): void => {
+        if (event.dataTransfer && isAvatarDrag(event.dataTransfer.types)) {
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'none'
+        }
+      }
+      host.addEventListener('dragover', refuse)
+      host.addEventListener('drop', refuse)
+      return () => {
+        host.removeEventListener('dragover', refuse)
+        host.removeEventListener('drop', refuse)
+      }
     }
     // In a popover the popover itself is the outline; in a dialog the picker is.
     setOutlinePicker(host.dataset.slot !== 'popover-content')

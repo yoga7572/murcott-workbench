@@ -20,7 +20,7 @@ import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
 import { HighlightedName } from './HighlightedName'
-import { formatFileOptionAriaLabel } from './combined-search-announcement'
+import { formatFileOptionAriaLabel, unfinishedMessage } from './combined-search-announcement'
 import {
   formatScopeHeadingPath,
   getCombinedSearchOptionId,
@@ -247,13 +247,23 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
       )
     case 'refine':
       return (
+        <div className="flex h-6 items-center px-2 text-xs text-muted-foreground">
+          {t('fileExplorer.combinedSearch.refine', 'Too many matches')}
+        </div>
+      )
+    case 'unfinished': {
+      const message = unfinishedMessage(t, row.outOfTime)
+      return (
         <div
           role={row.section === 'files' ? 'status' : undefined}
           className="flex h-6 items-center px-2 text-xs text-muted-foreground"
         >
-          {t('fileExplorer.combinedSearch.refine', 'Too many matches')}
+          <span className="min-w-0 truncate" title={message}>
+            {message}
+          </span>
         </div>
       )
+    }
     case 'no-results':
       return (
         <div className="flex h-6 items-center px-2 text-xs text-muted-foreground">

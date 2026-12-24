@@ -85,7 +85,7 @@ describe('text outcome announcements', () => {
     ).toBe('3+ text matches')
     expect(
       getCombinedSearchAnnouncement({ ...SETTLED, model: rows(textResult(0, true)) })?.message
-    ).toBe('Too many matches')
+    ).toBe('Not all was searched; results may be incomplete')
     expect(getCombinedSearchAnnouncement({ ...SETTLED, model: rows(textResult(0)) })?.message).toBe(
       'No matches'
     )

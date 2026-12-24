@@ -1,9 +1,13 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AppState } from '../types'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 export type WorktreeCardStyle = 'classic' | 'v1' | 'v2'
 
-export const WORKTREE_CARD_STYLES: readonly WorktreeCardStyle[] = ['classic', 'v1', 'v2']
+/** The styles to pick from. */
+export const WORKTREE_CARD_STYLES: readonly WorktreeCardStyle[] = isBuilt('workspace.prCards')
+  ? ['classic', 'v1', 'v2']
+  : ['classic', 'v2']
 
 export function isWorktreeCardStyle(value: string): value is WorktreeCardStyle {
   return WORKTREE_CARD_STYLES.some((style) => style === value)
@@ -22,7 +26,7 @@ export function selectSavedWorktreeCardStyle(
   if (settings?.experimentalNewWorktreeCardStyle !== true) {
     return 'classic'
   }
-  return settings.experimentalWorktreeCardV2 === true ? 'v2' : 'v1'
+  return settings.experimentalWorktreeCardV2 === true || !isBuilt('workspace.prCards') ? 'v2' : 'v1'
 }
 
 /**

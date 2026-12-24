@@ -4,6 +4,7 @@ import type {
   ClaimResult,
   WindowDropPoint
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import { currentWindowKey } from './window-ownership-client'
 
 type DropResult = ClaimResult | boolean | undefined
@@ -45,7 +46,8 @@ export function dropOutsideWindow(
   move: (target: string | null, point: WindowDropPoint) => Promise<DropResult> | undefined
 ): boolean {
   const resolve = window.api?.ownership?.dropTarget
-  if (!resolve || event.pointerType === 'touch') {
+  const secondWindow = isBuilt('window.second')
+  if ((secondWindow && !resolve) || event.pointerType === 'touch') {
     return false
   }
   const decision = classifyWindowDropRelease({
@@ -56,6 +58,10 @@ export function dropOutsideWindow(
   })
   if (decision === 'local') {
     return false
+  }
+  // With one window there is nowhere to go: what was dragged stays where it was.
+  if (!secondWindow || !resolve) {
+    return true
   }
   const point = { x: event.screenX, y: event.screenY }
   if (

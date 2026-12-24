@@ -47,12 +47,13 @@ const failedTurn = ({ kind, resetsAt }, seat) => ({ state: 'done', outcome: 'fai
 
 // Null while there is nothing to say: starting, unknown, ended. Fields a seat does not have yet are left out.
 // `runs`: the model and the effort the CLI runs with, as runs.mjs says them. `stop`: how its last turn
-// failed, as stops.mjs says it. `stopped`: the person stopped that turn.
-export function seatStatus(seat, runs = null, stop = null, stopped = false) {
+// failed, as stops.mjs says it. `stopped`: the person stopped that turn. `again`: its CLI is being started
+// again to send what waits, which is work although the seat has nothing to tell yet.
+export function seatStatus(seat, runs = null, stop = null, stopped = false, again = false) {
   // A seat that stopped taking sent work (`stuck`) is still a program the person can type into; the
   // tab says what that program is doing, by the hooks, and not that the queue is held.
   const word = seat?.state === 'stuck' && Object.hasOwn(WORDS, seat.hookState ?? '') ? seat.hookState : seat?.state
-  const state = Object.hasOwn(WORDS, word ?? '') ? WORDS[word] : stop?.held ? 'done' : null
+  const state = again ? 'working' : Object.hasOwn(WORDS, word ?? '') ? WORDS[word] : stop?.held ? 'done' : null
   if (!state) return null
   // Ready, and nothing was ever asked of it: the page must not count that as a finished turn.
   // Nor one that the person stopped, or that failed and that they have seen to: nothing was finished by that.
@@ -82,13 +83,13 @@ export function seatStatus(seat, runs = null, stop = null, stopped = false) {
 }
 
 // `pane` says where on the page the seat sits: { tabId, leafId, terminal, worktreeId }.
-export function agentStatus(seat, { tabId, leafId, terminal, worktreeId }, runs = null, stop = null, stopped = false) {
-  const status = seatStatus(seat, runs, stop, stopped)
+export function agentStatus(seat, { tabId, leafId, terminal, worktreeId }, runs = null, stop = null, stopped = false, again = false) {
+  const status = seatStatus(seat, runs, stop, stopped, again)
   return status && { ...status, paneKey: tabId + ':' + leafId, terminalHandle: terminal, worktreeId, tabId }
 }
 
 // Two rows with the same face look the same on the page, so only one of them is worth sending.
-export function face(seat, runs = null, stop = null, stopped = false) {
-  const status = seatStatus(seat, runs, stop, stopped)
+export function face(seat, runs = null, stop = null, stopped = false, again = false) {
+  const status = seatStatus(seat, runs, stop, stopped, again)
   return status && JSON.stringify({ ...status, updatedAt: 0, stateStartedAt: seat.stateSince ?? 0 })
 }

@@ -1,9 +1,10 @@
 // The topic files in a bot's memory/ folder, for the Memory row's state line and the Memory page's list.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { parseBotMemoryFacts } from '../../../../../shared/bot-memory-lines'
 import { BOT_MEMORY_ARCHIVE } from '../../../../../shared/bots/bot-memory-archive'
 import { isConfirmedFileNotFoundError } from '../../../../../shared/file-write/file-write-disk-precondition'
 import { type BotHome, botHomeKey, readBotHomeDir } from './bot-home-files'
-import { useStableBotHome } from './use-bot-home-file'
+import { useBotHomeFile, useStableBotHome } from './use-bot-home-file'
 
 export type BotMemoryTopics = {
   /** Topic file names, sorted; the archive is not one. */
@@ -60,7 +61,13 @@ export function useBotMemoryTopics(listedHome: BotHome): BotMemoryTopics | null 
   return read.key === key ? read.topics : (cache.get(key) ?? null)
 }
 
-/** How many topic files; null until read or when the read fails. */
-export function useBotMemoryTopicCount(home: BotHome): number | null {
-  return useBotMemoryTopics(home)?.topics.length ?? null
+/** How many files the Memory page has something of: MEMORY.md once it holds a fact, and each file it
+ *  lists below. Null until both are read, or when one can't be. */
+export function useBotMemoryFileCount(home: BotHome): number | null {
+  const listing = useBotMemoryTopics(home)
+  const { disk } = useBotHomeFile(home, 'MEMORY.md')
+  const facts = useMemo(() => (disk === null ? null : parseBotMemoryFacts(disk).length), [disk])
+  return listing === null || facts === null
+    ? null
+    : (facts > 0 ? 1 : 0) + listing.topics.length + (listing.archive ? 1 : 0)
 }

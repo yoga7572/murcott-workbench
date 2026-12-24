@@ -1,6 +1,7 @@
 import { memo, useRef } from 'react'
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import type { NativeChatForkRowAction } from '../actions/use-native-chat-fork'
 import { NativeChatUserMessageRow } from './NativeChatUserMessageRow'
@@ -117,6 +118,10 @@ export type MessageRowProps = {
   fork?: NativeChatForkRowAction
   /** All messages in this work run, message first; preserve row identity when a message becomes a run. */
   workRun?: readonly NativeChatMessage[]
+  /** The member whose words these are; they draw in its bubble. */
+  speaker?: BotChatIdentity | null
+  /** Its turn's first words, which carry the member's avatar and name. */
+  opensSpeech?: boolean
 }
 
 /** Memoize settled block identities so stream frames rerender only changed rows. */

@@ -10,6 +10,7 @@ import {
 } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
 import { useSidebarHostScopeOptions } from '@/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options'
 import { appStoreActions } from '@/store/actions'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 /** Persisted Agents scope is separate from workspace navigation filters; the parent owns the Filters label/separator. */
 export function ActivityScopeFilterMenuItems(): React.JSX.Element {
@@ -42,16 +43,18 @@ export function ActivityScopeFilterMenuItems(): React.JSX.Element {
 
   return (
     <>
-      <DropdownMenuCheckboxItem
-        checked={hideAutomationGenerated}
-        onCheckedChange={(checked) => setHideAutomationGenerated(checked === true)}
-        onSelect={(event) => event.preventDefault()}
-      >
-        {t(
-          'auto.components.activity.ActivityScopeFilterControls.hideAutomationCreated',
-          'Hide automation-created'
-        )}
-      </DropdownMenuCheckboxItem>
+      {isBuilt('page.automations') ? (
+        <DropdownMenuCheckboxItem
+          checked={hideAutomationGenerated}
+          onCheckedChange={(checked) => setHideAutomationGenerated(checked === true)}
+          onSelect={(event) => event.preventDefault()}
+        >
+          {t(
+            'auto.components.activity.ActivityScopeFilterControls.hideAutomationCreated',
+            'Hide automation-created'
+          )}
+        </DropdownMenuCheckboxItem>
+      ) : null}
       <DropdownMenuCheckboxItem
         checked={hideCliCreated}
         onCheckedChange={(checked) => setHideCliCreated(checked === true)}

@@ -5,6 +5,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import { CombinedSearchRowView } from './CombinedSearchRowView'
@@ -75,6 +76,35 @@ function textHeading() {
   return Array.from({ length: model.count }, (_, index) => model.getRow(index)).find(
     (row) => row?.type === 'section' && row.section === 'text'
   )
+}
+
+/** The text of every row on screen. */
+function textWords(): string {
+  const { model } = field().results
+  const view = render(
+    <TooltipProvider>
+      {Array.from({ length: model.count }, (_, index) => model.getRow(index)).map((row, index) =>
+        row && row.type !== 'match' && row.type !== 'file' ? (
+          <CombinedSearchRowView
+            key={index}
+            row={row}
+            index={index}
+            active={false}
+            onActivate={() => undefined}
+            query="cart"
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no row here has actions.
+            rowActions={{} as NameMatchRowActions}
+            toNode={() => null}
+            workspaceId={WORKTREE_ID}
+            onMenuClosed={() => undefined}
+          />
+        ) : null
+      )}
+    </TooltipProvider>
+  )
+  const words = view.container.textContent ?? ''
+  view.unmount()
+  return words
 }
 
 /** Lets fake time pass, then drains the promise chains a search crosses. */
@@ -222,6 +252,46 @@ describe('AC-2.2.4 text results while the search goes on', () => {
     const rows = Array.from({ length: model.count }, (_, index) => model.getRow(index))
     expect(rows).toContainEqual(expect.objectContaining({ type: 'error', section: 'text' }))
     expect(field().field.loading).toBe(false)
+  })
+
+  it('says that the time ran out, and never that there are too many when there is none', async () => {
+    const time = 'Time ran out; results may be incomplete'
+    const many = 'Too many matches'
+    const cases: [SearchResult, string | null, string][] = [
+      [resultOf([], { truncated: true, stoppedBy: 'time' }), time, time],
+      [
+        resultOf(['a.ts'], { truncated: true, stoppedBy: 'time' }),
+        time,
+        `1+ text matches. ${time}`
+      ],
+      [
+        resultOf(['a.ts'], { truncated: true, stoppedBy: 'limit' }),
+        many,
+        `1+ text matches. ${many}`
+      ],
+      [
+        resultOf([], { truncated: true, stoppedBy: 'part' }),
+        'Not all was searched; results may be incomplete',
+        'Not all was searched; results may be incomplete'
+      ],
+      [
+        resultOf([], { truncated: true }),
+        'Not all was searched; results may be incomplete',
+        'Not all was searched; results may be incomplete'
+      ]
+    ]
+    for (const [answer, words, spoken] of cases) {
+      const panel = render(<FieldHost />)
+      const search = await started()
+      act(() => search.answer(answer))
+      await wait(0)
+      const shown = textWords()
+      expect(shown).toContain(words)
+      expect(shown.includes(many)).toBe(words === many)
+      expect(field().results.announcement?.message).toBe(spoken)
+      panel.unmount()
+      act(() => useAppStore.setState({ fileSearchStateByWorktree: {} }))
+    }
   })
 
   it('writes the words for it beside the number', () => {

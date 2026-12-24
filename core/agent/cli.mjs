@@ -48,6 +48,8 @@ function ask(words, { env = process.env, timeoutMs = 10_000, after = wait } = {}
   })
 }
 const say = value => `printf '\\n%s%s%s\\n' ${MARK} "${value}" ${MARK}`
+// The PATH a terminal of theirs has.
+export const pathOf = (options = {}) => ask(say('$PATH'), options)
 
 async function lookup(name, path) {
   for (const dir of path.split(delimiter)) {
@@ -66,7 +68,7 @@ async function lookup(name, path) {
 export async function findAgents(options = {}) {
   const shell = shellOf(options.env ?? process.env)
   if (FOREIGN.has(basename(shell))) {
-    const path = await ask(say('$PATH'), options)
+    const path = await pathOf(options)
     const found = await Promise.all(KNOWN.map(async name => [name, await lookup(name, path)]))
     return Object.fromEntries(found.filter(([, file]) => file))
   }

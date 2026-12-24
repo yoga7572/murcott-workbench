@@ -47,6 +47,7 @@ import {
 } from '../../messages/actions/native-chat-side-chat-fork-point'
 import { chargeNativeChatResponseControls } from './native-chat-response-controls-height'
 import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
+import { markNativeChatMemberSpeech } from './native-chat-member-speech'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
 import type { Translate } from '../../../../i18n/use-translate'
@@ -102,6 +103,9 @@ export type NativeChatMessageSlot = {
   endsResponse?: boolean
   /** This response is the newest one in the conversation. */
   latestResponse?: boolean
+  /** A member's words in its bubble; the first name it with its avatar, and then the turn's bar does not. */
+  memberSpeech?: 'opens' | 'continues'
+  speechNamesMember?: boolean
   turnDiff: NativeChatTurnDiff | undefined
   /** Pull requests this row's turn opened, drawn after it. */
   openedPullRequests?: readonly NativeChatOpenedPullRequest[]
@@ -334,6 +338,7 @@ export function buildNativeChatTranscript(
   }
   markNativeChatActivityJoins(drawn, typography)
   markNativeChatTurnBarJoins(drawn, typography)
+  markNativeChatMemberSpeech(drawn, input.memberSpeaks === true, typography, t)
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,

@@ -23,8 +23,10 @@ export type CombinedSearchHeadRow =
   | { type: 'show-all'; total: number }
   | { type: 'no-results' }
   | { type: 'error'; section: 'files' | 'text'; message: string; muted?: boolean }
-  /** A capped source returned no rows it can show; more specific text would find them. */
-  | { type: 'refine'; section: 'files' | 'text' }
+  /** The rows below are as many as are shown; more specific text would find the others. */
+  | { type: 'refine'; section: 'text' }
+  /** The looking ended before all was seen: the time ran out, or a part could not be searched. */
+  | { type: 'unfinished'; section: 'files' | 'text'; outOfTime: boolean }
   /** Starts the text scan; typing alone never does. */
   | { type: 'search-text' }
   /** Holds the Search text row's slot while its scan runs. */
@@ -49,6 +51,10 @@ export function formatTextMatchCount(
     return `${TEXT_MATCH_COUNT_CAP}+`
   }
   return result.truncated ? `${result.totalMatches}+` : String(result.totalMatches)
+}
+
+function unfinishedText(result: SearchResult): CombinedSearchHeadRow {
+  return { type: 'unfinished', section: 'text', outOfTime: result.stoppedBy === 'time' }
 }
 
 const fileMaxLineDigitsCache = new WeakMap<SearchFileResult, number>()
@@ -137,9 +143,9 @@ export function createCombinedSearchRows({
   } else if (nameQuerySkipped) {
     // The listing never ran for this query, so the Files section has nothing true to say.
   } else if (names && names.total === 0 && names.truncated) {
-    // An empty section shows no count; '0+' would read as nonsense next to the refine hint.
+    // An empty section shows no count; '0+' would read as nonsense next to the hint.
     head.push({ type: 'section', section: 'files', count: '' })
-    head.push({ type: 'refine', section: 'files' })
+    head.push({ type: 'unfinished', section: 'files', outOfTime: false })
   } else if (names && names.total > 0) {
     head.push({
       type: 'section',
@@ -180,9 +186,15 @@ export function createCombinedSearchRows({
     }
   } else if (tail.length > 0 && textResult) {
     head.push({ type: 'section', section: 'text', count: formatTextMatchCount(textResult) })
+    if (textResult.stoppedBy === 'limit') {
+      head.push({ type: 'refine', section: 'text' })
+    } else if (textResult.stoppedBy) {
+      head.push(unfinishedText(textResult))
+    }
   } else if (textResult?.truncated) {
     head.push({ type: 'section', section: 'text', count: '' })
-    head.push({ type: 'refine', section: 'text' })
+    // Nothing found is never too much of it, whatever ended the search.
+    head.push(unfinishedText(textResult))
     if (canSearchText) {
       head.push({ type: 'search-text' })
     }
@@ -250,7 +262,8 @@ export function getCombinedSearchRowKey(row: CombinedSearchRow): string {
     case 'error':
       return `error:${row.section}`
     case 'refine':
-      return `refine:${row.section}`
+    case 'unfinished':
+      return `${row.type}:${row.section}`
     case 'search-text':
       return SEARCH_TEXT_ROW_KEY
     case 'text-pending':

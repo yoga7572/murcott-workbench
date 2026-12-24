@@ -40,6 +40,7 @@ import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import { searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { useTranslate } from '@/i18n/use-translate'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
 
@@ -214,15 +215,17 @@ const SidebarFilter = React.memo(function SidebarFilter({
           checked={hideDefaultBranchWorkspace}
           onChange={setHideDefaultBranchWorkspace}
         />
-        <FilterToggleRow
-          icon={<CalendarClock className="size-3.5" />}
-          label={t(
-            'auto.components.sidebar.SidebarFilter.automationCreated',
-            'Hide automation-created'
-          )}
-          checked={hideAutomationGeneratedWorkspaces}
-          onChange={setHideAutomationGeneratedWorkspaces}
-        />
+        {isBuilt('page.automations') ? (
+          <FilterToggleRow
+            icon={<CalendarClock className="size-3.5" />}
+            label={t(
+              'auto.components.sidebar.SidebarFilter.automationCreated',
+              'Hide automation-created'
+            )}
+            checked={hideAutomationGeneratedWorkspaces}
+            onChange={setHideAutomationGeneratedWorkspaces}
+          />
+        ) : null}
         <FilterToggleRow
           icon={<SquareTerminal className="size-3.5" />}
           label={t('auto.components.sidebar.SidebarFilter.cliCreated', 'Hide CLI-created')}

@@ -21,7 +21,7 @@ const queueOf = s => ({queuedMessages:s.queue?.messages ?? [],queuePause:s.queue
 const resetFor = (s,c,live) => c.epoch !== s.epoch ? 'epoch_changed' : c.sequence > s.head ? 'cursor_ahead'
   : live && c.sequence < s.head-REPLAY ? 'cursor_compacted' : null
 
-export function createReads({store,driver,describeSession,permissionOf = () => null,seatFor,readable,sessionOf,sync,listeners,clock}) {
+export function createReads({store,driver,describeSession,permissionOf = () => null,seatFor,readable,sessionOf,sync,listeners,clock,startsAgain = () => false}) {
   const q = store.q
   function get(id) {
     const s = readable(id)
@@ -109,7 +109,7 @@ export function createReads({store,driver,describeSession,permissionOf = () => n
       if (!info?.workspaceId || typeof info.workspaceId !== 'string' || !coreParams.StructuredAgent.safeParse(info.agent).success) continue
       // A failed turn leaves the seat held, but asks the person nothing: the next message is taken anyway.
       const s = store.get(id), failed = seat.fault === 'stop_failure', state = failed ? seat.hookState : seat.state
-      const status = ['blocked','permission','stuck'].includes(state) ? 'attention' : state === 'busy' || failed && s?.working ? 'working'
+      const status = startsAgain(id) ? 'working' : ['blocked','permission','stuck'].includes(state) ? 'attention' : state === 'busy' || failed && s?.working ? 'working'
         : failed || ['idle','ended'].includes(state) ? 'idle' : null
       const stop = status === 'idle' && !s?.stop?.fault ? s?.stop : null
       const picked = permissionOf(id), runs = picked && seat.permissionMode ? pickOf(seat.permissionMode) : null

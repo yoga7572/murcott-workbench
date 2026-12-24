@@ -58,7 +58,7 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
         </span>
       </div>
       <p className="mt-1 @max-[10rem]:hidden text-xs leading-4 text-pretty text-muted-foreground">
-        {t('bots.section.emptyCardDetail', 'Assign tasks or schedule work.')}
+        {t('bots.section.emptyCardDetail', 'Hand it work.')}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-1">
         <Button

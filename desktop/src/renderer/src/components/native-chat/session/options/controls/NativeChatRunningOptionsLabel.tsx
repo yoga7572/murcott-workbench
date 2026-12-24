@@ -1,5 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { modelHasNoEffortLevels } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
 import { unlistedModelLabel } from '../../../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import type { RunningSessionOptions } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
@@ -21,13 +22,14 @@ export function NativeChatRunningOptionsLabel({
     return null
   }
   const name = unlistedModelLabel(agent, model)
-  const level = effort
-    ? nativeChatSessionChoiceLabel(
-        { value: effort, label: effort },
-        sayNativeChatSessionOptionTranslated,
-        'effort'
-      )
-    : null
+  const level =
+    effort && !modelHasNoEffortLevels(agent, model)
+      ? nativeChatSessionChoiceLabel(
+          { value: effort, label: effort },
+          sayNativeChatSessionOptionTranslated,
+          'effort'
+        )
+      : null
   const label = level ? `${name} · ${level}` : name
   return (
     <span

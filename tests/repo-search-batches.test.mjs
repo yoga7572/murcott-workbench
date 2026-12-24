@@ -16,7 +16,7 @@ async function until(what, tries = 200) {
 }
 
 /** A folder project whose search tool is a shell script; without one it is the real tool. */
-async function opened(t, script, times) {
+async function opened(t, script, times, limits) {
   const place = scratch(t), root = path.join(place.dir, 'work'), file = name => path.join(place.dir, name)
   place.write(path.join(root, 'top.md'), 'x\n')
   let crawler
@@ -25,7 +25,7 @@ async function opened(t, script, times) {
     chmodSync(file('tool'), 0o755)
     crawler = createCrawler({ tool: file('tool'), times })
   }
-  const page = projects(t, place, crawler ? { crawler } : {})
+  const page = projects(t, place, { ...(crawler ? { crawler } : {}), ...(limits ? { limits } : {}) })
   const { repo } = await page.ask('repo.add', { path: root, kind: 'folder' })
   const params = more => ({ worktree: `id:${repo.id}::${root}`, ...more })
   let count = 0
@@ -165,6 +165,20 @@ test('AC-2.2.4 a page that did not ask for parts gets one answer', async t => {
   go()
   await until(() => answers.length)
   assert.deepEqual([answers.length, names(answers[0].result)], [1, ['early.md', 'top.md']])
+})
+
+test('AC-2.2.4 a search that ran out of time says so, apart from one with as many matches as are shown', async t => {
+  const nothing = await opened(t, () => 'exec sleep 60\n', undefined, { searchTimeout: 300 })
+  const empty = await nothing.ask('files.search', { query: 'needle' })
+  assert.deepEqual([empty.totalMatches, empty.truncated, empty.stoppedBy], [0, true, 'time'])
+  const some = await opened(t, dir => `${slowSearch(dir).split('while')[0]}exec sleep 60\n`, undefined, { searchTimeout: 1500 })
+  const part = await some.ask('files.search', { query: 'needle' })
+  assert.deepEqual([part.totalMatches, part.truncated, part.stoppedBy], [1, true, 'time'])
+  some.put('early.md', 'a needle\n')
+  const full = await opened(t, slowSearch)
+  full.put('early.md', 'a needle\n'); full.go()
+  assert.equal((await full.ask('files.search', { query: 'needle', maxResults: 1 })).stoppedBy, 'limit')
+  assert.equal('stoppedBy' in await full.ask('files.search', { query: 'needle' }), false)
 })
 
 test('AC-2.2.4 the search process ends when the page gives up, and nothing more is sent', async t => {

@@ -7,6 +7,9 @@ import {
 } from './window-drop'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 
+// These cases are for a version with a second window; without one see window-drop.one-window.spec.ts.
+vi.mock('../../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
+
 function makePointerEvent(args: {
   clientX: number
   clientY: number

@@ -20,8 +20,7 @@ import {
   useNativeChatOpenSubagent,
   type NativeChatSubagentView
 } from '../native-chat/subagents/native-chat-open-subagent'
-import { useBotAvatarLook } from './bot-avatar-image'
-import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
+import { useBotGroupTurnSpeaker } from './use-bot-group-turn-speaker'
 import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
@@ -123,18 +122,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
 }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
-  const bot = useMemo(
-    () => ({
-      hostId,
-      id: turn.botId,
-      name: turn.botName,
-      avatar: turn.avatar,
-      avatarColor: turn.avatarColor,
-      avatarOutfit: turn.avatarOutfit
-    }),
-    [hostId, turn.botId, turn.botName, turn.avatar, turn.avatarColor, turn.avatarOutfit]
-  )
-  const { src, outfit } = useBotAvatarLook(bot)
+  const identity = useBotGroupTurnSpeaker(turn, hostId)
   const replyBot = useMemo(
     () => ({ botId: turn.botId, botName: turn.botName }),
     [turn.botId, turn.botName]
@@ -253,7 +241,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
         isWorking: scope.working,
         lifecycleWorking: scope.working,
         subagentHeads,
-        botAnswers: true
+        botAnswers: true,
+        // A subagent's words are not the member's.
+        memberSpeaks: !subagentOpen
       }),
     [
       scopeMessages,
@@ -286,6 +276,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [openFileLink, roomLinks.onLinkClick]
   )
   const context: NativeChatTranscriptRowContext = {
+    turnBot: identity,
     runtimeContext: files?.runtimeContext,
     expandSignal: false,
     revealedDiff: null,
@@ -350,7 +341,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
           <NativeChatWorkingStatus
-            bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
+            bot={identity}
+            botNamedBelow={rows.some((row) => row.kind === 'message' && row.memberSpeech)}
             {...status}
             pendingLabel={pendingLabel}
             workedSeconds={

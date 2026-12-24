@@ -2,7 +2,7 @@
 export type EditorTypographySettings = {
   /** Opt-in code-editor font; empty (the default) keeps following `terminalFontFamily`. */
   editorFontFamily?: string
-  /** Opt-in code-editor base size in px; unset keeps following `terminalFontSize`. */
+  /** Opt-in code-editor base size in px; unset is `DEFAULT_EDITOR_FONT_SIZE`. */
   editorFontSize?: number
   /** Opt-in code-editor weight (100–900); unset keeps Monaco's regular weight. */
   editorFontWeight?: number

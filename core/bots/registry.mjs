@@ -102,9 +102,11 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
   function update(p) {
     fields(p, ['botId','updates'], 'update')
     const id = idOf(p), changes = p.updates
-    fields(changes, ['name','paused','avatar','avatarColor','avatarOutfit'], 'edit')
+    fields(changes, ['name','paused','avatar','avatarColor','avatarOutfit','sidebarOrder'], 'edit')
     look(changes, false)
     if ('paused' in changes && typeof changes.paused !== 'boolean') invalid('paused')
+    // Its place in the side list, as the page counts it.
+    if ('sidebarOrder' in changes && !(Number.isSafeInteger(changes.sidebarOrder) && changes.sidebarOrder >= 0)) invalid('sidebarOrder')
     const name = 'name' in changes ? checkName(changes.name, false) : undefined
     const { b, renamed } = store.write(() => {
       const old = requireBot(id)

@@ -136,6 +136,7 @@ export function NativeChatInlineVisual({
   return (
     <div
       ref={boxRef}
+      data-native-chat-inline-visual
       className="group/visual my-3 overflow-hidden rounded-xl border border-border/70 bg-card/40 shadow-xs last:mb-0"
     >
       {state.status === 'ready' && near && isVisible ? (

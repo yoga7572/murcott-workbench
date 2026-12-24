@@ -295,6 +295,20 @@ it('a failure of before the window was opened again is still one in all three pl
   expect(`${project}${line}${row}${panel}`).not.toMatch(/ailed|Done|Unread/)
 })
 
+it('while its CLI is started again to send what waits, every place says that it works', async () => {
+  const a = await places()
+  await a.turn(failures.dropped)
+  await a.hook('SessionEnd', { reason: 'other' })
+  a.agents.startsAgain(() => true)
+  a.ids.forEach((id) => a.agents.look(id))
+  await a.sync()
+  const { project, line, row, panel } = shown()
+  expect(project).toBe('Working')
+  expect(line).not.toBe('')
+  expect(panel).toContain('Working')
+  expect(`${project}${line}${row}${panel}`).not.toMatch(/Idle|ailed/)
+})
+
 it('a turn the person stopped is no finished turn either', async () => {
   const a = await places()
   await a.turn()
@@ -352,4 +366,31 @@ it('a failed turn is written out in the row of the bot, not only marked on its p
     </ConfirmationDialogProvider>
   )
   expect(view.container.textContent).toContain('Last turn failed')
+})
+
+it('a usage limit is written out in the row of the bot, in the words of the panel', async () => {
+  const a = await places()
+  const visible = (node: React.ReactNode): string => {
+    const view = render(
+      <ConfirmationDialogProvider>
+        <TooltipProvider>{node}</TooltipProvider>
+      </ConfirmationDialogProvider>
+    )
+    const text = view.container.textContent ?? ''
+    view.unmount()
+    return text
+  }
+  const row = (): string =>
+    visible(<BotRow bot={bot} home={home} isActive={false} onOpen={() => {}} />)
+  await a.turn(failures.usage)
+  expect(row()).toContain('Usage limit reached')
+  expect(visible(<Panel />)).toContain('Usage limit reached')
+  // With a time to it, both say the time.
+  a.agents.failures(() => ({ kind: 'usage', resetsAt: Date.now() + 3 * 3_600_000 }))
+  await a.turn(failures.usage)
+  const [said] = row().match(/Hit limit · resets .*\d/) ?? []
+  expect(said).toBeTruthy()
+  expect(visible(<Panel />)).toContain(said)
+  await a.hook('UserPromptSubmit', { prompt_id: 'again', prompt: 'more' })
+  expect(row()).not.toMatch(/limit/)
 })

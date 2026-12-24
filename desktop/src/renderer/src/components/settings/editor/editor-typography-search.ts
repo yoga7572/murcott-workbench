@@ -24,7 +24,7 @@ export const getEditorTypographySearchEntries = createLocalizedCatalog(() => ({
     title: translate('auto.components.settings.editorTypography.253fc29ebb', 'Editor font size'),
     description: translate(
       'auto.components.settings.editorTypography.fontSizeDesc',
-      'Applies to editors and diffs. Leave blank to match the terminal.'
+      'Applies to editors and diffs. Leave blank for the default (14).'
     ),
     keywords: [
       ...editorTypographyKeywords(),

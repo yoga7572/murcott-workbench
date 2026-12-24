@@ -206,6 +206,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       // The side lists read a seat's state off its tab. When a usage limit resets stands only in the CLI's
       // file, which the chat reads, a moment after the hook.
       agents.failures(sessions.stopOf)
+      agents.startsAgain(sessions.startsAgain)
       sessions.subscribeStatus({}, ({ type, session }) => {
         const seat = type === 'status' && (chats.seatOf(session.sessionId) ?? seats.seatOf?.(session.sessionId))
         if (seat) agents.look(seat)

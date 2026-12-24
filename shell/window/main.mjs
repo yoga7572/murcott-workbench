@@ -1,22 +1,45 @@
 // The Murcott window: starts the host, opens one page on it, stops the host on close. The terminals are
-// not the host's: they live in the backend start.sh found or started, and go on.
+// not the host's: they live in the backend that start.sh, or packed.mjs in Murcott.app, found or started, and go on.
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, Notification, app, dialog, ipcMain, powerSaveBlocker, session, shell } from 'electron'
+import { BrowserWindow, Menu, Notification, app, dialog, ipcMain, powerSaveBlocker, session, shell } from 'electron'
 import { createDesk } from './desk.mjs'
 import { homeOf, placesOf } from './home.mjs'
+import { createPacked, menuTemplate, stopAll, writable } from './packed.mjs'
+import { trouble, troublePage } from './trouble.mjs'
+import { wordsFor } from './words.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../..')
 const env = process.env
 const icon = path.join(repo, 'web/icon-512.png')
 const hidden = env.MURCOTT_WINDOW_HIDDEN === '1'
-const stateDir = env.MURCOTT_WINDOW_STATE ?? placesOf(homeOf(env)).window
-mkdirSync(stateDir, { recursive: true, mode: 0o700 })
+let stateError = null
+// Murcott.app: nobody reads what is printed, so whatever goes wrong is said in a window.
+const inApp = app.isPackaged === true
+const stateDir = findStateDir()
+function findStateDir() {
+  try {
+    const dir = env.MURCOTT_WINDOW_STATE ?? placesOf(homeOf(env)).window
+    inApp ? writable(dir) : mkdirSync(dir, { recursive: true, mode: 0o700 })
+    return dir
+  } catch (error) {
+    if (!inApp) throw error
+    // Somewhere to open the window that says so; packed.mjs comes upon the same error.
+    stateError = error
+    return mkdtempSync(path.join(tmpdir(), 'murcott-'))
+  }
+}
+// One line per call, without what was said in it: what the window was asked to do, and what became of it.
+const note = row => {
+  try { appendFileSync(path.join(stateDir, 'desk.log'), JSON.stringify({ at: new Date().toISOString(), ...row }) + '\n') } catch {}
+}
+const packed = inApp ? createPacked({ repo, resources: process.resourcesPath, program: process.execPath, env, note }) : null
 
 app.setName('Murcott')
 app.setPath('userData', path.join(stateDir, 'profile'))
@@ -27,6 +50,8 @@ app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND , EXCLUDE 1
 app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling')
 if (hidden) app.setActivationPolicy?.('accessory')
 
+// In the app its last words are waited for. Not for 'close': what the host started may hold the pipe open.
+const ended = (child, then) => child.once('exit', code => packed ? setTimeout(then, 200, code) : then(code))
 function startHost(token) {
   const script = env.MURCOTT_HOST_SCRIPT ?? path.join(repo, 'core/rpc/main.mjs')
   const args = ['--static', path.join(repo, 'desktop/out/window')]
@@ -35,16 +60,19 @@ function startHost(token) {
   args.push('--state', path.join(stateDir, 'host'))
   // The example projects instead of the user's own: for the smoke run and for looking around.
   if (env.MURCOTT_DEMO === '1') args.push('--demo')
-  const child = spawn(env.MURCOTT_NODE ?? 'node', [script, ...args], {
+  const child = spawn(env.MURCOTT_NODE ?? 'node', [...packed?.hostArguments ?? [], script, ...args], {
     env: { ...env, MURCOTT_HOST_TOKEN: token },
-    stdio: ['pipe', 'pipe', 'inherit']
+    stdio: ['pipe', 'pipe', packed ? 'pipe' : 'inherit']
   })
+  let said = '' // the end of what it wrote about itself
+  child.stderr?.setEncoding('utf8').on('data', text => { process.stderr.write(text); said = (said + text).slice(-4000) })
   const ready = new Promise((resolve, reject) => {
     child.once('error', reject)
-    child.once('exit', (code) => reject(new Error(`host exited before it was ready (${code})`)))
+    ended(child, (code) => reject(new Error(`host exited before it was ready (${code})\n${said}`.trim())))
+    if (packed) setTimeout(() => reject(new Error(`host was not ready after 60 seconds\n${said}`.trim())), 60_000).unref()
     createInterface({ input: child.stdout }).once('line', (line) => resolve(JSON.parse(line)))
   })
-  return { child, ready }
+  return { child, ready, said: () => said }
 }
 
 app.on('window-all-closed', () => app.quit())
@@ -55,13 +83,48 @@ if (!first) {
   app.exit(0)
 }
 let window = null
-app.on('second-instance', () => {
+function toFront() {
   if (!window || window.isDestroyed() || hidden) return
   if (window.isMinimized()) window.restore()
   window.show()
   window.focus()
-})
+}
+app.on('second-instance', toFront)
+if (packed) app.on('activate', toFront) // the app was opened again in the Finder or the Dock
+let leaving = false
+app.on('will-quit', () => { leaving = true })
+
+// Says in a window of its own what went wrong. The page's window, if there is one, stays: it may hold unsaved text.
+async function say(step, error) {
+  if (leaving) return
+  let home
+  try { home = homeOf(env) } catch {}
+  const what = trouble({ step, error, home, log: path.join(stateDir, 'desk.log') })
+  note({ step, failed: what.en.title, error: what.details })
+  console.error(`murcott window: ${what.en.title}: ${what.details}`)
+  const told = new BrowserWindow({ width: 720, height: 680, title: 'Murcott', icon, show: !hidden, webPreferences: { javascript: false } })
+  window ??= told
+  await told.loadURL(troublePage(what))
+}
 async function open() {
+  // Nothing in Murcott listens or films. macOS ends an app that asks for it without a reason in its Info.plist.
+  const media = permission => ['media', 'display-capture'].includes(permission)
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, answer) => answer(!media(permission)))
+  session.defaultSession.setPermissionCheckHandler((_contents, permission) => !media(permission))
+  // The person's languages as set in macOS, best liked first. The page alone would only be told the one
+  // Chromium has a file for.
+  const languages = env.MURCOTT_LANGUAGES?.split(',') ?? app.getPreferredSystemLanguages()
+  if (packed) {
+    const { backend } = packed, words = wordsFor(languages)
+    const { version, commit } = JSON.parse(readFileSync(path.join(repo, 'package.json'), 'utf8'))
+    note({ step: 'open', version, commit })
+    app.setAboutPanelOptions({ applicationVersion: version, version: commit.replace(/^(.{9})[^+]*/, '$1') })
+    Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ words,
+      stopAll: async () => { if (await stopAll({ backend, dialog, words, window: () => window?.isDestroyed() ? null : window })) app.quit() }
+    })))
+    if (stateError) return say('home', stateError)
+    try { Object.assign(env, await packed.start()) } catch (error) { return say(error.step, error) }
+  }
   const token = randomBytes(32).toString('base64url')
   const host = startHost(token)
   app.on('will-quit', () => host.child.kill())
@@ -69,11 +132,15 @@ async function open() {
   try {
     ;({ port } = await host.ready)
   } catch (error) {
+    if (packed) { host.child.kill(); return say('host', error) }
     console.error(`murcott window: ${error.message}`)
     app.exit(1)
     return
   }
-  host.child.once('exit', () => app.quit())
+  ended(host.child, code => {
+    if (!packed || leaving) return app.quit()
+    void say('host-gone', Error(`host exited (${code})\n${host.said()}`.trim()))
+  })
 
   const origin = `http://127.0.0.1:${port}`
   const allowed = (url) => {
@@ -86,10 +153,6 @@ async function open() {
     callback({ cancel })
   })
 
-  // One line per call, without what was said in it: what the window was asked to do, and what became of it.
-  const note = row => {
-    try { appendFileSync(path.join(stateDir, 'desk.log'), JSON.stringify({ at: new Date().toISOString(), ...row }) + '\n') } catch {}
-  }
   const desk = createDesk({ electron: { Notification, shell, app, powerSaveBlocker }, window: () => window,
     origin: () => origin, hidden, note })
   app.on('will-quit', desk.close)
@@ -108,7 +171,8 @@ async function open() {
     title: 'Murcott',
     icon,
     show: !hidden,
-    webPreferences: { backgroundThrottling: !hidden, spellcheck: false, preload: path.join(here, 'preload.cjs') }
+    webPreferences: { backgroundThrottling: !hidden, spellcheck: false, preload: path.join(here, 'preload.cjs'),
+      additionalArguments: ['--murcott-languages=' + languages.join(',')] }
   })
   // A link leaves for the system browser; the window itself never goes anywhere but its own page.
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -128,7 +192,11 @@ async function open() {
     if (leave) event.preventDefault()
   })
   // The token travels in the fragment, which is never sent to a server or written to a log.
-  await window.loadURL(`${origin}/local-index.html#t=${token}`)
+  try { await window.loadURL(`${origin}/local-index.html#t=${token}`) } catch (error) {
+    if (!packed) throw error
+    if (window.isDestroyed()) return // closed while it loaded
+    await say('page', error)
+  }
 }
 
 // Not a top-level await: Electron holds `ready` back until this module has finished loading.

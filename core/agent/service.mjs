@@ -44,7 +44,7 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
   const told = new Map(), started = new Map() // by seat: what its CLI said of itself, and what it was started with
   const shown = new Map(), launches = new Set(), watches = new Map()
   const resets = new Set() // seats at a usage limit that ends at a known time
-  let moreOf = () => null
+  let moreOf = () => null, comingUp = () => false
   let changed = () => {}, cancel = null, closed = false, said = null, trouble = null
 
   const search = () => Promise.resolve().then(find).then(found => { trouble = null; return found },
@@ -82,7 +82,7 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
     const carried = !turn.failed && turn.on === undefined
     const said = (turn.failed || carried) && moreOf(id), stop = stopOf(seat, said || turn.failed, now, !!said, carried)
     if (stop?.held && stop.kind === 'usage' && stop.resetsAt) resets.add(id); else resets.delete(id)
-    return [saidRuns(runs, started.get(id)), stop, turn.stopped]
+    return [saidRuns(runs, started.get(id)), stop, turn.stopped, comingUp(id)]
   }
   function look(id) {
     if (closed || !shown.has(id)) return
@@ -181,6 +181,9 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
     // `more(id)`: { kind, resetsAt? } where somebody knows more of the failure of that seat's last turn than
     // its hooks told, else null. Whoever gives it calls `look(id)` when it has something new.
     failures(more) { moreOf = more },
+    // `is(id)`: the chat of that seat is having its CLI started again to send what waits. As with `failures`,
+    // whoever gives it calls `look(id)` when that changes.
+    startsAgain(is) { comingUp = is },
     look,
     left(id) { return shown.has(id) ? leave(id) : Promise.resolve() },
     status: (id, pane) => shown.has(id) ? agentStatus(store.seat(id), pane, ...heard(id)) : null,

@@ -1,0 +1,9 @@
+{
+  "name": "murcott",
+  "productName": "Murcott",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Murcott",
+  "author": "Murcott",
+  "main": "shell/window/main.mjs"
+}

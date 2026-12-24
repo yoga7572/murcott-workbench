@@ -1,0 +1,1104 @@
+{
+ "recorded_at": "2026-12-23T13:15:16+0800",
+ "orca_app_version": "1.4.318",
+ "platform": "macOS arm64, headless, isolated HOME and profile, no real agent CLI ran in any terminal",
+ "sanitised": "paths, ids, pids, user and host names replaced; structure and messages unchanged",
+ "not_recorded": [
+  "agent list with any entry (working/blocked/waiting/done)",
+  "a seat waiting for permission",
+  "send to a recognised agent (prompt stages beyond input_accepted)",
+  "create whose acknowledgement was lost",
+  "CLI timeout or bad JSON after a command started"
+ ],
+ "samples": [
+  {
+   "name": "worktree-show.ok",
+   "args": [
+    "worktree",
+    "show",
+    "--worktree",
+    "path:/WORK/repo",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "ok": true,
+    "result": {
+     "worktree": {
+      "id": "00000000-0000-4000-8000-000000000002::/WORK/repo",
+      "identity": {
+       "key": "wt2:local:00000000-0000-4000-8000-000000000003",
+       "executionHostId": "local",
+       "instanceId": "00000000-0000-4000-8000-000000000003"
+      },
+      "instanceId": "00000000-0000-4000-8000-000000000003",
+      "repoId": "00000000-0000-4000-8000-000000000002",
+      "projectId": "repo:00000000-0000-4000-8000-000000000002",
+      "hostId": "local",
+      "projectHostSetupId": "00000000-0000-4000-8000-000000000002",
+      "path": "/WORK/repo",
+      "head": "b7538bf7c3f0846ea858cab93fe4cbeaafe16263",
+      "branch": "refs/heads/main",
+      "isBare": false,
+      "isMainWorktree": true,
+      "displayName": "main",
+      "displayNameMode": "automatic",
+      "comment": "",
+      "linkedIssue": null,
+      "linkedPR": null,
+      "linkedLinearIssue": null,
+      "linkedLinearIssueWorkspaceId": null,
+      "linkedLinearIssueOrganizationUrlKey": null,
+      "linkedGitLabMR": null,
+      "linkedGitLabIssue": null,
+      "linkedBitbucketPR": null,
+      "linkedAzureDevOpsPR": null,
+      "linkedGiteaPR": null,
+      "linkedWorkItem": null,
+      "linkedTaskSourceContext": null,
+      "isArchived": false,
+      "isUnread": false,
+      "isPinned": false,
+      "sortOrder": 1798002887457,
+      "lastActivityAt": 1798002887457,
+      "workspaceStatus": "in-progress",
+      "parentWorktreeId": null,
+      "childWorktreeIds": [],
+      "lineage": null,
+      "git": {
+       "path": "/WORK/repo",
+       "head": "b7538bf7c3f0846ea858cab93fe4cbeaafe16263",
+       "branch": "refs/heads/main",
+       "isBare": false,
+       "isMainWorktree": true
+      },
+      "linkedItems": [],
+      "workspaceLineage": null,
+      "environment": {
+       "id": "local",
+       "name": "local"
+      },
+      "parent": null,
+      "address": {
+       "environment": "local",
+       "worktree": "identity:wt2:local:00000000-0000-4000-8000-000000000003",
+       "line": "--environment local --worktree identity:wt2:local:00000000-0000-4000-8000-000000000003"
+      }
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "worktree-show.fail",
+   "args": [
+    "worktree",
+    "show",
+    "--worktree",
+    "path:/WORK/no-such-worktree",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000005",
+    "ok": false,
+    "error": {
+     "code": "selector_not_found",
+     "message": "selector_not_found",
+     "data": {
+      "selector": "path:/WORK/no-such-worktree",
+      "validSelectorForms": [
+       "id:<repo-id>::<absolute-path>",
+       "folder:<folder-id>",
+       "path:<absolute-path>",
+       "name:<display-name>",
+       "branch:<branch>",
+       "identity:<identity-key>",
+       "issue:<number>",
+       "current",
+       "active"
+      ],
+      "suggestions": [],
+      "nextSteps": [
+       "No Orca workspace matched the worktree selector \"path:/WORK/no-such-worktree\".",
+       "Valid selector forms: id:<repo-id>::<absolute-path>, folder:<folder-id>, path:<absolute-path>, name:<display-name>, branch:<branch>, identity:<identity-key>, issue:<number>, current, active.",
+       "List the exact values, folder workspaces included, with `orca worktree ps --json` (add `--environment <id>` for a workspace in another environment); a bare repository id is not a worktree id."
+      ]
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-create.ok",
+   "args": [
+    "terminal",
+    "create",
+    "--worktree",
+    "path:/WORK/repo",
+    "--title",
+    "Seat 11111111-2222-3333-4444-555555555555",
+    "--command",
+    "exec /bin/sh",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "ok": true,
+    "result": {
+     "terminal": {
+      "processId": 1000,
+      "executionHostId": "local",
+      "incarnationId": "00000000-0000-4000-8000-000000000007",
+      "hostPlatform": "darwin",
+      "handle": "term_00000000-0000-4000-8000-000000000008",
+      "tabId": "00000000-0000-4000-8000-000000000009",
+      "paneKey": "00000000-0000-4000-8000-000000000009:00000000-0000-4000-8000-000000000010",
+      "ptyId": "00000000-0000-4000-8000-000000000002::/WORK/repo@@2c1bd3cb",
+      "worktreeId": "00000000-0000-4000-8000-000000000002::/WORK/repo",
+      "title": "Seat 11111111-2222-3333-4444-555555555555",
+      "surface": "visible"
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-create.fail",
+   "args": [
+    "terminal",
+    "create",
+    "--worktree",
+    "path:/WORK/no-such-worktree",
+    "--command",
+    "true",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000011",
+    "ok": false,
+    "error": {
+     "code": "selector_not_found",
+     "message": "selector_not_found",
+     "data": {
+      "selector": "path:/WORK/no-such-worktree",
+      "validSelectorForms": [
+       "id:<repo-id>::<absolute-path>",
+       "folder:<folder-id>",
+       "path:<absolute-path>",
+       "name:<display-name>",
+       "branch:<branch>",
+       "identity:<identity-key>",
+       "issue:<number>",
+       "current",
+       "active"
+      ],
+      "suggestions": [],
+      "nextSteps": [
+       "No Orca workspace matched the worktree selector \"path:/WORK/no-such-worktree\".",
+       "Valid selector forms: id:<repo-id>::<absolute-path>, folder:<folder-id>, path:<absolute-path>, name:<display-name>, branch:<branch>, identity:<identity-key>, issue:<number>, current, active.",
+       "List the exact values, folder workspaces included, with `orca worktree ps --json` (add `--environment <id>` for a workspace in another environment); a bare repository id is not a worktree id."
+      ]
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-show.ok",
+   "args": [
+    "terminal",
+    "show",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000008",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000012",
+    "ok": true,
+    "result": {
+     "terminal": {
+      "handle": "term_00000000-0000-4000-8000-000000000008",
+      "ptyId": "00000000-0000-4000-8000-000000000002::/WORK/repo@@2c1bd3cb",
+      "incarnationId": "00000000-0000-4000-8000-000000000007",
+      "orphaned": false,
+      "worktreeId": "00000000-0000-4000-8000-000000000002::/WORK/repo",
+      "worktreePath": "/WORK/repo",
+      "branch": "refs/heads/main",
+      "tabId": "00000000-0000-4000-8000-000000000009",
+      "leafId": "00000000-0000-4000-8000-000000000010",
+      "title": "Seat 11111111-2222-3333-4444-555555555555",
+      "connected": true,
+      "writable": true,
+      "lastOutputAt": 1798002902042,
+      "preview": "user@host repo % exec /bin/sh\nsh-3.2$",
+      "executionHostId": "local",
+      "paneRuntimeId": -1,
+      "rendererGraphEpoch": 0,
+      "agentWait": null
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-show.fail",
+   "args": [
+    "terminal",
+    "show",
+    "--terminal",
+    "term_00000000-0000-0000-0000-000000000000",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000013",
+    "ok": false,
+    "error": {
+     "code": "terminal_handle_stale",
+     "message": "terminal_handle_stale",
+     "data": {
+      "terminalHandle": "term_00000000-0000-0000-0000-000000000000",
+      "nextSteps": [
+       "No live terminal matches --terminal \"term_00000000-0000-0000-0000-000000000000\" on this server. Run `orca terminal list` to see the current handles.",
+       "Terminal handles belong to the Orca server that issued them. If this handle came from a paired server (for example `orca terminal list --environment <server>`), pass the same --environment <server> to this command."
+      ]
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-send.ok",
+   "args": [
+    "terminal",
+    "send",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000008",
+    "--text",
+    "echo hello-murcott",
+    "--enter",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000014",
+    "ok": true,
+    "result": {
+     "send": {
+      "handle": "term_00000000-0000-4000-8000-000000000008",
+      "accepted": true,
+      "bytesWritten": 19,
+      "prompt": {
+       "requestId": "00000000-0000-4000-8000-000000000015",
+       "stages": [
+        "input_accepted"
+       ],
+       "provider": "unsupported",
+       "observation": "unsupported",
+       "processIncarnation": "00000000-0000-4000-8000-000000000007",
+       "generation": 2,
+       "baselineWorkingSequence": 0
+      }
+     },
+     "mutation": {
+      "requestId": "00000000-0000-4000-8000-000000000015",
+      "replayed": false
+     },
+     "warnings": [
+      "input was accepted, but this provider cannot report delivery. Inspect the terminal before retrying."
+     ]
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-send.fail",
+   "args": [
+    "terminal",
+    "send",
+    "--terminal",
+    "term_00000000-0000-0000-0000-000000000000",
+    "--text",
+    "x",
+    "--enter",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000016",
+    "ok": false,
+    "error": {
+     "code": "terminal_handle_stale",
+     "message": "terminal_handle_stale",
+     "data": {
+      "terminalHandle": "term_00000000-0000-0000-0000-000000000000",
+      "nextSteps": [
+       "No live terminal matches --terminal \"term_00000000-0000-0000-0000-000000000000\" on this server. Run `orca terminal list` to see the current handles.",
+       "Terminal handles belong to the Orca server that issued them. If this handle came from a paired server (for example `orca terminal list --environment <server>`), pass the same --environment <server> to this command."
+      ],
+      "effectsApplied": false
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-read.ok",
+   "args": [
+    "terminal",
+    "read",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000008",
+    "--limit",
+    "2000",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000017",
+    "ok": true,
+    "result": {
+     "terminal": {
+      "handle": "term_00000000-0000-4000-8000-000000000008",
+      "status": "running",
+      "tail": [
+       "user@host repo % exec /bin/sh",
+       "sh-3.2$echo hello-murcott",
+       "hello-murcott",
+       "sh-3.2$"
+      ],
+      "truncated": false,
+      "limited": false,
+      "oldestCursor": "0",
+      "nextCursor": "3",
+      "latestCursor": "3",
+      "returnedLineCount": 4,
+      "source": "stream"
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-read.fail",
+   "args": [
+    "terminal",
+    "read",
+    "--terminal",
+    "term_00000000-0000-0000-0000-000000000000",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000018",
+    "ok": false,
+    "error": {
+     "code": "terminal_handle_stale",
+     "message": "terminal_handle_stale",
+     "data": {
+      "terminalHandle": "term_00000000-0000-0000-0000-000000000000",
+      "nextSteps": [
+       "No live terminal matches --terminal \"term_00000000-0000-0000-0000-000000000000\" on this server. Run `orca terminal list` to see the current handles.",
+       "Terminal handles belong to the Orca server that issued them. If this handle came from a paired server (for example `orca terminal list --environment <server>`), pass the same --environment <server> to this command."
+      ]
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-list.ok",
+   "args": [
+    "terminal",
+    "list",
+    "--limit",
+    "200",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000019",
+    "ok": true,
+    "result": {
+     "terminals": [
+      {
+       "handle": "term_00000000-0000-4000-8000-000000000020",
+       "ptyId": "00000000-0000-4000-8000-000000000021::/WORK/orca-data/home/orca/projects/Home@@serve-00000000-0000-4000-8000-000000000022",
+       "incarnationId": "00000000-0000-4000-8000-000000000023",
+       "orphaned": false,
+       "worktreeId": "00000000-0000-4000-8000-000000000021::/WORK/orca-data/home/orca/projects/Home",
+       "worktreePath": "/WORK/orca-data/home/orca/projects/Home",
+       "branch": "",
+       "tabId": "00000000-0000-4000-8000-000000000024",
+       "leafId": "00000000-0000-4000-8000-000000000025",
+       "title": "Home",
+       "connected": true,
+       "writable": true,
+       "lastOutputAt": 1798002872313,
+       "preview": "user@host Home %",
+       "executionHostId": "local",
+       "verdict": "live"
+      },
+      {
+       "handle": "term_00000000-0000-4000-8000-000000000008",
+       "ptyId": "00000000-0000-4000-8000-000000000002::/WORK/repo@@2c1bd3cb",
+       "incarnationId": "00000000-0000-4000-8000-000000000007",
+       "orphaned": false,
+       "worktreeId": "00000000-0000-4000-8000-000000000002::/WORK/repo",
+       "worktreePath": "/WORK/repo",
+       "branch": "refs/heads/main",
+       "tabId": "00000000-0000-4000-8000-000000000009",
+       "leafId": "00000000-0000-4000-8000-000000000010",
+       "title": "Seat 11111111-2222-3333-4444-555555555555",
+       "connected": true,
+       "writable": true,
+       "lastOutputAt": 1798002907192,
+       "preview": "user@host repo % exec /bin/sh\nsh-3.2$echo hello-murcott\nhello-murcott\nsh-3.2$",
+       "executionHostId": "local",
+       "verdict": "live"
+      }
+     ],
+     "hostScope": {
+      "hostIds": [
+       "local"
+      ],
+      "omittedHostIds": []
+     },
+     "topologyRevisions": {
+      "00000000-0000-4000-8000-000000000021::/WORK/orca-data/home/orca/projects/Home": 1,
+      "00000000-0000-4000-8000-000000000002::/WORK/repo": 1
+     },
+     "totalCount": 2,
+     "truncated": false
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-list.fail",
+   "args": [
+    "terminal",
+    "list",
+    "--worktree",
+    "path:/WORK/no-such-worktree",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000026",
+    "ok": false,
+    "error": {
+     "code": "selector_not_found",
+     "message": "selector_not_found",
+     "data": {
+      "selector": "path:/WORK/no-such-worktree",
+      "validSelectorForms": [
+       "id:<repo-id>::<absolute-path>",
+       "folder:<folder-id>",
+       "path:<absolute-path>",
+       "name:<display-name>",
+       "branch:<branch>",
+       "identity:<identity-key>",
+       "issue:<number>",
+       "current",
+       "active"
+      ],
+      "suggestions": [],
+      "nextSteps": [
+       "No Orca workspace matched the worktree selector \"path:/WORK/no-such-worktree\".",
+       "Valid selector forms: id:<repo-id>::<absolute-path>, folder:<folder-id>, path:<absolute-path>, name:<display-name>, branch:<branch>, identity:<identity-key>, issue:<number>, current, active.",
+       "List the exact values, folder workspaces included, with `orca worktree ps --json` (add `--environment <id>` for a workspace in another environment); a bare repository id is not a worktree id."
+      ]
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "agent-list.ok",
+   "args": [
+    "agent",
+    "list",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000027",
+    "ok": true,
+    "result": {
+     "agents": [],
+     "truncated": false,
+     "hostScope": {
+      "hostIds": [
+       "local"
+      ],
+      "omittedHostIds": []
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "agent-list.fail",
+   "args": [
+    "agent",
+    "list",
+    "--worktree",
+    "path:/WORK/no-such-worktree",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000028",
+    "ok": false,
+    "error": {
+     "code": "selector_not_found",
+     "message": "selector_not_found",
+     "data": {
+      "selector": "path:/WORK/no-such-worktree",
+      "validSelectorForms": [
+       "id:<repo-id>::<absolute-path>",
+       "folder:<folder-id>",
+       "path:<absolute-path>",
+       "name:<display-name>",
+       "branch:<branch>",
+       "identity:<identity-key>",
+       "issue:<number>",
+       "current",
+       "active"
+      ],
+      "suggestions": [],
+      "nextSteps": [
+       "No Orca workspace matched the worktree selector \"path:/WORK/no-such-worktree\".",
+       "Valid selector forms: id:<repo-id>::<absolute-path>, folder:<folder-id>, path:<absolute-path>, name:<display-name>, branch:<branch>, identity:<identity-key>, issue:<number>, current, active.",
+       "List the exact values, folder workspaces included, with `orca worktree ps --json` (add `--environment <id>` for a workspace in another environment); a bare repository id is not a worktree id."
+      ]
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-wait-tui-idle.timeout",
+   "args": [
+    "terminal",
+    "wait",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000008",
+    "--for",
+    "tui-idle",
+    "--timeout-ms",
+    "1500",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000029",
+    "ok": false,
+    "error": {
+     "code": "timeout",
+     "message": "timeout"
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-close.ok",
+   "args": [
+    "terminal",
+    "close",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000008",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000030",
+    "ok": true,
+    "result": {
+     "close": {
+      "handle": "term_00000000-0000-4000-8000-000000000008",
+      "tabId": "00000000-0000-4000-8000-000000000009",
+      "ptyKilled": true
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-close.fail",
+   "args": [
+    "terminal",
+    "close",
+    "--terminal",
+    "term_00000000-0000-0000-0000-000000000000",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000031",
+    "ok": false,
+    "error": {
+     "code": "terminal_handle_stale",
+     "message": "terminal_handle_stale",
+     "data": {
+      "terminalHandle": "term_00000000-0000-0000-0000-000000000000",
+      "nextSteps": [
+       "No live terminal matches --terminal \"term_00000000-0000-0000-0000-000000000000\" on this server. Run `orca terminal list` to see the current handles.",
+       "Terminal handles belong to the Orca server that issued them. If this handle came from a paired server (for example `orca terminal list --environment <server>`), pass the same --environment <server> to this command."
+      ]
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-show.after-close",
+   "args": [
+    "terminal",
+    "show",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000008",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000032",
+    "ok": true,
+    "result": {
+     "terminal": {
+      "handle": "term_00000000-0000-4000-8000-000000000008",
+      "ptyId": "00000000-0000-4000-8000-000000000002::/WORK/repo@@2c1bd3cb",
+      "incarnationId": "00000000-0000-4000-8000-000000000007",
+      "orphaned": true,
+      "worktreeId": "00000000-0000-4000-8000-000000000002::/WORK/repo",
+      "worktreePath": "/WORK/repo",
+      "branch": "refs/heads/main",
+      "tabId": "pty:00000000-0000-4000-8000-000000000002::/WORK/repo@@2c1bd3cb",
+      "leafId": "pty:00000000-0000-4000-8000-000000000002::/WORK/repo@@2c1bd3cb",
+      "title": "Seat 11111111-2222-3333-4444-555555555555",
+      "connected": false,
+      "writable": false,
+      "lastOutputAt": 1798002907192,
+      "preview": "user@host repo % exec /bin/sh\nsh-3.2$echo hello-murcott\nhello-murcott\nsh-3.2$",
+      "exitCause": {
+       "kind": "operator_close"
+      },
+      "executionHostId": "local",
+      "paneRuntimeId": -1,
+      "rendererGraphEpoch": 0
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-send.after-close",
+   "args": [
+    "terminal",
+    "send",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000008",
+    "--text",
+    "x",
+    "--enter",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000033",
+    "ok": false,
+    "error": {
+     "code": "terminal_not_writable",
+     "message": "terminal_not_writable",
+     "data": {
+      "effectsApplied": false
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-create.exits",
+   "args": [
+    "terminal",
+    "create",
+    "--worktree",
+    "path:/WORK/repo",
+    "--command",
+    "exit 0",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000034",
+    "ok": true,
+    "result": {
+     "terminal": {
+      "processId": 1000,
+      "executionHostId": "local",
+      "incarnationId": "00000000-0000-4000-8000-000000000035",
+      "hostPlatform": "darwin",
+      "handle": "term_00000000-0000-4000-8000-000000000036",
+      "tabId": "00000000-0000-4000-8000-000000000037",
+      "paneKey": "00000000-0000-4000-8000-000000000037:00000000-0000-4000-8000-000000000038",
+      "ptyId": "00000000-0000-4000-8000-000000000002::/WORK/repo@@3a1d9a4d",
+      "worktreeId": "00000000-0000-4000-8000-000000000002::/WORK/repo",
+      "title": null,
+      "surface": "visible"
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-show.exited",
+   "args": [
+    "terminal",
+    "show",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000036",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000039",
+    "ok": true,
+    "result": {
+     "terminal": {
+      "handle": "term_00000000-0000-4000-8000-000000000036",
+      "ptyId": "00000000-0000-4000-8000-000000000002::/WORK/repo@@3a1d9a4d",
+      "incarnationId": "00000000-0000-4000-8000-000000000035",
+      "orphaned": false,
+      "worktreeId": "00000000-0000-4000-8000-000000000002::/WORK/repo",
+      "worktreePath": "/WORK/repo",
+      "branch": "refs/heads/main",
+      "tabId": "00000000-0000-4000-8000-000000000037",
+      "leafId": "00000000-0000-4000-8000-000000000038",
+      "title": null,
+      "connected": false,
+      "writable": false,
+      "lastOutputAt": 1798002912646,
+      "preview": "user@host repo % exit 0",
+      "exitCause": {
+       "kind": "exited",
+       "exitCode": 0
+      },
+      "executionHostId": "local",
+      "paneRuntimeId": -1,
+      "rendererGraphEpoch": 0
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-send.exited",
+   "args": [
+    "terminal",
+    "send",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000036",
+    "--text",
+    "x",
+    "--enter",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000040",
+    "ok": false,
+    "error": {
+     "code": "terminal_not_writable",
+     "message": "terminal_not_writable",
+     "data": {
+      "effectsApplied": false
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-close.cleanup",
+   "args": [
+    "terminal",
+    "close",
+    "--terminal",
+    "term_00000000-0000-4000-8000-000000000036",
+    "--json"
+   ],
+   "exit": 0,
+   "stdout": {
+    "id": "00000000-0000-4000-8000-000000000041",
+    "ok": true,
+    "result": {
+     "close": {
+      "handle": "term_00000000-0000-4000-8000-000000000036",
+      "tabId": "00000000-0000-4000-8000-000000000037",
+      "ptyKilled": true
+     }
+    },
+    "_meta": {
+     "runtimeId": "00000000-0000-4000-8000-000000000004"
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "worktree-show.app-not-running",
+   "args": [
+    "worktree",
+    "show",
+    "--worktree",
+    "path:/WORK/repo",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "local",
+    "ok": false,
+    "error": {
+     "code": "runtime_unavailable",
+     "message": "Could not read Orca runtime metadata at /WORK/orca-data/orca-runtime.json."
+    },
+    "_meta": {
+     "runtimeId": null
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-create.app-not-running",
+   "args": [
+    "terminal",
+    "create",
+    "--worktree",
+    "path:/WORK/repo",
+    "--command",
+    "true",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "local",
+    "ok": false,
+    "error": {
+     "code": "runtime_unavailable",
+     "message": "Could not read Orca runtime metadata at /WORK/orca-data/orca-runtime.json."
+    },
+    "_meta": {
+     "runtimeId": null
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-show.app-not-running",
+   "args": [
+    "terminal",
+    "show",
+    "--terminal",
+    "term_00000000-0000-0000-0000-000000000000",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "local",
+    "ok": false,
+    "error": {
+     "code": "runtime_unavailable",
+     "message": "Could not read Orca runtime metadata at /WORK/orca-data/orca-runtime.json."
+    },
+    "_meta": {
+     "runtimeId": null
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-send.app-not-running",
+   "args": [
+    "terminal",
+    "send",
+    "--terminal",
+    "term_00000000-0000-0000-0000-000000000000",
+    "--text",
+    "x",
+    "--enter",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "local",
+    "ok": false,
+    "error": {
+     "code": "runtime_unavailable",
+     "message": "Orca could not verify prompt-delivery support, so no input was sent. Wait for the execution host to become reachable and retry."
+    },
+    "_meta": {
+     "runtimeId": null
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-read.app-not-running",
+   "args": [
+    "terminal",
+    "read",
+    "--terminal",
+    "term_00000000-0000-0000-0000-000000000000",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "local",
+    "ok": false,
+    "error": {
+     "code": "runtime_unavailable",
+     "message": "Could not read Orca runtime metadata at /WORK/orca-data/orca-runtime.json."
+    },
+    "_meta": {
+     "runtimeId": null
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-list.app-not-running",
+   "args": [
+    "terminal",
+    "list",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "local",
+    "ok": false,
+    "error": {
+     "code": "runtime_unavailable",
+     "message": "Could not read Orca runtime metadata at /WORK/orca-data/orca-runtime.json."
+    },
+    "_meta": {
+     "runtimeId": null
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "terminal-close.app-not-running",
+   "args": [
+    "terminal",
+    "close",
+    "--terminal",
+    "term_00000000-0000-0000-0000-000000000000",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "local",
+    "ok": false,
+    "error": {
+     "code": "runtime_unavailable",
+     "message": "Could not read Orca runtime metadata at /WORK/orca-data/orca-runtime.json."
+    },
+    "_meta": {
+     "runtimeId": null
+    }
+   },
+   "stderr": ""
+  },
+  {
+   "name": "agent-list.app-not-running",
+   "args": [
+    "agent",
+    "list",
+    "--json"
+   ],
+   "exit": 1,
+   "stdout": {
+    "id": "local",
+    "ok": false,
+    "error": {
+     "code": "runtime_unavailable",
+     "message": "Could not read Orca runtime metadata at /WORK/orca-data/orca-runtime.json."
+    },
+    "_meta": {
+     "runtimeId": null
+    }
+   },
+   "stderr": ""
+  }
+ ]
+}

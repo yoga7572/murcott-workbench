@@ -1,0 +1,132 @@
+import { DatabaseSync } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
+
+const schema = `
+  CREATE TABLE IF NOT EXISTS seats (
+    id TEXT PRIMARY KEY NOT NULL, handle TEXT NOT NULL, hooks INTEGER NOT NULL CHECK (hooks IN (0,1)),
+    state TEXT NOT NULL, hookState TEXT NOT NULL, sessionId TEXT, promptId TEXT, fault TEXT, updatedAt INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS outbox (
+    id INTEGER PRIMARY KEY, seatId TEXT NOT NULL REFERENCES seats(id), body TEXT NOT NULL, origin TEXT NOT NULL,
+    dedupeKey TEXT, status TEXT NOT NULL CHECK(status IN ('queued','sending','sent','answered','cancelled','failed','unknown')),
+    queuedAt INTEGER NOT NULL, sendAt INTEGER, updatedAt INTEGER NOT NULL,
+    sessionId TEXT, promptId TEXT, turn INTEGER, reply TEXT, reason TEXT,
+    UNIQUE(seatId,dedupeKey)
+  ) STRICT;
+  CREATE UNIQUE INDEX IF NOT EXISTS one_in_flight ON outbox(seatId) WHERE status IN ('sending','sent');
+  CREATE INDEX IF NOT EXISTS seat_queue ON outbox(seatId,status,id);
+  CREATE TABLE IF NOT EXISTS settle (
+    seatId TEXT PRIMARY KEY REFERENCES seats(id), untilMs INTEGER
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY, file TEXT UNIQUE NOT NULL, seatId TEXT NOT NULL, at INTEGER NOT NULL,
+    sessionId TEXT, promptId TEXT, name TEXT NOT NULL, disposition TEXT NOT NULL, payload TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS prompt_history ON events(seatId,sessionId,name,promptId);
+`
+const seatRow = r => r && ({ ...r, handle:JSON.parse(r.handle), hooks:Boolean(r.hooks), permission:JSON.parse(r.permission), subagents:JSON.parse(r.subagents) })
+const boxRow = r => r && ({ ...r, origin:JSON.parse(r.origin), followUps:JSON.parse(r.followUps) })
+const key = (s, name) => {
+  if (typeof s !== 'string' || !s.trim()) throw Error('invalid ' + name)
+}
+
+export function openSeatStore(path) {
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;')
+  db.exec(schema)
+  const stmt = sql => db.prepare(sql)
+  const seat = id => seatRow(stmt('SELECT * FROM seats WHERE id=?').get(id))
+  const item = id => boxRow(stmt('SELECT * FROM outbox WHERE id=?').get(id))
+  // No async callbacks: a transaction must never encompass terminal I/O.
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE')
+    try { const value = fn(); db.exec('COMMIT'); return value }
+    catch (e) { db.exec('ROLLBACK'); throw e }
+  }
+  function extend(table, columns) {
+    const have = new Set(stmt('PRAGMA table_info(' + table + ')').all().map(row => row.name))
+    for (const [name, type] of Object.entries(columns)) {
+      if (!have.has(name)) db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + type)
+    }
+  }
+  db.exec('CREATE TEMP TABLE chain(seatId TEXT PRIMARY KEY, target INTEGER NOT NULL, pid TEXT) STRICT')
+  transaction(() => extend('outbox', { followUps:"TEXT NOT NULL DEFAULT '[]'" }))
+  transaction(() => extend('seats', { permission:'TEXT', transcriptPath:'TEXT', cwd:'TEXT', model:'TEXT',
+    stateSince:'INTEGER', prompt:'TEXT', lastMessage:'TEXT', subagents:"TEXT NOT NULL DEFAULT '[]'" }))
+  const jsonFields = new Set(['permission','subagents','followUps'])
+  const seatFields = new Set(['permission','transcriptPath','cwd','model','stateSince','prompt','lastMessage','subagents','state','hookState','sessionId','promptId','fault','updatedAt'])
+  const boxFields = new Set(['followUps','status','sendAt','updatedAt','sessionId','promptId','turn','reply','reason'])
+  function update(table, fields, id, input) {
+    const cols = Object.keys(input)
+    if (!cols.length || cols.some(k => !fields.has(k))) throw Error('invalid seat store update')
+    return stmt('UPDATE ' + table + ' SET ' + cols.map(k => k + '=?').join(',') + ' WHERE id=?')
+      .run(...cols.map(k => jsonFields.has(k) && input[k] !== null ? JSON.stringify(input[k]) : input[k]), id).changes
+  }
+  return {
+    settle:id => stmt('SELECT untilMs FROM settle WHERE seatId=?').get(id),
+    hold:(id,untilMs) => stmt('INSERT OR REPLACE INTO settle(seatId,untilMs) VALUES (?,?)').run(id,untilMs),
+    unhold:id => stmt('DELETE FROM settle WHERE seatId=?').run(id),
+    chain:id => stmt('SELECT target,pid FROM chain WHERE seatId=?').get(id),
+    anchor:(id,target,pid=null) => stmt('INSERT OR REPLACE INTO chain(seatId,target,pid) VALUES (?,?,?)').run(id,target,pid),
+    breakChain:id => stmt('DELETE FROM chain WHERE seatId=?').run(id),
+    transaction, close:() => db.close(), seat, item,
+    seats:() => stmt('SELECT * FROM seats ORDER BY id').all().map(seatRow),
+    addSeat({ id, handle, hooks }, at) {
+      key(id, 'seat')
+      if (typeof hooks !== 'boolean' || !handle || typeof handle !== 'object') throw Error('invalid seat binding')
+      const known = seat(id)
+      if (known) {
+        if (known.hooks !== hooks || !isDeepStrictEqual(known.handle, handle)) throw Error('seat already bound')
+        return known
+      }
+      if (stmt('SELECT handle FROM seats').all().some(r => isDeepStrictEqual(JSON.parse(r.handle), handle))) {
+        throw Error('terminal already bound to another seat')
+      }
+      stmt("INSERT INTO seats(id,handle,hooks,state,hookState,updatedAt,stateSince) VALUES (?,?,?,'unknown','unknown',?,?)")
+        .run(id, JSON.stringify(handle), Number(hooks), at, at)
+      return seat(id)
+    },
+    outbox:seatId => stmt('SELECT * FROM outbox WHERE seatId=? ORDER BY id').all(seatId).map(boxRow),
+    enqueue(seatId, body, { origin = null, dedupeKey = null } = {}, at) {
+      key(body, 'body')
+      if (dedupeKey !== null) key(dedupeKey, 'dedupeKey')
+      const source = JSON.stringify(origin)
+      const row = stmt(`INSERT INTO outbox(seatId,body,origin,dedupeKey,status,queuedAt,updatedAt)
+          VALUES (?,?,?,?,'queued',?,?) ON CONFLICT(seatId,dedupeKey) DO NOTHING RETURNING *`)
+        .get(seatId, body, source, dedupeKey, at, at)
+      if (row) return boxRow(row)
+      const old = stmt('SELECT * FROM outbox WHERE seatId=? AND dedupeKey=?').get(seatId, dedupeKey)
+      if (old.body !== body || old.origin !== source) throw Error('dedupe key conflict')
+      return boxRow(old)
+    },
+    byKey:(seatId, key) => boxRow(stmt('SELECT * FROM outbox WHERE seatId=? AND dedupeKey=?').get(seatId, key)),
+    next:seatId => boxRow(stmt("SELECT * FROM outbox WHERE seatId=? AND status='queued' ORDER BY id LIMIT 1").get(seatId)),
+    active:seatId => boxRow(stmt("SELECT * FROM outbox WHERE seatId=? AND status IN ('sending','sent')").get(seatId)),
+    updateSeat:(id, patch) => update('seats', seatFields, id, patch),
+    updateItem:(id, patch) => update('outbox', boxFields, id, patch),
+    cancel(id, at) {
+      return Boolean(stmt("UPDATE outbox SET status='cancelled',updatedAt=? WHERE id=? AND status='queued'").run(at, id).changes)
+    },
+    recoverSending(at) {
+      return transaction(() => {
+        db.exec('DELETE FROM chain')
+        stmt(`UPDATE seats SET fault='interrupted_send',stateSince=CASE WHEN state='stuck' THEN stateSince ELSE ? END,state='stuck',updatedAt=?
+          WHERE id IN (SELECT seatId FROM outbox WHERE status='sending')`).run(at,at)
+        return stmt("UPDATE outbox SET status='unknown',reason='interrupted_send',updatedAt=? WHERE status='sending'").run(at).changes
+      })
+    },
+    hasFile:file => Boolean(stmt('SELECT 1 FROM events WHERE file=?').get(file)),
+    seen(seatId, sessionId, name, promptId = null) {
+      return Boolean(stmt('SELECT 1 FROM events WHERE seatId=? AND sessionId=? AND name=? AND promptId IS ?').get(seatId,sessionId,name,promptId))
+    },
+    record(file, { seat:seatId, at, event:e }, disposition) {
+      stmt('INSERT INTO events(file,seatId,at,sessionId,promptId,name,disposition,payload) VALUES (?,?,?,?,?,?,?,?)')
+        .run(file, seatId, at, typeof e.session_id === 'string' ? e.session_id : null,
+          typeof e.prompt_id === 'string' ? e.prompt_id : null, e.hook_event_name, disposition, JSON.stringify(e))
+    },
+    eventsAfter:(seatId, after, limit) => stmt('SELECT id,at,sessionId,promptId,name,disposition,payload FROM events WHERE seatId=? AND id>? ORDER BY id LIMIT ?')
+      .all(seatId, after, limit).map(row => ({ ...row, payload:JSON.parse(row.payload) })),
+    events:seatId => stmt('SELECT * FROM events WHERE seatId=? ORDER BY id').all(seatId)
+      .map(row => ({ ...row, payload:JSON.parse(row.payload) }))
+  }
+}

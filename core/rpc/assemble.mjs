@@ -1,0 +1,202 @@
+// What the host is made of besides recorded answers. A part is either real or absent: when one is
+// not configured its methods stay with the stand-in layers, and the page shows its Demo data label.
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { createClientEvents } from './client-events.mjs'
+
+// The page's id for a workspace that is a plain folder (a bot's home, a room's home).
+const HOME = 'folder:'
+const namesHome = params => /"(?:id:)?folder:[^"]/.test(JSON.stringify(params ?? null))
+// No terminal backend: no member can be started. The turn fails with the reason, it does not wait.
+const noSeats = { subscribe: () => () => {}, cancel() {}, enqueue() { throw Error('no seat') },
+  ensure() { throw Object.assign(Error('This host has no terminal backend, so a room member cannot be started.'), { code: 'no_terminal_backend' }) } }
+
+export async function assemble(host, { stateDir, demo = false, env = process.env } = {}) {
+  const closing = []
+  const file = name => stateDir ? path.join(stateDir, name) : ':memory:'
+  const events = createClientEvents()
+  events.register(host)
+
+  // Bots and group chat rooms: who exists, what was said, and a folder for each. Kept in the state
+  // folder, so without one they stay absent. A bot here is a name and a kind of CLI; nothing is
+  // started for it until it is spoken to in a room (further down, once the terminals are known).
+  let bots = null, rooms = null, chatting = false
+  if (!demo && stateDir) {
+    const { createBots } = await import('../bots/registry.mjs')
+    bots = createBots({ db: file('bots.sqlite'), homesRoot: path.join(path.resolve(stateDir), 'bots'),
+      emit: event => events.emit(event), clock: Date.now, ids: randomUUID,
+      inUse: id => rooms?.list().some(room => room.members.some(member => member.botId === id)) ?? false })
+  }
+  // Projects and git worktrees are the user's own unless the example ones were asked for. The folder
+  // of a bot or a room is a workspace too: its files can be read and written, and git stays inside it.
+  if (!demo) {
+    const { registerRepoRpc } = await import('../repo/rpc.mjs')
+    const projects = registerRepoRpc(host, { db: file('repo.sqlite'), events, folderOf: id => bots?.homes.pathOf(id) ?? null })
+    closing.push(() => projects.close())
+    // What is not real yet answers such a request with nothing, never with the example project's files.
+    host.standIn((_method, params) => !projects.names(params) && !namesHome(params))
+  }
+  // A terminal opened in a bot's or a room's folder starts there.
+  const { localCwd } = await import('../pane/tabs.mjs')
+  const resolveCwd = async key => (key.startsWith(HOME) && bots?.homes.pathOf(key.slice(HOME.length))) || localCwd(key)
+
+  // Terminals: MURCOTT_TERMINALS=echo is the in-process stand-in for looking at the panes;
+  // MURCOTT_TERM (the murcott-term executable) with MURCOTT_CORE_SOCKET is the real backend.
+  let terminals = null, agents = null, tabs = null, unavailable = null
+  if (env.MURCOTT_TERMINALS === 'echo') {
+    terminals = (await import('../pane/echo-terminals.mjs')).createEchoTerminals()
+  } else if (env.MURCOTT_TERM && (env.MURCOTT_CORE_SOCKET || env.MURCOTT_CORE_BIN)) {
+    // MURCOTT_CORE_BIN: the host finds, or starts, the backend of its own session and leaves it
+    // running when it goes. Opt-in, because the first start puts a lasting program in the person's
+    // account. When that fails there are no terminals, and the reason is kept for the page to show.
+    let socket = env.MURCOTT_CORE_SOCKET
+    if (!socket) {
+      const { ensureCore } = await import('../terminal/core-process.mjs')
+      try { socket = (await ensureCore({ bin: env.MURCOTT_CORE_BIN, session: env.MURCOTT_CORE_SESSION || 'murcott', env })).socket }
+      catch (error) { unavailable = { kind: error.kind ?? 'core_failed', message: String(error.message ?? error) }; console.error('murcott terminals: ' + unavailable.message) }
+    }
+    if (socket) {
+      terminals = (await import('../terminal/attach.mjs')).openTerminals({ socket, bridge: env.MURCOTT_TERM })
+      agents = await realAgents(host, { stateDir, db: file('seat.sqlite'), env: { ...env, MURCOTT_CORE_SOCKET: socket }, closing })
+    }
+  }
+  if (terminals && env.MURCOTT_TRACE) terminals = traced(terminals, env.MURCOTT_TRACE)
+  if (terminals) {
+    const { openTabBook } = await import('../pane/tabs.mjs')
+    const { registerPaneRpc } = await import('../pane/rpc.mjs')
+    tabs = await openTabBook({ path: file('pane.sqlite'), terminals, agents, resolveCwd,
+      nameOf: key => key.startsWith(HOME) ? bots?.homes.nameOf(key.slice(HOME.length)) ?? null : null })
+    if (env.MURCOTT_TRACE) tabs = { ...tabs, ...traced({ createTerminal: tabs.createTerminal }, env.MURCOTT_TRACE) }
+    registerPaneRpc(host, { tabs, terminals })
+    closing.push(() => tabs.close())
+  }
+
+  // A room member is a tab in the room's folder running that member's CLI, the person's own. What is
+  // said to it in the room is typed into that terminal; what the CLI says at the end of its turn goes
+  // back to the room. Without a real terminal backend nobody can be started, and the room says so.
+  if (bots) {
+    const { registerBotsRpc } = await import('../bots/rpc.mjs')
+    const { createRoomService } = await import('../rooms/service.mjs')
+    const { registerRoomRpc } = await import('../rooms/rpc.mjs')
+    const lib = await import('../rooms/lib/rooms-lib.generated.mjs')
+    let seats = noSeats
+    if (agents && tabs) {
+      const { createRoomSeats } = await import('../rooms/seats.mjs')
+      const book = tabs
+      seats = createRoomSeats({ db: file('room-seats.sqlite'), driver: agents.seats, roster: bots.roster, clock: Date.now,
+        placeOf: id => {
+          const home = rooms?.list().find(room => room.id === id)?.folderWorkspaceId
+          return home && bots.homes.pathOf(home) ? HOME + home : null
+        },
+        openSeat: async ({ workspace, agent, title }) =>
+          (await book.createTerminal({ worktree: workspace, agent, title, select: false })).tab.parentTabId })
+    }
+    const made = createRoomService({ lib, db: file('rooms.sqlite'), roster: bots.roster, homes: bots.homes, seats,
+      emit: event => events.emit(event), clock: Date.now, ids: randomUUID })
+    await made.ready
+    // What a CLI said while the host was away, or said before the room had written it down.
+    await seats.replay?.().catch(error => console.error('murcott rooms: ' + String(error?.message ?? error)))
+    // The room service keeps the folder's id but leaves the folder to the host.
+    const forget = made.delete
+    made.delete = async id => {
+      const home = made.list().find(room => room.id === id)?.folderWorkspaceId
+      const done = await forget(id)
+      if (home) bots.homes.remove(home)
+      return done
+    }
+    rooms = made
+    // A bot's own chat: one session with a fixed id, spoken through a tab in the bot's folder that runs
+    // its CLI. The chat page reads that session; the terminal tab next to it is where the person acts.
+    const { createBotChats } = await import('../bots/chats.mjs')
+    const chats = createBotChats({ bots, book: tabs, driver: agents?.seats ?? null, rescan: () => agents?.refresh() })
+    const all = bots
+    let sessions = null
+    if (agents) {
+      // What each seat's CLI reported, told as the session the chat page and the room's member rows read.
+      // Nothing is sent to a model from here and nothing is answered for the person.
+      const { createSessions } = await import('../session/journal.mjs')
+      const { registerSessionRpc } = await import('../session/rpc.mjs')
+      const memberOf = id => {
+        for (const room of made.list()) {
+          const member = room.members.find(m => m.sessionId === id)
+          if (member) return { workspaceId: HOME + room.folderWorkspaceId, agent: all.list().find(b => b.id === member.botId)?.agent }
+        }
+        return null
+      }
+      sessions = createSessions({ db: file('session.sqlite'), driver: agents.seats,
+        seatOf: id => chats.seatOf(id) ?? seats.seatOf?.(id) ?? null,
+        sessionOf: id => chats.sessionOf(id) ?? seats.sessionOf?.(id) ?? null,
+        describeSession: id => {
+          const bot = all.list().find(b => b.chatSessionId === id)
+          return bot ? { workspaceId: HOME + bot.folderWorkspaceId, agent: bot.agent } : memberOf(id)
+        } })
+      registerSessionRpc(host, sessions)
+      chatting = true
+      // Which seat speaks for a session changes when a chat is opened or a member is started. What the
+      // old seat reported is written down first; what the new one reports is read once it is known.
+      const told = fn => async (...args) => {
+        sessions.sync()
+        try { return await fn(...args) } finally { sessions.sync() }
+      }
+      chats.open = told(chats.open)
+      if (seats !== noSeats) seats.ensure = told(seats.ensure)
+      sessions.sync()
+    }
+    registerBotsRpc(host, bots, { chats })
+    registerRoomRpc(host, rooms)
+    // In this order, and before the tabs and the seats they stand on (the closers run last to first).
+    closing.push(async () => {
+      try { sessions?.close(); await made.close(); await seats.close?.() } finally { all.close() }
+    })
+  }
+  // The page asks a host what it can do before it offers some things (a bot can only be made on a
+  // host that says it keeps bots). Only what is really here is named. A bot can be chatted with only
+  // where its CLI can be started and what that CLI reports can be read back, so the two the page asks
+  // for before it offers an agent for a new bot, and lists bots at the side, come with the terminal backend.
+  const capabilities = bots ? ['bots.create.v1', 'bots.groups.v1',
+    ...(chatting ? ['agent-session.structured.v1', 'bots.mobile.v1'] : [])] : []
+  return { events, terminals, terminalsUnavailable: unavailable, seats: agents?.seats ?? null, capabilities, async close() {
+    for (const f of closing.reverse()) {
+      try { await f() } catch (error) { console.error('murcott close: ' + String(error?.message ?? error)) }
+    }
+  } }
+}
+
+// Agents in panes need a real program in a real terminal, so they come with that backend only.
+async function realAgents(host, { stateDir, db, env, closing }) {
+  const { openAgents } = await import('../agent/service.mjs')
+  const { findAgents } = await import('../agent/cli.mjs')
+  const { registerAgentRpc } = await import('../agent/rpc.mjs')
+  const { open } = await import('../terminal/herdr.mjs')
+  let dir = stateDir && path.join(path.resolve(stateDir), 'agent')
+  if (!dir) {
+    dir = mkdtempSync(path.join(tmpdir(), 'murcott-agent-'))
+    // The host process also ends without closing anything (core/rpc/main.mjs).
+    const clean = () => rmSync(dir, { recursive: true, force: true })
+    process.once('exit', clean)
+    closing.push(() => { process.off('exit', clean); clean() })
+  }
+  const agents = openAgents({ dir, db, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }) })
+  closing.push(() => agents.close())
+  registerAgentRpc(host, agents)
+  return agents
+}
+
+// MURCOTT_TRACE=<file>: when each call to the terminal backend started, how long it took, how it ended.
+function traced(terminals, file) {
+  const t0 = Date.now(), note = row => appendFileSync(file, JSON.stringify({ ms: Date.now() - t0, ...row }) + '\n')
+  return Object.fromEntries(Object.entries(terminals).map(([name, fn]) => [name, async (...args) => {
+    const began = Date.now()
+    note({ call: name, args: JSON.stringify(args).slice(0, 300) })
+    try {
+      const result = await fn(...args)
+      note({ done: name, took: Date.now() - began, result: name === 'attach' ? 'stream' : JSON.stringify(result ?? null).slice(0, 200) })
+      return result
+    } catch (error) {
+      note({ failed: name, took: Date.now() - began, error: String(error?.message ?? error), kind: error?.kind ?? error?.code })
+      throw error
+    }
+  }]))
+}

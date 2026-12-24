@@ -1,0 +1,680 @@
+=== sort=manual projectOrder=manual pinnedInGroups=false ===
+visible: murcott::/w/feat-a murcott-ssh::/w/remote-x murcott::/w/feat-b api::/w/api-y lab::/w/gitlab-mr shared::/w/same shared::/w/same murcott::/murcott murcott::/w/Zeta murcott-ssh::/murcott-ssh api::/api murcott::/w/feat-c lab::/lab ext::/ext
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,lab::/w/gitlab-mr,murcott::/w/feat-c] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-b,lab::/w/gitlab-mr,shared::/w/same,murcott::/w/feat-c]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:5 ssh:gpu-vm:2 runtime:env-1:1} hostIds={local:[shared::/w/same,murcott::/murcott,lab::/lab,ext::/ext] ssh:gpu-vm:[murcott-ssh::/murcott-ssh] runtime:env-1:[api::/api]} ids=[shared::/w/same,murcott::/murcott,murcott-ssh::/murcott-ssh,api::/api,lab::/lab,ext::/ext]
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION workspace-status:in-review: -
+renderedKeys: 25
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |murcott::/w/feat-b |murcott::/w/feat-c |lab::/w/gitlab-mr ssh:gpu-vm|murcott-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same local|shared::/w/same |murcott::/murcott |murcott-ssh::/murcott-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote local|folder:fw-review runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=murcott::/w/feat-b#lineage:murcott::/w/feat-b 3=murcott::/w/feat-c 4=lab::/w/gitlab-mr 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=shared::/w/same@local 8=murcott::/murcott 9=murcott-ssh::/murcott-ssh
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=murcott::/w/feat-b 3=murcott::/w/feat-c 4=lab::/w/gitlab-mr 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=shared::/w/same@local 8=murcott::/murcott 9=murcott-ssh::/murcott-ssh
+cmd ids unmounted: murcott::/w/feat-a murcott::/w/feat-b murcott::/w/feat-c lab::/w/gitlab-mr murcott-ssh::/w/remote-x shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext folder:fw-notes folder:fw-remote folder:fw-review api::/w/api-y murcott::/w/Zeta
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: murcott::/w/feat-a murcott-ssh::/w/remote-x murcott::/w/feat-b api::/w/api-y lab::/w/gitlab-mr shared::/w/same shared::/w/same murcott::/murcott murcott::/w/Zeta murcott-ssh::/murcott-ssh api::/api murcott::/w/feat-c lab::/lab ext::/ext
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,lab::/w/gitlab-mr,murcott::/w/feat-c] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-b,lab::/w/gitlab-mr,shared::/w/same,murcott::/w/feat-c]
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:5 ssh:gpu-vm:2 runtime:env-1:1} hostIds={local:[shared::/w/same,murcott::/murcott,lab::/lab,ext::/ext] ssh:gpu-vm:[murcott-ssh::/murcott-ssh] runtime:env-1:[api::/api]} ids=[shared::/w/same,murcott::/murcott,murcott-ssh::/murcott-ssh,api::/api,lab::/lab,ext::/ext]
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-review: -
+renderedKeys: 17
+placeholders: -
+selectionOrder: local|shared::/w/same |murcott::/murcott |murcott-ssh::/murcott-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=shared::/w/same@local 2=murcott::/murcott 3=murcott-ssh::/murcott-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=api::/w/api-y@runtime:env-1
+cmd1-9 unmounted: 1=shared::/w/same@local 2=murcott::/murcott 3=murcott-ssh::/murcott-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=api::/w/api-y@runtime:env-1
+cmd ids unmounted: shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext folder:fw-notes folder:fw-remote api::/w/api-y murcott::/w/Zeta
+=== sort=manual projectOrder=manual pinnedInGroups=true ===
+visible: murcott::/w/feat-a murcott-ssh::/w/remote-x murcott::/w/feat-b api::/w/api-y lab::/w/gitlab-mr shared::/w/same shared::/w/same murcott::/murcott murcott::/w/Zeta murcott-ssh::/murcott-ssh api::/api murcott::/w/feat-c lab::/lab ext::/ext
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,lab::/w/gitlab-mr,murcott::/w/feat-c] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-b,lab::/w/gitlab-mr,shared::/w/same,murcott::/w/feat-c]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:8 ssh:gpu-vm:4 runtime:env-1:1} hostIds={local:[murcott::/w/feat-a,lab::/w/gitlab-mr,shared::/w/same,murcott::/murcott,murcott::/w/feat-c,lab::/lab,ext::/ext] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same,murcott-ssh::/murcott-ssh] runtime:env-1:[api::/api]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,lab::/w/gitlab-mr,shared::/w/same,shared::/w/same,murcott::/murcott,murcott-ssh::/murcott-ssh,api::/api,murcott::/w/feat-c,lab::/lab,ext::/ext]
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=natural owning=project:repo:lab parent=workspace-status:in-progress:|murcott::/w/feat-a
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+ITEM rowKey=workspace-status:in-review:|murcott::/w/feat-b depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 31
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |lab::/w/gitlab-mr ssh:gpu-vm|murcott-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same local|shared::/w/same |murcott::/murcott |murcott-ssh::/murcott-ssh runtime:env-1|api::/api |murcott::/w/feat-c |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |murcott::/w/feat-b local|folder:fw-review runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott-ssh::/w/remote-x@ssh:gpu-vm 4=shared::/w/same@ssh:gpu-vm 5=shared::/w/same@local 6=murcott::/murcott 7=murcott-ssh::/murcott-ssh 8=api::/api@runtime:env-1 9=murcott::/w/feat-c
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott-ssh::/w/remote-x@ssh:gpu-vm 4=shared::/w/same@ssh:gpu-vm 5=shared::/w/same@local 6=murcott::/murcott 7=murcott-ssh::/murcott-ssh 8=api::/api@runtime:env-1 9=murcott::/w/feat-c
+cmd ids unmounted: murcott::/w/feat-a lab::/w/gitlab-mr murcott-ssh::/w/remote-x shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api murcott::/w/feat-c lab::/lab ext::/ext folder:fw-notes folder:fw-remote murcott::/w/feat-b folder:fw-review api::/w/api-y murcott::/w/Zeta
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: murcott::/w/feat-a murcott-ssh::/w/remote-x murcott::/w/feat-b api::/w/api-y lab::/w/gitlab-mr shared::/w/same shared::/w/same murcott::/murcott murcott::/w/Zeta murcott-ssh::/murcott-ssh api::/api murcott::/w/feat-c lab::/lab ext::/ext
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,lab::/w/gitlab-mr,murcott::/w/feat-c] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-b,lab::/w/gitlab-mr,shared::/w/same,murcott::/w/feat-c]
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:8 ssh:gpu-vm:4 runtime:env-1:1} hostIds={local:[murcott::/w/feat-a,lab::/w/gitlab-mr,shared::/w/same,murcott::/murcott,murcott::/w/feat-c,lab::/lab,ext::/ext] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same,murcott-ssh::/murcott-ssh] runtime:env-1:[api::/api]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,lab::/w/gitlab-mr,shared::/w/same,shared::/w/same,murcott::/murcott,murcott-ssh::/murcott-ssh,api::/api,murcott::/w/feat-c,lab::/lab,ext::/ext]
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a lineageCollapsed=true hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-progress: workspace-status:in-progress:|murcott::/w/feat-a workspace-status:in-progress:|lab::/w/gitlab-mr workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x workspace-status:in-progress:ssh:gpu-vm|shared::/w/same workspace-status:in-progress:local|shared::/w/same workspace-status:in-progress:|murcott::/murcott workspace-status:in-progress:|murcott-ssh::/murcott-ssh workspace-status:in-progress:runtime:env-1|api::/api workspace-status:in-progress:|murcott::/w/feat-c workspace-status:in-progress:|lab::/lab workspace-status:in-progress:|ext::/ext
+SECTION workspace-status:in-review: workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 21
+placeholders: -
+selectionOrder: |murcott::/w/feat-a ssh:gpu-vm|murcott-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same local|shared::/w/same |murcott::/murcott |murcott-ssh::/murcott-ssh runtime:env-1|api::/api |murcott::/w/feat-c |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=murcott-ssh::/w/remote-x@ssh:gpu-vm 3=shared::/w/same@ssh:gpu-vm 4=shared::/w/same@local 5=murcott::/murcott 6=murcott-ssh::/murcott-ssh 7=api::/api@runtime:env-1 8=murcott::/w/feat-c 9=lab::/lab
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=murcott-ssh::/w/remote-x@ssh:gpu-vm 3=shared::/w/same@ssh:gpu-vm 4=shared::/w/same@local 5=murcott::/murcott 6=murcott-ssh::/murcott-ssh 7=api::/api@runtime:env-1 8=murcott::/w/feat-c 9=lab::/lab
+cmd ids unmounted: murcott::/w/feat-a murcott-ssh::/w/remote-x shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api murcott::/w/feat-c lab::/lab ext::/ext folder:fw-notes folder:fw-remote api::/w/api-y murcott::/w/Zeta
+=== sort=manual projectOrder=recent pinnedInGroups=false === same as sort=manual projectOrder=manual pinnedInGroups=false
+=== sort=manual projectOrder=recent pinnedInGroups=true === same as sort=manual projectOrder=manual pinnedInGroups=true
+=== sort=name projectOrder=manual pinnedInGroups=false ===
+visible: api::/w/api-y murcott::/w/feat-a murcott::/w/feat-b murcott::/w/feat-c lab::/w/gitlab-mr api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x shared::/w/same shared::/w/same murcott::/w/Zeta
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,murcott-ssh::/w/remote-x,shared::/w/same]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={runtime:env-1:1 local:5 ssh:gpu-vm:2} hostIds={runtime:env-1:[api::/api] local:[ext::/ext,lab::/lab,murcott::/murcott,shared::/w/same] ssh:gpu-vm:[murcott-ssh::/murcott-ssh]} ids=[api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,murcott::/murcott,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION workspace-status:in-review: -
+renderedKeys: 25
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |murcott::/w/feat-b |murcott::/w/feat-c |lab::/w/gitlab-mr ssh:gpu-vm|murcott-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh |murcott::/murcott local|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote local|folder:fw-review runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=murcott::/w/feat-b#lineage:murcott::/w/feat-b 3=murcott::/w/feat-c 4=lab::/w/gitlab-mr 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=api::/api@runtime:env-1 8=ext::/ext 9=lab::/lab
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=murcott::/w/feat-b 3=murcott::/w/feat-c 4=lab::/w/gitlab-mr 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=api::/api@runtime:env-1 8=ext::/ext 9=lab::/lab
+cmd ids unmounted: murcott::/w/feat-a murcott::/w/feat-b murcott::/w/feat-c lab::/w/gitlab-mr murcott-ssh::/w/remote-x shared::/w/same api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott folder:fw-notes folder:fw-remote folder:fw-review api::/w/api-y murcott::/w/Zeta
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: api::/w/api-y murcott::/w/feat-a murcott::/w/feat-b murcott::/w/feat-c lab::/w/gitlab-mr api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x shared::/w/same shared::/w/same murcott::/w/Zeta
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,murcott-ssh::/w/remote-x,shared::/w/same]
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={runtime:env-1:1 local:5 ssh:gpu-vm:2} hostIds={runtime:env-1:[api::/api] local:[ext::/ext,lab::/lab,murcott::/murcott,shared::/w/same] ssh:gpu-vm:[murcott-ssh::/murcott-ssh]} ids=[api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,murcott::/murcott,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-review: -
+renderedKeys: 17
+placeholders: -
+selectionOrder: runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh |murcott::/murcott local|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=api::/api@runtime:env-1 2=ext::/ext 3=lab::/lab 4=murcott-ssh::/murcott-ssh 5=murcott::/murcott 6=shared::/w/same@local 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=api::/w/api-y@runtime:env-1
+cmd1-9 unmounted: 1=api::/api@runtime:env-1 2=ext::/ext 3=lab::/lab 4=murcott-ssh::/murcott-ssh 5=murcott::/murcott 6=shared::/w/same@local 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=api::/w/api-y@runtime:env-1
+cmd ids unmounted: api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott shared::/w/same folder:fw-notes folder:fw-remote api::/w/api-y murcott::/w/Zeta
+=== sort=name projectOrder=manual pinnedInGroups=true ===
+visible: api::/w/api-y murcott::/w/feat-a murcott::/w/feat-b murcott::/w/feat-c lab::/w/gitlab-mr api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x shared::/w/same shared::/w/same murcott::/w/Zeta
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,murcott-ssh::/w/remote-x,shared::/w/same]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:8 runtime:env-1:1 ssh:gpu-vm:4} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-c,lab::/w/gitlab-mr,ext::/ext,lab::/lab,murcott::/murcott,shared::/w/same] runtime:env-1:[api::/api] ssh:gpu-vm:[murcott-ssh::/murcott-ssh,murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-c,lab::/w/gitlab-mr,api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,murcott::/murcott,murcott-ssh::/w/remote-x,shared::/w/same,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=natural owning=project:repo:lab parent=workspace-status:in-progress:|murcott::/w/feat-a
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+ITEM rowKey=workspace-status:in-review:|murcott::/w/feat-b depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 31
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |lab::/w/gitlab-mr |murcott::/w/feat-c runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh |murcott::/murcott ssh:gpu-vm|murcott-ssh::/w/remote-x local|shared::/w/same ssh:gpu-vm|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |murcott::/w/feat-b local|folder:fw-review runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott::/w/feat-c 4=api::/api@runtime:env-1 5=ext::/ext 6=lab::/lab 7=murcott-ssh::/murcott-ssh 8=murcott::/murcott 9=murcott-ssh::/w/remote-x@ssh:gpu-vm
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott::/w/feat-c 4=api::/api@runtime:env-1 5=ext::/ext 6=lab::/lab 7=murcott-ssh::/murcott-ssh 8=murcott::/murcott 9=murcott-ssh::/w/remote-x@ssh:gpu-vm
+cmd ids unmounted: murcott::/w/feat-a lab::/w/gitlab-mr murcott::/w/feat-c api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x shared::/w/same folder:fw-notes folder:fw-remote murcott::/w/feat-b folder:fw-review api::/w/api-y murcott::/w/Zeta
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: api::/w/api-y murcott::/w/feat-a murcott::/w/feat-b murcott::/w/feat-c lab::/w/gitlab-mr api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x shared::/w/same shared::/w/same murcott::/w/Zeta
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,murcott-ssh::/w/remote-x,shared::/w/same]
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:8 runtime:env-1:1 ssh:gpu-vm:4} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-c,lab::/w/gitlab-mr,ext::/ext,lab::/lab,murcott::/murcott,shared::/w/same] runtime:env-1:[api::/api] ssh:gpu-vm:[murcott-ssh::/murcott-ssh,murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-c,lab::/w/gitlab-mr,api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,murcott::/murcott,murcott-ssh::/w/remote-x,shared::/w/same,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a lineageCollapsed=true hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-progress: workspace-status:in-progress:|murcott::/w/feat-a workspace-status:in-progress:|lab::/w/gitlab-mr workspace-status:in-progress:|murcott::/w/feat-c workspace-status:in-progress:runtime:env-1|api::/api workspace-status:in-progress:|ext::/ext workspace-status:in-progress:|lab::/lab workspace-status:in-progress:|murcott-ssh::/murcott-ssh workspace-status:in-progress:|murcott::/murcott workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x workspace-status:in-progress:local|shared::/w/same workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-review: workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 21
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |murcott::/w/feat-c runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh |murcott::/murcott ssh:gpu-vm|murcott-ssh::/w/remote-x local|shared::/w/same ssh:gpu-vm|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=murcott::/w/feat-c 3=api::/api@runtime:env-1 4=ext::/ext 5=lab::/lab 6=murcott-ssh::/murcott-ssh 7=murcott::/murcott 8=murcott-ssh::/w/remote-x@ssh:gpu-vm 9=shared::/w/same@local
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=murcott::/w/feat-c 3=api::/api@runtime:env-1 4=ext::/ext 5=lab::/lab 6=murcott-ssh::/murcott-ssh 7=murcott::/murcott 8=murcott-ssh::/w/remote-x@ssh:gpu-vm 9=shared::/w/same@local
+cmd ids unmounted: murcott::/w/feat-a murcott::/w/feat-c api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x shared::/w/same folder:fw-notes folder:fw-remote api::/w/api-y murcott::/w/Zeta
+=== sort=name projectOrder=recent pinnedInGroups=false === same as sort=name projectOrder=manual pinnedInGroups=false
+=== sort=name projectOrder=recent pinnedInGroups=true === same as sort=name projectOrder=manual pinnedInGroups=true
+=== sort=recent projectOrder=manual pinnedInGroups=false ===
+visible: murcott::/w/Zeta murcott::/w/feat-a api::/w/api-y murcott::/w/feat-b murcott::/murcott murcott::/w/feat-c lab::/w/gitlab-mr api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott-ssh::/w/remote-x shared::/w/same shared::/w/same
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,murcott-ssh::/w/remote-x,shared::/w/same]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:5 runtime:env-1:1 ssh:gpu-vm:2} hostIds={local:[murcott::/murcott,ext::/ext,lab::/lab,shared::/w/same] runtime:env-1:[api::/api] ssh:gpu-vm:[murcott-ssh::/murcott-ssh]} ids=[murcott::/murcott,api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={local:1 runtime:env-1:1} hostIds={local:[murcott::/w/Zeta] runtime:env-1:[api::/w/api-y]} ids=[murcott::/w/Zeta,api::/w/api-y]
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 lastChild=true children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+SECTION workspace-status:in-review: -
+renderedKeys: 25
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |murcott::/w/feat-b |murcott::/w/feat-c |lab::/w/gitlab-mr ssh:gpu-vm|murcott-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same |murcott::/murcott runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh local|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote local|folder:fw-review |murcott::/w/Zeta runtime:env-1|api::/w/api-y
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=murcott::/w/feat-b#lineage:murcott::/w/feat-b 3=murcott::/w/feat-c 4=lab::/w/gitlab-mr 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=murcott::/murcott 8=api::/api@runtime:env-1 9=ext::/ext
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=murcott::/w/feat-b 3=murcott::/w/feat-c 4=lab::/w/gitlab-mr 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=murcott::/murcott 8=api::/api@runtime:env-1 9=ext::/ext
+cmd ids unmounted: murcott::/w/feat-a murcott::/w/feat-b murcott::/w/feat-c lab::/w/gitlab-mr murcott-ssh::/w/remote-x shared::/w/same murcott::/murcott api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh folder:fw-notes folder:fw-remote folder:fw-review murcott::/w/Zeta api::/w/api-y
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: murcott::/w/Zeta murcott::/w/feat-a api::/w/api-y murcott::/w/feat-b murcott::/murcott murcott::/w/feat-c lab::/w/gitlab-mr api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott-ssh::/w/remote-x shared::/w/same shared::/w/same
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,murcott-ssh::/w/remote-x,shared::/w/same]
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:5 runtime:env-1:1 ssh:gpu-vm:2} hostIds={local:[murcott::/murcott,ext::/ext,lab::/lab,shared::/w/same] runtime:env-1:[api::/api] ssh:gpu-vm:[murcott-ssh::/murcott-ssh]} ids=[murcott::/murcott,api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={local:1 runtime:env-1:1} hostIds={local:[murcott::/w/Zeta] runtime:env-1:[api::/w/api-y]} ids=[murcott::/w/Zeta,api::/w/api-y]
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 lastChild=true children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-review: -
+renderedKeys: 17
+placeholders: -
+selectionOrder: |murcott::/murcott runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh local|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |murcott::/w/Zeta runtime:env-1|api::/w/api-y
+cmd1-9 mounted: 1=murcott::/murcott 2=api::/api@runtime:env-1 3=ext::/ext 4=lab::/lab 5=murcott-ssh::/murcott-ssh 6=shared::/w/same@local 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=murcott::/w/Zeta
+cmd1-9 unmounted: 1=murcott::/murcott 2=api::/api@runtime:env-1 3=ext::/ext 4=lab::/lab 5=murcott-ssh::/murcott-ssh 6=shared::/w/same@local 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=murcott::/w/Zeta
+cmd ids unmounted: murcott::/murcott api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh shared::/w/same folder:fw-notes folder:fw-remote murcott::/w/Zeta api::/w/api-y
+=== sort=recent projectOrder=manual pinnedInGroups=true ===
+visible: murcott::/w/Zeta murcott::/w/feat-a api::/w/api-y murcott::/w/feat-b murcott::/murcott murcott::/w/feat-c lab::/w/gitlab-mr api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott-ssh::/w/remote-x shared::/w/same shared::/w/same
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,murcott-ssh::/w/remote-x,shared::/w/same]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:8 runtime:env-1:1 ssh:gpu-vm:4} hostIds={local:[murcott::/w/feat-a,murcott::/murcott,murcott::/w/feat-c,lab::/w/gitlab-mr,ext::/ext,lab::/lab,shared::/w/same] runtime:env-1:[api::/api] ssh:gpu-vm:[murcott-ssh::/murcott-ssh,murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/murcott,murcott::/w/feat-c,lab::/w/gitlab-mr,api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,murcott-ssh::/w/remote-x,shared::/w/same,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=natural owning=project:repo:lab parent=workspace-status:in-progress:|murcott::/w/feat-a
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+ITEM rowKey=workspace-status:in-review:|murcott::/w/feat-b depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={local:1 runtime:env-1:1} hostIds={local:[murcott::/w/Zeta] runtime:env-1:[api::/w/api-y]} ids=[murcott::/w/Zeta,api::/w/api-y]
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 lastChild=true children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 31
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |lab::/w/gitlab-mr |murcott::/murcott |murcott::/w/feat-c runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh ssh:gpu-vm|murcott-ssh::/w/remote-x local|shared::/w/same ssh:gpu-vm|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |murcott::/w/feat-b local|folder:fw-review |murcott::/w/Zeta runtime:env-1|api::/w/api-y
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott::/murcott 4=murcott::/w/feat-c 5=api::/api@runtime:env-1 6=ext::/ext 7=lab::/lab 8=murcott-ssh::/murcott-ssh 9=murcott-ssh::/w/remote-x@ssh:gpu-vm
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott::/murcott 4=murcott::/w/feat-c 5=api::/api@runtime:env-1 6=ext::/ext 7=lab::/lab 8=murcott-ssh::/murcott-ssh 9=murcott-ssh::/w/remote-x@ssh:gpu-vm
+cmd ids unmounted: murcott::/w/feat-a lab::/w/gitlab-mr murcott::/murcott murcott::/w/feat-c api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott-ssh::/w/remote-x shared::/w/same folder:fw-notes folder:fw-remote murcott::/w/feat-b folder:fw-review murcott::/w/Zeta api::/w/api-y
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: murcott::/w/Zeta murcott::/w/feat-a api::/w/api-y murcott::/w/feat-b murcott::/murcott murcott::/w/feat-c lab::/w/gitlab-mr api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott-ssh::/w/remote-x shared::/w/same shared::/w/same
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,murcott-ssh::/w/remote-x,shared::/w/same]
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:8 runtime:env-1:1 ssh:gpu-vm:4} hostIds={local:[murcott::/w/feat-a,murcott::/murcott,murcott::/w/feat-c,lab::/w/gitlab-mr,ext::/ext,lab::/lab,shared::/w/same] runtime:env-1:[api::/api] ssh:gpu-vm:[murcott-ssh::/murcott-ssh,murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott::/murcott,murcott::/w/feat-c,lab::/w/gitlab-mr,api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,murcott-ssh::/w/remote-x,shared::/w/same,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a lineageCollapsed=true hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={local:1 runtime:env-1:1} hostIds={local:[murcott::/w/Zeta] runtime:env-1:[api::/w/api-y]} ids=[murcott::/w/Zeta,api::/w/api-y]
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 lastChild=true children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-progress: workspace-status:in-progress:|murcott::/w/feat-a workspace-status:in-progress:|lab::/w/gitlab-mr workspace-status:in-progress:|murcott::/murcott workspace-status:in-progress:|murcott::/w/feat-c workspace-status:in-progress:runtime:env-1|api::/api workspace-status:in-progress:|ext::/ext workspace-status:in-progress:|lab::/lab workspace-status:in-progress:|murcott-ssh::/murcott-ssh workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x workspace-status:in-progress:local|shared::/w/same workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-review: workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 21
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |murcott::/murcott |murcott::/w/feat-c runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh ssh:gpu-vm|murcott-ssh::/w/remote-x local|shared::/w/same ssh:gpu-vm|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |murcott::/w/Zeta runtime:env-1|api::/w/api-y
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=murcott::/murcott 3=murcott::/w/feat-c 4=api::/api@runtime:env-1 5=ext::/ext 6=lab::/lab 7=murcott-ssh::/murcott-ssh 8=murcott-ssh::/w/remote-x@ssh:gpu-vm 9=shared::/w/same@local
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=murcott::/murcott 3=murcott::/w/feat-c 4=api::/api@runtime:env-1 5=ext::/ext 6=lab::/lab 7=murcott-ssh::/murcott-ssh 8=murcott-ssh::/w/remote-x@ssh:gpu-vm 9=shared::/w/same@local
+cmd ids unmounted: murcott::/w/feat-a murcott::/murcott murcott::/w/feat-c api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott-ssh::/w/remote-x shared::/w/same folder:fw-notes folder:fw-remote murcott::/w/Zeta api::/w/api-y
+=== sort=recent projectOrder=recent pinnedInGroups=false === same as sort=recent projectOrder=manual pinnedInGroups=false
+=== sort=recent projectOrder=recent pinnedInGroups=true === same as sort=recent projectOrder=manual pinnedInGroups=true
+=== sort=smart projectOrder=manual pinnedInGroups=false ===
+visible: murcott::/w/feat-a murcott-ssh::/w/remote-x murcott::/w/feat-b api::/w/api-y murcott::/w/feat-c lab::/w/gitlab-mr murcott::/w/Zeta shared::/w/same shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,shared::/w/same]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:5 ssh:gpu-vm:2 runtime:env-1:1} hostIds={local:[shared::/w/same,murcott::/murcott,lab::/lab,ext::/ext] ssh:gpu-vm:[murcott-ssh::/murcott-ssh] runtime:env-1:[api::/api]} ids=[shared::/w/same,murcott::/murcott,murcott-ssh::/murcott-ssh,api::/api,lab::/lab,ext::/ext]
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION workspace-status:in-review: -
+renderedKeys: 25
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |murcott::/w/feat-b |murcott::/w/feat-c |lab::/w/gitlab-mr ssh:gpu-vm|murcott-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same local|shared::/w/same |murcott::/murcott |murcott-ssh::/murcott-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote local|folder:fw-review runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=murcott::/w/feat-b#lineage:murcott::/w/feat-b 3=murcott::/w/feat-c 4=lab::/w/gitlab-mr 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=shared::/w/same@local 8=murcott::/murcott 9=murcott-ssh::/murcott-ssh
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=murcott::/w/feat-b 3=murcott::/w/feat-c 4=lab::/w/gitlab-mr 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=shared::/w/same@local 8=murcott::/murcott 9=murcott-ssh::/murcott-ssh
+cmd ids unmounted: murcott::/w/feat-a murcott::/w/feat-b murcott::/w/feat-c lab::/w/gitlab-mr murcott-ssh::/w/remote-x shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext folder:fw-notes folder:fw-remote folder:fw-review api::/w/api-y murcott::/w/Zeta
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: murcott::/w/feat-a murcott-ssh::/w/remote-x murcott::/w/feat-b api::/w/api-y murcott::/w/feat-c lab::/w/gitlab-mr murcott::/w/Zeta shared::/w/same shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,shared::/w/same]
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:5 ssh:gpu-vm:2 runtime:env-1:1} hostIds={local:[shared::/w/same,murcott::/murcott,lab::/lab,ext::/ext] ssh:gpu-vm:[murcott-ssh::/murcott-ssh] runtime:env-1:[api::/api]} ids=[shared::/w/same,murcott::/murcott,murcott-ssh::/murcott-ssh,api::/api,lab::/lab,ext::/ext]
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-review: -
+renderedKeys: 17
+placeholders: -
+selectionOrder: local|shared::/w/same |murcott::/murcott |murcott-ssh::/murcott-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=shared::/w/same@local 2=murcott::/murcott 3=murcott-ssh::/murcott-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=api::/w/api-y@runtime:env-1
+cmd1-9 unmounted: 1=shared::/w/same@local 2=murcott::/murcott 3=murcott-ssh::/murcott-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=api::/w/api-y@runtime:env-1
+cmd ids unmounted: shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext folder:fw-notes folder:fw-remote api::/w/api-y murcott::/w/Zeta
+=== sort=smart projectOrder=manual pinnedInGroups=true ===
+visible: murcott::/w/feat-a murcott-ssh::/w/remote-x murcott::/w/feat-b api::/w/api-y murcott::/w/feat-c lab::/w/gitlab-mr murcott::/w/Zeta shared::/w/same shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,shared::/w/same]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:8 ssh:gpu-vm:4 runtime:env-1:1} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-c,lab::/w/gitlab-mr,shared::/w/same,murcott::/murcott,lab::/lab,ext::/ext] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same,murcott-ssh::/murcott-ssh] runtime:env-1:[api::/api]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-c,lab::/w/gitlab-mr,shared::/w/same,shared::/w/same,murcott::/murcott,murcott-ssh::/murcott-ssh,api::/api,lab::/lab,ext::/ext]
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=natural owning=project:repo:lab parent=workspace-status:in-progress:|murcott::/w/feat-a
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+ITEM rowKey=workspace-status:in-review:|murcott::/w/feat-b depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 31
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |lab::/w/gitlab-mr ssh:gpu-vm|murcott-ssh::/w/remote-x |murcott::/w/feat-c ssh:gpu-vm|shared::/w/same local|shared::/w/same |murcott::/murcott |murcott-ssh::/murcott-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |murcott::/w/feat-b local|folder:fw-review runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott-ssh::/w/remote-x@ssh:gpu-vm 4=murcott::/w/feat-c 5=shared::/w/same@ssh:gpu-vm 6=shared::/w/same@local 7=murcott::/murcott 8=murcott-ssh::/murcott-ssh 9=api::/api@runtime:env-1
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott-ssh::/w/remote-x@ssh:gpu-vm 4=murcott::/w/feat-c 5=shared::/w/same@ssh:gpu-vm 6=shared::/w/same@local 7=murcott::/murcott 8=murcott-ssh::/murcott-ssh 9=api::/api@runtime:env-1
+cmd ids unmounted: murcott::/w/feat-a lab::/w/gitlab-mr murcott-ssh::/w/remote-x murcott::/w/feat-c shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext folder:fw-notes folder:fw-remote murcott::/w/feat-b folder:fw-review api::/w/api-y murcott::/w/Zeta
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: murcott::/w/feat-a murcott-ssh::/w/remote-x murcott::/w/feat-b api::/w/api-y murcott::/w/feat-c lab::/w/gitlab-mr murcott::/w/Zeta shared::/w/same shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-b,murcott::/w/feat-c,lab::/w/gitlab-mr,shared::/w/same]
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={local:8 ssh:gpu-vm:4 runtime:env-1:1} hostIds={local:[murcott::/w/feat-a,murcott::/w/feat-c,lab::/w/gitlab-mr,shared::/w/same,murcott::/murcott,lab::/lab,ext::/ext] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same,murcott-ssh::/murcott-ssh] runtime:env-1:[api::/api]} ids=[murcott::/w/feat-a,murcott-ssh::/w/remote-x,murcott::/w/feat-c,lab::/w/gitlab-mr,shared::/w/same,shared::/w/same,murcott::/murcott,murcott-ssh::/murcott-ssh,api::/api,lab::/lab,ext::/ext]
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a lineageCollapsed=true hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:|lab::/w/gitlab-mr pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-progress: workspace-status:in-progress:|murcott::/w/feat-a workspace-status:in-progress:|lab::/w/gitlab-mr workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x workspace-status:in-progress:|murcott::/w/feat-c workspace-status:in-progress:ssh:gpu-vm|shared::/w/same workspace-status:in-progress:local|shared::/w/same workspace-status:in-progress:|murcott::/murcott workspace-status:in-progress:|murcott-ssh::/murcott-ssh workspace-status:in-progress:runtime:env-1|api::/api workspace-status:in-progress:|lab::/lab workspace-status:in-progress:|ext::/ext
+SECTION workspace-status:in-review: workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 21
+placeholders: -
+selectionOrder: |murcott::/w/feat-a ssh:gpu-vm|murcott-ssh::/w/remote-x |murcott::/w/feat-c ssh:gpu-vm|shared::/w/same local|shared::/w/same |murcott::/murcott |murcott-ssh::/murcott-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=murcott-ssh::/w/remote-x@ssh:gpu-vm 3=murcott::/w/feat-c 4=shared::/w/same@ssh:gpu-vm 5=shared::/w/same@local 6=murcott::/murcott 7=murcott-ssh::/murcott-ssh 8=api::/api@runtime:env-1 9=lab::/lab
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=murcott-ssh::/w/remote-x@ssh:gpu-vm 3=murcott::/w/feat-c 4=shared::/w/same@ssh:gpu-vm 5=shared::/w/same@local 6=murcott::/murcott 7=murcott-ssh::/murcott-ssh 8=api::/api@runtime:env-1 9=lab::/lab
+cmd ids unmounted: murcott::/w/feat-a murcott-ssh::/w/remote-x murcott::/w/feat-c shared::/w/same murcott::/murcott murcott-ssh::/murcott-ssh api::/api lab::/lab ext::/ext folder:fw-notes folder:fw-remote api::/w/api-y murcott::/w/Zeta
+=== sort=smart projectOrder=recent pinnedInGroups=false === same as sort=smart projectOrder=manual pinnedInGroups=false
+=== sort=smart projectOrder=recent pinnedInGroups=true === same as sort=smart projectOrder=manual pinnedInGroups=true
+=== sort=repo projectOrder=manual pinnedInGroups=false ===
+visible: api::/w/api-y api::/api ext::/ext murcott::/w/feat-a lab::/w/gitlab-mr lab::/lab murcott::/w/feat-b murcott::/w/feat-c murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x murcott::/w/Zeta shared::/w/same shared::/w/same
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,lab::/w/gitlab-mr,murcott::/w/feat-b,murcott::/w/feat-c] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,lab::/w/gitlab-mr,murcott::/w/feat-b,murcott::/w/feat-c,murcott-ssh::/w/remote-x,shared::/w/same]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 lastChild=true children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={runtime:env-1:1 local:5 ssh:gpu-vm:2} hostIds={runtime:env-1:[api::/api] local:[ext::/ext,lab::/lab,murcott::/murcott,shared::/w/same] ssh:gpu-vm:[murcott-ssh::/murcott-ssh]} ids=[api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,murcott::/murcott,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION workspace-status:in-review: -
+renderedKeys: 25
+placeholders: -
+selectionOrder: |murcott::/w/feat-a |lab::/w/gitlab-mr |murcott::/w/feat-b |murcott::/w/feat-c ssh:gpu-vm|murcott-ssh::/w/remote-x ssh:gpu-vm|shared::/w/same runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh |murcott::/murcott local|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote local|folder:fw-review runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=murcott::/w/feat-a#lineage:murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott::/w/feat-b#lineage:murcott::/w/feat-b 4=murcott::/w/feat-c 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=api::/api@runtime:env-1 8=ext::/ext 9=lab::/lab
+cmd1-9 unmounted: 1=murcott::/w/feat-a 2=lab::/w/gitlab-mr 3=murcott::/w/feat-b 4=murcott::/w/feat-c 5=murcott-ssh::/w/remote-x@ssh:gpu-vm 6=shared::/w/same@ssh:gpu-vm 7=api::/api@runtime:env-1 8=ext::/ext 9=lab::/lab
+cmd ids unmounted: murcott::/w/feat-a lab::/w/gitlab-mr murcott::/w/feat-b murcott::/w/feat-c murcott-ssh::/w/remote-x shared::/w/same api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott folder:fw-notes folder:fw-remote folder:fw-review api::/w/api-y murcott::/w/Zeta
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: api::/w/api-y api::/api ext::/ext murcott::/w/feat-a lab::/w/gitlab-mr lab::/lab murcott::/w/feat-b murcott::/w/feat-c murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x murcott::/w/Zeta shared::/w/same shared::/w/same
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,lab::/w/gitlab-mr,murcott::/w/feat-b,murcott::/w/feat-c] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,lab::/w/gitlab-mr,murcott::/w/feat-b,murcott::/w/feat-c,murcott-ssh::/w/remote-x,shared::/w/same]
+HEADER key=workspace-status:in-progress label="In progress" count=8 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={runtime:env-1:1 local:5 ssh:gpu-vm:2} hostIds={runtime:env-1:[api::/api] local:[ext::/ext,lab::/lab,murcott::/murcott,shared::/w/same] ssh:gpu-vm:[murcott-ssh::/murcott-ssh]} ids=[api::/api,ext::/ext,lab::/lab,murcott-ssh::/murcott-ssh,murcott::/murcott,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=1 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|lab::/w/gitlab-mr pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-review: -
+renderedKeys: 17
+placeholders: -
+selectionOrder: runtime:env-1|api::/api |ext::/ext |lab::/lab |murcott-ssh::/murcott-ssh |murcott::/murcott local|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=api::/api@runtime:env-1 2=ext::/ext 3=lab::/lab 4=murcott-ssh::/murcott-ssh 5=murcott::/murcott 6=shared::/w/same@local 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=api::/w/api-y@runtime:env-1
+cmd1-9 unmounted: 1=api::/api@runtime:env-1 2=ext::/ext 3=lab::/lab 4=murcott-ssh::/murcott-ssh 5=murcott::/murcott 6=shared::/w/same@local 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=api::/w/api-y@runtime:env-1
+cmd ids unmounted: api::/api ext::/ext lab::/lab murcott-ssh::/murcott-ssh murcott::/murcott shared::/w/same folder:fw-notes folder:fw-remote api::/w/api-y murcott::/w/Zeta
+=== sort=repo projectOrder=manual pinnedInGroups=true ===
+visible: api::/w/api-y api::/api ext::/ext murcott::/w/feat-a lab::/w/gitlab-mr lab::/lab murcott::/w/feat-b murcott::/w/feat-c murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x murcott::/w/Zeta shared::/w/same shared::/w/same
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,lab::/w/gitlab-mr,murcott::/w/feat-b,murcott::/w/feat-c] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,lab::/w/gitlab-mr,murcott::/w/feat-b,murcott::/w/feat-c,murcott-ssh::/w/remote-x,shared::/w/same]
+ITEM rowKey=pinned:|murcott::/w/feat-a depth=0 groupDepth=0 children=2 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:|lab::/w/gitlab-mr depth=1 groupDepth=0 children=0 hostLabel="Local Linux" showProject=true placement=pinned owning=project:repo:lab parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-b depth=1 groupDepth=0 lastChild=true children=1 lineageKey=lineage:murcott::/w/feat-b hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-a
+ITEM rowKey=pinned:|murcott::/w/feat-c depth=2 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=pinned owning=project:p-murcott parent=pinned:|murcott::/w/feat-b
+ITEM rowKey=pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=pinned owning=project:p-murcott
+ITEM rowKey=pinned:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=pinned owning=project:repo:shared
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={runtime:env-1:1 local:8 ssh:gpu-vm:4} hostIds={runtime:env-1:[api::/api] local:[ext::/ext,murcott::/w/feat-a,lab::/w/gitlab-mr,lab::/lab,murcott::/w/feat-c,murcott::/murcott,shared::/w/same] ssh:gpu-vm:[murcott-ssh::/murcott-ssh,murcott-ssh::/w/remote-x,shared::/w/same]} ids=[api::/api,ext::/ext,murcott::/w/feat-a,lab::/w/gitlab-mr,lab::/lab,murcott::/w/feat-c,murcott-ssh::/murcott-ssh,murcott::/murcott,murcott-ssh::/w/remote-x,shared::/w/same,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|lab::/w/gitlab-mr depth=1 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" showProject=true placement=natural owning=project:repo:lab parent=workspace-status:in-progress:|murcott::/w/feat-a
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+ITEM rowKey=workspace-status:in-review:|murcott::/w/feat-b depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 31
+placeholders: -
+selectionOrder: runtime:env-1|api::/api |ext::/ext |murcott::/w/feat-a |lab::/w/gitlab-mr |lab::/lab |murcott::/w/feat-c |murcott-ssh::/murcott-ssh |murcott::/murcott ssh:gpu-vm|murcott-ssh::/w/remote-x local|shared::/w/same ssh:gpu-vm|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote |murcott::/w/feat-b local|folder:fw-review runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=api::/api@runtime:env-1 2=ext::/ext 3=murcott::/w/feat-a#lineage:murcott::/w/feat-a 4=lab::/w/gitlab-mr 5=lab::/lab 6=murcott::/w/feat-c 7=murcott-ssh::/murcott-ssh 8=murcott::/murcott 9=murcott-ssh::/w/remote-x@ssh:gpu-vm
+cmd1-9 unmounted: 1=api::/api@runtime:env-1 2=ext::/ext 3=murcott::/w/feat-a 4=lab::/w/gitlab-mr 5=lab::/lab 6=murcott::/w/feat-c 7=murcott-ssh::/murcott-ssh 8=murcott::/murcott 9=murcott-ssh::/w/remote-x@ssh:gpu-vm
+cmd ids unmounted: api::/api ext::/ext murcott::/w/feat-a lab::/w/gitlab-mr lab::/lab murcott::/w/feat-c murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x shared::/w/same folder:fw-notes folder:fw-remote murcott::/w/feat-b folder:fw-review api::/w/api-y murcott::/w/Zeta
+-- collapsed: pinned workspace-status:in-review lineage:murcott::/w/feat-a --
+visible: api::/w/api-y api::/api ext::/ext murcott::/w/feat-a lab::/w/gitlab-mr lab::/lab murcott::/w/feat-b murcott::/w/feat-c murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x murcott::/w/Zeta shared::/w/same shared::/w/same
+PENDING key=pending:creation-1 creation=creation-1 repo=api
+HEADER key=pinned label="Pinned" count=6 tone="text-foreground" icon=Pin hostCounts={local:4 ssh:gpu-vm:2} hostIds={local:[murcott::/w/feat-a,lab::/w/gitlab-mr,murcott::/w/feat-b,murcott::/w/feat-c] ssh:gpu-vm:[murcott-ssh::/w/remote-x,shared::/w/same]} ids=[murcott::/w/feat-a,lab::/w/gitlab-mr,murcott::/w/feat-b,murcott::/w/feat-c,murcott-ssh::/w/remote-x,shared::/w/same]
+HEADER key=workspace-status:in-progress label="In progress" count=13 tone="text-[#d4a300]" icon=ConductorProgressIcon hostCounts={runtime:env-1:1 local:8 ssh:gpu-vm:4} hostIds={runtime:env-1:[api::/api] local:[ext::/ext,murcott::/w/feat-a,lab::/w/gitlab-mr,lab::/lab,murcott::/w/feat-c,murcott::/murcott,shared::/w/same] ssh:gpu-vm:[murcott-ssh::/murcott-ssh,murcott-ssh::/w/remote-x,shared::/w/same]} ids=[api::/api,ext::/ext,murcott::/w/feat-a,lab::/w/gitlab-mr,lab::/lab,murcott::/w/feat-c,murcott-ssh::/murcott-ssh,murcott::/murcott,murcott-ssh::/w/remote-x,shared::/w/same,shared::/w/same]
+ITEM rowKey=workspace-status:in-progress:runtime:env-1|api::/api depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:ext
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-a depth=0 groupDepth=0 children=1 lineageKey=lineage:murcott::/w/feat-a lineageCollapsed=true hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|lab::/lab depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:lab
+ITEM rowKey=workspace-status:in-progress:|murcott::/w/feat-c depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott-ssh::/murcott-ssh depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:|murcott::/murcott depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x depth=0 groupDepth=0 children=0 hostLabel="GPU VM" placement=natural owning=project:p-murcott
+ITEM rowKey=workspace-status:in-progress:local|shared::/w/same depth=0 groupDepth=0 children=0 hostLabel="Local Linux" placement=natural owning=project:repo:shared
+ITEM rowKey=workspace-status:in-progress:ssh:gpu-vm|shared::/w/same depth=0 groupDepth=0 lastChild=true children=0 hostLabel="GPU VM" placement=natural owning=project:repo:shared
+FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
+FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+HEADER key=workspace-status:in-review label="In review" count=2 tone="text-[#16a34a]" icon=ConductorReviewIcon hostCounts={local:2} hostIds={local:[murcott::/w/feat-b]} ids=[murcott::/w/feat-b]
+HEADER key=workspace-status:completed label="Done" count=2 tone="text-[#c7a594]" icon=ConductorDoneIcon hostCounts={runtime:env-1:1 local:1} hostIds={runtime:env-1:[api::/w/api-y] local:[murcott::/w/Zeta]} ids=[api::/w/api-y,murcott::/w/Zeta]
+ITEM rowKey=workspace-status:completed:runtime:env-1|api::/w/api-y depth=0 groupDepth=0 children=0 hostLabel="env-1" placement=natural owning=project:repo:api
+ITEM rowKey=workspace-status:completed:|murcott::/w/Zeta depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-murcott
+SECTION pinned: pinned:|murcott::/w/feat-a pinned:|lab::/w/gitlab-mr pinned:|murcott::/w/feat-b pinned:|murcott::/w/feat-c pinned:ssh:gpu-vm|murcott-ssh::/w/remote-x pinned:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-progress: workspace-status:in-progress:runtime:env-1|api::/api workspace-status:in-progress:|ext::/ext workspace-status:in-progress:|murcott::/w/feat-a workspace-status:in-progress:|lab::/w/gitlab-mr workspace-status:in-progress:|lab::/lab workspace-status:in-progress:|murcott::/w/feat-c workspace-status:in-progress:|murcott-ssh::/murcott-ssh workspace-status:in-progress:|murcott::/murcott workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x workspace-status:in-progress:local|shared::/w/same workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+SECTION workspace-status:in-review: workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-a -> workspace-status:in-progress:|murcott::/w/feat-a
+PREFERRED |lab::/w/gitlab-mr -> workspace-status:in-progress:|lab::/w/gitlab-mr
+PREFERRED |murcott::/w/feat-b -> workspace-status:in-review:|murcott::/w/feat-b
+PREFERRED |murcott::/w/feat-c -> workspace-status:in-progress:|murcott::/w/feat-c
+PREFERRED ssh:gpu-vm|murcott-ssh::/w/remote-x -> workspace-status:in-progress:ssh:gpu-vm|murcott-ssh::/w/remote-x
+PREFERRED ssh:gpu-vm|shared::/w/same -> workspace-status:in-progress:ssh:gpu-vm|shared::/w/same
+renderedKeys: 21
+placeholders: -
+selectionOrder: runtime:env-1|api::/api |ext::/ext |murcott::/w/feat-a |lab::/lab |murcott::/w/feat-c |murcott-ssh::/murcott-ssh |murcott::/murcott ssh:gpu-vm|murcott-ssh::/w/remote-x local|shared::/w/same ssh:gpu-vm|shared::/w/same local|folder:fw-notes ssh:gpu-vm|folder:fw-remote runtime:env-1|api::/w/api-y |murcott::/w/Zeta
+cmd1-9 mounted: 1=api::/api@runtime:env-1 2=ext::/ext 3=murcott::/w/feat-a#lineage:murcott::/w/feat-a 4=lab::/lab 5=murcott::/w/feat-c 6=murcott-ssh::/murcott-ssh 7=murcott::/murcott 8=murcott-ssh::/w/remote-x@ssh:gpu-vm 9=shared::/w/same@local
+cmd1-9 unmounted: 1=api::/api@runtime:env-1 2=ext::/ext 3=murcott::/w/feat-a 4=lab::/lab 5=murcott::/w/feat-c 6=murcott-ssh::/murcott-ssh 7=murcott::/murcott 8=murcott-ssh::/w/remote-x@ssh:gpu-vm 9=shared::/w/same@local
+cmd ids unmounted: api::/api ext::/ext murcott::/w/feat-a lab::/lab murcott::/w/feat-c murcott-ssh::/murcott-ssh murcott::/murcott murcott-ssh::/w/remote-x shared::/w/same folder:fw-notes folder:fw-remote api::/w/api-y murcott::/w/Zeta
+=== sort=repo projectOrder=recent pinnedInGroups=false === same as sort=repo projectOrder=manual pinnedInGroups=false
+=== sort=repo projectOrder=recent pinnedInGroups=true === same as sort=repo projectOrder=manual pinnedInGroups=true

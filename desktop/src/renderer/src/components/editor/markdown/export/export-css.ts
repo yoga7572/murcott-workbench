@@ -1,0 +1,163 @@
+// Export needs paper layouts without sticky chrome or hover affordances; keep it independent of live app styles.
+export const EXPORT_CSS = `
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #ffffff;
+  color: #1f2328;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial,
+    sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.murcott-export-root {
+  padding: 0;
+  max-width: 100%;
+}
+
+.murcott-export-root h1,
+.murcott-export-root h2,
+.murcott-export-root h3,
+.murcott-export-root h4,
+.murcott-export-root h5,
+.murcott-export-root h6 {
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+}
+
+.murcott-export-root h1 { font-size: 1.9em; }
+.murcott-export-root h2 { font-size: 1.5em; }
+.murcott-export-root h3 { font-size: 1.25em; }
+.murcott-export-root h4 { font-size: 1em; }
+
+.murcott-export-root p,
+.murcott-export-root blockquote,
+.murcott-export-root ul,
+.murcott-export-root ol,
+.murcott-export-root pre,
+.murcott-export-root table {
+  margin-top: 0;
+  margin-bottom: 1em;
+}
+
+.murcott-export-root a {
+  color: #0969da;
+  text-decoration: underline;
+}
+
+.murcott-export-root blockquote {
+  padding: 0 1em;
+  color: #57606a;
+  border-left: 0.25em solid #d0d7de;
+}
+
+.murcott-export-root [data-callout] {
+  margin: 0 0 1em;
+  padding: 0 1em;
+  border-left: 0.25em solid var(--callout);
+}
+
+.murcott-export-root [data-callout] > :first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin-bottom: 0.25em;
+  color: var(--callout);
+  font-weight: 600;
+}
+
+.murcott-export-root [data-callout] > :first-child svg { width: 1em; height: 1em; }
+
+.murcott-export-root [data-callout="note"] { --callout: #0969da; }
+.murcott-export-root [data-callout="tip"] { --callout: #1a7f37; }
+.murcott-export-root [data-callout="important"] { --callout: #8250df; }
+.murcott-export-root [data-callout="warning"] { --callout: #9a6700; }
+.murcott-export-root [data-callout="caution"] { --callout: #cf222e; }
+
+.murcott-export-root code,
+.murcott-export-root pre {
+  font-family: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.9em;
+}
+
+.murcott-export-root code {
+  background: #f6f8fa;
+  padding: 0.2em 0.4em;
+  border-radius: 4px;
+}
+
+.murcott-export-root pre {
+  background: #f6f8fa;
+  padding: 12px 16px;
+  border-radius: 6px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.murcott-export-root pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+}
+
+.murcott-export-root table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.murcott-export-root th,
+.murcott-export-root td {
+  border: 1px solid #d0d7de;
+  padding: 6px 12px;
+  text-align: left;
+}
+
+.murcott-export-root th { background: #f6f8fa; }
+
+.murcott-export-root img,
+.murcott-export-root svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.murcott-export-root ul,
+.murcott-export-root ol { padding-left: 2em; }
+
+.murcott-export-root li { margin: 0.25em 0; }
+
+.murcott-export-root input[type="checkbox"] {
+  margin-right: 0.4em;
+}
+
+.murcott-export-root hr {
+  border: 0;
+  border-top: 1px solid #d0d7de;
+  margin: 1.5em 0;
+}
+
+/* Why: the export subtree selection already excludes the big chrome (toolbar,
+   search bar, etc.), but in-document affordances like the code-copy button
+   and preview annotation controls can still leak. Hide the well-known
+   offenders as a belt-and-suspenders defense on top of DOM scrubbing. */
+.code-block-copy-btn,
+.markdown-preview-search,
+.markdown-annotation-controls,
+.rich-markdown-toolbar,
+[data-murcott-export-hide] {
+  display: none !important;
+}
+
+.code-block-wrapper { position: static !important; }
+
+@media print {
+  pre, code, table, img, svg { page-break-inside: avoid; }
+  h1, h2, h3, h4, h5, h6 { page-break-after: avoid; }
+}
+`

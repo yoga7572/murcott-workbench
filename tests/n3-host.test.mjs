@@ -145,3 +145,12 @@ test('pending destination ACK is neither delivered nor permission to wake twice'
   confirm(n);assert.equal((await ongoing).bytes,n)
   assert.equal((await f.deliver('d','dev')).repeated,true)
 })
+test('only the requirement that repeats an acceptance head is left out of the packet',async t=>{
+  const f=await fixture(t);await f.seed();await f.dev()
+  const packet={...spec(),requirements:['Keep the old links','Fix the entry','Log each visit'],
+    acceptance:['Fix the entry\nin all four places','Nothing else changes']}
+  await f.deliver('d','dev',packet)
+  const text=f.calls.get('dev')[0].bytes.toString()
+  assert.equal(text.split('## Requirements and acceptance criteria\n')[1].split('\n\n## Your role')[0],
+    ['Keep the old links','Log each visit','Fix the entry\nin all four places','Nothing else changes'].join('\n'))
+})

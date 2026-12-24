@@ -1,0 +1,4 @@
+provider: github
+owner: murcottapp
+repo: murcott
+updaterCacheDirName: murcott-updater

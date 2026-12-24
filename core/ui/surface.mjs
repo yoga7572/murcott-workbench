@@ -190,10 +190,19 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
 
   // --- writes
   const append=(id,taskId,kind,rest)=>ledger.append({id,task:taskId,kind,...rest})
+  const cutTitle=id=>'title-from:'+id
   function createTask(b) {
     refuse(words(b.text) && given(b.title,v=>words(v,200)) && given(b.acceptance,words),400,'bad_request',
       'text is required; title and acceptance must be text')
-    b={...b,title:b.title??b.text.trim().split(/[\r\n]/)[0].slice(0,200),acceptance:b.acceptance??b.text}
+    const titleOf=s=>s.trim().split(/[\r\n]/)[0].slice(0,200).trim(), named=b.title!=null
+    b={...b,title:b.title??titleOf(b.text),acceptance:b.acceptance??b.text}
+    // A cut title looks the same whether the owner typed it or the host made it, so the host
+    // notes its own, before the title: a failure in between leaves no title without its note.
+    // The first title of a task stays, and so does its note; until then a retry decides anew.
+    if(!records.task(b.id)) {
+      const cut=!named && titleOf(b.acceptance)===b.title
+      if(cut || records.setting(cutTitle(b.id))) records.putSetting(cutTitle(b.id),cut ? 'acceptance' : '')
+    }
     records.putTask(b.id,b.title.trim(),b.acceptance)
     append(b.id,b.id,'say',{scope:'main',text:b.text})
     append(b.id+'.rule',b.id,'rule',{prev:0,rev:1,void:[],ref:b.id,text:b.acceptance})
@@ -404,8 +413,10 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     // The words this dispatch was started with; without any, the request that opened the task.
     const own=t.view.history.filter(e=>e.command.kind==='say' && e.actor===ledger.owner).map(e=>e.command)
     const asked=own.find(m=>m.id===c.id+'.say') ?? own[0]
-    return {message:asked.id,requirements:[t.title],
-      acceptance:[t.acceptance ?? '(not recorded; follow the current ruling)'],worktree:tree.cwd,base:tree.base,
+    const acceptance=t.acceptance ?? '(not recorded; follow the current ruling)'
+    // A title the host cut from the acceptance stands for all of it; the packet says it once.
+    return {message:asked.id,requirements:[records.setting(cutTitle(t.id)) ? acceptance : t.title],
+      acceptance:[acceptance],worktree:tree.cwd,base:tree.base,
       checks:c.checks??config.project.checks,opinion:''}
   }
   async function exclusive(ref,work) {

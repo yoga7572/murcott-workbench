@@ -32,7 +32,18 @@ export function loadConfig(root) {
     (k.seconds===undefined || Number.isSafeInteger(k.seconds) && k.seconds>0 && k.seconds<=86400),'invalid checks')
   need(p.base===undefined || /^[A-Za-z0-9][A-Za-z0-9_./-]*$/.test(p.base),'invalid project.base')
   need(keys(w,['parent','max']) && (w.max===undefined || Number.isSafeInteger(w.max) && w.max>0),'invalid worktrees')
-  need(keys(t,['backend','socket']) && /^[a-z]+$/.test(t.backend??'') && isAbsolute(t.socket??''),'invalid terminal')
+  need(/^[a-z]+$/.test(t.backend??''),'invalid terminal')
+  let terminal
+  if(t.backend==='orca') {
+    need(keys(t,['backend','socket','bin','userData','home']) &&
+      (t.bin===undefined || t.bin==='orca' || text(t.bin) && isAbsolute(t.bin)) &&
+      (t.socket===undefined || isAbsolute(t.socket)),'invalid Orca terminal')
+    const userData=dir(t.userData,'terminal.userData'),home=dir(t.home,'terminal.home')
+    terminal={backend:t.backend,socket:t.socket??userData,bin:t.bin??'orca',userData,home}
+  } else {
+    need(keys(t,['backend','socket']) && isAbsolute(t.socket??''),'invalid terminal')
+    terminal={backend:t.backend,socket:t.socket}
+  }
   const parent=w.parent ?? join(root,'worktrees')
   if(!existsSync(parent)) mkdirSync(parent,{recursive:true,mode:0o700})
   const own=[...new Set([dirname(process.execPath),...(process.env.PATH??'').split(delimiter)].filter(isAbsolute))].join(delimiter)
@@ -48,7 +59,7 @@ export function loadConfig(root) {
   return {project:{id:p.id,name:p.name??p.id,owner:p.owner??'owner',base:p.base??'HEAD',checks:p.checks,
     repo:dir(p.repo,'project.repo'),meta:dir(p.meta,'project.meta')},
     worktrees:{parent:dir(parent,'worktrees.parent'),max:w.max??5},
-    terminal:{backend:t.backend,socket:t.socket},seats,
+    terminal,seats,
     checks:{auto:k.auto??true,seconds:k.seconds??600,path:own}}
 }
 
@@ -57,7 +68,7 @@ export async function startApp({root,port=0,web=WEB,clock=Date.now,after=wait,ba
   root=realpathSync(root)
   const config=loadConfig(root), id=config.project.id
   if(!existsSync(join(root,'projects',id,'ledger.sqlite'))) initProject(root,id,config.project.owner)
-  backend??=(await import('./terminal/'+config.terminal.backend+'.mjs')).open({socket:config.terminal.socket})
+  backend??=(await import('./terminal/'+config.terminal.backend+'.mjs')).open(config.terminal.backend==='orca' ? {...config.terminal,spool:join(root,'orca-launch')} : {socket:config.terminal.socket})
   const sessions=openSessions({clock})
   const recycle=openRecycle(join(root,'recycle'),{clock,changed:()=>surface?.changed()})
   let surface,records

@@ -160,7 +160,9 @@ export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)
   // that it lost and is restarting, with an error that proves nothing. Not idle, then.
   const settled=t=>Date.now()-t.created_ms>=STARTUP && !(t.pid===null && t.reason)
   const facts=t=>({alive:t.state==='live',exit:t.exit_code??null,
-    foreground:t.foreground ? {name:t.foreground.name,argv:t.foreground.argv,cwd:t.foreground.cwd} : null,
+    // `pid` and `argv` are the program the terminal was started with, `foreground` who holds the keyboard now.
+    pid:t.pid??null,argv:t.argv??null,
+    foreground:t.foreground ? {pid:t.foreground.pid??null,name:t.foreground.name,argv:t.foreground.argv,cwd:t.foreground.cwd} : null,
     idle:word(t)===null ? null : ['idle','done'].includes(word(t)) && settled(t),
     turn:t.reported===true && Number.isSafeInteger(t.turn) ? t.turn : null,
     status:word(t)})
@@ -175,7 +177,7 @@ export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)
     async create({argv,cwd,env,label,name}) {
       const t=await core.call('terminal.run',{argv,cwd,name,labels:{[LABEL]:label},env,
         no_parent:true,no_notify:true,wait:false,keep:false})
-      check(/^t[0-9]+$/.test(t.address) && Number.isSafeInteger(t.created_ms) && t.labels?.[LABEL]===label &&
+      check(/^t[1-9][0-9a-z]*$/.test(t.address) && Number.isSafeInteger(t.created_ms) && t.labels?.[LABEL]===label &&
         !t.template && !t.first_message && t.cwd===cwd && JSON.stringify(t.argv)===JSON.stringify(argv),
         'unexpected terminal launch')
       return handle(t)
@@ -204,7 +206,7 @@ export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)
     },
     async list(label) {
       const r=await core.call('terminal.list',{all:true,...(label ? {labels:{[LABEL]:label}} : {})})
-      return r.terminals.filter(t=>t.labels?.[LABEL] && /^t[0-9]+$/.test(t.address)).map(handle)
+      return r.terminals.filter(t=>t.labels?.[LABEL] && /^t[1-9][0-9a-z]*$/.test(t.address)).map(handle)
     }
   }
 }

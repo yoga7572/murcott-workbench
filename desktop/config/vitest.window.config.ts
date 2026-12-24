@@ -1,0 +1,19 @@
+import { resolve } from 'node:path'
+import { defineConfig } from 'vitest/config'
+
+/** The shell window's client specs alone. The full config needs the workspace packages built first. */
+export default defineConfig({
+  cacheDir: resolve('out/vitest-window'),
+  resolve: {
+    alias: { '@renderer': resolve('src/renderer/src'), '@': resolve('src/renderer/src') }
+  },
+  test: {
+    include: [
+      'src/renderer/src/web/runtime/client/local-*.spec.ts',
+      'src/renderer/src/web/preload-api/preferences/web-default-language.spec.ts',
+      'src/renderer/src/components/status-bar/DemoDataStatusSegment.spec.tsx'
+    ],
+    testTimeout: 60_000,
+    hookTimeout: 60_000
+  }
+})

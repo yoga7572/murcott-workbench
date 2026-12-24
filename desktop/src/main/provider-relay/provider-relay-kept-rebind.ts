@@ -1,0 +1,114 @@
+import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
+import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
+const KEPT_UNREACHABLE_START_DETAIL =
+  "Murcott can't reach this chat's agent, which may still be running, so it won't start a second one. Send again once Murcott reconnects to it."
+const KEPT_UNDER_NEWER_MURCOTT_START_DETAIL =
+  "This chat's agent may still be running under a newer version of Murcott, so this version won't start a second one. Update Murcott to reconnect to it."
+const KEPT_UNROUTED_START_DETAIL =
+  "This chat's agent may still be running from an earlier session. Send again once it stops."
+const KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL =
+  "This chat's previous agent exited, but Murcott couldn't confirm all of its subprocesses stopped, so it won't start a second one yet. Send again in a moment. If it keeps happening, restart the terminal daemon on the computer running this chat."
+
+export type KeptProviderRelayUnreachableReason =
+  | 'unreachable'
+  | 'newer-murcott'
+  | 'unrouted'
+  | 'tree-close-unproven'
+  | 'held-by-other'
+  | 'attach-failed'
+
+/** Chats whose run a newer Murcott holds out of this build's reach; cleared with their run verdict. */
+const underNewerMurcott = new Set<string>()
+
+export function noteKeptProviderRelayUnderNewerMurcott(chatKey: string, held: boolean): void {
+  if (held) {
+    underNewerMurcott.add(chatKey)
+  } else {
+    underNewerMurcott.delete(chatKey)
+  }
+}
+
+/** A kept agent that may still run must never get a second writer beside it. */
+export class KeptProviderRelayUnreachableError extends Error {
+  /** Logged by structured-agent-session-logger in errorReason to tell refusal reasons apart. */
+  readonly code: KeptProviderRelayUnreachableReason
+  readonly providerDiagnostic: ReturnType<typeof providerDiagnostic>
+
+  constructor(
+    readonly chatKey: string,
+    reason: KeptProviderRelayUnreachableReason = 'unreachable',
+    /** Explicit refusal owner; undefined falls back to the session's placement, {} suppresses fallback. */
+    readonly owner?: ProviderRelayPlacementLogFields
+  ) {
+    super('agent_kept_running_unreachable')
+    this.name = 'KeptProviderRelayUnreachableError'
+    this.code =
+      reason === 'unrouted'
+        ? 'unrouted'
+        : reason === 'newer-murcott' || underNewerMurcott.has(chatKey)
+          ? 'newer-murcott'
+          : reason
+    this.providerDiagnostic = providerDiagnostic(
+      this.code === 'unrouted'
+        ? KEPT_UNROUTED_START_DETAIL
+        : this.code === 'newer-murcott'
+          ? KEPT_UNDER_NEWER_MURCOTT_START_DETAIL
+          : this.code === 'tree-close-unproven'
+            ? KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL
+            : KEPT_UNREACHABLE_START_DETAIL,
+      'person'
+    )
+  }
+}
+
+/** Anywhere in a start failure's causes: the unreachable-kept-agent refusal, if any. */
+export function keptProviderRelayUnreachableErrorWithin(
+  error: unknown,
+  depth = 0
+): KeptProviderRelayUnreachableError | null {
+  if (depth >= 6 || !(error instanceof Error)) {
+    return null
+  }
+  if (error instanceof KeptProviderRelayUnreachableError) {
+    return error
+  }
+  if (error instanceof AggregateError) {
+    for (const inner of error.errors) {
+      const found = keptProviderRelayUnreachableErrorWithin(inner, depth + 1)
+      if (found) {
+        return found
+      }
+    }
+    return null
+  }
+  return keptProviderRelayUnreachableErrorWithin(error.cause, depth + 1)
+}
+
+/** Anywhere in a start failure's causes: a refusal beside a possibly running agent proves no exit. */
+export function keptProviderRelayUnreachableWithin(error: unknown): boolean {
+  return keptProviderRelayUnreachableErrorWithin(error) !== null
+}
+
+/** The kept agent was proven gone during a launch reattach; the rebind ends instead of starting anew. */
+export class KeptProviderRelayEndedError extends Error {
+  constructor(readonly chatKey: string) {
+    super('agent_kept_running_ended')
+    this.name = 'KeptProviderRelayEndedError'
+  }
+}
+
+/** Chats being reattached at launch: a proven-gone agent ends the rebind instead of starting anew. */
+const rebinding = new Set<string>()
+
+export async function withProviderRelayRebind<T>(chatKey: string, run: () => Promise<T>) {
+  rebinding.add(chatKey)
+  try {
+    return await run()
+  } finally {
+    rebinding.delete(chatKey)
+  }
+}
+
+export function providerRelayRebinding(chatKey: string): boolean {
+  return rebinding.has(chatKey)
+}

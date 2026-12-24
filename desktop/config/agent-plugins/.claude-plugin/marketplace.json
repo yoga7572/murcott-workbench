@@ -1,0 +1,12 @@
+{
+  "name": "murcott-agent-plugins",
+  "owner": { "name": "Murcott" },
+  "description": "Repository-local plugins for coding agents working in Murcott",
+  "plugins": [
+    {
+      "name": "murcott-typescript",
+      "source": "./murcott-typescript",
+      "description": "TypeScript 7 diagnostics and code navigation from the repo's own compiler"
+    }
+  ]
+}

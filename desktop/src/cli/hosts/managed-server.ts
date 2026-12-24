@@ -1,0 +1,266 @@
+import type {
+  MurcottdManagedCancelStopResult,
+  MurcottdManagedDeployResult,
+  MurcottdManagedForgetResult,
+  MurcottdManagedRecoveryResult,
+  MurcottdManagedRollbackResult,
+  MurcottdManagedRuntimeStatus,
+  MurcottdManagedStopResult
+} from '../../shared/remote-runtime/murcottd-lifecycle/murcottd-managed-runtime'
+import {
+  MURCOTTD_RECOVERY_CHANGED_STATE_CODE,
+  isMurcottdUncountedTerminalsDeferral,
+  isMurcottdUpdateChatsDeferral
+} from '../../shared/remote-runtime/murcottd-lifecycle/murcottd-managed-runtime'
+import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/host-runtime-capabilities'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { getRequiredStringFlag } from '../arguments/flags'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { printResult } from '../output/command-result-output'
+import { RuntimeClientError } from '../runtime/connection/types'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { formatManagedServerStatus } from './managed-server-format'
+import { reportAfterClosedConnection } from './managed-server-reconnect'
+
+const UNSUPPORTED_MESSAGE =
+  'This Murcott runtime cannot manage servers over SSH. Run this on the computer whose Murcott desktop app deployed the server, after updating Murcott there.'
+
+// Windows promotion and readiness waits can take ten minutes; allow headroom on slow hosts.
+export const MANAGED_SERVER_ACTION_TIMEOUT_MS = 20 * 60_000
+const READ_ONLY_METHODS = new Set(['managedServer.status'])
+
+function unsupported(): RuntimeClientError {
+  return new RuntimeClientError('incompatible_runtime', UNSUPPORTED_MESSAGE)
+}
+
+async function callManagedServer<TResult>(
+  { client }: HandlerContext,
+  method: string,
+  params: Record<string, unknown>
+): Promise<RuntimeRpcSuccess<TResult>> {
+  const status = await client.call<RuntimeStatus>('status.get')
+  if (!status.result.capabilities?.includes(MANAGED_SERVER_RUNTIME_CAPABILITY)) {
+    throw unsupported()
+  }
+  const readOnly = READ_ONLY_METHODS.has(method)
+  try {
+    return await client.call<TResult>(
+      method,
+      params,
+      readOnly ? undefined : { timeoutMs: MANAGED_SERVER_ACTION_TIMEOUT_MS }
+    )
+  } catch (error) {
+    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      throw unsupported()
+    }
+    // The runtime continues the action after this client times out.
+    if (!readOnly && error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
+      throw new RuntimeClientError(
+        'managed_server_in_progress',
+        `Stopped waiting, but the desktop may still be running this action. Check \`${resolveInvokedCliCommand()} environment status\` before retrying.`
+      )
+    }
+    throw error
+  }
+}
+
+/** Null once the restart's outcome was reported from status instead. */
+async function callExpectingRestart<TResult>(
+  context: HandlerContext,
+  method: string,
+  params: { selector: string } & Record<string, unknown>
+): Promise<RuntimeRpcSuccess<TResult> | null> {
+  try {
+    return await callManagedServer<TResult>(context, method, params)
+  } catch (error) {
+    if (!(error instanceof RuntimeClientError) || error.code !== 'runtime_unavailable') {
+      throw error
+    }
+    await reportAfterClosedConnection(context, { selector: params.selector })
+    return null
+  }
+}
+
+function selectorOf(context: HandlerContext): { selector: string } {
+  return { selector: getRequiredStringFlag(context.flags, 'environment') }
+}
+
+type Outcome = { outcome: string; code?: string; reason?: string }
+
+/** Reject unknown outcomes so newer-server responses cannot silently print undefined. */
+function report<TResult extends Outcome, TSettled extends TResult['outcome']>(
+  response: RuntimeRpcSuccess<TResult>,
+  json: boolean,
+  settled: readonly TSettled[],
+  done: (result: Extract<TResult, { outcome: TSettled }>) => string,
+  nextStep?: (result: TResult) => string | null
+): void {
+  const result = response.result
+  if (!isSettled(result, settled)) {
+    const reason = result.reason ?? `The managed Murcott server action was ${result.outcome}.`
+    const step = nextStep?.(result)
+    throw new RuntimeClientError(
+      `managed_server_${result.outcome}`,
+      step ? `${reason} ${step}` : reason,
+      result
+    )
+  }
+  printResult({ ...response, result }, json, done)
+}
+
+function isSettled<TResult extends Outcome, TSettled extends TResult['outcome']>(
+  result: TResult,
+  settled: readonly TSettled[]
+): result is Extract<TResult, { outcome: TSettled }> {
+  return settled.some((outcome) => outcome === result.outcome)
+}
+
+export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
+  'environment status': async (context) => {
+    const response = await callManagedServer<MurcottdManagedRuntimeStatus>(
+      context,
+      'managedServer.status',
+      selectorOf(context)
+    )
+    printResult(response, context.json, formatManagedServerStatus)
+  },
+  'environment update': async (context) => {
+    const force = context.flags.get('force') === true
+    // Like the desktop's confirm: force alone never ends terminals murcottd runs itself when they cannot be counted.
+    const endInProcessTerminals = force && context.flags.get('yes') === true
+    const params = {
+      ...selectorOf(context),
+      force,
+      ...(endInProcessTerminals ? { endInProcessTerminals } : {})
+    }
+    const response = await callExpectingRestart<MurcottdManagedDeployResult>(
+      context,
+      'managedServer.update',
+      params
+    )
+    if (!response) {
+      return
+    }
+    report(
+      response,
+      context.json,
+      ['created', 'updated', 'already-current'],
+      (result) =>
+        result.outcome === 'already-current'
+          ? `Already on ${result.activeVersion}.`
+          : `Updated ${result.environment.name} to ${result.activeVersion}.`,
+      (result) =>
+        endInProcessTerminals || result.outcome !== 'deferred'
+          ? null
+          : isMurcottdUpdateChatsDeferral(result.code)
+            ? 'To update anyway, re-run with --force --yes: any running chats end their current turns.'
+            : result.forceable === true && isMurcottdUncountedTerminalsDeferral(result.code)
+              ? 'To update anyway, re-run with --force --yes: it goes ahead only if no terminal daemon is running, and terminals the server runs itself end.'
+              : null
+    )
+  },
+  'environment rollback': async (context) => {
+    const response = await callExpectingRestart<MurcottdManagedRollbackResult>(
+      context,
+      'managedServer.rollback',
+      selectorOf(context)
+    )
+    if (!response) {
+      return
+    }
+    report(
+      response,
+      context.json,
+      ['rolled-back'],
+      (result) => `Rolled ${result.environment.name} back to ${result.activeVersion}.`
+    )
+  },
+  'environment recover': async (context) => {
+    const params = selectorOf(context)
+    const acceptChangedState = context.flags.get('accept-changed-state') === true
+    if (acceptChangedState && context.flags.get('yes') !== true) {
+      throw new RuntimeClientError(
+        'confirmation_required',
+        `Restoring ${params.selector}'s prelaunch snapshot discards what the rejected build changed. Re-run with --yes to confirm.`
+      )
+    }
+    const response = await callManagedServer<MurcottdManagedRecoveryResult>(
+      context,
+      'managedServer.recover',
+      acceptChangedState ? { ...params, acceptChangedState } : params
+    )
+    report(
+      response,
+      context.json,
+      ['recovered', 'none'],
+      (result) =>
+        result.outcome === 'recovered'
+          ? `Recovered ${result.environment.name} (${result.resolution}); active version ${result.activeVersion ?? 'none'}.`
+          : 'Nothing to recover.',
+      (result) =>
+        !acceptChangedState &&
+        'code' in result &&
+        result.code === MURCOTTD_RECOVERY_CHANGED_STATE_CODE
+          ? 'To restore it from the CLI, re-run with --accept-changed-state --yes.'
+          : null
+    )
+  },
+  'environment stop': async (context) => {
+    const params = selectorOf(context)
+    if (context.flags.get('yes') !== true) {
+      throw new RuntimeClientError(
+        'confirmation_required',
+        `Stopping ${params.selector} ends its terminals and unlinks it from this machine. Re-run with --yes to confirm.`
+      )
+    }
+    const response = await callManagedServer<MurcottdManagedStopResult>(
+      context,
+      'managedServer.stop',
+      params
+    )
+    report(
+      response,
+      context.json,
+      ['unlinked'],
+      () =>
+        `Stopped ${params.selector}, unlinked it from this machine and disconnected its SSH host.`
+    )
+  },
+  'environment forget': async (context) => {
+    const params = selectorOf(context)
+    if (context.flags.get('yes') !== true) {
+      throw new RuntimeClientError(
+        'confirmation_required',
+        `Forgetting ${params.selector} unlinks it from this machine without stopping it on its host. Re-run with --yes to confirm.`
+      )
+    }
+    const response = await callManagedServer<MurcottdManagedForgetResult>(
+      context,
+      'managedServer.forget',
+      params
+    )
+    report(response, context.json, ['forgotten'], (result) =>
+      result.sshTargetId
+        ? `Unlinked ${params.selector} from this machine and disconnected its SSH host. The host was not contacted, so murcottd may still be running there; connect the host to set its server up again.`
+        : `Removed the WSL host ${params.selector} from this machine. Its distro was not contacted, so murcottd may still be running there; add the distro again to set its server up again.`
+    )
+  },
+  'environment cancel-stop': async (context) => {
+    const response = await callManagedServer<MurcottdManagedCancelStopResult>(
+      context,
+      'managedServer.cancelStop',
+      selectorOf(context)
+    )
+    report(response, context.json, ['canceled', 'already-stopped', 'none'], (result) => {
+      switch (result.outcome) {
+        case 'canceled':
+          return `Stop withdrawn; the server keeps serving ${result.activeVersion}.`
+        case 'already-stopped':
+          return `murcottd had already exited. Run \`${resolveInvokedCliCommand()} environment stop --yes\` to unlink it.`
+        case 'none':
+          return 'No stop is pending.'
+      }
+    })
+  }
+}

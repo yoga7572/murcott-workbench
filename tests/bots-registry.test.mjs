@@ -1,0 +1,88 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
+import { fixture } from './bots-fixtures/catalog.mjs'
+
+// Independent wire checklist: shared/bots/bot-record-schemas.ts BotSchema (153 onward),
+// BotNotificationsSchema and shared/bots/bot-agents.ts BOT_AGENTS, in the supplied reference.
+const record = { id:'string', name:'string', hostId:'string', folder:'string', folderWorkspaceId:'string',
+  agent:'string', avatar:'nullable-string', paused:'boolean', notifications:'object', members:'array',
+  slack:'null', linear:'null', github:'null', chatSessionId:'null', createdAt:'number', updatedAt:'number' }
+const allowed = ('claude codex antigravity grok opencode omp pi cursor hermes copilot opencode2 kimi ' +
+  'kiro aug goose kilo mimo-code gemini droid qwen-code cline devin codebuddy dsh qoder-cn').split(' ')
+function shape(b) {
+  for (const [k,type] of Object.entries(record)) {
+    assert.ok(Object.hasOwn(b,k),k)
+    if (type === 'null') assert.equal(b[k],null,k)
+    else if (type === 'nullable-string') assert.ok(b[k] === null || typeof b[k] === 'string', k)
+    else if (type === 'array') assert.deepEqual(b[k],[],k)
+    else assert.equal(typeof b[k],type,k)
+  }
+  assert.ok(b.id && b.folderWorkspaceId && b.name.length <= 64 && b.name.length)
+  assert.match(b.folder,/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  assert.equal(b.hostId,'local'); assert.ok(allowed.includes(b.agent))
+  assert.deepEqual(Object.keys(b.notifications).sort(),['couldNotFinish','needsPermission','taskComplete'])
+  for (const v of Object.values(b.notifications)) assert.equal(typeof v,'boolean')
+}
+
+test('all agent enum members produce complete records; roster is a projection of persisted facts', t => {
+  const f = fixture(t), bots = f.open()
+  for (const agent of allowed) {
+    const b = bots.create({ name: agent, agent }); shape(b)
+    assert.equal(b.agent, agent); assert.deepEqual(Object.keys(b).sort(), Object.keys(record).sort())
+  }
+  assert.equal(bots.list().length, allowed.length)
+  const first = bots.list()[0]
+  assert.deepEqual(bots.roster.list()[0], { id:first.id, name:'claude', agent:'claude', hostId:'local',
+    avatar:null, avatarColor:null, avatarOutfit:null, paused:false })
+  bots.list()[0].members.push('not stored')
+  assert.deepEqual(bots.list()[0].members, [])
+})
+
+test('edit and reopen: stable identities, case-insensitive names and first free blank-name suffix', t => {
+  const f = fixture(t); let b = f.open()
+  const a = b.create({ name:' new BOT ', agent:'pi', launch:{model:'m',options:{effort:'low'}},
+    permissionMode:'ask', avatar:'🐯', avatarColor:'#ff00aa', avatarOutfit:'blue-cap' })
+  const other = b.create({ name:'   ' }); assert.equal(other.name,'New bot 2')
+  assert.throws(() => b.create({ name:'NEW BOT' }), {code:'bot_name_taken'})
+  assert.throws(() => b.update({ botId:a.id, updates:{name:'NEW BOT 2'} }), {code:'bot_name_taken'})
+  const oldPath = b.homes.pathOf(a.folderWorkspaceId)
+  const edit = b.update({ botId:a.id, updates:{name:' Here ',paused:true,avatar:null,avatarColor:null,avatarOutfit:null} })
+  assert.equal(edit.name,'Here'); assert.equal(edit.paused,true); assert.equal(edit.avatar,null)
+  assert.equal(edit.avatarColor,null); assert.equal(edit.avatarOutfit,null)
+  assert.deepEqual(edit.launch,a.launch); assert.equal(edit.permissionMode,'ask')
+  assert.equal(edit.createdAt,a.createdAt); assert.ok(edit.updatedAt > edit.createdAt)
+  assert.equal(b.folders()[0].name,'Here')
+  const groups = b.groups(), rows = b.folders()
+  f.close(); b = f.open()
+  assert.deepEqual(b.list(),[edit,other]); assert.deepEqual(b.groups(),groups); assert.deepEqual(b.folders(),rows)
+  assert.equal(b.roster.list()[0].paused,true); assert.equal(b.homes.pathOf(a.folderWorkspaceId),oldPath)
+  assert.equal(b.update({botId:a.id,updates:{paused:false}}).paused,false)
+  assert.deepEqual(b.delete({botId:a.id}),{deleted:true}); f.close(); b = f.open()
+  assert.deepEqual(b.list(),[other]); assert.equal(b.homes.pathOf(a.folderWorkspaceId),null)
+})
+
+test('validation rejects unsupported fields and malformed input without side effects', t => {
+  const f = fixture(t), bots = f.open()
+  for (const p of [{}, {name:4}, {name:'abc\u007f'}, {name:'\nx'}, {name:'x'.repeat(65)},
+    {name:'x', agent:'not-an-agent'}, {name:'x',launch:'m'}, {name:'x',launch:{options:{fastMode:'yes'}}},
+    {name:'x',permissionMode:'na'}, {name:'x',avatarColor:'white'}, {name:'x',avatarOutfit:'Bad'}])
+    assert.throws(() => bots.create(p), {code:'invalid_params'})
+  for (const k of ['projectId','fromTemplate','fromOffer','fromShare','takingOver','handOff','seed','unknown'])
+    assert.throws(() => bots.create({name:'x',[k]:null}),{code:'not_supported'})
+  assert.deepEqual(f.events,[]); assert.deepEqual(readdirSync(f.homesRoot),[])
+  const b = bots.create({name:'Stable'}), before = f.events.slice()
+  for (const k of ['members','slack','agent','notifications','launch','setupEdit','permissionMode','unknown'])
+    assert.throws(() => bots.update({botId:b.id,updates:{[k]:true}}),{code:'not_supported'})
+  for (const updates of [{name:' '},{name:'x'.repeat(65)},{paused:0},{avatar:4}])
+    assert.throws(() => bots.update({botId:b.id,updates}),{code:'invalid_params'})
+  assert.deepEqual(bots.list(),[b]); assert.deepEqual(f.events,before)
+})
+test('in-use deletion refuses before either record or directory changes', t => {
+  let busy = true
+  const f = fixture(t,{inUse:() => busy}), bots = f.open(), b = bots.create({name:'Member'})
+  assert.throws(() => bots.delete({botId:b.id,deleteFolder:true}),{code:'bot_in_use'})
+  assert.deepEqual(bots.list(),[b]); assert.ok(bots.homes.pathOf(b.folderWorkspaceId))
+  busy = false; bots.delete({botId:b.id})
+  assert.throws(() => bots.delete({botId:b.id}),{code:'bot_not_found'})
+})

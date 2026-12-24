@@ -1,0 +1,789 @@
+{
+ "42": {
+  "method": "session.tabs.subscribeAll",
+  "params": {}
+ },
+ "106": {
+  "method": "session.tabs.subscribe",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop"
+  }
+ },
+ "112": {
+  "method": "worktree.activate",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop",
+   "notifyClients": false,
+   "navigation": "caller"
+  },
+  "result": {
+   "repoId": "4a6c8515-bd88-43c4-9cdd-9de39d950308",
+   "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop",
+   "activated": true,
+   "sleepingAgentWake": "not-applicable"
+  }
+ },
+ "115": {
+  "method": "session.tabs.list",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop"
+  },
+  "result": {
+   "worktree": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop",
+   "publicationEpoch": "headless:my0g1tyb:client-navigation",
+   "snapshotVersion": 5,
+   "activeGroupId": "487dbfb5-dabd-5056-9c14-9f7b80071414",
+   "activeTabId": "055da8af-002f-4ac1-a59a-c03ef9497ce8::14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+   "activeTabType": "terminal",
+   "tabGroups": [
+    {
+     "id": "487dbfb5-dabd-5056-9c14-9f7b80071414",
+     "activeTabId": "055da8af-002f-4ac1-a59a-c03ef9497ce8",
+     "tabOrder": [
+      "055da8af-002f-4ac1-a59a-c03ef9497ce8"
+     ]
+    }
+   ],
+   "tabGroupLayout": {
+    "type": "leaf",
+    "groupId": "487dbfb5-dabd-5056-9c14-9f7b80071414"
+   },
+   "tabs": [
+    {
+     "type": "terminal",
+     "id": "055da8af-002f-4ac1-a59a-c03ef9497ce8::14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+     "parentTabId": "055da8af-002f-4ac1-a59a-c03ef9497ce8",
+     "leafId": "14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+     "title": "shell",
+     "customTitle": "shell",
+     "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop@@d760c70d",
+     "incarnationId": "11854c3f-4dcc-4093-82b1-422938105a98",
+     "terminalTheme": {
+      "mode": "light",
+      "theme": {
+       "background": "#ffffff",
+       "foreground": "#2e3434",
+       "cursor": "#2e3434",
+       "cursorAccent": "#ffffff",
+       "selectionBackground": "#accef7",
+       "selectionForeground": "#2e3434",
+       "black": "#2e3436",
+       "red": "#cc0000",
+       "green": "#4e9a06",
+       "yellow": "#8e7700",
+       "blue": "#3465a4",
+       "magenta": "#75507b",
+       "cyan": "#05727e",
+       "white": "#6a6a6a",
+       "brightBlack": "#555753",
+       "brightRed": "#ef2929",
+       "brightGreen": "#1b7a1b",
+       "brightYellow": "#6d5a00",
+       "brightBlue": "#204a87",
+       "brightMagenta": "#ad7fa8",
+       "brightCyan": "#034b50",
+       "brightWhite": "#3d3d3d"
+      }
+     },
+     "parentLayout": {
+      "root": {
+       "type": "leaf",
+       "leafId": "14fb04bf-640e-4efb-a2b6-8eab2916f79e"
+      },
+      "activeLeafId": "14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+      "expandedLeafId": null,
+      "ptyIdsByLeafId": {
+       "14fb04bf-640e-4efb-a2b6-8eab2916f79e": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop@@d760c70d"
+      }
+     },
+     "isActive": true,
+     "status": "ready",
+     "terminal": "term_d1df356a-4e95-4f91-b87a-15fb21dd6ff1"
+    }
+   ],
+   "agentSenderAssociations": {
+    "principals": [],
+    "peerFingerprint": "demo-fingerprint",
+    "associations": [
+     {
+      "identity": "term_d1df356a-4e95-4f91-b87a-15fb21dd6ff1",
+      "paneKey": "055da8af-002f-4ac1-a59a-c03ef9497ce8:14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+      "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop"
+     }
+    ],
+    "attachments": [],
+    "revision": {
+     "epoch": "a0587eae-1046-4bb9-af85-26f37bfd04a1",
+     "revision": 1
+    }
+   },
+   "clientHostedPagesUnreconciled": true
+  }
+ },
+ "135": {
+  "method": "session.tabs.updatePaneLayout",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop",
+   "tabId": "055da8af-002f-4ac1-a59a-c03ef9497ce8",
+   "root": {
+    "type": "leaf",
+    "leafId": "14fb04bf-640e-4efb-a2b6-8eab2916f79e"
+   },
+   "expandedLeafId": null,
+   "chatLeafId": null
+  },
+  "result": {
+   "updated": true,
+   "frameSeq": 0
+  }
+ },
+ "138": {
+  "method": "terminal.resolvePane",
+  "params": {
+   "paneKey": "055da8af-002f-4ac1-a59a-c03ef9497ce8:14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+   "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop"
+  },
+  "result": {
+   "terminal": {
+    "handle": "term_d1df356a-4e95-4f91-b87a-15fb21dd6ff1",
+    "tabId": "055da8af-002f-4ac1-a59a-c03ef9497ce8",
+    "leafId": "14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+    "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop@@d760c70d",
+    "connected": true,
+    "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop",
+    "executionHostId": "local",
+    "incarnationId": "11854c3f-4dcc-4093-82b1-422938105a98",
+    "hostPlatform": "darwin"
+   }
+  }
+ },
+ "139": {
+  "method": "session.tabs.activate",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop",
+   "tabId": "055da8af-002f-4ac1-a59a-c03ef9497ce8",
+   "leafId": "14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+   "notifyClients": false,
+   "navigation": "caller",
+   "intent": "user"
+  },
+  "result": {
+   "worktree": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop",
+   "publicationEpoch": "headless:my0g1tyb:client-navigation",
+   "snapshotVersion": 6,
+   "activeGroupId": "487dbfb5-dabd-5056-9c14-9f7b80071414",
+   "activeTabId": "055da8af-002f-4ac1-a59a-c03ef9497ce8::14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+   "activeTabType": "terminal",
+   "tabGroups": [
+    {
+     "id": "487dbfb5-dabd-5056-9c14-9f7b80071414",
+     "activeTabId": "055da8af-002f-4ac1-a59a-c03ef9497ce8",
+     "tabOrder": [
+      "055da8af-002f-4ac1-a59a-c03ef9497ce8"
+     ]
+    }
+   ],
+   "tabGroupLayout": {
+    "type": "leaf",
+    "groupId": "487dbfb5-dabd-5056-9c14-9f7b80071414"
+   },
+   "tabs": [
+    {
+     "type": "terminal",
+     "id": "055da8af-002f-4ac1-a59a-c03ef9497ce8::14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+     "parentTabId": "055da8af-002f-4ac1-a59a-c03ef9497ce8",
+     "leafId": "14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+     "title": "shell",
+     "customTitle": "shell",
+     "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop@@d760c70d",
+     "incarnationId": "11854c3f-4dcc-4093-82b1-422938105a98",
+     "terminalTheme": {
+      "mode": "light",
+      "theme": {
+       "background": "#ffffff",
+       "foreground": "#2e3434",
+       "cursor": "#2e3434",
+       "cursorAccent": "#ffffff",
+       "selectionBackground": "#accef7",
+       "selectionForeground": "#2e3434",
+       "black": "#2e3436",
+       "red": "#cc0000",
+       "green": "#4e9a06",
+       "yellow": "#8e7700",
+       "blue": "#3465a4",
+       "magenta": "#75507b",
+       "cyan": "#05727e",
+       "white": "#6a6a6a",
+       "brightBlack": "#555753",
+       "brightRed": "#ef2929",
+       "brightGreen": "#1b7a1b",
+       "brightYellow": "#6d5a00",
+       "brightBlue": "#204a87",
+       "brightMagenta": "#ad7fa8",
+       "brightCyan": "#034b50",
+       "brightWhite": "#3d3d3d"
+      }
+     },
+     "parentLayout": {
+      "root": {
+       "type": "leaf",
+       "leafId": "14fb04bf-640e-4efb-a2b6-8eab2916f79e"
+      },
+      "activeLeafId": "14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+      "expandedLeafId": null,
+      "ptyIdsByLeafId": {
+       "14fb04bf-640e-4efb-a2b6-8eab2916f79e": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop@@d760c70d"
+      }
+     },
+     "isActive": true,
+     "status": "ready",
+     "terminal": "term_d1df356a-4e95-4f91-b87a-15fb21dd6ff1"
+    }
+   ],
+   "agentSenderAssociations": {
+    "principals": [],
+    "peerFingerprint": "demo-fingerprint",
+    "associations": [
+     {
+      "identity": "term_d1df356a-4e95-4f91-b87a-15fb21dd6ff1",
+      "paneKey": "055da8af-002f-4ac1-a59a-c03ef9497ce8:14fb04bf-640e-4efb-a2b6-8eab2916f79e",
+      "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop"
+     }
+    ],
+    "attachments": [],
+    "revision": {
+     "epoch": "a0587eae-1046-4bb9-af85-26f37bfd04a1",
+     "revision": 1
+    }
+   },
+   "clientHostedPagesUnreconciled": true,
+   "frameSeq": 0
+  }
+ },
+ "140": {
+  "method": "terminal.multiplex",
+  "params": {}
+ },
+ "145": {
+  "result": {
+   "type": "ready"
+  }
+ },
+ "146": {
+  "result": {
+   "launchResult": {
+    "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop@@d760c70d",
+    "incarnationId": "11854c3f-4dcc-4093-82b1-422938105a98"
+   },
+   "type": "subscribed",
+   "streamId": 1,
+   "terminal": "term_d1df356a-4e95-4f91-b87a-15fb21dd6ff1",
+   "cols": 120,
+   "rows": 40,
+   "displayMode": "desktop",
+   "capabilities": {
+    "outputPause": 1,
+    "outputPauseDropNotice": 1,
+    "inputAck": 1,
+    "outputCadence": 1
+   },
+   "inputLedgerId": "8599167b-930f-4367-8af2-d325924fe6ae",
+   "truncated": false
+  }
+ },
+ "174": {
+  "method": "terminal.inspectProcess",
+  "params": {
+   "terminal": "term_d1df356a-4e95-4f91-b87a-15fb21dd6ff1",
+   "expectedIncarnationId": "11854c3f-4dcc-4093-82b1-422938105a98"
+  },
+  "result": {
+   "process": {
+    "foregroundProcess": null,
+    "hasChildProcesses": false,
+    "foregroundProcessEvidence": {
+     "authorityGeneration": "f5ec474a-d679-48e0-8a43-05a03811b0e4",
+     "observationEpoch": 1,
+     "capturedAgeMs": 12,
+     "ptyId": "term_d1df356a-4e95-4f91-b87a-15fb21dd6ff1",
+     "ptyIncarnationId": "11854c3f-4dcc-4093-82b1-422938105a98",
+     "verdict": "live",
+     "processName": null,
+     "fence": {
+      "platform": "posix",
+      "shellPid": 66163,
+      "shellStartTime": "Thu Dec 24 02:06:08 2026",
+      "tty": "ttys010",
+      "foregroundPgid": 66176
+     }
+    }
+   }
+  }
+ },
+ "477": {
+  "method": "session.tabs.subscribe",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount"
+  }
+ },
+ "483": {
+  "method": "session.tabs.list",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount"
+  },
+  "result": {
+   "worktree": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "publicationEpoch": "empty:0:client-navigation",
+   "snapshotVersion": 0,
+   "activeGroupId": null,
+   "activeTabId": null,
+   "activeTabType": null,
+   "tabs": [],
+   "agentSenderAssociations": {
+    "principals": [],
+    "peerFingerprint": "demo-fingerprint",
+    "associations": [],
+    "attachments": [],
+    "revision": {
+     "epoch": "a0587eae-1046-4bb9-af85-26f37bfd04a1",
+     "revision": 1
+    }
+   }
+  }
+ },
+ "484": {
+  "method": "worktree.activate",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "notifyClients": false,
+   "navigation": "caller"
+  },
+  "result": {
+   "repoId": "4a6c8515-bd88-43c4-9cdd-9de39d950308",
+   "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "activated": true,
+   "sleepingAgentWake": "not-applicable"
+  }
+ },
+ "490": {
+  "result": {
+   "type": "snapshot",
+   "worktree": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "publicationEpoch": "empty:0:client-navigation",
+   "snapshotVersion": 0,
+   "activeGroupId": null,
+   "activeTabId": null,
+   "activeTabType": null,
+   "tabs": [],
+   "agentSenderAssociations": {
+    "principals": [],
+    "peerFingerprint": "demo-fingerprint",
+    "associations": [],
+    "attachments": [],
+    "revision": {
+     "epoch": "a0587eae-1046-4bb9-af85-26f37bfd04a1",
+     "revision": 1
+    }
+   }
+  }
+ },
+ "502": {
+  "method": "session.tabs.createTerminal",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "activate": false,
+   "select": true,
+   "navigation": "caller"
+  },
+  "result": {
+   "tab": {
+    "type": "terminal",
+    "id": "9555c98f-fcf0-4e47-9a3f-74be76a6137c::24da5f3e-642a-4865-a40d-c53fa43dba34",
+    "parentTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+    "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+    "title": "shop-discount",
+    "customTitle": null,
+    "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1",
+    "incarnationId": "d9afd772-9fd3-46c5-ab14-29a470b2eb6d",
+    "terminalTheme": {
+     "mode": "light",
+     "theme": {
+      "background": "#ffffff",
+      "foreground": "#2e3434",
+      "cursor": "#2e3434",
+      "cursorAccent": "#ffffff",
+      "selectionBackground": "#accef7",
+      "selectionForeground": "#2e3434",
+      "black": "#2e3436",
+      "red": "#cc0000",
+      "green": "#4e9a06",
+      "yellow": "#8e7700",
+      "blue": "#3465a4",
+      "magenta": "#75507b",
+      "cyan": "#05727e",
+      "white": "#6a6a6a",
+      "brightBlack": "#555753",
+      "brightRed": "#ef2929",
+      "brightGreen": "#1b7a1b",
+      "brightYellow": "#6d5a00",
+      "brightBlue": "#204a87",
+      "brightMagenta": "#ad7fa8",
+      "brightCyan": "#034b50",
+      "brightWhite": "#3d3d3d"
+     }
+    },
+    "parentLayout": {
+     "root": {
+      "type": "leaf",
+      "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34"
+     },
+     "activeLeafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+     "expandedLeafId": null,
+     "ptyIdsByLeafId": {
+      "24da5f3e-642a-4865-a40d-c53fa43dba34": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1"
+     }
+    },
+    "isActive": true,
+    "status": "ready",
+    "terminal": "term_a457fa14-8cba-4157-9bc9-1e6d2aad892e"
+   },
+   "publicationEpoch": "headless:my0g3nf4",
+   "snapshotVersion": 5,
+   "frameSeq": 2
+  }
+ },
+ "505": {
+  "result": {
+   "type": "updated",
+   "worktree": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "publicationEpoch": "headless:my0g3nf4:client-navigation",
+   "snapshotVersion": 7,
+   "activeGroupId": "4c913dd3-647d-5682-ad23-a385af1495ac",
+   "activeTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c::24da5f3e-642a-4865-a40d-c53fa43dba34",
+   "activeTabType": "terminal",
+   "tabGroups": [
+    {
+     "id": "4c913dd3-647d-5682-ad23-a385af1495ac",
+     "activeTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+     "tabOrder": [
+      "9555c98f-fcf0-4e47-9a3f-74be76a6137c"
+     ]
+    }
+   ],
+   "tabGroupLayout": {
+    "type": "leaf",
+    "groupId": "4c913dd3-647d-5682-ad23-a385af1495ac"
+   },
+   "tabs": [
+    {
+     "type": "terminal",
+     "id": "9555c98f-fcf0-4e47-9a3f-74be76a6137c::24da5f3e-642a-4865-a40d-c53fa43dba34",
+     "parentTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+     "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+     "title": "shop-discount",
+     "customTitle": null,
+     "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1",
+     "incarnationId": "d9afd772-9fd3-46c5-ab14-29a470b2eb6d",
+     "terminalTheme": {
+      "mode": "light",
+      "theme": {
+       "background": "#ffffff",
+       "foreground": "#2e3434",
+       "cursor": "#2e3434",
+       "cursorAccent": "#ffffff",
+       "selectionBackground": "#accef7",
+       "selectionForeground": "#2e3434",
+       "black": "#2e3436",
+       "red": "#cc0000",
+       "green": "#4e9a06",
+       "yellow": "#8e7700",
+       "blue": "#3465a4",
+       "magenta": "#75507b",
+       "cyan": "#05727e",
+       "white": "#6a6a6a",
+       "brightBlack": "#555753",
+       "brightRed": "#ef2929",
+       "brightGreen": "#1b7a1b",
+       "brightYellow": "#6d5a00",
+       "brightBlue": "#204a87",
+       "brightMagenta": "#ad7fa8",
+       "brightCyan": "#034b50",
+       "brightWhite": "#3d3d3d"
+      }
+     },
+     "parentLayout": {
+      "root": {
+       "type": "leaf",
+       "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34"
+      },
+      "activeLeafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+      "expandedLeafId": null,
+      "ptyIdsByLeafId": {
+       "24da5f3e-642a-4865-a40d-c53fa43dba34": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1"
+      }
+     },
+     "isActive": true,
+     "status": "ready",
+     "terminal": "term_a457fa14-8cba-4157-9bc9-1e6d2aad892e"
+    }
+   ]
+  }
+ },
+ "508": {
+  "method": "session.tabs.updatePaneLayout",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "tabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+   "root": {
+    "type": "leaf",
+    "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34"
+   },
+   "expandedLeafId": null,
+   "chatLeafId": null
+  },
+  "result": {
+   "updated": true,
+   "frameSeq": 2
+  }
+ },
+ "509": {
+  "method": "terminal.resolvePane",
+  "params": {
+   "paneKey": "9555c98f-fcf0-4e47-9a3f-74be76a6137c:24da5f3e-642a-4865-a40d-c53fa43dba34",
+   "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount"
+  },
+  "result": {
+   "terminal": {
+    "handle": "term_a457fa14-8cba-4157-9bc9-1e6d2aad892e",
+    "tabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+    "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+    "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1",
+    "connected": true,
+    "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+    "executionHostId": "local",
+    "incarnationId": "d9afd772-9fd3-46c5-ab14-29a470b2eb6d",
+    "hostPlatform": "darwin"
+   }
+  }
+ },
+ "510": {
+  "method": "session.tabs.activate",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "tabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+   "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+   "notifyClients": false,
+   "navigation": "caller",
+   "intent": "user"
+  },
+  "result": {
+   "worktree": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "publicationEpoch": "headless:my0g3nf4:client-navigation",
+   "snapshotVersion": 7,
+   "activeGroupId": "4c913dd3-647d-5682-ad23-a385af1495ac",
+   "activeTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c::24da5f3e-642a-4865-a40d-c53fa43dba34",
+   "activeTabType": "terminal",
+   "tabGroups": [
+    {
+     "id": "4c913dd3-647d-5682-ad23-a385af1495ac",
+     "activeTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+     "tabOrder": [
+      "9555c98f-fcf0-4e47-9a3f-74be76a6137c"
+     ]
+    }
+   ],
+   "tabGroupLayout": {
+    "type": "leaf",
+    "groupId": "4c913dd3-647d-5682-ad23-a385af1495ac"
+   },
+   "tabs": [
+    {
+     "type": "terminal",
+     "id": "9555c98f-fcf0-4e47-9a3f-74be76a6137c::24da5f3e-642a-4865-a40d-c53fa43dba34",
+     "parentTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+     "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+     "title": "shop-discount",
+     "customTitle": null,
+     "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1",
+     "incarnationId": "d9afd772-9fd3-46c5-ab14-29a470b2eb6d",
+     "terminalTheme": {
+      "mode": "light",
+      "theme": {
+       "background": "#ffffff",
+       "foreground": "#2e3434",
+       "cursor": "#2e3434",
+       "cursorAccent": "#ffffff",
+       "selectionBackground": "#accef7",
+       "selectionForeground": "#2e3434",
+       "black": "#2e3436",
+       "red": "#cc0000",
+       "green": "#4e9a06",
+       "yellow": "#8e7700",
+       "blue": "#3465a4",
+       "magenta": "#75507b",
+       "cyan": "#05727e",
+       "white": "#6a6a6a",
+       "brightBlack": "#555753",
+       "brightRed": "#ef2929",
+       "brightGreen": "#1b7a1b",
+       "brightYellow": "#6d5a00",
+       "brightBlue": "#204a87",
+       "brightMagenta": "#ad7fa8",
+       "brightCyan": "#034b50",
+       "brightWhite": "#3d3d3d"
+      }
+     },
+     "parentLayout": {
+      "root": {
+       "type": "leaf",
+       "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34"
+      },
+      "activeLeafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+      "expandedLeafId": null,
+      "ptyIdsByLeafId": {
+       "24da5f3e-642a-4865-a40d-c53fa43dba34": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1"
+      }
+     },
+     "isActive": true,
+     "status": "ready",
+     "terminal": "term_a457fa14-8cba-4157-9bc9-1e6d2aad892e"
+    }
+   ],
+   "agentSenderAssociations": {
+    "principals": [],
+    "peerFingerprint": "demo-fingerprint",
+    "associations": [
+     {
+      "identity": "term_a457fa14-8cba-4157-9bc9-1e6d2aad892e",
+      "paneKey": "9555c98f-fcf0-4e47-9a3f-74be76a6137c:24da5f3e-642a-4865-a40d-c53fa43dba34",
+      "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount"
+     }
+    ],
+    "attachments": [],
+    "revision": {
+     "epoch": "a0587eae-1046-4bb9-af85-26f37bfd04a1",
+     "revision": 2
+    }
+   },
+   "frameSeq": 2
+  }
+ },
+ "512": {
+  "method": "session.tabs.list",
+  "params": {
+   "worktree": "id:4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount"
+  },
+  "result": {
+   "worktree": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount",
+   "publicationEpoch": "headless:my0g3nf4:client-navigation",
+   "snapshotVersion": 7,
+   "activeGroupId": "4c913dd3-647d-5682-ad23-a385af1495ac",
+   "activeTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c::24da5f3e-642a-4865-a40d-c53fa43dba34",
+   "activeTabType": "terminal",
+   "tabGroups": [
+    {
+     "id": "4c913dd3-647d-5682-ad23-a385af1495ac",
+     "activeTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+     "tabOrder": [
+      "9555c98f-fcf0-4e47-9a3f-74be76a6137c"
+     ]
+    }
+   ],
+   "tabGroupLayout": {
+    "type": "leaf",
+    "groupId": "4c913dd3-647d-5682-ad23-a385af1495ac"
+   },
+   "tabs": [
+    {
+     "type": "terminal",
+     "id": "9555c98f-fcf0-4e47-9a3f-74be76a6137c::24da5f3e-642a-4865-a40d-c53fa43dba34",
+     "parentTabId": "9555c98f-fcf0-4e47-9a3f-74be76a6137c",
+     "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+     "title": "shop-discount",
+     "customTitle": null,
+     "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1",
+     "incarnationId": "d9afd772-9fd3-46c5-ab14-29a470b2eb6d",
+     "terminalTheme": {
+      "mode": "light",
+      "theme": {
+       "background": "#ffffff",
+       "foreground": "#2e3434",
+       "cursor": "#2e3434",
+       "cursorAccent": "#ffffff",
+       "selectionBackground": "#accef7",
+       "selectionForeground": "#2e3434",
+       "black": "#2e3436",
+       "red": "#cc0000",
+       "green": "#4e9a06",
+       "yellow": "#8e7700",
+       "blue": "#3465a4",
+       "magenta": "#75507b",
+       "cyan": "#05727e",
+       "white": "#6a6a6a",
+       "brightBlack": "#555753",
+       "brightRed": "#ef2929",
+       "brightGreen": "#1b7a1b",
+       "brightYellow": "#6d5a00",
+       "brightBlue": "#204a87",
+       "brightMagenta": "#ad7fa8",
+       "brightCyan": "#034b50",
+       "brightWhite": "#3d3d3d"
+      }
+     },
+     "parentLayout": {
+      "root": {
+       "type": "leaf",
+       "leafId": "24da5f3e-642a-4865-a40d-c53fa43dba34"
+      },
+      "activeLeafId": "24da5f3e-642a-4865-a40d-c53fa43dba34",
+      "expandedLeafId": null,
+      "ptyIdsByLeafId": {
+       "24da5f3e-642a-4865-a40d-c53fa43dba34": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1"
+      }
+     },
+     "isActive": true,
+     "status": "ready",
+     "terminal": "term_a457fa14-8cba-4157-9bc9-1e6d2aad892e"
+    }
+   ],
+   "agentSenderAssociations": {
+    "principals": [],
+    "peerFingerprint": "demo-fingerprint",
+    "associations": [
+     {
+      "identity": "term_a457fa14-8cba-4157-9bc9-1e6d2aad892e",
+      "paneKey": "9555c98f-fcf0-4e47-9a3f-74be76a6137c:24da5f3e-642a-4865-a40d-c53fa43dba34",
+      "worktreeId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount"
+     }
+    ],
+    "attachments": [],
+    "revision": {
+     "epoch": "a0587eae-1046-4bb9-af85-26f37bfd04a1",
+     "revision": 2
+    }
+   }
+  }
+ },
+ "515": {
+  "result": {
+   "launchResult": {
+    "ptyId": "4a6c8515-bd88-43c4-9cdd-9de39d950308::/Users/demo/projects/shop-discount@@serve-d86d362f-ae43-4b5f-b1c2-60680fffcbe1",
+    "incarnationId": "d9afd772-9fd3-46c5-ab14-29a470b2eb6d"
+   },
+   "type": "subscribed",
+   "streamId": 2,
+   "terminal": "term_a457fa14-8cba-4157-9bc9-1e6d2aad892e",
+   "cols": 120,
+   "rows": 40,
+   "displayMode": "desktop",
+   "capabilities": {
+    "outputPause": 1,
+    "outputPauseDropNotice": 1,
+    "inputAck": 1,
+    "outputCadence": 1
+   },
+   "inputLedgerId": "8599167b-930f-4367-8af2-d325924fe6ae",
+   "truncated": false
+  }
+ }
+}

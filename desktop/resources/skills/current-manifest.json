@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 3,
+  "skills": [
+    {
+      "name": "jira-tickets",
+      "sourcePath": "skills/jira-tickets",
+      "packageDigest": "8d5304b4c1311104d326a8aff4ec8bdc7c8c69ffe3c520d357307284d47fa44b",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3414,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "4be379a0612ac67d3bcb7127e3ff842a230a0f27223d5a934d77386f9f8736a6",
+          "textNormalizedSha256": "4be379a0612ac67d3bcb7127e3ff842a230a0f27223d5a934d77386f9f8736a6",
+          "identitySha256": "4be379a0612ac67d3bcb7127e3ff842a230a0f27223d5a934d77386f9f8736a6"
+        }
+      ]
+    },
+    {
+      "name": "linear-tickets",
+      "sourcePath": "skills/linear-tickets",
+      "packageDigest": "c46cd6f1f7754908fcffeef9e422250f4820fd4c70b7c8841632ea9c2bdc7bad",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3522,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "06e6e045f2e4da777c234b44e99e3f9107f3f0163df2cd67ee57d0b0992ee1cd",
+          "textNormalizedSha256": "06e6e045f2e4da777c234b44e99e3f9107f3f0163df2cd67ee57d0b0992ee1cd",
+          "identitySha256": "06e6e045f2e4da777c234b44e99e3f9107f3f0163df2cd67ee57d0b0992ee1cd"
+        }
+      ]
+    },
+    {
+      "name": "murcott-cli",
+      "sourcePath": "skills/murcott-cli",
+      "packageDigest": "a01651a2c5dd4790624d441a3e6948db85f840045cbb8c0855d934c62950145d",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3956,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "1907def40e321f5da166710f5d5c562e5bd16404b6201f19090cb184f08e9b4b",
+          "textNormalizedSha256": "1907def40e321f5da166710f5d5c562e5bd16404b6201f19090cb184f08e9b4b",
+          "identitySha256": "1907def40e321f5da166710f5d5c562e5bd16404b6201f19090cb184f08e9b4b"
+        }
+      ]
+    },
+    {
+      "name": "murcott-computer-use",
+      "sourcePath": "skills/murcott-computer-use",
+      "packageDigest": "58679365231f164db86de9ffee276f2bc527272860b1c857dec4cdb8f01ea83c",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3630,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "b58fb0a79b6368dcef35b8514c563b656b0ae49e933fdfd3983e53b51cb1cfc3",
+          "textNormalizedSha256": "b58fb0a79b6368dcef35b8514c563b656b0ae49e933fdfd3983e53b51cb1cfc3",
+          "identitySha256": "b58fb0a79b6368dcef35b8514c563b656b0ae49e933fdfd3983e53b51cb1cfc3"
+        }
+      ]
+    },
+    {
+      "name": "murcott-emulator",
+      "sourcePath": "skills/murcott-emulator",
+      "packageDigest": "5a8df20e3de01f9977fa06c0954f2a478a923a0bbb0f026d76253ca6de0eb85f",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3640,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "3241d363293fd02075f453c6fc7f310428ea295839628c5f35db5868e4c232c4",
+          "textNormalizedSha256": "3241d363293fd02075f453c6fc7f310428ea295839628c5f35db5868e4c232c4",
+          "identitySha256": "3241d363293fd02075f453c6fc7f310428ea295839628c5f35db5868e4c232c4"
+        }
+      ]
+    },
+    {
+      "name": "murcott-emulator-android",
+      "sourcePath": "skills/murcott-emulator-android",
+      "packageDigest": "dc0dac0db22fa4dfc721a748192ff51bc09dcff3ebd97632db39465fb1e0faf2",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3531,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "4d7cce6982a2f9ff060545ba898f7f3f324cd5b8c2e3d64ac5688a52a1b1d324",
+          "textNormalizedSha256": "4d7cce6982a2f9ff060545ba898f7f3f324cd5b8c2e3d64ac5688a52a1b1d324",
+          "identitySha256": "4d7cce6982a2f9ff060545ba898f7f3f324cd5b8c2e3d64ac5688a52a1b1d324"
+        }
+      ]
+    },
+    {
+      "name": "murcott-jira",
+      "sourcePath": "skills/murcott-jira",
+      "packageDigest": "11a449b080386f7b38ab25f3cdc7332f94b15068b4117d7a3c781062dc01e20b",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3374,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "d1ad1ee2a751dacd50b4f096f78e5248cda72711f003cb6d970368aac0d49f59",
+          "textNormalizedSha256": "d1ad1ee2a751dacd50b4f096f78e5248cda72711f003cb6d970368aac0d49f59",
+          "identitySha256": "d1ad1ee2a751dacd50b4f096f78e5248cda72711f003cb6d970368aac0d49f59"
+        }
+      ]
+    },
+    {
+      "name": "murcott-linear",
+      "sourcePath": "skills/murcott-linear",
+      "packageDigest": "88fae7cd6ef0d6709a4407f0dc6d0cfe2e2d0b132f992af54ad35cc509898bbc",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3382,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "d61f012ef11102774667ccc30cd3fde2142654ac90c334cdb497ebef76ac13df",
+          "textNormalizedSha256": "d61f012ef11102774667ccc30cd3fde2142654ac90c334cdb497ebef76ac13df",
+          "identitySha256": "d61f012ef11102774667ccc30cd3fde2142654ac90c334cdb497ebef76ac13df"
+        }
+      ]
+    },
+    {
+      "name": "murcott-per-workspace-env",
+      "sourcePath": "skills/murcott-per-workspace-env",
+      "packageDigest": "2da8a1cd2031bc07f5956085a1fc7cda65cbd440736f47366d9e0a483c90b107",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3566,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "1830286f0280881e30bbfb9d55bd9b48f476e915cf6c4395d0c638b169207b4c",
+          "textNormalizedSha256": "1830286f0280881e30bbfb9d55bd9b48f476e915cf6c4395d0c638b169207b4c",
+          "identitySha256": "1830286f0280881e30bbfb9d55bd9b48f476e915cf6c4395d0c638b169207b4c"
+        }
+      ]
+    },
+    {
+      "name": "murcott-plugin-authoring",
+      "sourcePath": "skills/murcott-plugin-authoring",
+      "packageDigest": "b4f306f27756f3c566cd7bc028151984a16e15082442d52a1ad98ba580005689",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3626,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "4300dd01f7ab1a4dddecca986730b3354ec7a229cad45d587d1a94f980934581",
+          "textNormalizedSha256": "4300dd01f7ab1a4dddecca986730b3354ec7a229cad45d587d1a94f980934581",
+          "identitySha256": "4300dd01f7ab1a4dddecca986730b3354ec7a229cad45d587d1a94f980934581"
+        }
+      ]
+    },
+    {
+      "name": "orchestration",
+      "sourcePath": "skills/orchestration",
+      "packageDigest": "1f3c270c8d867214ffa9a9ae3e90b525f43630d79060487cfe0a1815628917b2",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 4500,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "e54ef1b5633e22b048e0112c2c5a8507db62686a695ea549f195ed2e8a7b27fe",
+          "textNormalizedSha256": "e54ef1b5633e22b048e0112c2c5a8507db62686a695ea549f195ed2e8a7b27fe",
+          "identitySha256": "e54ef1b5633e22b048e0112c2c5a8507db62686a695ea549f195ed2e8a7b27fe"
+        }
+      ]
+    }
+  ]
+}

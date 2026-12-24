@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fixture, lib } from './rooms-fixtures/service.mjs'
+
+test('create/list/read/reorder return the stored room shape and sidebar placement; delete removes it', async t => {
+  const { service: s, create, events, homeRequests } = fixture(t)
+  const group = await create()
+  assert.deepEqual(lib.recordSchema.BotGroupSchema.parse(group), group)
+  assert.deepEqual(homeRequests, [{ groupId: group.id, name: group.name }])
+  assert.deepEqual(group.replyMode, { kind: 'bot', botId: '1' })
+  assert.equal(group.createdAt, 5001)
+  assert.deepEqual(s.list().map(g => lib.schema.BotGroupSchema.parse(g)), [group])
+  assert.deepEqual(s.read({ groupId: group.id }), { group, messages: [], hasEarlier: false })
+  assert.deepEqual(await s.reorder({ groupId: group.id, sidebarOrder: 7 }), { ok: true })
+  assert.equal(lib.schema.BotGroupSchema.parse(s.list()[0]).sidebarOrder, 7)
+  assert.equal(await s.delete(group.id), undefined)
+  assert.deepEqual(s.list(), [])
+  assert.deepEqual(events, Array(3).fill({ type: 'botsChanged', kinds: ['groups'] }))
+})
+
+test('a thread has independent member sessions; rename keeps revision; editing membership remembers every departed session', async t => {
+  const { service: s, create } = fixture(t)
+  const first = await create()
+  const { group, threadId } = await s.newThread(first.id)
+  assert.deepEqual(lib.schema.BotGroupSchema.parse(group), group)
+  const thread = lib.recordSchema.BotGroupThreadSchema.parse(group.threads[0])
+  assert.equal(thread.id, threadId)
+  assert.notEqual(thread.members[0].sessionId, first.members[0].sessionId)
+  const renamed = await s.renameThread({ groupId: first.id, threadId, title: '  Next\n room  ' })
+  assert.equal(lib.schema.BotGroupSchema.parse(renamed).threads[0].title, 'Next room')
+  assert.equal(renamed.revision, 1)
+  const edit = await s.update({ groupId: first.id, revision: 1, botIds: ['2', '3'] })
+  assert.deepEqual(lib.schema.BotGroupSchema.parse(edit), edit)
+  assert.deepEqual(edit.replyMode, { kind: 'mentions' })
+  assert.deepEqual(edit.formerSessionIds, [first.members[0].sessionId])
+  assert.deepEqual(edit.threads[0].formerSessionIds, [thread.members[0].sessionId])
+  assert.equal(edit.members[0].sessionId, first.members[1].sessionId)
+  const page = s.read({ groupId: first.id, threadId, includeReplies: true })
+  assert.deepEqual(page.group.members, edit.threads[0].members)
+  assert.equal(page.replyCursor, 0)
+  assert.deepEqual(s.read({ groupId: first.id, threadId, includeReplies: true,
+    replyRange: { first: 1, last: 2, throughId: 0 } }).replies, [])
+})
+
+test('unknown room/thread, duplicate, remote or missing member, missing replier and stale revision are refused without writes', async t => {
+  const { service: s, create, bots, homeRequests } = fixture(t)
+  await assert.rejects(create(['1', '1']), { code: 'groupBotTwice' })
+  await assert.rejects(create(['gone']), { code: 'groupBotGone' })
+  bots[2].hostId = 'remote'
+  await assert.rejects(create(['3']), { code: 'groupLocalOnly' })
+  assert.deepEqual(homeRequests, [])
+  const g = await create()
+  await assert.rejects(s.update({ groupId: g.id, revision: 2 }), { code: 'groupChanged' })
+  await assert.rejects(s.update({ groupId: g.id, revision: 1, replyMode: { kind: 'bot', botId: '9' } }), { code: 'groupReplierGone' })
+  for (const op of [s.delete('gone'), s.newThread('gone'), s.reorder({ groupId: 'gone', sidebarOrder: 0 })])
+    await assert.rejects(op, { code: 'group_not_found' })
+  await assert.rejects(s.renameThread({ groupId: g.id, threadId: 'gone', title: 'No' }), { code: 'thread_not_found' })
+  assert.throws(() => s.read({ groupId: 'gone' }), { code: 'group_not_found' })
+  assert.deepEqual(s.list(), [g])
+})

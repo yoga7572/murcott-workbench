@@ -1,0 +1,13 @@
+{
+  "files": [],
+  "include": [],
+  "compilerOptions": { "useDefineForClassFields": true },
+  "references": [
+    { "path": "../src/packages/process-host/tsconfig.json" },
+    { "path": "../cloud/packages/connector-contract/tsconfig.json" },
+    { "path": "../cloud/packages/push-contract/tsconfig.json" },
+    { "path": "../cloud/packages/relay-contract/tsconfig.json" },
+    { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.web.json" }
+  ]
+}

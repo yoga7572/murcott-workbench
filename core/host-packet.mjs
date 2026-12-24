@@ -56,11 +56,16 @@ export function packetParts(p,view,wake) {
     (e.command.kind==='judge' ? 'Returned by the owner: ' : '')+(e.actor===p.owner ? e.command.text : e.actor+':\n'+quote(e.command.text))
   const ids=new Set([message,original,rule,...now,...before,...asks].filter(Boolean).map(e=>e.command.id))
   ids.add(wake.ref)
+  // A requirement that is a whole acceptance, or its whole first line, adds nothing. Say it
+  // once; compare only, never rewrite what is kept. A part of a line may be the owner's own
+  // choice of words, so it stays.
+  const heads=new Set(s.acceptance.flatMap(a=>[a.trim(),a.trim().split(/[\r\n]/)[0].trim()]))
+  const criteria=[...s.requirements.filter(r=>!heads.has(r.trim())),...s.acceptance]
   const metadata=d ? d.role+' / '+d.job+' / '+d.seat : 'discussion / '+wake.seat
   const blocks=[
     ["Owner's original words",fmt(original)],
     ['Current ruling',rule ? 'v'+view.revision+(rule.unsigned?' (unsigned)':'')+'\n'+fmt(rule) : '(no ruling available)'],
-    ['Requirements and acceptance criteria',[...s.requirements,...s.acceptance].join('\n')],
+    ['Requirements and acceptance criteria',criteria.join('\n')],
     ['Your role, checkout and base',[metadata,s.worktree,s.base??'(none)','Addressed message: '+fmt(message)].join('\n')],
     ['Candidate, open counterexamples and questions',[now.length?'Current candidate '+current:'(no candidate yet)',...now.map(fmt),
       ...(before.length?['Previous candidate '+previous,...before.map(fmt)]:[]),...asks.map(fmt)].join('\n')],

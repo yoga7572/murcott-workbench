@@ -1,0 +1,53 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRpcHost } from '../core/rpc/host.mjs'
+import { registerSessionRpc } from '../core/session/rpc.mjs'
+import { harness,sendRequest } from './session-fixtures/harness.mjs'
+
+function connect(host) {
+  const frames = [], c = host.connection({sendText:t => frames.push(JSON.parse(t))})
+  let n = 0
+  async function call(name,params,stream = false) {
+    const id = String(++n)
+    await c.onText(JSON.stringify({id,method:'agentSession.'+name,params,stream}))
+    return frames.find(f => f.id === id)
+  }
+  return {call,frames,close:c.onClose}
+}
+test('真主機連線驗證參數、傳回寫入回條，斷線後不再推',async t => {
+  const h = harness(t), host = createRpcHost(), p = {sessionId:'session-a'}, c = connect(host)
+  registerSessionRpc(host,h.j)
+  const snapshot = await c.call('subscribe',p,true)
+  assert.equal(snapshot.result.type,'snapshot'); assert.equal(snapshot._meta.source,'real')
+  const status = await c.call('subscribeStatus',null,true)
+  assert.equal(status.result.sessions[0].sessionId,p.sessionId)
+  await h.hook('SessionStart',{model:'live-model'})
+  const history = await c.call('history',{...p,direction:'tail'})
+  const req = sendRequest(p.sessionId,'rpc-send',history.result.page.fence,'從畫面說')
+  assert.equal((await c.call('send',req)).result.value.submission.dispatchState,'pending')
+  assert.equal((await c.call('options',p)).result.current.reportedModel,'live-model')
+  assert.deepEqual((await c.call('modelCatalog',{agent:'claude',savedOnly:true})).result,{origin:'unknown'})
+  for (const [name,fields] of [['cancel',{}],['respondToApproval',{itemId:'p',expectedRevision:1,optionId:'y'}],
+    ['respondToQuestion',{itemId:'p',expectedRevision:1,answers:[{questionId:'q',optionIds:[],other:'not delivered'}]}],
+    ['setOption',{key:'model',value:'x'}],['setTargetSelection',{targetSelection:null}]]) {
+    const r = await c.call(name,{envelope:req.envelope,...fields})
+    assert.equal(r.result.refusal.code,'structured_agent_session_unsupported')
+  }
+  assert.equal((await c.call('history',{sessionId:'absent-session',direction:'tail'})).error.code,'agent_session_ownership_unknown')
+  for (const [name,bad] of [['history',{...p,direction:'before'}],['subscribe',{...p,cursor:{epoch:'e',sequence:-1}}],
+    ['send',{...req,body:{kind:'message',role:'assistant',blocks:[]}}],['respondToQuestion',{envelope:req.envelope,answers:[]}],
+    ['modelCatalog',{agent:123}],['cancel',{}],['options',{...p,extra:1}]]) {
+    assert.equal((await c.call(name,bad,name === 'subscribe')).error.code,'invalid_argument')
+  }
+  assert.equal(h.x.rows().length,1); assert.equal(h.x.sent.length,0)
+  const missing = await c.call('commands',p)
+  assert.equal(missing._meta.source,'default'); assert.equal(missing.result,null)
+  c.close(); const count = c.frames.length; await h.x.tick(); assert.equal(c.frames.length,count)
+})
+
+test('只註冊有真實能力的十一個名字',() => {
+  const methods = [],streams = []
+  registerSessionRpc({method:n => methods.push(n),stream:n => streams.push(n)},{})
+  assert.deepEqual(methods.sort(),['cancel','history','modelCatalog','options','respondToApproval','respondToQuestion','send','setOption','setTargetSelection'].map(n => 'agentSession.'+n))
+  assert.deepEqual(streams,['agentSession.subscribe','agentSession.subscribeStatus'])
+})

@@ -1,0 +1,377 @@
+{
+  "status.get": {
+    "result": {
+      "runtimeId": "replaced-by-host",
+      "rendererGraphEpoch": 1,
+      "graphStatus": "ready",
+      "authoritativeWindowId": null,
+      "liveTabCount": 0,
+      "liveLeafCount": 0,
+      "runtimeProtocolVersion": 3,
+      "minCompatibleRuntimeClientVersion": 2,
+      "capabilities": [],
+      "appVersion": "0.1.0",
+      "hostPlatform": "darwin",
+      "machineName": "Murcott"
+    }
+  },
+  "settings.get": {
+    "result": {
+      "settings": {}
+    }
+  },
+  "ui.get": {
+    "result": {
+      "ui": {
+        "featureTipsSeenIds": [
+          "chat-ui-here",
+          "bots-teammate",
+          "voice-dictation",
+          "murcott-cli",
+          "cmd-j-palette",
+          "agent-session-search"
+        ]
+      }
+    }
+  },
+  "ui.set": {
+    "result": {
+      "ui": {}
+    }
+  },
+  "repo.list": {
+    "result": {
+      "repos": [
+        {
+          "id": "repo-murcott",
+          "path": "/Users/demo/murcott",
+          "displayName": "murcott",
+          "badgeColor": "#4f7cff",
+          "addedAt": 1766500000000,
+          "kind": "git"
+        }
+      ]
+    }
+  },
+  "worktree.detectedList": {
+    "result": {
+      "repoId": "repo-murcott",
+      "repoKind": "git",
+      "authoritative": true,
+      "source": "git",
+      "worktrees": [
+        {
+          "id": "repo-murcott::/Users/demo/murcott",
+          "repoId": "repo-murcott",
+          "path": "/Users/demo/murcott",
+          "head": "1111111111111111111111111111111111111111",
+          "branch": "refs/heads/main",
+          "isBare": false,
+          "isMainWorktree": true,
+          "displayName": "main",
+          "comment": "",
+          "linkedIssue": null,
+          "linkedPR": null,
+          "linkedLinearIssue": null,
+          "isArchived": false,
+          "isUnread": false,
+          "isPinned": false,
+          "sortOrder": 0,
+          "lastActivityAt": 1766500000000,
+          "ownership": "murcott-managed",
+          "visible": true,
+          "selectedCheckout": true
+        },
+        {
+          "id": "repo-murcott::/Users/demo/murcott-worktrees/skeleton",
+          "repoId": "repo-murcott",
+          "path": "/Users/demo/murcott-worktrees/skeleton",
+          "head": "2222222222222222222222222222222222222222",
+          "branch": "refs/heads/skeleton",
+          "isBare": false,
+          "isMainWorktree": false,
+          "displayName": "skeleton",
+          "comment": "",
+          "linkedIssue": null,
+          "linkedPR": null,
+          "linkedLinearIssue": null,
+          "isArchived": false,
+          "isUnread": false,
+          "isPinned": false,
+          "sortOrder": 1,
+          "lastActivityAt": 1766500000000,
+          "ownership": "murcott-managed",
+          "visible": true,
+          "selectedCheckout": false
+        }
+      ]
+    }
+  },
+  "worktree.list": {
+    "result": {
+      "worktrees": [
+        {
+          "id": "repo-murcott::/Users/demo/murcott",
+          "repoId": "repo-murcott",
+          "path": "/Users/demo/murcott",
+          "head": "1111111111111111111111111111111111111111",
+          "branch": "refs/heads/main",
+          "isBare": false,
+          "isMainWorktree": true,
+          "displayName": "main",
+          "comment": "",
+          "linkedIssue": null,
+          "linkedPR": null,
+          "linkedLinearIssue": null,
+          "isArchived": false,
+          "isUnread": false,
+          "isPinned": false,
+          "sortOrder": 0,
+          "lastActivityAt": 1766500000000,
+          "ownership": "murcott-managed",
+          "visible": true,
+          "selectedCheckout": true
+        },
+        {
+          "id": "repo-murcott::/Users/demo/murcott-worktrees/skeleton",
+          "repoId": "repo-murcott",
+          "path": "/Users/demo/murcott-worktrees/skeleton",
+          "head": "2222222222222222222222222222222222222222",
+          "branch": "refs/heads/skeleton",
+          "isBare": false,
+          "isMainWorktree": false,
+          "displayName": "skeleton",
+          "comment": "",
+          "linkedIssue": null,
+          "linkedPR": null,
+          "linkedLinearIssue": null,
+          "isArchived": false,
+          "isUnread": false,
+          "isPinned": false,
+          "sortOrder": 1,
+          "lastActivityAt": 1766500000000,
+          "ownership": "murcott-managed",
+          "visible": true,
+          "selectedCheckout": false
+        }
+      ]
+    }
+  },
+  "worktree.lineageList": {
+    "result": {
+      "lineage": {},
+      "workspaceLineage": {}
+    }
+  },
+  "project.list": {
+    "result": {
+      "projects": []
+    }
+  },
+  "projectHostSetup.list": {
+    "result": {
+      "setups": []
+    }
+  },
+  "projectGroup.list": {
+    "result": {
+      "groups": []
+    }
+  },
+  "folderWorkspace.list": {
+    "result": {
+      "folderWorkspaces": []
+    }
+  },
+  "ssh.listTargetSummaries": {
+    "result": {
+      "targets": []
+    }
+  },
+  "ssh.listRemovedTargetLabels": {
+    "result": {
+      "labels": {}
+    }
+  },
+  "jira.status": {
+    "result": {
+      "connected": false,
+      "viewer": null
+    }
+  },
+  "linear.status": {
+    "result": {
+      "connected": false,
+      "viewer": null
+    }
+  },
+  "preflight.check": {
+    "result": {
+      "git": {
+        "installed": true
+      },
+      "gh": {
+        "installed": false,
+        "authenticated": false
+      }
+    }
+  },
+  "skills.discover": {
+    "result": {
+      "skills": [],
+      "sources": [],
+      "scannedAt": 1766500000000
+    }
+  },
+  "agentSession.restartResumable": {
+    "result": {
+      "sessions": []
+    }
+  },
+  "agentSession.restartLaunchSettled": {
+    "result": {
+      "sessions": []
+    }
+  },
+  "bots.list": {
+    "result": {
+      "bots": []
+    }
+  },
+  "bots.groups.list": {
+    "result": {
+      "groups": []
+    }
+  },
+  "github.listWorkItems": {
+    "result": {
+      "items": [],
+      "sources": {
+        "issues": null,
+        "prs": null,
+        "originCandidate": null,
+        "upstreamCandidate": null
+      }
+    }
+  },
+  "github.countWorkItems": {
+    "result": 0
+  },
+  "agentCliUpdate.check": {
+    "result": {
+      "updates": []
+    }
+  },
+  "session.tabs.listAll": {
+    "result": {
+      "snapshots": []
+    }
+  },
+  "automation.list": {
+    "result": {
+      "automations": []
+    }
+  },
+  "aiVault.listSessions": {
+    "result": {
+      "sessions": [],
+      "issues": [],
+      "scannedAt": "2026-12-24T00:00:00.000Z"
+    }
+  },
+  "git.status": {
+    "result": {
+      "entries": [],
+      "conflictOperation": "unknown"
+    }
+  },
+  "git.upstreamStatus": {
+    "result": {
+      "hasUpstream": false,
+      "ahead": 0,
+      "behind": 0
+    }
+  },
+  "repo.baseRefDefault": {
+    "result": {
+      "defaultBaseRef": "main",
+      "remoteCount": 0
+    }
+  },
+  "repo.hooksCheck": {
+    "result": {
+      "status": "ok",
+      "hasHooks": false,
+      "hooks": null,
+      "mayNeedUpdate": false
+    }
+  },
+  "workspacePorts.scan": {
+    "result": {
+      "platform": "darwin",
+      "scannedAt": 1766500000000,
+      "ports": []
+    }
+  },
+  "session.tabs.list": {
+    "result": {
+      "worktree": "",
+      "publicationEpoch": "demo",
+      "snapshotVersion": 1,
+      "activeGroupId": null,
+      "activeTabId": null,
+      "activeTabType": null,
+      "tabs": []
+    }
+  },
+  "terminal.list": {
+    "result": {
+      "terminals": [],
+      "totalCount": 0,
+      "truncated": false
+    }
+  },
+  "files.readDir": {
+    "result": [
+      {
+        "name": "README.md",
+        "isDirectory": false,
+        "isSymlink": false
+      },
+      {
+        "name": "src",
+        "isDirectory": true,
+        "isSymlink": false
+      }
+    ]
+  },
+  "accounts.list": {
+    "result": {
+      "claude": {
+        "accounts": [],
+        "activeAccountId": null
+      },
+      "codex": {
+        "accounts": [],
+        "activeAccountId": null
+      },
+      "rateLimits": null
+    }
+  },
+  "git.branchCompare": {
+    "result": {
+      "summary": {
+        "baseRef": "main",
+        "baseOid": "1111111111111111111111111111111111111111",
+        "compareRef": "HEAD",
+        "headOid": "1111111111111111111111111111111111111111",
+        "mergeBase": "1111111111111111111111111111111111111111",
+        "changedFiles": 0,
+        "commitsAhead": 0,
+        "commitsBehind": 0,
+        "status": "ready"
+      },
+      "entries": []
+    }
+  }
+}

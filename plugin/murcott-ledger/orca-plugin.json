@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "murcott-ledger",
+  "name": "Murcott 帳本",
+  "version": "0.0.2",
+  "description": "主機檢查、代理自述與裁決分開顯示；退回並附反例寫回 Murcott 帳本。",
+  "engines": { "orca": ">=1.4.321" },
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "contributes": {
+    "events": [{ "on": "review.notes.sent" }],
+    "panels": [
+      { "id": "ledger", "title": "Murcott 帳本", "icon": "check", "entry": "src/panel.tsx", "ui": "components" }
+    ],
+    "customEditors": [
+      { "id": "review", "title": "Murcott 審查", "extensions": [".murcott-review"], "entry": "src/review.ts", "frame": "isolated" }
+    ],
+    "commands": [{ "id": "refresh", "title": "Murcott：重新讀取帳本" }],
+    "statusBarItems": [
+      { "id": "checks", "text": "Murcott", "icon": "check", "command": "refresh", "tooltip": "主機檢查" }
+    ],
+    "settings": [
+      { "key": "source", "title": "資料來源", "type": "string", "enum": ["sample", "sqlite", "host"], "enumLabels": ["靜態樣本", "帳本檔（唯讀）", "Murcott 主機"], "default": "sample" },
+      { "key": "ledger", "title": "ledger.sqlite 路徑", "type": "string", "default": "" },
+      { "key": "root", "title": "Murcott 主機的資料目錄（含 app.json）", "type": "string", "default": "" }
+    ]
+  },
+  "capabilities": [{ "kind": "settings:own" }, { "kind": "workspace:read" }, { "kind": "secrets:own" }]
+}

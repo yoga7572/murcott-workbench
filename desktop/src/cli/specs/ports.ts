@@ -1,0 +1,23 @@
+import type { CommandSpec } from '../discovery/command-spec'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+
+export const PORTS_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['ports'],
+    summary: 'List the listening ports Murcott detected for a workspace',
+    usage: 'murcott-shell ports [--worktree <selector>] [--all] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'all'],
+    notes: [
+      'Defaults to the Murcott workspace that contains the current directory.',
+      'Scans the host the workspace runs on and lists the ports Murcott tied to it, by process working directory (match=cwd) or command line (match=command).',
+      '--all lists every listener found on that host, including other workspaces and processes Murcott could not tie to one. A native folder workspace needs --all, because Murcott does not tie ports to folders.',
+      'url is the address the dev server printed in an Murcott terminal; it is missing when Murcott did not see one.'
+    ],
+    examples: [
+      'murcott-shell ports',
+      'murcott-shell ports --worktree branch:feature/login --json',
+      'murcott-shell ports --all',
+      "murcott-shell ports --json | jq -r '.result.ports[0].advertisedUrl'"
+    ]
+  }
+]

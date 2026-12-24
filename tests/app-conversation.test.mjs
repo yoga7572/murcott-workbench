@@ -67,6 +67,56 @@ test('one step: task, dispatch, terminal, and the packet once when the CLI is fi
   assert.deepEqual(await x.ui.post('/ui/start',{id:'T1',text:'Fix the entry\nin all four places',seat:'claude'}),r)
   assert.equal(x.backend.terminals.length,1)
 })
+test('a request given only as words is stated once under requirements and acceptance',async t=>{
+  for(const text of [ASK,'Fix the entry\nin all four places','  Fix the entry\n','x'.repeat(230)]) {
+    const x=await started(t,{text});await handed(x)
+    const packet=readFileSync(JSON.parse(x.term.typed[0].slice('Task packet: '.length).match(/^"[^"]+"/)[0]),'utf8')
+    assert.equal(packet.split('## Requirements and acceptance criteria\n')[1].split('\n\n## Your role')[0],text)
+  }
+})
+test('a title that says something else stays beside the acceptance',async t=>{
+  const x=await started(t,{title:'Entry links',acceptance:'all four pass'});await handed(x)
+  const packet=readFileSync(JSON.parse(x.term.typed[0].slice('Task packet: '.length).match(/^"[^"]+"/)[0]),'utf8')
+  assert.ok(packet.includes('## Requirements and acceptance criteria\nEntry links\nall four pass\n\n'))
+})
+test('a typed title that is the first 200 characters of a longer line stays; one the host cut does not, also after a restart',async t=>{
+  const head='A'.repeat(200), text=head+'B'
+  const criteria=async(x,ref,n)=>{
+    await x.restart();await x.ui.post('/ui/dispatch/'+ref+'/open',{id:ref+'-o'})
+    const term=x.backend.terminals[n];term.status='idle'
+    await until(async()=>(await cardOf(x,ref,ref.split('.')[0])).actions.includes('send'))
+    await x.ui.post('/ui/dispatch/'+ref+'/send',{id:ref+'-s'})
+    return readFileSync(JSON.parse(term.typed[0].slice('Task packet: '.length).match(/^"[^"]+"/)[0]),'utf8')
+      .split('## Requirements and acceptance criteria\n')[1].split('\n\n## Your role')[0]
+  }
+  const x=await boot(t), many='First line\nSecond line'
+  const cases=[['typed',{text,title:head},head+'\n'+text],['cut',{text},text],
+    ['multi',{text:many,title:many},many],['other',{text,acceptance:'all four pass'},head+'\nall four pass']]
+  for(const [n,[id,body,want]] of cases.entries()) {
+    await x.ui.post('/ui/tasks',{id,...body})
+    await x.ui.post('/ui/tasks/'+id+'/dispatch',{id:id+'.d',seat:'claude',role:'dev'})
+    assert.equal(await criteria(x,id+'.d',n),want,id)
+  }
+})
+test('a task whose creation failed half way keeps the truth about its title when it is sent again',async t=>{
+  const x=await boot(t), head='A'.repeat(200), text=head+'B', {DatabaseSync}=await import('node:sqlite')
+  const db=new DatabaseSync(join(x.p.data,'projects','demo','app.sqlite'));t.after(()=>db.close())
+  const cases=[['note','settings',"NEW.name LIKE 'title-from:%'",{text},text],
+    ['row','tasks','1',{text},text],['named','tasks','1',{text,title:head},head+'\n'+text]]
+  for(const [n,[id,table,when,again,want]] of cases.entries()) {
+    db.exec(`CREATE TRIGGER broken BEFORE INSERT ON ${table} WHEN ${when} BEGIN SELECT RAISE(ABORT,'disk trouble'); END`)
+    await assert.rejects(x.ui.post('/ui/tasks',{id,text}),/disk trouble/)
+    db.exec('DROP TRIGGER broken')
+    await x.ui.post('/ui/tasks',{id,...again})
+    await x.ui.post('/ui/tasks/'+id+'/dispatch',{id:id+'.d',seat:'claude',role:'dev'})
+    await x.ui.post('/ui/dispatch/'+id+'.d/open',{id:id+'.o'})
+    const term=x.backend.terminals[n];term.status='idle'
+    await until(async()=>(await cardOf(x,id+'.d',id)).actions.includes('send'))
+    await x.ui.post('/ui/dispatch/'+id+'.d/send',{id:id+'.s'})
+    const packet=readFileSync(JSON.parse(term.typed[0].slice('Task packet: '.length).match(/^"[^"]+"/)[0]),'utf8')
+    assert.equal(packet.split('## Requirements and acceptance criteria\n')[1].split('\n\n## Your role')[0],want,id)
+  }
+})
 test('a restart before the CLI is ready still hands the packet over, once',async t=>{
   const x=await started(t);x.term.status='blocked';await x.restart();assert.equal(x.term.typed.length,0)
   await handed(x);await x.restart();idle(x);await looked(x);assert.equal(x.term.typed.length,1)

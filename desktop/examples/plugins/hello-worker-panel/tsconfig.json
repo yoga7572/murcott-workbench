@@ -1,0 +1,4 @@
+{
+  "extends": "./.murcott-shell/types/tsconfig.json",
+  "include": ["src"]
+}

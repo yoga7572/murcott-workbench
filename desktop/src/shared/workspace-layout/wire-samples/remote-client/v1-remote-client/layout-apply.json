@@ -1,0 +1,134 @@
+[
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "moveTabs",
+        "workspace": "repo-1::/Users/dev/murcott",
+        "toGroupId": "group-2",
+        "moves": [
+          { "tabId": "tab-term-1", "index": 0 },
+          { "tabId": "tab-editor-1", "index": 1, "afterTabId": "tab-term-1" }
+        ]
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "moveTabToWorkspace",
+        "workspace": "repo-1::/Users/dev/murcott",
+        "toWorkspace": "repo-1::/Users/dev/murcott-wt2",
+        "tabs": [
+          {
+            "tabId": "tab-editor-1",
+            "newTabId": "tab-editor-moved-1",
+            "newEntityId": "/Users/dev/murcott-wt2/README.md"
+          }
+        ],
+        "groupId": "group-dest-1",
+        "file": {
+          "filePath": "/Users/dev/murcott-wt2/README.md",
+          "relativePath": "README.md",
+          "language": "markdown"
+        }
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "renameEditorFiles",
+        "workspace": "repo-1::/Users/dev/murcott",
+        "renames": [
+          {
+            "fileId": "/Users/dev/murcott/README.md",
+            "newFileId": "/Users/dev/murcott/GUIDE.md",
+            "record": {
+              "fromFilePath": "/Users/dev/murcott/README.md",
+              "file": {
+                "filePath": "/Users/dev/murcott/GUIDE.md",
+                "relativePath": "GUIDE.md",
+                "language": "markdown"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "renamePane",
+        "workspace": "repo-1::/Users/dev/murcott",
+        "tabId": "tab-term-1",
+        "leafId": "00000000-0000-4000-8000-0000000000b1",
+        "title": "server-logs"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "replaceTabContent",
+        "workspace": "repo-1::/Users/dev/murcott",
+        "replacement": {
+          "kind": "browser-page",
+          "browserTabId": "browser-1",
+          "pageId": "page-1",
+          "newPageId": "page-2"
+        }
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "setBrowserTabProfile",
+        "workspace": "repo-1::/Users/dev/murcott",
+        "browserTabId": "browser-1",
+        "profileId": "profile-work",
+        "sessionPartition": "persist:murcott-browser-work"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "startPane",
+        "workspace": "repo-1::/Users/dev/murcott",
+        "tabId": "tab-term-2",
+        "paneKey": "tab-term-2:00000000-0000-4000-8000-0000000000b3"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "restartPane",
+        "workspace": "repo-1::/Users/dev/murcott",
+        "tabId": "tab-term-1",
+        "paneKey": "tab-term-1:00000000-0000-4000-8000-0000000000b1"
+      }
+    }
+  },
+  {
+    "method": "layout.apply",
+    "params": {
+      "command": {
+        "type": "wake",
+        "workspace": "repo-1::/Users/dev/murcott",
+        "tabId": "tab-term-2",
+        "paneKeys": ["tab-term-2:00000000-0000-4000-8000-0000000000b3"]
+      }
+    }
+  }
+]

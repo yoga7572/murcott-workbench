@@ -1,0 +1,7 @@
+{
+  "from": "herdr-core 0.1.23 on macOS, `server ... --json`, 2026-12-24; only the machine name was changed",
+  "status": {"code": 0, "stdout": "{\"core\":{\"id\":\"84d395e549f3d5397f194cb3fe040184\",\"name\":\"a-mac\"},\"finished\":0,\"holder\":null,\"holders\":[],\"installed_by\":null,\"keeps_running_after_logout\":null,\"live\":0,\"logout_linger_user\":null,\"pid\":77505,\"uptime_ms\":6,\"version\":\"0.1.23\"}\n", "stderr": ""},
+  "stop": {"code": 0, "stdout": "{\"stopped\":true}\n", "stderr": ""},
+  "unwritable": {"code": 5, "stdout": "", "stderr": "{\"error\":{\"hint\":\"check the core log in the state directory\",\"kind\":\"unavailable\",\"message\":\"cannot start core: Permission denied (os error 13)\"}}\n"},
+  "too_long": {"code": 2, "stdout": "", "stderr": "{\"error\":{\"hint\":\"use a shorter HC_SESSION (or socket in the config)\",\"kind\":\"usage\",\"message\":\"the socket path for session \\\"xxx\\\" is too long here (243 bytes; this system allows 103)\"}}\n"}
+}

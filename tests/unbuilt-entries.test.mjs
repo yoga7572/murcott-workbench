@@ -1,0 +1,93 @@
+// Whatever the page offers is answered by this host itself: never from a recording of another one, and
+// never with the example project. What cannot be answered yet is listed as not built, and is not shown.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { startHost } from '../core/rpc/main.mjs'
+import { isBuilt, UNBUILT_ENTRY_IDS } from '../desktop/src/shared/murcott/unbuilt-entries.ts'
+
+const page = name => readFileSync(new URL('../desktop/src/renderer/src/components/' + name, import.meta.url), 'utf8')
+const settings = ['settings.get', 'settings.update', 'preferences.load', 'preferences.save']
+// What stands behind each entry that can be seen, read off the page's own requests in the real window.
+// An entry that becomes visible needs a line here.
+const BEHIND = {
+  'settings.general': [...settings, 'worktree.list'], 'settings.advanced': settings, 'settings.dev': settings,
+  'settings.agents': [...settings, 'settings.getAgentLaunch', 'settings.mutateAgentLaunch', 'preflight.detectAgents', 'agentHooks.getClaudeSideloadPolicy'],
+  'settings.bots': [...settings, 'bots.list', 'google.status', 'bots.composio.key'], 'settings.chat': settings, 'settings.orchestration': settings,
+  'settings.workspace-cleanup': settings, 'settings.input': settings, 'settings.floating-workspace': settings,
+  'settings.terminal': settings, 'settings.quick-commands': ['settings.getTerminalQuickCommands', 'settings.updateTerminalQuickCommands'],
+  'settings.git': [...settings, 'preflight.check'], 'settings.appearance': [...settings, 'ui.get', 'ui.set'],
+  'settings.notifications': settings, 'settings.shortcuts': ['preferences.load', 'preferences.save'],
+  'settings.privacy': settings, 'settings.developer-permissions': settings, 'settings.experimental': settings
+}
+
+test('every page of the rail and every section of Settings is either answered here or not shown', () => {
+  const rail = page('app-rail/app-rail-layout.ts').match(/APP_RAIL_DESTINATION_IDS = \[([^\]]+)\]/)[1].match(/[a-z-]+/g).map(id => 'page.' + id)
+  const sections = [...page('settings/navigation/settings-pages.ts').matchAll(/members: \[([^\]]+)\]/g)].flatMap(m => m[1].match(/[a-z-]+/g)).map(id => 'settings.' + id)
+  assert.ok(rail.length >= 6 && sections.length > 30)
+  const known = new Set([...rail, ...sections, 'settings.setup-guide'])
+  assert.deepEqual([...known].filter(id => isBuilt(id) && !BEHIND[id]), [], 'say which methods stand behind these')
+  assert.deepEqual(Object.keys(BEHIND).filter(id => !known.has(id) || !isBuilt(id)), [], 'these are not shown')
+  // A line that names nothing hides nothing.
+  const source = ['page', 'settings'].map(kind => UNBUILT_ENTRY_IDS.filter(id => id.startsWith(kind + '.'))).flat()
+  assert.deepEqual(source.filter(id => !known.has(id) && !['settings.updates', 'settings.apiBudget'].includes(id)), [])
+})
+
+test('each entry that is not built is asked for where it would be drawn', () => {
+  const places = {
+    'setupGuide': ['sidebar/chrome/SidebarNav.tsx', 'sidebar/chrome/SidebarSettingsHelpMenu.tsx', 'app-rail/AppRail.tsx', 'settings/navigation/SettingsSidebar.tsx'],
+    'statusBar.usage': ['status-bar/StatusBarSurface.tsx', 'status-bar/composition/StatusBarVisibilityMenu.tsx', 'status-bar/composition/use-available-status-bar-toggles.ts', 'settings/appearance/AppearanceWindowSidebarSection.tsx'],
+    'statusBar.ports': ['status-bar/StatusBarSurface.tsx', 'status-bar/composition/StatusBarVisibilityMenu.tsx'],
+    'statusBar.ssh': ['status-bar/StatusBarSurface.tsx', 'status-bar/composition/StatusBarVisibilityMenu.tsx'],
+    'help.feedback': ['sidebar/chrome/HelpMenuItems.tsx', 'terminal-pane/errors/TerminalErrorToast.tsx'],
+    'help.links': ['sidebar/chrome/HelpMenuItems.tsx', 'onboarding/landing/Landing.tsx'],
+    'ai.commitMessage': ['right-sidebar/source-control/commit/commit-area.tsx'],
+    'ai.pullRequest': ['right-sidebar/hosted-review/creation/useCreatePullRequestDialogFields.ts'],
+    'bots.schedule': ['bots/BotActivityPanel.tsx', 'bots/settings-view/BotSettingsRoot.tsx'],
+    'bots.share': ['bots/BotPanelHeader.tsx', 'bots/BotSidebarNewMenu.tsx', 'bots/settings-view/BotSettingsRoot.tsx', 'bots/templates/BotTemplatesDialog.tsx'],
+    'bots.tools': ['bots/settings-view/BotSettingsRoot.tsx'],
+    'bots.import': ['bots/BotSidebarNewMenu.tsx', 'bots/NewBotDialog.tsx'],
+    'bots.handWorkspace': ['bots/hand-to-bot/WorktreeHandToBotMenuItem.tsx'],
+    'agent.handOff': ['terminal-pane/session-continuation/terminal-agent-session-continuation.ts', 'native-chat/pane/actions/use-native-chat-hand-off.tsx', 'native-chat/usage/NativeChatUsageLimitActions.tsx'],
+    'agent.fork': ['terminal-pane/context-menu/TerminalContextMenu.tsx'],
+    'workspace.sources': ['new-workspace/source-search/use-smart-workspace-field-availability.ts', 'new-workspace/source-search/use-work-item-source-search.ts', 'new-workspace/source-search/use-work-item-source-foundation.ts', 'new-workspace/name-field/smart-workspace-name-field-copy.ts'],
+    'workspace.sleep': ['sidebar/workspace-actions/sleep/WorkspaceSleepMenuItems.tsx'],
+    'window.second': ['sidebar/workspace-actions/context-menu/WorktreeWindowMenuItems.tsx', 'sidebar/workspace-actions/context-menu/WorktreeContextMenuPopup.tsx', 'bots/BotRowContextMenu.tsx', 'bots/BotBatchContextMenu.tsx', 'tab-bar/pane-actions/tab-window-menu-model.ts'],
+    'project.sourceControl': ['settings/repository/project/ProjectSettingsHub.tsx', 'settings/repository/repository-search.ts'],
+    'settings.mcp-servers': ['settings/repository/project/ProjectSettingsHub.tsx', 'settings/repository/repository-search.ts'],
+    'settings.browser': ['settings/repository/project/ProjectSettingsHub.tsx', 'settings/repository/project/ProjectSettingsSubpageView.tsx', 'settings/repository/RepositoryIdentitySearchRows.tsx', 'settings/repository/repository-search.ts'],
+    'settings.integrations': ['settings/repository/project/ProjectSettingsHub.tsx', 'settings/repository/project/ProjectSettingsSubpageView.tsx', 'settings/repository/RepositoryIdentitySearchRows.tsx', 'settings/repository/repository-search.ts'],
+    'settings.murcott-account': ['bots/settings-view/BotComputerPage.tsx'],
+    'bots.connections': ['bots/settings-view/BotSettingsRoot.tsx', 'settings/bots/BotSettingsGroups.tsx', 'settings/bots/BotsSettingsPane.tsx'],
+    'chat.modelMenu': ['native-chat/session/options/controls/NativeChatSessionOptionPickers.tsx'],
+    'settings.updates': ['sidebar/chrome/HelpMenuItems.tsx', 'settings/general/GeneralPane.tsx', 'settings/agents/AgentsPane.tsx'],
+    'settings.apiBudget': ['settings/page/settings-git-task-section-renderers.tsx']
+  }
+  for (const [id, files] of Object.entries(places)) for (const file of files) assert.ok(page(file).includes(`isBuilt('${id}')`), `${file}: ${id}`)
+  assert.ok(page('app-rail/app-rail-destinations.ts').includes('isBuilt(`page.${id}`)'))
+  assert.ok(page('settings/navigation/build-settings-navigation-metadata.ts').includes('isBuilt(`settings.${section.id}`)'))
+  assert.ok(page('feature-tips/feature-tip-startup-gate.ts').includes('isBuilt(`tip.${tip.id}`)'))
+  assert.ok(page('right-sidebar/activity-bar/right-sidebar-default-activity-items.ts').includes('isBuilt(`panel.${item.id}`)'))
+  assert.ok(page('../lib/app-commands/app-command-handlers.ts').includes('isBuilt(`panel.${tab}`)'))
+  const panels = new Set([...page('right-sidebar/activity-bar/right-sidebar-default-activity-items.ts').matchAll(/\bid: '([a-z-]+)'/g)].map(m => 'panel.' + m[1]))
+  assert.deepEqual(UNBUILT_ENTRY_IDS.filter(id => id.startsWith('panel.') && !panels.has(id)), [])
+  const listed = UNBUILT_ENTRY_IDS.filter(id => !id.startsWith('page.') && !id.startsWith('tip.') && !id.startsWith('panel.') && !id.startsWith('settings.'))
+  assert.deepEqual(listed.filter(id => !places[id]), [])
+})
+
+test('what stands behind the visible entries is answered by this host, not from a recording', async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'entries-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(path.join(dir, 'static')); writeFileSync(path.join(dir, 'static/index.html'), '<!doctype html>')
+  const started = await startHost({ token: 'entries-token', staticDir: path.join(dir, 'static'), stateDir: path.join(dir, 'state') })
+  t.after(() => started.close())
+  const got = [], client = started.host.connection({ sendText: text => got.push(JSON.parse(text)), sendBinary() {}, close() {} })
+  for (const method of new Set(Object.values(BEHIND).flat())) {
+    // Agents come with a terminal backend; tests/agent-tabs.test.mjs has them.
+    if (method === 'preflight.detectAgents') continue
+    await client.onText(JSON.stringify({ id: method, method, params: {} }))
+    const answer = got.find(r => r.id === method)
+    assert.ok(['real', 'empty'].includes(answer._meta?.source) || answer.ok === false, `${method}: ${answer._meta?.source}`)
+  }
+})

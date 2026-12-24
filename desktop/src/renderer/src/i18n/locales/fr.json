@@ -23487,8 +23487,7 @@
         "runLivePlan_one": "{{count}} mises à jour du plan en cours",
         "runLiveTool_one": "Utilisation de {{count}} outil",
         "runLiveTool_other": "Utilisation de {{count}} outils",
-        "runLiveTool_many": "Utilisation de {{count}} outils",
-        "openCurrentFile": "{{action}} (version actuelle)"
+        "runLiveTool_many": "Utilisation de {{count}} outils"
       },
       "status": {
         "responding": "L'agent répond",

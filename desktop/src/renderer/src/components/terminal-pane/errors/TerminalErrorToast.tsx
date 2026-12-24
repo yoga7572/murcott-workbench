@@ -25,6 +25,7 @@ import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { PaneOwnerRetryOutcome } from '../pty-transport/pty-transport-types'
 import { withReleasedPaneOwnerCode } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 export function TerminalErrorToast({
   error,
@@ -71,7 +72,7 @@ export function TerminalErrorToast({
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
   const showDaemonRestart = !hostState && onRestartDaemon && shouldOfferDaemonRestart(error)
   // Restart cannot recover a session after its owning daemon exits.
-  const showIssueLink =
+  const reportable =
     !hostState &&
     !paneOwnerUnverified &&
     !showDaemonRestart &&
@@ -80,6 +81,7 @@ export function TerminalErrorToast({
     !isFolderWorkspacePathOnlyError(error) &&
     !isWslDistroHoldText(error) &&
     !isWslDistroMissingOnlyText(error)
+  const showIssueLink = reportable && isBuilt('help.feedback')
   const [retryResult, setRetryResult] = useState<PaneOwnerRetryOutcome>(true)
   // Why the plain hold copy: a restart cannot help while the session runs in another tab.
   const humanizedError = humanizeTerminalError(
@@ -89,7 +91,7 @@ export function TerminalErrorToast({
     { bridgeDistro: wslBridgeDistro }
   )
   // Why: the toast appends its own linked request, so the host's plain-text one would repeat it.
-  const displayError = showIssueLink
+  const displayError = reportable
     ? withoutTerminalSpawnIssueRequest(humanizedError)
     : humanizedError
   const [retrying, setRetrying] = useState(false)

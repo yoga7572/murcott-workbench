@@ -6,11 +6,30 @@ import { RpcError } from '../rpc/host.mjs'
 import { setupRun } from './setup.mjs'
 
 const MODES = { default: 'ask', ask: 'ask', manual: 'ask', acceptEdits: 'accept-edits', 'accept-edits': 'accept-edits', auto: 'auto',
-  bypassPermissions: 'full-access', 'full-access': 'full-access' }
+  bypassPermissions: 'full-access', 'full-access': 'full-access',
+  // "Your own settings": no mode at all, also when Settings has one for every CLI.
+  own: null }
 const refuse = what => { throw new RpcError('unsupported', `Murcott cannot start an agent with ${what} yet. Take it out and create the workspace again.`) }
 
-/** → null, or { agent, prompt, draft, start } for the seat. */
-export function agentWish(p) {
+// Arguments from Settings that say the same thing as something picked in the dialog. They come last on the
+// command line, so left in they would win over the pick.
+const SAYS = { permission: { '--permission-mode': 1, '--dangerously-skip-permissions': 0, '--allow-dangerously-skip-permissions': 0 },
+  model: { '--model': 1 }, effort: { '--effort': 1 } }
+function without(args, about) {
+  const names = Object.assign({}, ...about.map(what => SAYS[what])), kept = []
+  for (let i = 0; i < args.length; i++) {
+    const name = args[i].split('=')[0]
+    if (!Object.hasOwn(names, name)) kept.push(args[i])
+    else if (!args[i].includes('=')) i += names[name]
+  }
+  return kept
+}
+
+/**
+ * → null, or { agent, prompt, start } for the seat. `defaults(agent)`: what Settings has for a CLI, as a tab
+ * opened from the tab bar gets it; what was picked in the dialog wins over it, member by member.
+ */
+export function agentWish(p, defaults = () => null) {
   for (const key of ['startupCommand', 'startupEnv', 'startupLaunchConfig']) if (p[key] != null && p[key] !== '') refuse('a command of its own')
   if (typeof p.startupAgentArgs === 'string' ? p.startupAgentArgs.trim() : p.startupAgentArgs) refuse('extra arguments')
   const agent = p.startupAgent
@@ -21,7 +40,12 @@ export function agentWish(p) {
   if (other.length) refuse(other.join(', '))
   if (permissionMode != null && !Object.hasOwn(MODES, permissionMode)) refuse('the permission mode ' + permissionMode)
   const options = { ...(effort ? { effort } : {}), ...(fastMode != null ? { fastMode: String(fastMode) } : {}) }
-  const start = { launch: { ...(model ? { model } : {}), options }, ...(permissionMode != null ? { permissionMode: MODES[permissionMode] } : {}) }
+  const { launch: usual, permissionMode: usually, args, ...set } = defaults(agent) ?? {}
+  const picked = permissionMode != null, asked = picked ? MODES[permissionMode] : usually
+  const start = { ...set,
+    ...(args ? { args: without(args, [picked && 'permission', model && 'model', effort && 'effort'].filter(Boolean)) } : {}),
+    launch: { ...usual, ...(model ? { model } : {}), options: { ...usual?.options, ...options } },
+    ...(asked != null ? { permissionMode: asked } : {}) }
   // Says no here, while there is nothing to clean up.
   launchOptions(agent, start)
   return { agent, prompt: p.startupPrompt ?? '', start }

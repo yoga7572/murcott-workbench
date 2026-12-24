@@ -128,12 +128,14 @@ test('撞額度與 API 錯誤留在那個回合裡，本人再說一句就繼續
   }
   assert.equal(w.card(), undefined)
 })
-test('說不準的卡住有一張「繼續」；按了才再收話，✕ 不會把它藏掉', async t => {
+test('說不準的卡住是聊天裡的一列，不蓋住輸入框；按了「重新收話」才再收話', async t => {
   const w = await chat(t); await w.hook('Stop', { prompt_id:'p' }); Object.assign(w.x.states.get('a'), { idle:true, status:'idle' })
   w.j.send(sendRequest(id, 'lost', w.page().fence, '沒回音')); await w.x.tick(); w.x.elapse(200); await w.x.tick()
-  const c = w.card(); assert.match(c.body.title, /沒有回報/); assert.deepEqual(c.body.options, [{ id:'continue', label:'繼續' }]); tested(w.rows())
-  assert.equal((await w.press('cancel', { prompt:{ itemId:c.itemId, expectedRevision:c.revision } })).ok, false)
-  assert.equal(w.choose(c, 'continue').value.resolution.selectedOptionId, 'continue'); assert.equal(w.x.seat().fault, null)
+  const row = () => w.rows().findLast(r => r.body.seatStop)
+  assert.equal(w.card(), undefined, 'nothing to answer, so the box stays free'); tested(w.rows())
+  assert.deepEqual(row().body.seatStop, { kind:'unconfirmed', held:true }); assert.match(row().body.text, /不會重送/)
+  assert.deepEqual(await w.j.takeAgain({ sessionId:id, itemId:row().itemId }), { ok:true })
+  assert.equal(w.x.seat().fault, null); assert.equal(row().body.seatStop.held, undefined); await w.x.tick(); assert.equal(w.x.sent.length, 1)
 })
 test('計畫不在卡片上答；主機重開後舊卡片改指向終端，提問則直接收起', async t => {
   const w = await chat(t); await w.hook('PermissionRequest', { prompt_id:'p', tool_name:'ExitPlanMode', tool_input:{ plan:'x' } })
@@ -157,10 +159,12 @@ test('許可模式：沒挑就是本人自己的設定，顯示 CLI 回報的；
   known = { mode:'auto', waits:true }; assert.deepEqual([current().permissionMode, current().runningPermissionMode, current().permissionModeWaits], ['auto','ask',true], '挑了、還沒換：兩個都說')
   known = { mode:null, why:'群組成員不行。' }; assert.match((await w.press('setOption', { key:'permissionMode', value:'ask' })).refusal.message, /群組成員/)
 })
-test('從聊天送的斜線指令：CLI 不當成回合回報，聊天仍留著那一句，並說結果在哪裡看', async t => {
+test('以前從聊天送出的斜線指令：CLI 不當成回合回報，聊天仍留著那一句，並說結果在哪裡看', async t => {
   const w = await chat(t); await w.hook('Stop', { prompt_id:'p', last_assistant_message:'好' })
   const go = () => Object.assign(w.x.states.get('a'), { idle:true, status:'idle' })
-  go(); assert.equal(w.j.send(sendRequest(id, 'c1', w.page().fence, '/cost')).ok, true); await w.x.tick()
+  // Taken by a version before this one; the chat sends no such line any more.
+  go(); assert.equal(w.j.send(sendRequest(id, 'c1', w.page().fence, '/cost')).ok, false)
+  w.x.enqueue('/cost', { dedupeKey:JSON.stringify(['session',id,'c1']), origin:{ kind:'session', sessionId:id, clientMessageId:'c1', payloadFingerprint:'0'.repeat(64), fence:w.page().fence } }); await w.x.tick()
   go(); w.x.elapse(3000); await w.x.tick(); w.j.sync?.()
   const said = () => w.rows().map(r => r.body.kind === 'message' ? r.body.blocks[0].text : r.body.text ?? r.body.kind)
   assert.deepEqual(said().slice(-2), ['/cost', '指令已送進終端。CLI 不回報指令的結果，請到終端分頁看。'])

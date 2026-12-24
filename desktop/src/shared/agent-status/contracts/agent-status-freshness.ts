@@ -49,6 +49,7 @@ export function isFreshNonDoneAgentStatus(
         | 'mirroredEvidenceReceivedAt'
         | 'restoredUnconfirmed'
         | 'structuredHostOwned'
+        | 'mainAgent'
       >
     | undefined,
   now = Date.now(),
@@ -56,6 +57,13 @@ export function isFreshNonDoneAgentStatus(
 ): boolean {
   // Why: an unconfirmed hydrated row may describe a turn that ended while no receiver was up; never fresh.
   return Boolean(entry && entry.state !== 'done' && isAgentStatusFresh(entry, now, staleAfterMs))
+}
+
+/** Neither ages by silence: a session its host runs, and a failed turn its host still holds. */
+export function agentStatusHeldByHost(
+  entry: Pick<AgentStatusEntry, 'structuredHostOwned' | 'mainAgent'>
+): boolean {
+  return entry.structuredHostOwned === true || entry.mainAgent?.failure?.held === true
 }
 
 /** Child evidence can remain live beneath a parent whose own turn is already done. */
@@ -67,13 +75,13 @@ export function isAgentStatusFresh(
     | 'mirroredEvidenceReceivedAt'
     | 'restoredUnconfirmed'
     | 'structuredHostOwned'
+    | 'mainAgent'
   >,
   now = Date.now(),
   staleAfterMs = AGENT_STATUS_STALE_AFTER_MS
 ): boolean {
   return (
     entry.restoredUnconfirmed !== true &&
-    (entry.structuredHostOwned === true ||
-      now - agentStatusEvidenceObservedAt(entry) <= staleAfterMs)
+    (agentStatusHeldByHost(entry) || now - agentStatusEvidenceObservedAt(entry) <= staleAfterMs)
   )
 }

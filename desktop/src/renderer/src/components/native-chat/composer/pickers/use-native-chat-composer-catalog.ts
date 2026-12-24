@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getVerifiedNativeChatCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
-import type {
-  NativeChatSessionSkill,
-  SlashCommandSuggestion
+import {
+  sessionSlashCommandSuggestions,
+  type NativeChatSessionSkill,
+  type SlashCommandSuggestion
 } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import { nativeChatSessionSkills } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { structuredSessionSlashCommands } from '../../../../../../shared/agent-session/view/structured-agent-session-slash-menu'
@@ -28,6 +29,7 @@ export function useNativeChatComposerCatalog(
   const compactInstructions = structuredTransport?.compactInstructions
   const interactionModeSupported =
     structuredTransport?.optionSnapshot.some((entry) => entry.id === 'interactionMode') === true
+  const typesAtRest = structuredTransport?.typesAtRest === true
   const started = structuredTransport?.optionsSurface.running !== undefined
   const accountUsage = structuredTransport?.accountUsage !== undefined
   const mcpPanel = structuredTransport?.mcpPanel !== undefined
@@ -37,6 +39,10 @@ export function useNativeChatComposerCatalog(
   const agentCommands = useMemo(() => {
     if (!structured) {
       return getVerifiedNativeChatCommands(agent)
+    }
+    // Only what this chat can send; the terminal tab has the rest.
+    if (typesAtRest) {
+      return sessionSlashCommandSuggestions(menuAgent, reported ?? [])
     }
     const commands = withNativeChatResumeCommand(
       structuredSessionSlashCommands(agent, conversationCommands, reported, {
@@ -62,7 +68,8 @@ export function useNativeChatComposerCatalog(
     structured,
     interactionModeSupported,
     mcpPanel,
-    started
+    started,
+    typesAtRest
   ])
   const sessionSkills = useMemo(
     () => nativeChatSessionSkills(menuAgent, reported),

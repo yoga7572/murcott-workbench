@@ -1,3 +1,4 @@
+import { refuseUnbuiltPage } from './refuse-unbuilt-page'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
@@ -46,6 +47,9 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
     automationsPageFocusTitleOnOpen: false,
     setAutomationsPageFocusTitleOnOpen: (value) => set({ automationsPageFocusTitleOnOpen: value }),
     openAutomationsPage: () => {
+      if (refuseUnbuiltPage('automations')) {
+        return
+      }
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'automations' })
         return
@@ -99,6 +103,9 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
         activeView: state.previousViewBeforeSpace
       })),
     openSkillsPage: () => {
+      if (refuseUnbuiltPage('skills')) {
+        return
+      }
       if (!get().settings?.skillsPageAvailable) {
         return
       }
@@ -147,6 +154,9 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
     },
     clearPendingSkillsSharedView: () => set({ pendingSkillsSharedView: false }),
     openArtifactsPage: () => {
+      if (refuseUnbuiltPage('artifacts')) {
+        return
+      }
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'artifacts' })
         return
@@ -164,6 +174,9 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
         worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'artifacts')
       })),
     openMobilePage: () => {
+      if (refuseUnbuiltPage('mobile')) {
+        return
+      }
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'mobile' })
         return
@@ -179,6 +192,9 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
         activeView: state.previousViewBeforeMobile
       })),
     openPluginsPage: () => {
+      if (refuseUnbuiltPage('plugins')) {
+        return
+      }
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'plugins' })
         return

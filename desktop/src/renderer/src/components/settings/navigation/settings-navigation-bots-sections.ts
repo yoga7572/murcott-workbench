@@ -10,16 +10,11 @@ import {
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
-// Bots live on this computer; a web client has none of its own.
+// Bots live on this computer, and so does the host this page belongs to.
 
 /** The Bots page, under Set Up. */
-export function buildBotsPageSettingsSections({
-  isWebClient
-}: SettingsNavigationBuildOptions): SettingsNavSection[] {
+export function buildBotsPageSettingsSections(): SettingsNavSection[] {
   // Shown with bots off too: it holds the switch that turns them back on.
-  if (isWebClient) {
-    return []
-  }
   return [
     {
       id: BOTS_SETTINGS_SECTION_ID,
@@ -50,11 +45,10 @@ export function buildBotsPageSettingsSections({
 
 /** One page per bot in the Bots group, as each project gets one. */
 export function buildBotSettingsSections({
-  isWebClient,
   botsEnabled,
   bots
 }: SettingsNavigationBuildOptions): SettingsNavSection[] {
-  if (isWebClient || !botsEnabled) {
+  if (!botsEnabled) {
     return []
   }
   return bots.map((bot) => ({

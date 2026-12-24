@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 type WorkspaceSleepMenuItemsProps = {
   isMultiContext: boolean
@@ -27,8 +28,11 @@ export function WorkspaceSleepMenuItems({
   subtreeSleepDisabled,
   onSleep,
   onSleepSubtree
-}: WorkspaceSleepMenuItemsProps): JSX.Element {
+}: WorkspaceSleepMenuItemsProps): JSX.Element | null {
   const t = useTranslate()
+  if (!isBuilt('workspace.sleep')) {
+    return null
+  }
   const sleepDescription = isMultiContext
     ? t(
         'auto.components.sidebar.WorktreeContextMenu.7d190f7d2b',

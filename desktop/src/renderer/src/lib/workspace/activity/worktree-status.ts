@@ -61,6 +61,9 @@ const STATUS_LABELS: Record<WorktreeStatus, string> = {
   get failed() {
     return translate('workspace.activity.failed', 'Failed')
   },
+  get limited() {
+    return translate('workspace.activity.limited', 'Usage limit reached')
+  },
   get interrupted() {
     return translate('workspace.activity.interrupted', 'Interrupted')
   },
@@ -271,6 +274,7 @@ type ResolveWorktreeStatusArgs = {
   hasLiveWorking: boolean
   hasLiveMonitoring?: boolean
   hasFailed?: boolean
+  hasLimited?: boolean
   hasInterrupted?: boolean
   hasUnconfirmed?: boolean
   hasLiveDone: boolean

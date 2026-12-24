@@ -82,6 +82,7 @@ export function sameAgentPaneActivityFlags(
     left.hasLiveWorking === right.hasLiveWorking &&
     left.hasLiveMonitoring === right.hasLiveMonitoring &&
     left.hasFailed === right.hasFailed &&
+    left.hasLimited === right.hasLimited &&
     left.hasInterrupted === right.hasInterrupted &&
     left.hasUnconfirmed === right.hasUnconfirmed &&
     left.hasLiveDone === right.hasLiveDone

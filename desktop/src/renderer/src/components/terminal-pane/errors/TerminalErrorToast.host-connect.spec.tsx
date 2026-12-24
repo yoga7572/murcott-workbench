@@ -5,6 +5,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { TerminalErrorToast } from './TerminalErrorToast'
 
+// The parts are tested whole here, also those this version does not show yet.
+vi.mock('../../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
+
 afterEach(cleanup)
 
 const REFUSAL =

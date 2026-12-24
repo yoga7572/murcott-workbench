@@ -18,9 +18,10 @@ it('keeps live work visible on a bot row when another chat recently failed', () 
     rankBotHomeStatus('active', { hasPermission: true, hasFailed: true, hasLiveWorking: true })
   ).toBe('permission')
 
-  // Without live work, a failure folds to idle/paused on the row.
+  // Without live work, a failure or a usage limit shows on the row, unless it is paused.
   const failedOnly = rankBotHomeStatus('active', { hasFailed: true })
-  expect(failedOnly).toBe('active')
-  expect(foldBotStatus(failedOnly, false)).toBe('active')
+  expect(failedOnly).toBe('failed')
+  expect(foldBotStatus(failedOnly, false)).toBe('failed')
   expect(foldBotStatus(failedOnly, true)).toBe('inactive')
+  expect(foldBotStatus(rankBotHomeStatus('active', { hasLimited: true }), false)).toBe('limited')
 })

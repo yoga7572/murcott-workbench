@@ -27,6 +27,13 @@ test('real method params and exact envelope; invalid messages ignored', async ()
   await c.send({ id: 'a', method: 'status.get', params: [1] })
   assert.deepEqual(c.texts, [success('a', { params: [1], id: 'a' })])
 })
+test('a call the page may give up on (sent as a stream) gets the real method, not the recording', async () => {
+  const host = createRpcHost({ runtimeId: 'runtime', tape: () => ({ events: [{ response: { ok: true, result: 'recorded' } }] }) })
+  host.method('settings.getAgentLaunch', () => 'kept')
+  const c = attach(host)
+  await c.send({ id: 'a', method: 'settings.getAgentLaunch', stream: true })
+  assert.deepEqual(c.texts, [success('a', 'kept')])
+})
 test('handler errors and unserializable results yield sanitized failure', async () => {
   const host = createRpcHost({ runtimeId: 'runtime' })
   host.method('boom', () => { throw new Error('/private/home/example.js\nsecret stack') })

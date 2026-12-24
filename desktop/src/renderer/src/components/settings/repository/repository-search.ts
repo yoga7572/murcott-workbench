@@ -17,6 +17,7 @@ import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
 import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
 import { getRepositoryWorkspaceCleanupSearchEntries } from './workspace-cleanup/repository-workspace-cleanup-search'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 type RepositoryPaneSearchOptions = {
   isLocalWindowsProject?: boolean
@@ -233,9 +234,14 @@ export function getRepositoryPaneSearchEntries(
     }
   }
   add('worktrees', getRepositoryFormatterSearchEntry(t))
-  add('agents', parts.agentTrust, parts.browserProfile)
-  add('general', parts.jira, parts.displayName, parts.icon)
-  add('source-control', parts.github, parts.fork)
+  add('agents', parts.agentTrust)
+  if (isBuilt('settings.browser')) {
+    add('agents', parts.browserProfile)
+  }
+  if (isBuilt('settings.integrations')) {
+    add('general', parts.jira)
+  }
+  add('general', parts.displayName, parts.icon)
   add('hosts', parts.projectRuntime)
   if (!isFolderRepo(repo)) {
     add('worktrees', ...getRepositoryGitWorktreeSearchEntries(repo, t))
@@ -243,8 +249,12 @@ export function getRepositoryPaneSearchEntries(
   }
   add('general', parts.sidebarVisibility)
   entries.push(parts.removeProject)
-  add('source-control', ...(parts.sourceControlAi ?? []))
-  add('mcp', ...(parts.mcp ?? []))
+  if (isBuilt('project.sourceControl')) {
+    add('source-control', parts.github, parts.fork, ...(parts.sourceControlAi ?? []))
+  }
+  if (isBuilt('settings.mcp-servers')) {
+    add('mcp', ...(parts.mcp ?? []))
+  }
   add('hooks', ...(parts.hooks ?? []))
   return entries
 }
@@ -258,8 +268,8 @@ export function getRepositoryPaneSearchMetadata(
   const worktrees = isFolderRepo(repo) ? undefined : getRepositoryGitWorktreeSearchMetadata(repo, t)
   const identity = [
     parts.agentTrust,
-    parts.browserProfile,
-    parts.jira,
+    ...(isBuilt('settings.browser') ? [parts.browserProfile] : []),
+    ...(isBuilt('settings.integrations') ? [parts.jira] : []),
     parts.displayName,
     parts.icon
   ]

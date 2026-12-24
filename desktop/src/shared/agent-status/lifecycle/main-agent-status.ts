@@ -29,6 +29,8 @@ export type AgentTurnFailure = {
   message?: string
   resetsAt?: number
   usageLimit?: AgentSessionUsageLimit
+  /** Its host keeps this verdict current and takes it back itself, so silence does not age it. */
+  held?: true
 }
 
 /** The main agent's own state where the row carries one; older rows only have the combined state. */
@@ -65,6 +67,7 @@ export function mainAgentStatusEqual(
     a.failure?.error === b.failure?.error &&
     a.failure?.message === b.failure?.message &&
     a.failure?.resetsAt === b.failure?.resetsAt &&
+    a.failure?.held === b.failure?.held &&
     structuralValuesEqualIgnoringUndefined(a.failure?.usageLimit, b.failure?.usageLimit) &&
     a.stopping === b.stopping &&
     a.stateStartedAt === b.stateStartedAt

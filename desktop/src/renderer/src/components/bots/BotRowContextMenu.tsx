@@ -55,6 +55,7 @@ import { openBotSettings } from './bot-settings-open'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
 import { appStoreActions } from '@/store/actions'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 export function BotRowWindowMenuItems({
   bot,
@@ -109,7 +110,7 @@ export function BotRowWindowMenuItems({
     )
   }
 
-  if (!allowPopOut || !isMainWindow()) {
+  if (!isBuilt('window.second') || !allowPopOut || !isMainWindow()) {
     return null
   }
 

@@ -13,10 +13,11 @@ export function fixture(t, hooks = true, limits = {}) {
   let store, driver, now = 100, seq = 0
   const states = new Map(), sent = [], stops = []
   const terminal = {
-    async inspect(h) { return { ...states.get(h.label) } },
-    async send(h, text) {
+    // As the real one: "error" is a word of its own, and neither idle nor busy.
+    async inspect(h) { const s = states.get(h.label); return { ...s, ...(s.status === 'error' ? { idle:false, failed:true } : {}) } },
+    async send(h, text, { turnOver = false } = {}) {
       const s = states.get(h.label)
-      if (!s.alive || !s.idle) throw Object.assign(Error('not_idle'), { notSent:true })
+      if (!s.alive || !(s.status === 'error' ? turnOver : s.idle)) throw Object.assign(Error('not_idle'), { notSent:true })
       sent.push({ seat:h.label, text }); s.idle = false; s.status = 'working'
       return { turn:s.turn, started:true }
     },

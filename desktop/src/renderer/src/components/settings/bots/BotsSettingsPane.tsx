@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
@@ -116,7 +117,7 @@ export function BotsSettingsPane({
           />
         </div>
       ) : null}
-      {enabled
+      {enabled && isBuilt('bots.connections')
         ? accounts.map((account) => <BotAccountGroup key={account.email ?? ''} account={account} />)
         : null}
       {enabled

@@ -9,6 +9,8 @@ export type StructuredAgentSessionQueueDelivery = {
   capability: StructuredAgentSessionHostCapabilityState
   /** The follow-up setting reads Queue. */
   followUpsQueue: boolean
+  /** The host never puts a send into a running turn, so no send can ask for it. */
+  typesAtRest?: boolean
   isWorking: boolean
   stopping: boolean
   session: Parameters<typeof structuredAgentSessionQueueEnabled>[1]
@@ -20,11 +22,14 @@ export function structuredAgentSessionSendQueues(
   queue: StructuredAgentSessionQueueDelivery,
   alternate?: boolean
 ): boolean {
-  const followUpsQueue = structuredAgentSessionFollowUpsQueue(queue.followUpsQueue, {
-    alternate,
-    isWorking: queue.isWorking,
-    stopping: queue.stopping
-  })
+  const followUpsQueue = structuredAgentSessionFollowUpsQueue(
+    queue.followUpsQueue || queue.typesAtRest === true,
+    {
+      alternate: alternate && !queue.typesAtRest,
+      isWorking: queue.isWorking,
+      stopping: queue.stopping
+    }
+  )
   return (
     queue.capability === 'supported' &&
     structuredAgentSessionQueueEnabled(followUpsQueue, queue.session, queue.prompts)

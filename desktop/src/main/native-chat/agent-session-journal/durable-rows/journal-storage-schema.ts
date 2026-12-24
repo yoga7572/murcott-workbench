@@ -1,3 +1,4 @@
+import { toolResultFields } from '../../../../shared/agent-session/journal/agent-session-journal-tool-metadata-schema'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
@@ -177,20 +178,7 @@ const block = lazyZodSchema(() =>
     toolCallBlock.extend({ state: text, endedAs: text }),
     toolResultBlock.extend({
       callId: text,
-      editPatch: z
-        .object({
-          filePath: text,
-          hunks: z.array(
-            z.object({
-              oldStart: z.number(),
-              oldLines: z.number(),
-              newStart: z.number(),
-              newLines: z.number(),
-              lines: z.array(z.string())
-            })
-          )
-        })
-        .optional(),
+      editPatch: toolResultFields().editPatch,
       fullOutputItemId: text
     }),
     imageRefBlock,

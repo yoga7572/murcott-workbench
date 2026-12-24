@@ -16,6 +16,7 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 const TRANSCRIPT_LOOKUP_TIMEOUT_MS = 3_000
 
@@ -31,7 +32,7 @@ type PrepareAgentSessionContinuationFromPaneArgs = {
 export function canContinueAgentSessionInNewSession(
   sourceAgent: string | null | undefined
 ): boolean {
-  return isTuiAgent(sourceAgent)
+  return isBuilt('agent.handOff') && isTuiAgent(sourceAgent)
 }
 
 function resolveSourceAgent(args: {

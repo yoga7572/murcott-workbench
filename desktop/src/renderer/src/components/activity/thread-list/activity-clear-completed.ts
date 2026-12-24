@@ -20,7 +20,13 @@ export function isClearableActivityThread(thread: AgentPaneThread): boolean {
   if (thread.currentAgentState) {
     return false
   }
-  return id === 'done' || id === 'failed' || id === 'interrupted' || id === 'unconfirmed'
+  return (
+    id === 'done' ||
+    id === 'failed' ||
+    id === 'limited' ||
+    id === 'interrupted' ||
+    id === 'unconfirmed'
+  )
 }
 
 export function planClearCompletedActivity(

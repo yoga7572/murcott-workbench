@@ -9,7 +9,8 @@ export function TerminalProcessExitOverlay({
   onClose
 }: {
   processExit: PaneProcessExit
-  onRestart: () => void
+  /** Left out where a new program cannot be started in this pane. */
+  onRestart?: () => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -45,10 +46,12 @@ export function TerminalProcessExitOverlay({
             <X />
             {t('auto.components.terminal.pane.TerminalProcessExitOverlay.close', 'Close')}
           </Button>
-          <Button type="button" size="sm" onClick={onRestart}>
-            <RotateCw />
-            {t('auto.components.terminal.pane.TerminalProcessExitOverlay.restart', 'Restart')}
-          </Button>
+          {onRestart ? (
+            <Button type="button" size="sm" onClick={onRestart}>
+              <RotateCw />
+              {t('auto.components.terminal.pane.TerminalProcessExitOverlay.restart', 'Restart')}
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

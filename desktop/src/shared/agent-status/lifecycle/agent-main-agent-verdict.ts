@@ -1,11 +1,15 @@
 import { isAgentTurnOutcome, type AgentTurnOutcome } from './agent-turn-outcome'
 import type { AgentStatusState } from '../contracts/agent-status-types'
-import type { AgentMainAgentStatus } from './main-agent-status'
+import type { AgentMainAgentStatus, AgentTurnFailure } from './main-agent-status'
 
 export type AgentMainAgentVerdictSource = {
   state: AgentStatusState
   interrupted?: boolean
-  mainAgent?: { state: AgentStatusState; outcome?: AgentTurnOutcome }
+  mainAgent?: {
+    state: AgentStatusState
+    outcome?: AgentTurnOutcome
+    failure?: Pick<AgentTurnFailure, 'usageLimit'>
+  }
 }
 
 /** Copy both verdict forms through agentVerdictFields so history, sleep and worktree ps records cannot lose one. */
@@ -37,12 +41,17 @@ export function agentMainAgentVerdict(row: AgentMainAgentVerdictSource): AgentTu
   return row.state === 'done' && row.interrupted === true ? 'cancellation' : null
 }
 
+/** What a row shows of its last turn. `limited`: it stopped on a usage limit, which is neither a fault
+ *  nor a question; everything else that cut it short is `failed`. */
+export type AgentVerdictDisplayMark = 'failed' | 'limited' | 'interrupted' | 'unconfirmed'
+
 /** Faults outrank combined state as news; cancellation/supersession/unconfirmed marks wait for combined done so live children remain visible. */
 export function agentVerdictDisplayMark(
   row: AgentMainAgentVerdictSource
-): 'failed' | 'interrupted' | 'unconfirmed' | null {
+): AgentVerdictDisplayMark | null {
   switch (agentMainAgentVerdict(row)) {
     case 'failure':
+      return row.mainAgent?.failure?.usageLimit ? 'limited' : 'failed'
     case 'interruption':
       return 'failed'
     case 'cancellation':
@@ -54,6 +63,11 @@ export function agentVerdictDisplayMark(
     case null:
       return null
   }
+}
+
+/** A turn cut short without the user's doing, whatever cut it. */
+export function agentVerdictIsFault(mark: AgentVerdictDisplayMark | null): boolean {
+  return mark === 'failed' || mark === 'limited'
 }
 
 /** Clean-finish gates treat stopped, replaced, failed, cut-off and unconfirmed turns alike. */

@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import React, { useMemo } from 'react'
 import {
   ArrowDownUp,
@@ -148,7 +149,11 @@ export function CommitArea({
     .join(' ')
 
   // The feature toggle owns visibility; dialogs report config errors, and Create PR intent owns its generation spinner.
-  const showGenerate = showComposer && sourceControlAiActionsVisible && !isCreatePrIntentInFlight
+  const showGenerate =
+    isBuilt('ai.commitMessage') &&
+    showComposer &&
+    sourceControlAiActionsVisible &&
+    !isCreatePrIntentInFlight
   let generateTooltip: string | undefined
   if (isGenerating) {
     generateTooltip = t(

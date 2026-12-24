@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isRuntimeHostContactRevoked } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -7,6 +8,13 @@ import {
   isStatusBarItemAvailable,
   isZcodeStatusBarItemAvailable
 } from './status-bar-agent-gating'
+
+const NOT_USAGE: ReadonlySet<StatusBarItem> = new Set([
+  'ssh',
+  'resource-usage',
+  'ports',
+  'git-blame'
+])
 
 /** Keep CLI toggles visible until detection proves their agent missing; remote hosts have their own PATH. */
 export function useAvailableStatusBarToggles<T extends { id: StatusBarItem }>(
@@ -37,6 +45,12 @@ export function useAvailableStatusBarToggles<T extends { id: StatusBarItem }>(
   )
   const effectiveDetectedAgentIds = hasRemoteEnvironments ? null : detectedAgentIds
   return toggles.filter((t) => {
+    if (!isBuilt('statusBar.usage') && !NOT_USAGE.has(t.id)) {
+      return false
+    }
+    if (!isBuilt(`statusBar.${t.id}`)) {
+      return false
+    }
     if (t.id === 'antigravity') {
       return isAntigravityStatusBarItemAvailable(
         effectiveDetectedAgentIds,

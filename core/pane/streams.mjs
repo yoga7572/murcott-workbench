@@ -4,6 +4,10 @@ import { Op, decodeFrame, encodeFrame, jsonFrame, readObject, uint } from './fra
 export const viewportOK = v => !!v && [v.cols, v.rows].every(n => uint(n, 65535) && n > 0)
 const maxId = 0xffffffff
 const requireValue = (value, message) => { if (!value) throw new Error(message) }
+// How the backend says that a terminal is over, or that it does not know it any more. The page has its own
+// sentence for this name (TERMINAL_ENDED_MARKER in terminal-pane/errors/terminal-error-display.ts).
+const over = e => ['finished', 'not_found'].includes(e?.kind)
+const ENDED = 'terminal_has_ended'
 const detach = io => { if (io) Promise.resolve().then(() => io.detach()).catch(() => {}) }
 
 // One instance belongs to one connection. A slot object, not just its numeric
@@ -84,6 +88,7 @@ export function createPaneStreams({ terminals, send, resolve = terminal => ({ ha
     if (!active(s)) return
     requireValue(s.meta?.handle, 'terminal_handle_stale')
     const io = await terminals.attach(s.meta.handle, { cols: s.cols, rows: s.rows, history: HISTORY_LINES })
+      .catch(e => { throw over(e) ? new Error(ENDED) : e })
     if (!active(s)) { detach(io); return }
     s.io = io
     if (first) {

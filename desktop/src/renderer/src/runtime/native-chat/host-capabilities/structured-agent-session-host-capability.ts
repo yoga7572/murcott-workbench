@@ -10,6 +10,7 @@ import { AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY } from '../../../../
 import {
   AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_TYPED_AT_REST_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
@@ -227,6 +228,16 @@ export function useStructuredAgentSessionHostEditsQueuedMessages(
   return useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY
+  )
+}
+
+/** Whether the host types sends into the CLI's terminal, one at a time and only while it is at rest:
+ *  no send steers, and the CLI's slash commands belong in the terminal, `/clear` aside. */
+export function useStructuredAgentSessionHostTypesAtRest(target: RuntimeClientTarget): boolean {
+  return useStructuredAgentSessionHostCapability(
+    target,
+    AGENT_SESSION_TYPED_AT_REST_RUNTIME_CAPABILITY,
+    true
   )
 }
 

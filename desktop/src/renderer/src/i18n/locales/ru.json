@@ -24596,8 +24596,7 @@
         "runLiveTool_one": "Использует {{count}} инструмент",
         "runLiveTool_other": "Использует {{count}} инструмента",
         "runLiveTool_few": "Использует {{count}} инструмента",
-        "runLiveTool_many": "Использует {{count}} инструментов",
-        "openCurrentFile": "{{action}} (текущая версия)"
+        "runLiveTool_many": "Использует {{count}} инструментов"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} байт",

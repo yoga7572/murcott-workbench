@@ -25,6 +25,8 @@ export async function getRuntimeGitStatus(
     includeUpstreamStatus?: boolean
     bypassEffectiveUpstreamNegativeCache?: boolean
     reuseLineStats?: boolean
+    /** Sets `insideRepository` on the answer; runtime hosts only. */
+    includeOuterRepository?: boolean
     branchLineTotalMergeBase?: string
     signal?: AbortSignal
     /** A user act that may start a stopped WSL distro; local status only. */
@@ -62,6 +64,7 @@ export async function getRuntimeGitStatus(
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...commonArgs,
+      ...(options?.includeOuterRepository ? { includeOuterRepository: true } : {}),
       ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
     },
     {

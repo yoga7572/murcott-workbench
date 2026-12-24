@@ -1,4 +1,8 @@
-import type { NativeChatEditFile } from './native-chat-edit-model'
+import {
+  finalizeEditFile,
+  splitEditContent,
+  type NativeChatEditFile
+} from './native-chat-edit-model'
 import type {
   NativeChatMessage,
   NativeChatToolCallBlock,
@@ -7,6 +11,8 @@ import type {
 import { buildEditSummaries, normalizedToolEditFiles } from './native-chat-edit-cards'
 import { companionDiffCallId } from './native-chat-companion-diff'
 import type { NativeChatEditFileSummary } from './native-chat-edit-patch-files'
+import { pairToolBlocks } from './native-chat-tool-pairs'
+import { isCommandToolName } from './native-chat-tool-activity'
 
 export type NativeChatDiffTarget = {
   messageId: string
@@ -33,6 +39,8 @@ export type NativeChatTurnDiffFile = {
   truncated: boolean
   /** The turn's last edit removed the file, so there is nothing left to open. */
   deleted: boolean
+  /** The turn's first edit of the file made it. */
+  created: boolean
   target: NativeChatDiffTarget
   edits: NativeChatTurnDiffEdit[]
 }
@@ -42,13 +50,58 @@ export type NativeChatTurnDiff = {
   added: number
   removed: number
   truncated: boolean
+  /** The turn also ran a command, and what a command changed cannot be listed. */
+  ranCommand?: boolean
+}
+
+const NOTEBOOK_EDIT = 'NotebookEdit'
+
+/** Only the new text of one cell is known, so its lines carry no add or remove mark. */
+function notebookEditFile(
+  call: NativeChatToolCallBlock,
+  result: NativeChatToolResultBlock | undefined
+): NativeChatEditFile | undefined {
+  const landed = call.state === 'completed' || (call.state === undefined && result !== undefined)
+  const input = call.input
+  if (!landed || result?.isError || !input || typeof input !== 'object') {
+    return undefined
+  }
+  if (!('notebook_path' in input) || typeof input.notebook_path !== 'string') {
+    return undefined
+  }
+  const source = 'new_source' in input ? input.new_source : undefined
+  const { lines, truncated } = splitEditContent(typeof source === 'string' ? source : '')
+  return finalizeEditFile({
+    path: input.notebook_path,
+    oldPath: null,
+    changeKind: 'edited',
+    lines: lines.map((text) => ({
+      kind: 'context',
+      text,
+      oldLineNumber: null,
+      newLineNumber: null
+    })),
+    lineNumbersKnown: false,
+    truncated
+  })
+}
+
+function notebookEdits(blocks: NativeChatMessage['blocks']) {
+  return pairToolBlocks(blocks).flatMap(({ call, result }, index) => {
+    const file = call?.name === NOTEBOOK_EDIT ? notebookEditFile(call, result) : undefined
+    return call && file
+      ? [[call, { files: Array.of(file), key: `${call.name}:${index}`, result }] as const]
+      : []
+  })
 }
 
 /** Resolve a patch only when its inline card is opened. */
 export function nativeChatTurnDiffEditFile(
   edit: NativeChatTurnDiffEdit
 ): NativeChatEditFile | undefined {
-  return normalizedToolEditFiles(edit.call, edit.result)?.[edit.fileIndex]
+  return edit.call.name === NOTEBOOK_EDIT
+    ? notebookEditFile(edit.call, edit.result)
+    : normalizedToolEditFiles(edit.call, edit.result)?.[edit.fileIndex]
 }
 
 export function nativeChatTurnDiffs(
@@ -63,6 +116,7 @@ export function nativeChatTurnDiffs(
   const turns = new Map<string, Map<string, NativeChatTurnDiffFile>>()
   /** The files each call's own row counted, so a Diff row repeating one does not count it again. */
   const calledFiles = new Map<string, { turnKey: string; files: NativeChatEditFileSummary[] }>()
+  const commandTurns = new Set<string>()
   let editOrder = 0
   for (const [index, message] of messages.entries()) {
     const turnKey = turnKeys[index]
@@ -70,7 +124,15 @@ export function nativeChatTurnDiffs(
       continue
     }
     const sections = subagentSectionsOf?.get(message.id)
-    for (const [call, edit] of buildEditSummaries(message.blocks)) {
+    if (
+      message.blocks.some((block) => block.type === 'tool-call' && isCommandToolName(block.name))
+    ) {
+      commandTurns.add(turnKey)
+    }
+    for (const [call, edit] of [
+      ...buildEditSummaries(message.blocks),
+      ...notebookEdits(message.blocks)
+    ]) {
       let files = turns.get(turnKey)
       if (!files) {
         files = new Map()
@@ -111,6 +173,7 @@ export function nativeChatTurnDiffs(
             removed: 0,
             truncated: false,
             deleted: false,
+            created: file.changeKind === 'added',
             target,
             edits: []
           }
@@ -141,7 +204,8 @@ export function nativeChatTurnDiffs(
           files,
           added: files.reduce((sum, file) => sum + file.added, 0),
           removed: files.reduce((sum, file) => sum + file.removed, 0),
-          truncated: key === partialTurnKey || files.some((file) => file.truncated)
+          truncated: key === partialTurnKey || files.some((file) => file.truncated),
+          ranCommand: commandTurns.has(key)
         }
       ]
     })
@@ -162,6 +226,7 @@ export function sameNativeChatTurnDiff(
       left.added === right.added &&
       left.removed === right.removed &&
       left.truncated === right.truncated &&
+      left.ranCommand === right.ranCommand &&
       left.files.length === right.files.length &&
       left.files.every((file, index) => {
         const other = right.files[index]!

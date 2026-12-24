@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import React from 'react'
 import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
 import { useAppStore } from '@/store/index'
@@ -25,19 +26,19 @@ export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
 ): boolean {
   // Default-off: existing profiles without a choice were migrated to an explicit true on load.
-  return settings?.showMobileButton === true
+  return isBuilt('page.mobile') && settings?.showMobileButton === true
 }
 
 export function shouldShowAutomationsButton(
   settings: Partial<Pick<GlobalSettings, 'showAutomationsButton'>> | null | undefined
 ): boolean {
-  return settings?.showAutomationsButton !== false
+  return isBuilt('page.automations') && settings?.showAutomationsButton !== false
 }
 
 export function shouldShowArtifactsButton(
   settings: Partial<Pick<GlobalSettings, 'showArtifactsButton'>> | null | undefined
 ): boolean {
-  return settings?.showArtifactsButton === true
+  return isBuilt('page.artifacts') && settings?.showArtifactsButton === true
 }
 
 export function shouldShowSkillsButton(
@@ -46,7 +47,11 @@ export function shouldShowSkillsButton(
     | null
     | undefined
 ): boolean {
-  return settings?.skillsPageAvailable === true && settings.showSkillsButton === true
+  return (
+    isBuilt('page.skills') &&
+    settings?.skillsPageAvailable === true &&
+    settings.showSkillsButton === true
+  )
 }
 
 export function shouldShowAgentDashboardButton(
@@ -182,8 +187,8 @@ const SidebarNav = React.memo(function SidebarNav({
       </div>
       {projectScoped ? null : (
         <>
-          <SetupGuideSidebarEntry />
-          {appRailVisible ? null : (
+          {isBuilt('setupGuide') ? <SetupGuideSidebarEntry /> : null}
+          {appRailVisible || !isBuilt('page.tasks') ? null : (
             <React.Suspense fallback={null}>
               <LazySidebarTaskNavButton />
             </React.Suspense>

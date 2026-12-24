@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
 import { CircleHelp, Info, Lock } from 'lucide-react'
@@ -97,20 +98,22 @@ export function AgentsPane({
         hostScope={hostScope}
         renderPermissions={renderAgentPermissions}
       />
-      <SettingsGroup>
-        <SearchableSetting
-          className="@container"
-          title={getAgentCliUpdateCheckTitle(t)}
-          description={getAgentCliUpdateCheckDescription(t)}
-          keywords={getAgentCliUpdateCheckSearchKeywords()}
-        >
-          {isPairedWebClientWindow() ? (
-            <AgentCliUpdateCheckSetting settings={settings} />
-          ) : (
-            <MachineUpdates settings={settings} hostScope={hostScope} />
-          )}
-        </SearchableSetting>
-      </SettingsGroup>
+      {isBuilt('settings.updates') ? (
+        <SettingsGroup>
+          <SearchableSetting
+            className="@container"
+            title={getAgentCliUpdateCheckTitle(t)}
+            description={getAgentCliUpdateCheckDescription(t)}
+            keywords={getAgentCliUpdateCheckSearchKeywords()}
+          >
+            {isPairedWebClientWindow() ? (
+              <AgentCliUpdateCheckSetting settings={settings} />
+            ) : (
+              <MachineUpdates settings={settings} hostScope={hostScope} />
+            )}
+          </SearchableSetting>
+        </SettingsGroup>
+      ) : null}
       <SettingsGroup>
         <CodexHistorySharingSetting
           settings={settings}

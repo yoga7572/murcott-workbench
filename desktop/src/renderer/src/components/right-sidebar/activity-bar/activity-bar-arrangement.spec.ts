@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   activityOrderForPage,
   arrangeActivityItems,
@@ -9,6 +9,9 @@ import {
 import { getDefaultRightSidebarActivityItems } from './right-sidebar-default-activity-items'
 import { getVisibleRightSidebarActivityItems } from './right-sidebar-activity-visibility'
 import { translate } from '@/i18n/i18n'
+
+// The parts are tested whole here, also those this version does not show yet.
+vi.mock('../../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
 
 describe('activity bar arrangement', () => {
   const items = [{ id: 'explorer' }, { id: 'checks' }, { id: 'plugin-a', pluginKey: 'plugin-a' }]

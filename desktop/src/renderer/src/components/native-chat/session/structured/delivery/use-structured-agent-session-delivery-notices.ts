@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import type { StructuredAgentSessionAttachment } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { sentAgainMessageId } from '../../../../../../../shared/agent-session/requests/agent-session-sent-again'
+import { structuredAgentSessionSentMessage } from './structured-agent-session-sent-message'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type {
   AgentJournalRenderItem,
@@ -22,6 +25,13 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   startFailures?: readonly AgentSessionFailureFact[]
   /** A shared agent's held messages' own lines, by the same row ids. */
   heldNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
+  /** A host that types into the CLI's terminal: a message in doubt offers to go again, by `send`. */
+  typesAtRest?: boolean
+  send?: (
+    text: string,
+    attachments: StructuredAgentSessionAttachment[],
+    request: { clientMessageId: string }
+  ) => unknown
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
@@ -37,6 +47,24 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
   const held = args.heldNotices
   const languageRevision = useUiLanguageRevision()
+  // Kept notices outlive a render, so their button reads the latest rows and sender.
+  const latest = useRef(args)
+  useEffect(() => {
+    latest.current = args
+  })
+  const sendMessageAgain = useCallback((id: string) => {
+    const { journalItems, pending, send, submissions } = latest.current
+    const message = structuredAgentSessionSentMessage(journalItems, id)
+    const again = sentAgainMessageId(
+      id,
+      submissions.find((entry) => entry.clientMessageId === id)?.sentAgain
+    )
+    // The host takes this id once; here a second press must not even ask.
+    if (message && again && !pending.some((entry) => entry.clientMessageId === again)) {
+      send?.(message.text, message.attachments, { clientMessageId: again })
+    }
+  }, [])
+  const sendAgain = args.typesAtRest ? sendMessageAgain : undefined
   const own = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
@@ -44,10 +72,11 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         submissions,
         agentName,
         startFailures,
-        commandItemIds
+        commandItemIds,
+        sendAgain
       }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- notice text is translated.
-    [pending, submissions, agentName, startFailures, commandItemIds, languageRevision]
+    [pending, submissions, agentName, startFailures, commandItemIds, sendAgain, languageRevision]
   )
   const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.

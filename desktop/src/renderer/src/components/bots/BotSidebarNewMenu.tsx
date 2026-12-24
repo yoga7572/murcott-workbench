@@ -21,6 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
 import { openBotTemplates } from './templates/bot-templates-open'
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 
 export function BotSidebarNewMenu({
   open,
@@ -103,14 +104,18 @@ export function BotSidebarNewMenu({
           <LayoutTemplate />
           {t('bots.templates.browse', 'Browse templates')}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => openBotShareLink(null)}>
-          <Link2 />
-          {t('bots.share.receive.fromLinkMenu', 'From a link…')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onImport}>
-          <Download />
-          {t('bots.import.menu', 'Import from another app…')}
-        </DropdownMenuItem>
+        {isBuilt('bots.share') ? (
+          <DropdownMenuItem onSelect={() => openBotShareLink(null)}>
+            <Link2 />
+            {t('bots.share.receive.fromLinkMenu', 'From a link…')}
+          </DropdownMenuItem>
+        ) : null}
+        {isBuilt('bots.import') ? (
+          <DropdownMenuItem onSelect={onImport}>
+            <Download />
+            {t('bots.import.menu', 'Import from another app…')}
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

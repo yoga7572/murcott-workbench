@@ -23,6 +23,8 @@ export const GitStatusParams = lazyZodSchema(() =>
     includeUpstreamStatus: z.boolean().optional(),
     bypassEffectiveUpstreamNegativeCache: z.boolean().optional(),
     reuseLineStats: z.boolean().optional(),
+    /** Ask, of a folder without a repository of its own, whether it belongs to one elsewhere. */
+    includeOuterRepository: z.boolean().optional(),
     // Shape is re-validated host-side before it reaches a git argv.
     branchLineTotalMergeBase: z.string().optional(),
     /** A user act (switching here, Retry) that may start a stopped WSL distro (E9). */

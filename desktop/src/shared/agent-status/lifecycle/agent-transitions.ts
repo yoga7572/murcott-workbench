@@ -3,6 +3,7 @@ import type { ProgramStatusFacet } from '../../program-status/facet'
 import {
   agentTurnEndedOnPurpose,
   agentVerdictDisplayMark,
+  agentVerdictIsFault,
   type AgentMainAgentVerdictSource
 } from './agent-main-agent-verdict'
 import { detectAgentStatusFromTitle } from '../title/agent-title-status'
@@ -206,7 +207,7 @@ export function hookRowTransition(
     return null
   }
   const transition = agentPhaseTransition(from, to)
-  return transition === 'turn-finished' && agentVerdictDisplayMark(row) === 'failed'
+  return transition === 'turn-finished' && agentVerdictIsFault(agentVerdictDisplayMark(row))
     ? 'errored'
     : transition
 }

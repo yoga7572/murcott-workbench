@@ -28,7 +28,7 @@ import {
 } from './agent-session-journal-types'
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
-import { toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
+import { toolResultFields, toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
 const ProviderCallId = z
@@ -194,7 +194,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     state: z.string().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
-    output: BoundedPayload.optional(),
+    ...toolResultFields(),
     mcpApp: JournalMcpApp.optional()
   }),
   z.object({

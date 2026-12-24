@@ -7,6 +7,9 @@ import { StatusBarVisibilityMenu } from './StatusBarVisibilityMenu'
 import { useAvailableStatusBarToggles } from './use-available-status-bar-toggles'
 import { useStatusBarController } from './use-status-bar-controller'
 
+// The parts are tested whole here, also those this version does not show yet.
+vi.mock('../../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
+
 const mocks = vi.hoisted(() => {
   const hoisted: { state: Record<string, unknown>; rateLimits: RateLimitState | null } = {
     state: {},

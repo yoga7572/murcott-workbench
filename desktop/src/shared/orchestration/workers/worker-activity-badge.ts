@@ -54,6 +54,7 @@ export function senderActivityBadge(
     case 'waiting':
     case 'interrupted':
     case 'failed':
+    case 'limited':
     case 'unverifiable':
     case 'unconfirmed':
     case 'permission':

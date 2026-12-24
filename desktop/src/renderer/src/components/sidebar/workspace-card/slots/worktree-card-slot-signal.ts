@@ -3,7 +3,7 @@ import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-ag
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 
 /** What one agent line means for the experimental card, in slot priority order. */
-export type SlotLineKind = 'needs' | 'failed' | 'unread' | 'working' | 'seen' | 'idle'
+export type SlotLineKind = 'needs' | 'failed' | 'limited' | 'unread' | 'working' | 'seen' | 'idle'
 
 /** `monitoring`: working, but watching rather than taking turns; drawn with its own glyph. */
 export type SlotLineSignal = { kind: SlotLineKind; at: number | null; monitoring?: boolean }
@@ -12,6 +12,7 @@ export type SlotLineSignal = { kind: SlotLineKind; at: number | null; monitoring
 export type SlotSignal =
   | { kind: 'needs'; count: number }
   | { kind: 'failed' }
+  | { kind: 'limited' }
   | { kind: 'unread'; at: number | null; manual: boolean }
   | { kind: 'working'; at: number | null; monitoring?: boolean }
   | { kind: 'offline' }
@@ -32,8 +33,8 @@ export function classifySlotLine(args: {
   ) {
     return 'needs'
   }
-  if (dotState === 'failed') {
-    return 'failed'
+  if (dotState === 'failed' || dotState === 'limited') {
+    return dotState
   }
   if (dotState === 'working' || dotState === 'monitoring') {
     return 'working'
@@ -75,12 +76,17 @@ function maxAt(a: number | null, b: number | null): number | null {
 
 export type SlotException = Extract<
   SlotSignal,
-  { kind: 'needs' } | { kind: 'failed' } | { kind: 'unread' } | { kind: 'working' }
+  | { kind: 'needs' }
+  | { kind: 'failed' }
+  | { kind: 'limited' }
+  | { kind: 'unread' }
+  | { kind: 'working' }
 >
 
 const SLOT_EXCEPTION_ORDER: readonly SlotException['kind'][] = [
   'needs',
   'failed',
+  'limited',
   'unread',
   'working'
 ]
@@ -94,6 +100,9 @@ export function slotExceptionsFor(lines: readonly SlotLineSignal[]): SlotExcepti
   }
   if (lines.some((line) => line.kind === 'failed')) {
     exceptions.push({ kind: 'failed' })
+  }
+  if (lines.some((line) => line.kind === 'limited')) {
+    exceptions.push({ kind: 'limited' })
   }
   const unread = lines.filter((line) => line.kind === 'unread')
   if (unread.length > 0) {

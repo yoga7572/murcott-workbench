@@ -47,7 +47,9 @@ const opener: NativeChatFileOpener = {
   worktreePath: '/repo',
   resolvePath: (href) => `/repo/${decodeURIComponent(href.split(':').pop() ?? '')}`,
   destinationFor: () => 'editor',
-  open: () => {}
+  open: () => {},
+  gitChange: async () => ({ kind: 'not-a-repository' }),
+  openGitDiff: () => {}
 }
 
 // A local workspace, so the HTML row offers the Murcott Browser.

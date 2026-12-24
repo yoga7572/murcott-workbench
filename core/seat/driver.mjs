@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { replyText, sameCall, sessionRules } from './asks.mjs'
 import { ASK_LEAVES_MS, readSpool, writeAnswer } from './hooks.mjs'
 import { holdsCli } from '../terminal/running.mjs'
+import { turnEnd } from '../session/ending.mjs'
+import { typedLine } from '../session/lib/session-lib.generated.mjs'
 
 // Text of more than one line reaches the CLI as a paste, and the CLI reports a prompt that is one paste
 // and nothing else inside a pair of tags with one random id (seen with the real CLI, 2026-12-24):
@@ -29,10 +31,21 @@ export function matchesPrompt(original, submitted) {
 
 // A line for the CLI itself (/clear, /cost). It opens no turn, so no hook answers for it as for a prompt.
 // A command that is a prompt in disguise is reported as submitted, and is then a turn like any other.
-const isCommand = row => Boolean(row) && !row.promptId && /^\s*\//u.test(row.body)
+export const isCommand = row => Boolean(row) && !row.promptId && typedLine.typedCommandName(row.body) !== null
 // The turn is known to be over, or was never begun: nothing can be typed twice by going on. The next
 // thing the person says is reason enough. After the others somebody has to look first.
 const SETTLED = new Set(['stop_failure','missing_reply','send_refused'])
+// What the person said in a chat and the CLI has not got yet: a card they can change or take back. The
+// queue of a room is not theirs to resume, so it never pauses.
+export const isCard = row => row.status === 'queued' && row.origin?.kind === 'session'
+// Why the cards wait for the person instead of following by themselves. How a turn ended is turnEnd's to
+// say; these are the causes no turn's end tells of. After any other nobody knows what became of a line.
+const PAUSE = { missing_reply:'error', send_refused:'not_sent', panel_open:'terminal', turn_gap:'terminal',
+  terminal_gone:'ended', session_ended:'ended' }
+const pauseFor = fault => PAUSE[fault] ?? 'unconfirmed'
+// A line that was typed and never reported. The CLI may still report it after the seat has stopped waiting.
+const DOUBT = new Set(['event_timeout','send_uncertain','ambiguous_ack','interrupted_send'])
+const LINE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u
 
 // `processes`: core/terminal/running.mjs; null from it means that nobody can tell what runs.
 export function createSeatDriver({ store, terminal, spool, processes = async () => null, clock = Date.now, limits = {} }) {
@@ -44,14 +57,28 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
   const listeners = new Set()
   // Seats whose stop key was pressed and when; seats whose last command opened a screen in the terminal.
   const pressed = new Map(), panels = new Set()
+  // Queued rows somebody is changing just now, by row: editor -> until. Neither they nor what follows is sent.
+  const holds = new Map()
+  // The rows this host typed. Of one typed by the host before it, and not reported as received by the
+  // time the spool has been read, nobody can tell any more whether it arrived.
+  const typedHere = new Set()
+  // Seat -> whether its terminal was seen at rest at the last look. The hooks alone may say so too early.
+  const rests = new Map()
   store.recoverSending(clock())
   store.recoverAsks()
+  // How often something has made the cards of a seat wait, so that "Resume" ends the pause it was pressed for
+  // and not one that came up while it was at work.
+  const causes = new Map()
   let running
   // Changes become visible only after their SQLite transaction has committed.
   function change(fn) {
     const notices = []
     const notify = (type, seatId, id) => notices.push({ type, seatId, ...(id == null ? {} : { id }) })
-    const value = store.transaction(() => fn(notify))
+    const value = store.transaction(() => {
+      const value = fn(notify)
+      for (const id of new Set(notices.map(n => n.seatId))) keep(notify, id)
+      return value
+    })
     for (const msg of notices) for (const listen of [...listeners]) {
       try { listen({ ...msg }) } catch { /* a disconnected subscriber cannot change delivery */ }
     }
@@ -66,8 +93,27 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
   function editItem(notify, row, patch) {
     store.updateItem(row.id, { ...patch, updatedAt:clock() }); notify('outbox', row.seatId, row.id)
   }
-  function halt(notify, seatId, reason, status = 'unknown') {
-    store.breakChain(seatId)
+  const waiting = seatId => store.outbox(seatId).filter(isCard)
+  // That the CLI is gone does not hide why its last turn had already made the cards wait.
+  function pause(notify, seatId, why) {
+    if (!waiting(seatId).length || why === 'ended' && store.seat(seatId).pause) return
+    causes.set(seatId, (causes.get(seatId) ?? 0) + 1); editSeat(notify, seatId, { pause:why })
+  }
+  // A card at a seat that has stopped or is over waits for the person, and that is written down. What
+  // stopped the seat may pass, as when a report comes late; the pause ends when they say so.
+  function keep(notify, seatId) {
+    const s = store.seat(seatId)
+    if (s && !s.pause && (s.fault || s.hookState === 'ended')) pause(notify, seatId, s.fault ? pauseFor(s.fault) : 'ended')
+  }
+  function giveBack(notify, seatId) {
+    for (const row of store.outbox(seatId)) if (row.status === 'queued' && !isCard(row)) editItem(notify, row, { status:'cancelled' })
+  }
+  function held(row) {
+    for (const [editor, until] of holds.get(row.id) ?? []) if (clock() >= until) holds.get(row.id).delete(editor)
+    return Boolean(holds.get(row.id)?.size)
+  }
+  function halt(notify, seatId, reason, status = 'unknown', why = pauseFor(reason)) {
+    store.breakChain(seatId); pause(notify, seatId, why)
     const row = store.active(seatId)
     if (row) editItem(notify, row, { status, reason })
     editSeat(notify, seatId, { state:'stuck', fault:reason })
@@ -176,6 +222,14 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
             at >= active.sendAt && !active.reason && matchesPrompt(active.body, e.prompt)) {
           editItem(notify, active, { promptId:pid }); return 'outbox_submit'
         }
+        // Said to be received only now, after it was given up on: the same line, and no longer in doubt.
+        const late = pid && !continuation && store.outbox(id).findLast(r => DOUBT.has(r.reason) && r.status === 'unknown' && !r.promptId &&
+          r.sessionId === session && at >= r.sendAt && matchesPrompt(r.body, e.prompt) && !store.submitted(id, session, r.sendAt))
+        if (late) {
+          editItem(notify, late, { promptId:pid })
+          if (DOUBT.has(s.fault)) editSeat(notify, id, { fault:null, state:'busy' })
+          return 'outbox_submit'
+        }
         const chain = store.chain(id)
         if (!active && pid && chain && !chain.pid && continuation) {
           store.anchor(id, chain.target, pid); return 'followup_submit'
@@ -226,8 +280,9 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         if (s.promptId === pid) closeAsks(notify, id, mainAsk, 'terminal')
         const mine = active?.status === 'sent' && active.sessionId === session && active.promptId === pid
         if (mine) {
-          if (typeof e.last_assistant_message === 'string') {
-            editItem(notify, active, { status:'answered', reply:e.last_assistant_message })
+          // A room needs the words themselves; a chat reads them from the CLI's own file.
+          if (typeof e.last_assistant_message === 'string' || active.origin?.kind === 'session') {
+            editItem(notify, active, { status:'answered', reply:e.last_assistant_message ?? null })
             if (s.promptId === pid) store.anchor(id, active.id)
           }
           else halt(notify, id, 'missing_reply')
@@ -251,7 +306,8 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       case 'StopFailure':
         if (pid && store.seen(id, session, name, pid)) return 'duplicate_failure'
         if (!s.promptId || s.promptId === pid) closeAsks(notify, id, mainAsk, 'ended')
-        halt(notify, id, 'stop_failure', active?.promptId && active.promptId === pid ? 'failed' : 'unknown')
+        halt(notify, id, 'stop_failure', active?.promptId && active.promptId === pid ? 'failed' : 'unknown',
+          turnEnd({ name, payload:e }))
         if (!s.promptId || s.promptId === pid) {
           if (store.settle(id)?.untilMs === null) store.hold(id, clock() + settleMs)
           hook('idle', null)
@@ -262,6 +318,8 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       case 'Interrupt': {
         const mine = active?.status === 'sent' && active.sessionId === session && active.promptId && (!pid || active.promptId === pid)
         if (!mine && (!s.promptId || (pid && pid !== s.promptId))) return 'late_interrupt'
+        // With the stop button that was settled at the press: what was said after it is meant to be sent.
+        if (!pressed.has(id)) pause(notify, id, turnEnd({ name, payload:e }))
         pressed.delete(id); store.breakChain(id)
         closeAsks(notify, id, mainAsk, 'stopped')
         if (mine) editItem(notify, active, { status:'failed', reason:'interrupted' })
@@ -275,7 +333,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         // the old one, by the person's own command, and the seat goes on.
         if (e.reason === 'clear' || e.reason === 'resume') {
           if (isCommand(active)) settleCommand(notify, id, active)
-          else if (active) editItem(notify, active, { status:'unknown', reason:'session_replaced' })
+          else if (active) { pause(notify, id, 'unconfirmed'); editItem(notify, active, { status:'unknown', reason:'session_replaced' }) }
           editSeat(notify, id, { subagents:[] }); hook('pending', null)
           return 'session_end'
         }
@@ -300,6 +358,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       let s = store.seat(id)
       const active = store.active(id)
       if (s.fault || s.hookState === 'ended') return
+      rests.delete(id)
       if (facts?.alive === false) {
         store.breakChain(id); closeAsks(notify, id, everyAsk, 'ended')
         if (s.state === 'blocked') {
@@ -329,14 +388,14 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       if (pressed.has(id)) {
         if (!['busy','pending'].includes(s.hookState)) pressed.delete(id)
         else if (idle && clock() - pressed.get(id) >= settleMs) {
-          pressed.delete(id)
           if (!active || active.status === 'sent') {
             if (active && !active.promptId) editItem(notify, active, { promptId:s.promptId ?? 'stopped-' + active.id })
             const promptId = store.active(id)?.promptId ?? s.promptId
-            receive(notify, { seat:id, at:clock(), event:{ hook_event_name:'Interrupt', session_id:s.sessionId, prompt_id:promptId, source:'murcott' } },
+            receive(notify, { seat:id, at:clock(), event:{ hook_event_name:'Interrupt', session_id:s.sessionId, prompt_id:promptId, source:'user', reason:'stop' } },
               'stop-' + randomUUID())
-            return
+            pressed.delete(id); return
           }
+          pressed.delete(id)
         }
       }
       const waiting = s.hookState === 'permission' ? 'permission' :
@@ -362,24 +421,29 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         if (!waiting && unreceipted && clock() - active.sendAt >= timeout) { halt(notify, id, 'event_timeout'); return }
         editSeat(notify, id, { state:waiting ?? 'busy' }); return
       }
-      const agree = idle && !waiting && (s.hooks ? Boolean(spool) && s.hookState === 'idle' : Number.isSafeInteger(facts.turn))
+      // "error" is what the backend says of a CLI whose last turn failed, back at its prompt, and also while
+      // one is still under way. It counts as rest only where the seat has it from the hooks, or from the
+      // person who had it take lines again, that no turn runs.
+      const agree = (idle || s.hooks && live && facts.failed === true) && !waiting && (s.hooks ? Boolean(spool) && s.hookState === 'idle' : Number.isSafeInteger(facts.turn))
       const state = waiting ?? (agree ? 'idle' : !live ? 'unknown' :
         s.hooks && s.hookState === 'idle' ? 'idle' : s.hooks && s.hookState === 'unknown' ? 'starting' : facts.idle === false || s.hookState === 'busy' ? 'busy' : 'unknown')
-      editSeat(notify, id, { state })
+      editSeat(notify, id, { state }); rests.set(id, agree)
       if (!agree) return
       const guard = store.settle(id)
       if (guard && (guard.untilMs === null || clock() < guard.untilMs)) return
       if (guard) store.unhold(id)
       const next = store.next(id)
-      if (!next) return
+      if (!next || s.pause || held(next)) return
       store.breakChain(id)
       editItem(notify, next, { status:'sending', sessionId:s.sessionId, sendAt:clock() })
       editSeat(notify, id, { state:'busy', ...(s.hooks ? { hookState:'pending' } : {}) })
       return next
     })
     if (!row) return
+    // The seat was found at rest just above, whatever word the backend has for it.
     let ack
-    try { ack = await terminal.send(seat.handle, row.body) }
+    typedHere.add(row.id)
+    try { ack = await terminal.send(seat.handle, row.body, { turnOver:true }) }
     catch (err) {
       change(notify => {
         const refused = err?.notSent === true
@@ -400,12 +464,33 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
   async function round() {
     freshPermission.clear()
     const warnings = collect()
+    for (const { id, hooks } of store.seats()) {
+      const row = hooks && store.active(id)
+      if (row && row.status === 'sent' && row.origin?.kind === 'session' && !row.promptId && !isCommand(row) && !typedHere.has(row.id)) change(notify => halt(notify, id, 'interrupted_send'))
+    }
     if (spool) deliver()
-    for (const { id } of store.seats()) await advance(id, warnings)
+    for (const { id } of store.seats()) {
+      await advance(id, warnings)
+      // Given to be typed at once and not typed after all: from here on it is a card like any other.
+      const left = waiting(id).filter(r => !r.origin.held)
+      if (left.length) change(notify => { for (const r of left) editItem(notify, r, { origin:{ ...r.origin, held:true } }) })
+    }
     if (spool) deliver()
     return { warnings }
   }
+  // The seat takes lines again. A line nobody confirmed left it waiting for a report that will not come.
+  // The person has looked; whether the CLI is at rest is still for the terminal to say before anything
+  // is typed.
+  function release(notify, id) {
+    const s = store.seat(id)
+    if (!s) throw Error('unknown seat')
+    const lost = s.fault && s.hookState === 'pending' && !store.active(id)
+    if (s.fault) editSeat(notify, id, { state:s.hookState === 'ended' ? 'ended' : 'unknown', fault:null, ...(lost ? { hookState:'idle' } : {}) })
+  }
+  // A host that went away in the middle of typing left a seat that has stopped, and maybe cards at it.
+  change(notify => { for (const { id } of store.seats()) keep(notify, id) })
   return {
+    seat:id => store.seat(id),
     addSeat(spec) {
       return change(notify => {
         const known = store.seat(spec.id), s = store.addSeat(spec, clock())
@@ -414,22 +499,50 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       })
     },
     enqueue(seatId, body, options = {}) {
-      if (typeof body !== 'string' || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(body)) throw Error('invalid terminal text')
+      if (typeof body !== 'string' || LINE.test(body)) throw Error('invalid terminal text')
       return change(notify => {
         const existing = typeof options.dedupeKey === 'string' && store.byKey(seatId, options.dedupeKey)
         const row = store.enqueue(seatId, body, options, clock())
-        if (!existing && SETTLED.has(store.seat(seatId).fault)) editSeat(notify, seatId, { state:'unknown', fault:null })
+        if (!existing && !store.seat(seatId).pause && SETTLED.has(store.seat(seatId).fault)) editSeat(notify, seatId, { state:'unknown', fault:null })
         if (!existing) notify('outbox', seatId, row.id)
         return row
       })
     },
-    cancel(id) {
+    // Whether a line given now would be typed at the next look, with nothing before it.
+    ready(id) {
+      const s = store.seat(id)
+      return Boolean(s) && !s.pause && !store.active(id) && !store.next(id) && !store.settle(id) && !pressed.has(id) &&
+        (s.fault ? SETTLED.has(s.fault) : s.state === 'idle' && rests.get(id) !== false) && (!s.hooks || s.hookState === 'idle')
+    },
+    // `reason`: why it is taken back. Without queued words left there is nothing to hold back either.
+    cancel(id, reason = null) {
       return change(notify => {
         const ok = store.cancel(id, clock())
-        if (ok) notify('outbox', store.item(id).seatId, id)
+        if (!ok) return ok
+        const { seatId } = store.item(id)
+        if (reason) store.updateItem(id, { reason })
+        holds.delete(id); notify('outbox', seatId, id)
+        if (store.seat(seatId).pause && !waiting(seatId).length) editSeat(notify, seatId, { pause:null })
         return ok
       })
     },
+    // Other words for a line that still waits. False once it has been taken to be typed.
+    edit(id, body, origin) {
+      if (typeof body !== 'string' || !body.trim() || LINE.test(body)) throw Error('invalid terminal text')
+      return change(notify => {
+        const row = store.item(id)
+        if (row?.status !== 'queued') return false
+        editItem(notify, row, { body, ...(origin ? { origin } : {}) }); return true
+      })
+    },
+    // Somebody is changing a queued line: it stays here for `ms`, or until `ms` is 0. Gone with the host.
+    hold(id, editor, ms) {
+      if (store.item(id)?.status !== 'queued') return
+      if (!holds.has(id)) holds.set(id, new Map())
+      if (ms) holds.get(id).set(editor, clock() + ms)
+      else holds.get(id).delete(editor)
+    },
+    holds: (id, editor = null) => held({ id }) && (editor === null || holds.get(id).has(editor)),
     asks:id => store.openAsks(id), ask:id => store.ask(id),
     // What the person chose on the card. One answer per request: it is over for everybody else, in the
     // terminal too. `ok:false` says why nothing was answered: over, terminal (no hook waits), unfit.
@@ -441,6 +554,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         const words = replyText(a, reply)
         if (words === null) return { ok:false, why:'unfit' }
         const outcome = { ...reply, at:clock() }
+        if (reply.kind === 'dismiss' && mainAsk(a)) pause(notify, a.seatId, 'stopped')
         // Handed back to the terminal: the CLI still waits for the person, only somewhere else.
         store.updateAsk(askId, { waiting:0, state:reply.kind === 'terminal' ? 'open' : 'closed', outcome, reply:words })
         notify('event', a.seatId); refresh(notify, a.seatId)
@@ -451,7 +565,8 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       return done
     },
     // The stop button. What waits for the person is refused with the turn; what is running gets the
-    // terminal's stop key. The queue is not touched: the next line follows once the CLI is back.
+    // terminal's stop key. What the person had queued by then waits until they say to go on; a line
+    // said after the press follows once the CLI is back.
     async stop(id) {
       const s = store.seat(id)
       if (!s) throw Error('unknown seat')
@@ -460,10 +575,15 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       if (refused.some(mainAsk)) return { outcome:'stopped' }
       if (!asks.length && !store.active(id) && !['busy','pending'].includes(store.seat(id).hookState)) return { outcome:'nothing' }
       if (!store.seat(id).promptId && !store.active(id) && refused.length) return { outcome:'stopped' }
+      const paused = store.seat(id).pause
+      if (!paused) change(notify => pause(notify, id, 'stopped'))
+      // Nothing was stopped after all: the queue goes on as before.
+      const undo = () => { if (!paused && store.seat(id).pause === 'stopped') change(notify => editSeat(notify, id, { pause:null })) }
       let outcome
       try { ({ outcome } = await terminal.interrupt(s.handle)) }
-      catch (e) { return { outcome:'failed', reason:String(e?.kind ?? e?.message ?? e) } }
+      catch (e) { undo(); return { outcome:'failed', reason:String(e?.kind ?? e?.message ?? e) } }
       if (outcome === 'stopped' || outcome === 'unknown') pressed.set(id, clock())
+      else if (outcome !== 'exited') undo()
       return { outcome }
     },
     // Is the CLI still in its terminal? True, false, or null where that cannot be told. The rounds do not
@@ -480,12 +600,37 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       })
       return holds
     },
-    resume(id) {
-      return change(notify => {
+    // The seat takes lines again and what waits is typed in its turn. `asOf`: what `causes` said when that
+    // was asked for; a pause that has come up since is not ended, and the answer is false.
+    resume(id, asOf = causes.get(id) ?? 0) {
+      if ((causes.get(id) ?? 0) !== asOf) return false
+      return change(notify => { release(notify, id); editSeat(notify, id, { pause:null }); return store.seat(id) })
+    },
+    causes:id => causes.get(id) ?? 0,
+    // The seat takes lines again, and nothing that waits is typed for it: the cards stay, paused, and a
+    // room's lines are given back. `goesOn`: the person is about to send what waits, a room's lines too.
+    takeAgain(id, { goesOn = false } = {}) {
+      change(notify => {
         const s = store.seat(id)
         if (!s) throw Error('unknown seat')
-        if (s.fault) editSeat(notify, id, { state:s.hookState === 'ended' ? 'ended' : 'unknown', fault:null })
-        return store.seat(id)
+        if (!goesOn) giveBack(notify, id)
+        release(notify, id)
+      })
+    },
+    // Nothing more is typed into this terminal: it is over, or another takes its place.
+    setAside(id) {
+      change(notify => { giveBack(notify, id); pause(notify, id, 'ended') })
+    },
+    // The cards belong to the conversation, not to the terminal: they go to the seat that has taken it
+    // over, and wait there until the person says to go on.
+    carry(from, to) {
+      const cards = waiting(from)
+      if (!cards.length) return
+      change(notify => {
+        // The CLI runs again at the new seat, so it is not its being gone that they wait for there.
+        const was = store.seat(from).pause, why = !was || was === 'ended' ? 'restarted' : was
+        for (const row of cards) { store.move(row.id, to, clock()); store.updateItem(row.id, { origin:{ ...row.origin, held:true } }); notify('outbox', to, row.id) }
+        editSeat(notify, from, { pause:null }); editSeat(notify, to, { pause:why }); notify('outbox', from)
       })
     },
     tick() {

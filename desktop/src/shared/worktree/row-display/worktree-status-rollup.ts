@@ -7,6 +7,8 @@ export type WorktreeStatus =
   | 'monitoring'
   | 'permission'
   | 'failed'
+  // A turn stopped on a usage limit: neither a fault nor a question for the user.
+  | 'limited'
   | 'interrupted'
   | 'unconfirmed'
   | 'done'
@@ -17,6 +19,7 @@ export type AgentPaneActivityFlags = {
   hasLiveWorking: boolean
   hasLiveMonitoring: boolean
   hasFailed: boolean
+  hasLimited: boolean
   hasInterrupted: boolean
   hasUnconfirmed: boolean
   hasLiveDone: boolean
@@ -28,6 +31,7 @@ export function createAgentPaneActivityFlags(): AgentPaneActivityFlags {
     hasLiveWorking: false,
     hasLiveMonitoring: false,
     hasFailed: false,
+    hasLimited: false,
     hasInterrupted: false,
     hasUnconfirmed: false,
     hasLiveDone: false
@@ -46,6 +50,9 @@ export function applyAgentPaneActivityFlags(
   switch (mark) {
     case 'failed':
       flags.hasFailed = true
+      return
+    case 'limited':
+      flags.hasLimited = true
       return
     case 'interrupted':
       flags.hasInterrupted = true
@@ -82,6 +89,9 @@ export function rankWorktreeStatus(
   // Failure outranks live work, including surviving subagents; only a pending question comes first.
   if (flags.hasFailed) {
     return 'failed'
+  }
+  if (flags.hasLimited) {
+    return 'limited'
   }
   // Why: restored cards get the hook snapshot before panes mount; trust the explicit working row so they stay yellow on restart.
   if (flags.hasLiveWorking || heuristic === 'working') {

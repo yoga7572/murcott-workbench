@@ -229,6 +229,7 @@ function resolveMemoizedStatus(
     hasLiveWorking: flags.hasLiveWorking,
     hasLiveMonitoring: flags.hasLiveMonitoring,
     hasFailed: flags.hasFailed,
+    hasLimited: flags.hasLimited,
     hasInterrupted: flags.hasInterrupted,
     hasUnconfirmed: flags.hasUnconfirmed,
     hasLiveDone: flags.hasLiveDone

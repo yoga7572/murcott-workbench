@@ -3,6 +3,7 @@ import { CircleX } from 'lucide-react'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
+import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import type { SlotException, SlotSignal } from './worktree-card-slot-signal'
 import type { SlotTarget } from './worktree-card-slot-targets'
 import { SlotJumpTrigger } from './worktree-card-slot-jump'
@@ -13,6 +14,8 @@ function slotLabel(signal: SlotSignal, t: Translate): string | undefined {
       return t('sidebar.cardSlot.needsYouLabel', 'Waiting on you')
     case 'failed':
       return t('sidebar.cardSlot.failedLabel', 'Last turn failed')
+    case 'limited':
+      return t('workspace.activity.limited', 'Usage limit reached')
     case 'unread':
       return signal.manual
         ? t('sidebar.cardSlot.markedUnread', 'Marked unread by you')
@@ -73,7 +76,7 @@ function titleTimeTone(exceptions: readonly SlotException[]): 'unread' | 'workin
   return exceptions.some((exception) => exception.kind === 'working') ? 'working' : undefined
 }
 
-type PillSignal = Extract<SlotSignal, { kind: 'needs' } | { kind: 'failed' }>
+type PillSignal = Extract<SlotSignal, { kind: 'needs' } | { kind: 'failed' } | { kind: 'limited' }>
 
 /** The loud statuses get a labelled pill, so a card that needs you is hard to miss. */
 export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): React.JSX.Element {
@@ -86,20 +89,25 @@ export function WorktreeCardStatusPill({ signal }: { signal: PillSignal }): Reac
         'inline-flex h-4 shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] px-1.5 text-3xs leading-none font-semibold',
         signal.kind === 'needs'
           ? 'bg-agent-question/15 text-agent-question-text'
-          : 'bg-destructive/15 text-destructive'
+          : signal.kind === 'limited'
+            ? 'bg-status-warning/15 text-status-warning'
+            : 'bg-destructive/15 text-destructive'
       )}
     >
       {signal.kind === 'failed' ? (
         // A crossed circle, not a red dot, so failed never reads like the blue unread dot.
         <CircleX className="size-2.5 shrink-0" aria-hidden="true" />
       ) : null}
+      {signal.kind === 'limited' ? <GaugeMaxIcon className="size-2.5 shrink-0" /> : null}
       {signal.kind === 'failed'
         ? t('sidebar.cardSlot.failed', 'Failed')
-        : signal.count > 1
-          ? t('sidebar.cardSlot.needYouCount', '{{count}} need you', {
-              count: signal.count
-            })
-          : t('sidebar.cardSlot.needsYou', 'Needs you')}
+        : signal.kind === 'limited'
+          ? t('bots.usageLimit.hitShort', 'Hit limit')
+          : signal.count > 1
+            ? t('sidebar.cardSlot.needYouCount', '{{count}} need you', {
+                count: signal.count
+              })
+            : t('sidebar.cardSlot.needsYou', 'Needs you')}
     </span>
   )
 }
@@ -115,7 +123,7 @@ export function WorktreeCardTitlePills({
   const t = useTranslate()
   const pills = exceptions.filter(
     (exception): exception is PillSignal =>
-      exception.kind === 'needs' || exception.kind === 'failed'
+      exception.kind === 'needs' || exception.kind === 'failed' || exception.kind === 'limited'
   )
   if (pills.length === 0) {
     return null

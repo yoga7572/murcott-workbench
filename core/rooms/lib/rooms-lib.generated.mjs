@@ -8130,6 +8130,28 @@ var toolMetadataFields = () => ({
   webSearchResults: array(object({ title: string2(), url: string2() })).optional(),
   outputImagePaths: array(string2()).optional()
 });
+var EditPatch = lazyZodSchema(
+  () => object({
+    filePath: string2().optional(),
+    hunks: array(
+      object({
+        oldStart: number2(),
+        oldLines: number2(),
+        newStart: number2(),
+        newLines: number2(),
+        lines: array(string2())
+      })
+    ),
+    created: boolean2().optional(),
+    truncated: boolean2().optional(),
+    added: number2().optional(),
+    removed: number2().optional()
+  })
+);
+var toolResultFields = () => ({
+  output: BoundedPayload.optional(),
+  editPatch: EditPatch.optional()
+});
 
 // desktop/src/shared/agent-session/journal/agent-session-journal-schemas.ts
 var ProviderCallId = string2().refine((value) => value.trim().length > 0, "callId must contain a non-whitespace character");
@@ -8280,7 +8302,7 @@ var KnownItemBody = discriminatedUnion("kind", [
     state: string2().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: string2().min(1).optional(),
-    output: BoundedPayload.optional(),
+    ...toolResultFields(),
     mcpApp: JournalMcpApp.optional()
   }),
   object({

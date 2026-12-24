@@ -7,6 +7,8 @@ export type AgentListStatus =
   | 'interrupted'
   // Transcript-derived failure is an outcome, distinct from live blocked attention.
   | 'failed'
+  // Stopped on a usage limit: an outcome too, told apart from a fault.
+  | 'limited'
   | 'done'
   | 'idle'
   // A live PTY with stale reporting proves only missing evidence, not idle/work/completion.
@@ -22,17 +24,18 @@ export const AGENT_LIST_STATUS_RANK: Record<AgentListStatus, number> = {
   blocked: 1,
   permission: 2,
   failed: 3,
-  unconfirmed: 4,
-  working: 5,
-  monitoring: 6,
+  limited: 4,
+  unconfirmed: 5,
+  working: 6,
+  monitoring: 7,
   // A user's Stop is not news, so it follows live work, but it is not a finish either.
-  interrupted: 7,
-  unverifiable: 8,
-  done: 9,
-  idle: 10
+  interrupted: 8,
+  unverifiable: 9,
+  done: 10,
+  idle: 11
 }
 
-/** Waiting on the user, as desktop's rows and Needs You badge mean it; Failed and Couldn't confirm are outcomes. */
+/** Waiting on the user, as desktop's rows and Needs You badge mean it; Failed, Usage limit and Couldn't confirm are outcomes. */
 export function agentListStatusNeedsYou(status: AgentListStatus): boolean {
   return status === 'waiting' || status === 'blocked' || status === 'permission'
 }

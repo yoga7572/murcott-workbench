@@ -85,6 +85,9 @@ export function finalizeEditFile(
   input: Omit<NativeChatEditFile, 'added' | 'removed' | 'truncated'> & {
     /** Set when the source text was clipped before it became rows. */
     truncated?: boolean
+    /** Counts of the whole edit, where `lines` holds only a part of it. */
+    added?: number
+    removed?: number
   }
 ): NativeChatEditFile {
   const overLineCap = input.lines.length > MAX_EDIT_LINES
@@ -109,5 +112,11 @@ export function finalizeEditFile(
       removed += 1
     }
   }
-  return { ...input, lines, added, removed, truncated }
+  return {
+    ...input,
+    lines,
+    added: input.added ?? added,
+    removed: input.removed ?? removed,
+    truncated
+  }
 }

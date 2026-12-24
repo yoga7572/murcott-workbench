@@ -16,7 +16,8 @@ export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionO
   const q = store.q
   // One press, one effect: the same operation asked again gets the first answer and does nothing. The
   // effect returns the value to report, or a refusal, or a promise of either.
-  function once(p,method,effect) {
+  // `absent`: the press means something while the CLI is gone too.
+  function once(p,method,effect,{absent = method === 'agentSession.setOption'} = {}) {
     const {sessionId:id,clientOperationId:op,expectedRuntimeFence:fence,payloadFingerprint:fingerprint} = p.envelope
     const {envelope:_envelope,...fields} = p
     if (mutation.structuredAgentSessionPayloadFingerprint({method,sessionId:id,fields}) !== fingerprint)
@@ -28,7 +29,7 @@ export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionO
       return old.result ? {...JSON.parse(old.result),replayed:true} : no('agent_session_operation_unknown','先前這次操作還沒有結果，沒有重做。')
     }
     const seat = seatFor(id), s = store.get(id)
-    if (!s || (!seat && method !== 'agentSession.setOption') || (seat && gone(seat) && method !== 'agentSession.setOption'))
+    if (!s || (!seat || gone(seat)) && !absent)
       return no('agent_session_ownership_unknown',seat ? '席位已結束或終端已離開。' : '沒有這個會話的席位。','noLiveOwner')
     if (fence !== s.fence) return no('agent_session_checkpoint_stale','畫面上的席位已過期，請重新連線。','fenceStale')
     q('INSERT INTO operations VALUES(?,?,?,?,NULL)').run(id,op,fingerprint,seat?.id ?? '')
@@ -47,7 +48,7 @@ export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionO
     if (!row?.body.resolution) return {refusal:no('agent_session_operation_invalid','沒有這張卡片。')}
     if (row.body.resolution.state !== 'pending') return {refusal:OVER()}
     if (row.revision !== revision) return {refusal:no('agent_session_item_revision_stale','卡片剛才更新過，請看過再按一次。')}
-    return {row,ask:s.asks?.[itemId] ?? null,stuck:s.stuck?.key === itemId}
+    return {row,ask:s.asks?.[itemId] ?? null}
   }
   const settled = itemId => s => { const row = store.entry(s,itemId); return {itemId,revision:row.revision,resolution:row.body.resolution} }
   function reply(p,seat,ask,answer) {
@@ -56,10 +57,9 @@ export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionO
   }
   function respondToApproval(p) {
     return once(p,'agentSession.respondTo:approval',(s,seat) => {
-      const {refusal,row,ask,stuck} = pending(s,p.itemId,p.expectedRevision)
+      const {refusal,row,ask} = pending(s,p.itemId,p.expectedRevision)
       if (refusal) return refusal
       if (row.body.kind !== 'approval' || !row.body.options.some(o => o.id === p.optionId)) return WHY.unfit()
-      if (stuck) { driver.resume(seat.id); return settled(p.itemId) }
       return ask ? reply(p,seat,ask,{kind:p.optionId,...(p.optionId === 'deny' && p.feedback ? {feedback:p.feedback} : {})}) : OVER()
     })
   }
@@ -79,9 +79,8 @@ export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionO
     return once(p,'agentSession.cancel',(s,seat) => {
       if (p.scope || p.taskId) return unsupported('還不能從聊天頁停止背景工作。')
       if (p.prompt) {
-        const {refusal,ask,stuck} = pending(s,p.prompt.itemId,p.prompt.expectedRevision)
+        const {refusal,ask} = pending(s,p.prompt.itemId,p.prompt.expectedRevision)
         if (refusal) return refusal
-        if (stuck) return no('agent_session_operation_invalid','席位還停著，要按「繼續」才會再收話。')
         const done = driver.answer(ask,{kind:'dismiss'})
         if (done.ok) return {...(p.turnId ? {turnId:p.turnId} : {}),cancelled:true}
         if (done.why !== 'terminal') return WHY[done.why]()
@@ -106,9 +105,8 @@ export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionO
     })
   }
   // The button of the row that says why the seat stopped. The seat takes the next message again. It sends
-  // nothing, ever: the last message is not sent once more, and one that still waited in line is given back
-  // as not delivered, here as when the CLI has to be started again. A CLI that is gone is started again,
-  // going on with its conversation. Pressed twice, it does nothing the second time.
+  // nothing, ever: the last message is not sent once more, and the cards that wait stay cards, paused.
+  // Pressed twice, it does nothing the second time.
   const pressing = new Map()
   function takeAgain({sessionId:id,itemId}) {
     const key = JSON.stringify([id,itemId])
@@ -116,37 +114,41 @@ export function createAnswers({store,seatFor,chatOf,driver,sync,gone,permissionO
     return pressing.get(key)
   }
   async function letGo(id,itemId) {
-    const done = {ok:true}, over = () => store.get(id).stop?.key !== itemId
+    const over = () => store.get(id).stop?.key !== itemId
     sync()
-    const s = store.get(id), chat = chatOf(id)
+    const s = store.get(id)
     if (!s || !store.entry(s,itemId)?.body.seatStop) return no('agent_session_operation_invalid','沒有這一列。')
-    if (over()) return done
+    return over() ? {ok:true} : await awake(id,{over}) ?? {ok:true}
+  }
+  // Have the seat of a conversation take lines again, whatever stopped it. A CLI that is gone is started
+  // again, going on with its conversation. Types nothing and leaves the cards paused. Null once it does,
+  // or the refusal. `over`: whether what stopped it has passed while the terminal was looked at.
+  // `goesOn`: the person asked for what waits to be sent after this.
+  async function awake(id,{over = () => false,goesOn = false} = {}) {
+    const chat = chatOf(id), row = store.get(id).stop?.key
     let seat = seatFor(id)
     // The seat believes in its CLI until it hears otherwise, and a CLI that was killed says nothing.
     if (seat && !gone(seat) && (!chat || chat.live()) && await driver.holdsCli(seat.id) !== false) {
       sync()
-      if (over()) return done
+      if (over()) return null
       seat = seatFor(id)
-      if (seat && !gone(seat)) {
-        for (const row of driver.outbox(seat.id)) if (row.status === 'queued') driver.cancel(row.id)
-        driver.resume(seat.id); sync()
-        return done
-      }
+      if (seat && !gone(seat)) { driver.takeAgain(seat.id,{goesOn}); sync(); return null }
     }
     if (!chat) return no('agent_session_ownership_unknown','席位已結束或終端已離開。','noLiveOwner')
     let kept
-    try { ({kept} = await chat.reopen({inPlace:true}) ?? {}) }
+    try { ({kept} = await chat.reopen() ?? {}) }
     catch { return no('agent_session_owner_restart_failed','這位成員的 CLI 沒有重新開起來。') }
     sync()
     if (kept) {
       store.tx(() => {
-        const now = store.get(id), {body} = store.entry(now,itemId)
-        store.set(now,itemId,{...body,text:body.text+KEPT,seatStop:{...body.seatStop,oldTabKept:true}},clock())
+        const now = store.get(id), body = row && store.entry(now,row)?.body
+        if (body?.seatStop) store.set(now,row,{...body,text:body.text+KEPT,seatStop:{...body.seatStop,oldTabKept:true}},clock())
+        else store.set(now,JSON.stringify([now.seat,'kept']),{kind:'status',text:KEPT},clock())
         store.save(now)
       })
       sync()
     }
-    return done
+    return null
   }
-  return {respondToApproval,respondToQuestion,cancel,setOption,takeAgain}
+  return {once,awake,respondToApproval,respondToQuestion,cancel,setOption,takeAgain}
 }

@@ -22,6 +22,7 @@ import {
   currentWindowKey,
   releaseWindowItem
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 export function formatClaimRefusal(
   code: ClaimRefusalCode,
@@ -57,7 +58,7 @@ export function WorktreeWindowMenuItems({
   disabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!resolved) {
+  if (!resolved || !isBuilt('window.second')) {
     return null
   }
 

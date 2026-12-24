@@ -18,7 +18,7 @@ import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 import { SUMMARY_STATE_ORDER, summarizeAgentStates } from './worktree-card-agent-summary'
 
-type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
+type MarkBadgeKind = 'needs' | 'failed' | 'limited' | 'working' | 'monitoring' | null
 
 type AgentMarkEntry = {
   paneKey: string
@@ -44,8 +44,9 @@ const EMPTY_MARK_STACK_SUMMARY: AgentMarkStackSummary = {
 const MARK_BADGE_PRIORITY: Record<Exclude<MarkBadgeKind, null>, number> = {
   needs: 0,
   failed: 1,
-  working: 2,
-  monitoring: 3
+  limited: 2,
+  working: 3,
+  monitoring: 4
 }
 
 function moreUrgentBadge(a: MarkBadgeKind, b: MarkBadgeKind): MarkBadgeKind {
@@ -65,8 +66,8 @@ function signalToMarkBadge(signal: SlotLineSignal | undefined): MarkBadgeKind {
   if (signal.kind === 'needs') {
     return 'needs'
   }
-  if (signal.kind === 'failed') {
-    return 'failed'
+  if (signal.kind === 'failed' || signal.kind === 'limited') {
+    return signal.kind
   }
   if (signal.kind === 'working') {
     return signal.monitoring ? 'monitoring' : 'working'
@@ -85,8 +86,8 @@ function rowFallbackBadge(row: DashboardAgentRow): MarkBadgeKind {
   ) {
     return 'needs'
   }
-  if (dotState === 'failed') {
-    return 'failed'
+  if (dotState === 'failed' || dotState === 'limited') {
+    return dotState
   }
   if (dotState === 'working') {
     return 'working'
@@ -152,6 +153,7 @@ function resolveSubtreeBadge(
 const BADGE_MIN_DOT_STATE: Record<Exclude<MarkBadgeKind, null>, AgentDotState> = {
   needs: 'permission',
   failed: 'failed',
+  limited: 'limited',
   working: 'working',
   monitoring: 'monitoring'
 }
@@ -254,7 +256,8 @@ function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): Rea
         'pointer-events-none absolute -right-0.5 -bottom-0.5 block size-1.5 rounded-full',
         badge === 'working' && 'bg-agent-working',
         badge === 'needs' && 'bg-agent-question',
-        badge === 'failed' && 'bg-destructive'
+        badge === 'failed' && 'bg-destructive',
+        badge === 'limited' && 'bg-status-warning'
       )}
     />
   )

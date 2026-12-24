@@ -330,3 +330,69 @@ describe('interaction mode prefix parsing', () => {
     expect(queuedMessageEditAcceptsText('/plan foo', 'claude', undefined, false, false)).toBe(true)
   })
 })
+
+describe('a chat typed into the CLI’s own terminal', () => {
+  const typed = { agent: 'claude', typesAtRest: true, conversationCommands: undefined } as const
+
+  it('lets /clear through as typed, and never runs it as a chat action', async () => {
+    const { controller, ran } = makeController(typed)
+    expect(isStructuredAgentSessionHostCommand('/clear', false, 'claude', [], false, typed)).toBe(
+      false
+    )
+    expect(await dispatchStructuredAgentSessionComposerCommand('/clear', controller)).toEqual({
+      handled: false,
+      accepted: false,
+      error: null
+    })
+    expect(ran).toEqual([])
+  })
+
+  it('refuses every other command and says where it belongs', async () => {
+    const { controller, ran } = makeController({
+      ...typed,
+      sessionCommands: [{ name: 'compact', kind: 'command', description: '' }],
+      changeThreadGoal: async () => true,
+      openMcpPanel: () => {}
+    })
+    for (const [text, name] of [
+      ['/compact', 'compact'],
+      ['/cost', 'cost'],
+      ['/model opus', 'model'],
+      ['/mcp', 'mcp'],
+      ['/goal ship it', 'goal'],
+      ['/clear now', 'clear'],
+      [' /my-skill do\nthis', 'my-skill'],
+      ['/tmp is full', 'tmp'],
+      ['/', '']
+    ]) {
+      expect(isStructuredAgentSessionHostCommand(text!, false, 'claude', [], false, typed)).toBe(
+        true
+      )
+      expect(await dispatchStructuredAgentSessionComposerCommand(text!, controller)).toEqual({
+        handled: true,
+        accepted: false,
+        error: expect.stringMatching(
+          /begin with \/ are a command to the CLI.*only send \/clear.*terminal tab.*not a command, begin it another way/
+        ),
+        errorCode: 'commandBelongsInTerminal',
+        errorParams: { name }
+      })
+      expect(
+        queuedMessageEditAcceptsText(text!, 'claude', undefined, false, false, false, true)
+      ).toBe(false)
+    }
+    expect(ran).toEqual([])
+  })
+
+  it('takes a message that only begins with a slash for a message', async () => {
+    const { controller } = makeController(typed)
+    for (const text of ['/Users/me/notes.md has the list', '//not one', 'say /cost']) {
+      expect((await dispatchStructuredAgentSessionComposerCommand(text, controller)).handled).toBe(
+        false
+      )
+    }
+    expect(
+      queuedMessageEditAcceptsText('/clear', 'claude', undefined, false, false, false, true)
+    ).toBe(true)
+  })
+})

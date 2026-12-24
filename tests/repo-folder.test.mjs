@@ -142,6 +142,23 @@ test('quick open and the Markdown list work without git', async t => {
   assert.equal((await page.stream('files.searchPaths', { worktree, query: 'index' })).length, 1)
 })
 
+test('a folder that belongs to a repository elsewhere is told from one that belongs to none, when asked', async t => {
+  const { ask, homes, outer, place, root } = opened(t)
+  const asked = async () => (await ask('git.status', { includeOuterRepository: true })).insideRepository
+  assert.equal(await asked(), true)
+  // A linked worktree: its `.git` is a file.
+  const linked = path.join(place.dir, 'linked')
+  place.git(outer, 'worktree', 'add', '-q', '--detach', linked)
+  homes.set('h-1', realpathSync(linked))
+  assert.equal(await asked(), true)
+  assert.match((await ask('git.status', { includeOuterRepository: true })).readError, /not a git repository/)
+  const alone = path.join(place.dir, 'alone')
+  mkdirSync(alone); homes.set('h-1', realpathSync(alone))
+  assert.equal(await asked(), undefined)
+  homes.set('h-1', root)
+  assert.equal((await ask('git.status')).insideRepository, undefined)
+})
+
 // Each of these makes git look further up unless it is told not to.
 const disguises = { 'no .git at all': () => {}, 'an empty .git folder': root => mkdirSync(root + '/.git'),
   'a .git file that leads nowhere': root => writeFileSync(root + '/.git', 'gitdir: /not/there\n'),

@@ -43,8 +43,8 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
     const made = await start().catch(missing) ?? await rescan().then(start).catch(missing)
     if (!made) refuse(why ?? `The ${bot.agent} CLI is not installed. Install it and sign in, then open this bot again.`)
     const { tab } = made
-    // What still waited for the old CLI is not carried over to the new one: it is reported as not sent.
-    if (seatId) for (const row of driver.outbox(seatId)) if (row.status === 'queued') driver.cancel(row.id)
+    // What the person said and the old CLI never got stays theirs: the session layer takes it along.
+    if (seatId) driver.setAside(seatId)
     try { bots.chats.bind(botId, tab.parentTabId) }
     catch (e) {
       // The bot was deleted while its CLI was starting: nothing would ever lead back to these tabs.
@@ -133,14 +133,15 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
     chatOf(sessionId) {
       const bot = book && driver && bots.list().find(b => b.chatSessionId === sessionId)
       return bot ? { live: () => standing(workspace(bot), bots.chats.seatOf(sessionId)),
-        // The page says only that it did not start; why is for the host's log. `inPlace`: the new terminal
-        // takes the place of the one whose CLI is gone, as when another permission mode is picked. Unless a
-        // program of the person's runs in the old tab: that is not ours to end, and `kept` says it stays.
-        async reopen({ inPlace = false } = {}) {
+        // The page says only that it did not start; why is for the host's log. The new terminal takes the
+        // place of the one whose CLI is gone, whether the button or the next message asked for it, as when
+        // another permission mode is picked. Unless a program of the person's runs in the old tab: that is
+        // not ours to end, and `kept` says it stays.
+        async reopen() {
           const worktree = workspace(bot), { seatId } = bots.chats.of(bot.id)
-          try { await chats.open({ botId: bot.id }, { beside: inPlace }) }
+          try { await chats.open({ botId: bot.id }, { beside: true }) }
           catch (e) { console.error('murcott bots: ' + String(e?.message ?? e)); throw e }
-          const left = inPlace && seatId && seatId !== bots.chats.seatOf(sessionId) && book.list({ worktree }).tabs.some(t => t.parentTabId === seatId)
+          const left = seatId && seatId !== bots.chats.seatOf(sessionId) && book.list({ worktree }).tabs.some(t => t.parentTabId === seatId)
           if (!left) return { kept: false }
           if (await book.holdsWork({ worktree, tabId: seatId }) === true) return { kept: true }
           await book.closeTab({ worktree, tabId: seatId }).catch(e => console.error('murcott bots: ' + String(e?.message ?? e)))

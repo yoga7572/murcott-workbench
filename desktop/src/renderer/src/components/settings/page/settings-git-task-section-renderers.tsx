@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import { CommitMessageAiPane } from '../source-control/CommitMessageAiPane'
 import { GitPane } from '../source-control/GitPane'
 import { GitProviderApiBudgetPane } from '../source-control/GitProviderApiBudgetPane'
@@ -44,12 +45,14 @@ export function renderGitSettingsSection(
             customPromptDiscardSignal={model.sourceControlAiPromptDiscardSignal}
             settingsSearchQuery={model.settingsSearchQuery}
           />
-          <GitProviderApiBudgetPane
-            settingsSearchQuery={model.settingsSearchQuery}
-            hostScope={model.settingsHostScope}
-            settings={model.settings}
-            updateSettings={model.updateSettings}
-          />
+          {isBuilt('settings.apiBudget') ? (
+            <GitProviderApiBudgetPane
+              settingsSearchQuery={model.settingsSearchQuery}
+              hostScope={model.settingsHostScope}
+              settings={model.settings}
+              updateSettings={model.updateSettings}
+            />
+          ) : null}
         </>
       ) : null}
     </SettingsSection>

@@ -111,6 +111,7 @@ function getOrCreateTerminalTabActivityFlags(
       hasLiveWorking: false,
       hasLiveMonitoring: false,
       hasFailed: false,
+      hasLimited: false,
       hasInterrupted: false,
       hasUnconfirmed: false,
       hasLiveDone: false,
@@ -196,6 +197,7 @@ export function resolveTerminalTabActivityStatus({
     hasLiveWorking: flags?.hasLiveWorking ?? false,
     hasLiveMonitoring: flags?.hasLiveMonitoring ?? false,
     hasFailed: flags?.hasFailed ?? false,
+    hasLimited: flags?.hasLimited ?? false,
     hasInterrupted: flags?.hasInterrupted ?? false,
     hasUnconfirmed: flags?.hasUnconfirmed ?? false,
     hasLiveDone: flags?.hasLiveDone ?? false
@@ -234,6 +236,7 @@ export type TerminalTabAttentionDotState =
   | 'monitoring'
   | 'permission'
   | 'failed'
+  | 'limited'
   | 'interrupted'
   | 'unconfirmed'
 
@@ -273,6 +276,7 @@ export function terminalTabActivityToAgentDotState(
     case 'blocked':
     case 'waiting':
     case 'failed':
+    case 'limited':
     case 'interrupted':
     case 'unconfirmed':
       return status

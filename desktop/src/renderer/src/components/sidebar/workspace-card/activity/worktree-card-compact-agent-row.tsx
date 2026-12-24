@@ -57,6 +57,8 @@ export function getCompactAgentStatus(
     labels: {
       stopping: tr('components.native-chat.status.stopping', 'Stopping…'),
       monitoring: agentStateLabel('monitoring', tr),
+      failed: tr('sidebar.cardSlot.failedLabel', 'Last turn failed'),
+      limited: agentStateLabel('limited', tr),
       noUpdate: (entry, at) => agentNoUpdateText(entry, at, tr)
     },
     ...(lastAssistantMessageOverride !== undefined

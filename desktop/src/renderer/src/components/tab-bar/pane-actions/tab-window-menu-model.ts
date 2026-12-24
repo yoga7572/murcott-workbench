@@ -16,6 +16,7 @@ import {
   type TabWindowDestination,
   type TabWindowWorkspace
 } from '@/lib/workspace/ownership/tab-window-moves'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
 type TabWindowMenuModelBase = {
   readonly workspace: TabWindowWorkspace
@@ -61,7 +62,12 @@ export function buildTabWindowMenuModel(
   const state = useAppStore.getState()
   const hasOwnershipBridge = typeof window !== 'undefined' && Boolean(window.api?.ownership)
   const worktreeId = knownWorktreeId ?? findWorktreeOfGroup(state.groupsByWorktree, groupId)
-  if (!hasOwnershipBridge || !worktreeId || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+  if (
+    !isBuilt('window.second') ||
+    !hasOwnershipBridge ||
+    !worktreeId ||
+    worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  ) {
     return null
   }
   // A desktop-only tab in a server-drawn workspace is not in main's layout, so main cannot move it.

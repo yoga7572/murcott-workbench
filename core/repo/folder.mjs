@@ -34,6 +34,13 @@ export async function isCheckout(git, root, { signal } = {}) {
   return answer.code === 0 && await realpath(answer.stdout.replace(/\n$/, '')).catch(() => null) === real
 }
 
+/** Whether `root`, no checkout of its own, still belongs to a repository: a folder further down in one,
+ *  or a linked worktree. `git` must not be bound to `root`. Only to say so; nothing is read from there. */
+export async function belongsToRepository(git, root, { signal } = {}) {
+  const answer = await git(root, ['rev-parse', '--is-inside-work-tree'], { signal }).catch(() => null)
+  return answer?.code === 0 && answer.stdout.trim() === 'true'
+}
+
 /** → { files, stopped, unreadable }: `stopped` when a limit was reached first. Links are not followed.
  *  `from` are the folders to start in, the whole of `root` unless given; what `skip(path)` is true for stays out. */
 export async function walkFolder(root, { signal, files: most = FOLDER_FILES, time = FOLDER_TIME, from = [''], skip = () => false } = {}) {

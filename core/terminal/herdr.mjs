@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { after as wait } from '../after.mjs'
 import { accessSync, constants, lstatSync, realpathSync } from 'node:fs'
 import { basename,dirname,isAbsolute,join } from 'node:path'
+import { asked } from './without.mjs'
 
 const methods=new Set(['hello','server.status','terminal.list','terminal.run','terminal.get','terminal.send','terminal.wait','terminal.read','terminal.kill','terminal.interrupt'])
 const errorKinds=new Set(['blocked','cancelled','config','denied','finished','invalid_params',
@@ -159,12 +160,20 @@ export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)
   // The Core answers a send to a program that is still drawing its first screen, or
   // that it lost and is restarting, with an error that proves nothing. Not idle, then.
   const settled=t=>Date.now()-t.created_ms>=STARTUP && !(t.pid===null && t.reason)
+  // For a moment the program is still the `env` that is about to become it.
+  function inFront(f) {
+    const argv=asked(f.argv)
+    return {pid:f.pid??null,name:argv===f.argv ? f.name : basename(argv[0]),argv,cwd:f.cwd}
+  }
   const facts=t=>({alive:t.state==='live',exit:t.exit_code??null,
     // `pid` and `argv` are the program the terminal was started with, `foreground` who holds the keyboard now.
-    pid:t.pid??null,argv:t.argv??null,
-    foreground:t.foreground ? {pid:t.foreground.pid??null,name:t.foreground.name,argv:t.foreground.argv,cwd:t.foreground.cwd} : null,
+    pid:t.pid??null,argv:asked(t.argv)??null,
+    foreground:t.foreground ? inFront(t.foreground) : null,
     idle:word(t)===null ? null : ['idle','done'].includes(word(t)) && settled(t),
     turn:t.reported===true && Number.isSafeInteger(t.turn) ? t.turn : null,
+    // After a turn that failed the CLI stands at its prompt and the Core says "error" until the next one. That
+    // word alone does not prove the turn is over, so it is not idle: the seat has to know that itself.
+    failed:word(t)==='error' && settled(t),
     status:word(t)})
   const gone={alive:false,exit:null,foreground:null,idle:null,turn:null,status:null}
   async function inspect(h) {
@@ -184,12 +193,13 @@ export function open({socket,core={call:async(m,p)=>coreSocket(canonical(socket)
     },
     // Types one line and submits it. The Core waits for a person's unfinished
     // draft and refuses a program that is showing a dialog. It pastes the text in
-    // one piece, so a line break inside it does not submit.
-    async send(h,text) {
+    // one piece, so a line break inside it does not submit. `turnOver`: the caller knows that the last
+    // turn has ended, so "error" is no reason to refuse.
+    async send(h,text,{turnOver=false}={}) {
       const now=await inspect(h)
-      if(now.alive!==true || now.idle!==true) throw unsent(Error('not_idle'))
+      if(now.alive!==true || !(now.idle===true || turnOver && now.failed)) throw unsent(Error('not_idle'))
       const r=await core.call('terminal.send',{terminal:h.address,text,force:false,wait:false,
-        ...(now.status==='idle' ? {if:'idle'} : {})}) // the Core has no guard for "done": work that starts in between gets the text too
+        ...(now.status==='idle' ? {if:'idle'} : {})}) // the Core has no guard for "done" and "error": work that starts in between gets the text too
       check(Number.isSafeInteger(r.turn),'ambiguous send acknowledgment')
       return {turn:r.turn,started:r.started??null}
     },

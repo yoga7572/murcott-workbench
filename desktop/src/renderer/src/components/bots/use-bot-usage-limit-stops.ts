@@ -1,4 +1,5 @@
-// A bot's chats, workers and runs stopped on their agent's usage limit, read from its host's status feed.
+// A bot's chats, workers and runs stopped on their agent's usage limit, read from its host's status feed
+// and from the terminals its chats speak through.
 import {
   createContext,
   useCallback,
@@ -8,8 +9,11 @@ import {
   useSyncExternalStore
 } from 'react'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
+import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+import { useAppStore } from '@/store'
 import { useNow } from '@/lib/window-activity/use-now'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { terminalUsageLimitStop } from '../../../../shared/bots/bot-usage-limit-stop'
 import {
   hostUsageLimitStops,
   type HostUsageLimitStop
@@ -38,10 +42,21 @@ export function useBotUsageLimitStops(
     [hostStops, ids, now]
   )
   const key = useSyncExternalStore(hostStops.subscribe, read)
+  const terminalKey = useAppStore((state) =>
+    JSON.stringify(
+      workspaceIds.flatMap((id) =>
+        selectLiveAgentStatusEntriesForWorktree(state, id).flatMap(
+          (entry) => terminalUsageLimitStop({ ...entry, worktreeId: id }, now) ?? []
+        )
+      )
+    )
+  )
   return useMemo(() => {
-    const stops: BotUsageLimitStop[] = JSON.parse(key)
-    return stops.length > 0 ? stops : NO_STOPS
-  }, [key])
+    const stops: BotUsageLimitStop[] = [...JSON.parse(key), ...JSON.parse(terminalKey)]
+    return stops.length > 0
+      ? stops.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity))
+      : NO_STOPS
+  }, [key, terminalKey])
 }
 
 /** The Chats tab's stops: a chat by its session, a worker by its workspace. */

@@ -24752,8 +24752,7 @@
         "runLivePlan_one": "Atualizando o plano {{count}} vezes",
         "runLiveTool_one": "Usando {{count}} ferramenta",
         "runLiveTool_other": "Usando {{count}} ferramentas",
-        "runLiveTool_many": "Usando {{count}} ferramentas",
-        "openCurrentFile": "{{action}} (versão atual)"
+        "runLiveTool_many": "Usando {{count}} ferramentas"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",

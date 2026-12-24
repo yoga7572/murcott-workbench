@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import type React from 'react'
 import { AppWindow, Folder, GitFork } from 'lucide-react'
 import { useEffect, useRef } from 'react'
@@ -214,7 +215,7 @@ function GeneralRootSettings({
   }
   return (
     <>
-      {aboutMatches ? (
+      {aboutMatches && isBuilt('settings.updates') ? (
         <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
       ) : null}
       {showNavigation || showRuntime || showDefaultWorktreeHost ? (

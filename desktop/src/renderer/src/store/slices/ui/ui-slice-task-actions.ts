@@ -1,3 +1,4 @@
+import { refuseUnbuiltPage } from './refuse-unbuilt-page'
 import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import { taskPageShownSource } from '@/lib/work-items/task-page-shown-source'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
@@ -85,6 +86,9 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     },
     newWorkspaceDraft: null,
     openTaskPage: (requested = {}, options = {}) => {
+      if (refuseUnbuiltPage('tasks')) {
+        return
+      }
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'tasks' })
         return

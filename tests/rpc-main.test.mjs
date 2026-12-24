@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { startHost } from '../core/rpc/main.mjs'
 import { EMPTY_ANSWERS } from '../core/rpc/absent.mjs'
+import { SETTINGS_CAPABILITIES } from '../core/settings/rpc.mjs'
 import { RpcError } from '../core/rpc/host.mjs'
 import { websocket } from './rpc-socket-fixture.mjs'
 
@@ -199,6 +200,7 @@ test('with a state folder the host keeps bots and rooms: made, listed, housed, a
     const page = started.host.connection({ sendText: text => got.push(JSON.parse(text)), sendBinary() {}, close() {} })
     await page.onText(JSON.stringify({ id: 's', method: 'status.get' }))
     assert.deepEqual(got.find(r => r.id === 's').result.capabilities, [
+      ...SETTINGS_CAPABILITIES,
       // Without these the page sends no save and no new file.
       'files.mutation-ownership.v1', 'files.write.disk-precondition.v1', 'files.write.identical-noop.v1',
       // Without these it hides checking out a commit, and who wrote a line.
@@ -233,9 +235,9 @@ test('what the host does not have is said as empty, not as demo data; nothing re
       assert.doesNotMatch(said, /\/Users\/|shop|demo|@|[0-9a-f]{8}-[0-9a-f]{4}-/i, method)
     }
   }
-  assert.equal(started.host.calls().find(row => row.method === 'settings.get').source, 'empty')
-  for (const method of ['status.get', 'ui.recordFeatureInteraction', 'preflight.check']) assert.equal((await ask(method))[0]._meta.source, 'real', method)
-  assert.deepEqual((await ask('ui.recordFeatureInteraction'))[0].result, { ui: {} })
+  assert.equal(started.host.calls().find(row => row.method === 'linear.status').source, 'empty')
+  for (const method of ['status.get', 'settings.get', 'settings.getAgentLaunch', 'ui.get', 'preferences.load', 'preflight.check']) assert.equal((await ask(method))[0]._meta.source, 'real', method)
+  assert.deepEqual((await ask('ui.get'))[0].result, { ui: {} })
   assert.equal((await ask('preflight.check'))[0].result.git.installed, true)
   assert.deepEqual((await ask('layout.subscribe', true)).map(answer => [answer.result.type, answer.result.workspaces, answer._meta.source]), [['snapshot', [], 'real']])
   // Anything not looked through keeps saying where it comes from.
@@ -245,4 +247,29 @@ test('what the host does not have is said as empty, not as demo data; nothing re
   const example = await open(true, { demoDir: shipped('demo') })
   assert.equal((await example.ask('settings.get'))[0]._meta.source, 'demo')
   assert.equal((await example.ask('status.get'))[0]._meta.source, 'demo')
+})
+
+test('settings outlive the run and the port, and say where a new worktree goes', async t => {
+  const dir = scratch(t), work = path.join(dir, 'work'), repo = path.join(dir, 'repo')
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=a', '-c', 'user.email=a@b.c', ...args])
+  mkdirSync(repo); git('init', '-q', '-b', 'main'); git('commit', '-q', '--allow-empty', '-m', 'one')
+  const open = async () => {
+    const started = await startHost({ token: 'main-test-token', staticDir: path.join(dir, 'static'), stateDir: path.join(dir, 'state') })
+    t.after(() => started.close().catch(() => {}))
+    const got = [], page = started.host.connection({ sendText: text => got.push(JSON.parse(text)), sendBinary() {}, close() {} })
+    let n = 0
+    return { started, got, ask: async (method, params, stream) => { const id = 'q' + ++n; await page.onText(JSON.stringify({ id, method, params, ...(stream && { stream }) })); return got.find(r => r.id === id) } }
+  }
+  const one = await open()
+  await one.ask('runtime.clientEvents.subscribe', undefined, true)
+  await one.ask('settings.update', { theme: 'dark', workspaceDir: work, nestWorkspaces: false })
+  assert.deepEqual(one.got.find(r => r.result?.type === 'settingsChanged').result.keys, ['theme', 'workspaceDir', 'nestWorkspaces'])
+  await one.started.close()
+  writeFileSync(path.join(dir, 'state/port'), '1') // taken, or not allowed: the host moves
+  const two = await open()
+  assert.notEqual(two.started.port, 1)
+  assert.equal((await two.ask('settings.get')).result.settings.theme, 'dark')
+  const added = await two.ask('repo.add', { path: repo, kind: 'git' })
+  const made = await two.ask('worktree.create', { repo: 'id:' + added.result.repo.id, name: 'trial', baseBranch: 'main' })
+  assert.equal(made.result?.worktree.path, path.join(work, 'trial'), JSON.stringify(made.error))
 })

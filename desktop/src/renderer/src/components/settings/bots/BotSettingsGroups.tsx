@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 // Settings › Bots below the switches: each Murcott account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
 import React, { useSyncExternalStore } from 'react'
@@ -295,9 +296,13 @@ function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React
       <ServerEnableRow hostId={computer.hostId} host={host} />
       <ComputerBots computer={computer} />
       <PairedHostServerAccessSwitches hostId={computer.hostId} />
-      <ComputerConnectors computer={computer} />
-      <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
-      <ComposioKeySection computer={computer} />
+      {isBuilt('bots.connections') ? (
+        <>
+          <ComputerConnectors computer={computer} />
+          <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
+          <ComposioKeySection computer={computer} />
+        </>
+      ) : null}
     </BotHostGroup>
   )
 }
@@ -377,9 +382,13 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
     <BotHostGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
       <LocalPairedServers />
-      <ComputerConnectors computer={computer} />
-      <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
-      <ComposioKeySection computer={computer} />
+      {isBuilt('bots.connections') ? (
+        <>
+          <ComputerConnectors computer={computer} />
+          <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
+          <ComposioKeySection computer={computer} />
+        </>
+      ) : null}
     </BotHostGroup>
   )
 }

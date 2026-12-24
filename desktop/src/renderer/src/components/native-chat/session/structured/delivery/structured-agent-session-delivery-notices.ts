@@ -11,6 +11,7 @@ import { structuredAgentSessionRejectionParts } from '../../../../../../../share
 import { structuredAgentSessionRejectedShownInPlace } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import { sentAgainMessageId } from '../../../../../../../shared/agent-session/requests/agent-session-sent-again'
 import { translate } from '@/i18n/i18n'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
@@ -66,6 +67,24 @@ export function nativeChatUploadDeliveryNotice(args: {
   return undefined
 }
 
+/** The same words went out once more, or wait to, after this one was given up on. */
+function sentAgainSince(
+  submission: AgentJournalSubmission,
+  submissions: readonly AgentJournalSubmission[],
+  pending: readonly StructuredAgentSessionPendingSend[]
+): boolean {
+  const next = sentAgainMessageId(submission.clientMessageId, submission.sentAgain)
+  if (next === null || pending.some((entry) => entry.clientMessageId === next)) {
+    return true
+  }
+  return submissions.some(
+    (other) =>
+      other.clientMessageId !== submission.clientMessageId &&
+      other.payloadFingerprint === submission.payloadFingerprint &&
+      other.submittedAt >= (submission.resolvedAt ?? Infinity)
+  )
+}
+
 /** Show sending until host rows arrive and host-worded rejections afterward; settled uncertain input remains ordinary transcript content. */
 export function structuredAgentSessionDeliveryNotices(args: {
   pending: readonly StructuredAgentSessionPendingSend[]
@@ -73,8 +92,11 @@ export function structuredAgentSessionDeliveryNotices(args: {
   agentName: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
+  /** The host types into the CLI's terminal, where typed is not yet received: each step is said, and
+   *  sending again is the person's to press. */
+  sendAgain?: (clientMessageId: string) => void
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
-  const { agentName, submissions } = args
+  const { agentName, sendAgain, submissions } = args
   const notices = new Map<string, NativeChatDeliveryNotice>()
   // A row under the id is the host's to describe, before the sender settles from it.
   const recorded = new Set(submissions.map((submission) => submission.clientMessageId))
@@ -108,10 +130,51 @@ export function structuredAgentSessionDeliveryNotices(args: {
     const id = agentJournalSubmissionKey(submission.clientMessageId)
     if (submission.dispatchState === 'pending') {
       const targetAgent = submission.targetSelection?.agent
+      if (sendAgain && submission.handedOverAt !== undefined) {
+        notices.set(id, {
+          sending: true,
+          waiting: true,
+          text: translate(
+            'components.native-chat.delivery.typedWaiting',
+            'In the terminal. Waiting for the CLI to confirm it.'
+          )
+        })
+        continue
+      }
       notices.set(
         id,
         targetAgent ? { sending: true, targetAgent } : STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
       )
+    } else if (submission.dispatchState === 'unknown' && sendAgain) {
+      notices.set(
+        id,
+        sentAgainSince(submission, submissions, args.pending)
+          ? {
+              text: translate(
+                'components.native-chat.delivery.unconfirmedSentAgain',
+                'Not clear whether this arrived. You had it sent again.'
+              )
+            }
+          : {
+              text: translate(
+                'components.native-chat.delivery.typedUnconfirmed',
+                'Not clear whether this arrived. Check the terminal tab before you send it again.'
+              ),
+              onSendAgain: () => sendAgain(submission.clientMessageId)
+            }
+      )
+    } else if (
+      submission.dispatchState === 'rejected' &&
+      shown.has(id) &&
+      sendAgain &&
+      sentAgainSince(submission, submissions, args.pending)
+    ) {
+      notices.set(id, {
+        text: translate(
+          'components.native-chat.delivery.notSentSentAgain',
+          'This was not sent. You had it sent again.'
+        )
+      })
     } else if (submission.dispatchState === 'rejected' && shown.has(id)) {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
@@ -132,7 +195,8 @@ export function structuredAgentSessionDeliveryNotices(args: {
             ? agentSessionWriteNotDoneParts('send')
             : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, { agentName })
         ),
-        ...(detail ? { detail } : {})
+        ...(detail ? { detail } : {}),
+        ...(sendAgain ? { onSendAgain: () => sendAgain(submission.clientMessageId) } : {})
       })
     }
   }

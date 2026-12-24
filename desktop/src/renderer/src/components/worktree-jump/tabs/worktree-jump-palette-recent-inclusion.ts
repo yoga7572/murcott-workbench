@@ -47,5 +47,11 @@ export function shouldIncludeOpenTabInRecentSection({
     })
   })
   // Why: a settled outcome on the tab you are on is not news; a failure ranks like a completion.
-  return badge != null && badge !== 'failed' && badge !== 'interrupted' && badge !== 'unconfirmed'
+  return (
+    badge != null &&
+    badge !== 'failed' &&
+    badge !== 'limited' &&
+    badge !== 'interrupted' &&
+    badge !== 'unconfirmed'
+  )
 }

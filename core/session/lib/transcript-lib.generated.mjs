@@ -13,6 +13,92 @@ function isTextBlock(block) {
   return block.type === "text";
 }
 
+// desktop/src/shared/native-chat/tools/native-chat-edit-patch.ts
+function countEditPatchLines(hunks) {
+  let added = 0;
+  let removed = 0;
+  for (const { lines } of hunks) {
+    for (const line3 of lines) {
+      if (typeof line3 === "string") {
+        added += Number(line3.startsWith("+"));
+        removed += Number(line3.startsWith("-"));
+      }
+    }
+  }
+  return { added, removed };
+}
+function patchSides(lines) {
+  let side = "rest";
+  return lines.map((line3) => {
+    if (!line3.startsWith("\\")) {
+      side = line3.startsWith("+") ? "added" : "rest";
+    }
+    return side;
+  });
+}
+function boundEditPatch(patch, limit, lineCost = () => 1, hunkCost = 1) {
+  const needs = { added: 0, rest: 0 };
+  let total = 0;
+  for (const hunk of patch.hunks) {
+    total += hunkCost;
+    const sides = patchSides(hunk.lines);
+    for (const [index, line3] of hunk.lines.entries()) {
+      const side = sides[index];
+      const cost = lineCost(line3);
+      total += cost;
+      needs[side] += cost + (side === sides[index - 1] ? 0 : hunkCost);
+    }
+  }
+  if (total <= limit) {
+    return patch;
+  }
+  const left = {
+    added: Math.max(limit / 2, limit - needs.rest),
+    rest: Math.max(limit / 2, limit - needs.added)
+  };
+  const hunks = [];
+  for (const hunk of patch.hunks) {
+    const sides = patchSides(hunk.lines);
+    const kept = [];
+    let open2 = null;
+    let oldAt = hunk.oldStart;
+    let newAt = hunk.newStart;
+    for (const [index, line3] of hunk.lines.entries()) {
+      const side = sides[index];
+      const cost = lineCost(line3) + (open2 ? 0 : hunkCost);
+      const note = line3.startsWith("\\");
+      const inOld = !note && !line3.startsWith("+");
+      const inNew = !note && !line3.startsWith("-");
+      if (cost <= left[side]) {
+        left[side] -= cost;
+        if (!open2) {
+          open2 = { oldStart: oldAt, oldLines: 0, newStart: newAt, newLines: 0, lines: [] };
+          kept.push(open2);
+        }
+        open2.lines.push(line3);
+        open2.oldLines += Number(inOld);
+        open2.newLines += Number(inNew);
+      } else {
+        left[side] = 0;
+        open2 = null;
+      }
+      oldAt += Number(inOld);
+      newAt += Number(inNew);
+    }
+    hunks.push(
+      ...kept.length === 1 && kept[0].lines.length === hunk.lines.length ? [hunk] : kept
+    );
+  }
+  const counted = countEditPatchLines(patch.hunks);
+  return {
+    ...patch,
+    hunks,
+    truncated: true,
+    added: patch.added ?? counted.added,
+    removed: patch.removed ?? counted.removed
+  };
+}
+
 // desktop/src/shared/text/trimmed-string.ts
 function extractString(value) {
   if (typeof value !== "string") {
@@ -25,6 +111,50 @@ function extractString(value) {
 // desktop/src/main/ai-vault/parsing/session-record-fields.ts
 function asRecord(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+
+// desktop/src/main/native-chat/transcript-decoding/claude-edit-patch.ts
+var MAX_EDIT_PATCH_HUNKS = 40;
+var MAX_EDIT_PATCH_HUNK_LINES = 400;
+function claudeWholeEditPatch(record2) {
+  const result = asRecord(record2.toolUseResult);
+  const raw = result?.structuredPatch;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return null;
+  }
+  const hunks = [];
+  for (const entry of raw) {
+    const hunk = asRecord(entry);
+    const lines = hunk?.lines;
+    if (typeof hunk?.oldStart !== "number" || typeof hunk.newStart !== "number" || !Array.isArray(lines)) {
+      continue;
+    }
+    hunks.push({
+      oldStart: hunk.oldStart,
+      oldLines: typeof hunk.oldLines === "number" ? hunk.oldLines : 0,
+      newStart: hunk.newStart,
+      newLines: typeof hunk.newLines === "number" ? hunk.newLines : 0,
+      lines: lines.flatMap((line3) => typeof line3 === "string" ? [line3] : [])
+    });
+  }
+  if (hunks.length === 0) {
+    return null;
+  }
+  const filePath = extractString(result?.filePath);
+  return { ...filePath ? { filePath } : {}, hunks };
+}
+function claudeEditPatch(record2) {
+  const whole = claudeWholeEditPatch(record2);
+  if (!whole) {
+    return null;
+  }
+  const shown = whole.hunks.slice(0, MAX_EDIT_PATCH_HUNKS).map((hunk) => boundEditPatch({ hunks: [hunk] }, MAX_EDIT_PATCH_HUNK_LINES, void 0, 0));
+  return whole.hunks.length > shown.length || shown.some((part) => part.truncated) ? {
+    ...whole,
+    hunks: shown.flatMap((part) => part.hunks),
+    truncated: true,
+    ...countEditPatchLines(whole.hunks)
+  } : whole;
 }
 
 // desktop/src/main/ai-vault/parsing/session-json-object.ts
@@ -8037,6 +8167,28 @@ var toolMetadataFields = () => ({
   webSearchResults: array(object({ title: string2(), url: string2() })).optional(),
   outputImagePaths: array(string2()).optional()
 });
+var EditPatch = lazyZodSchema(
+  () => object({
+    filePath: string2().optional(),
+    hunks: array(
+      object({
+        oldStart: number2(),
+        oldLines: number2(),
+        newStart: number2(),
+        newLines: number2(),
+        lines: array(string2())
+      })
+    ),
+    created: boolean2().optional(),
+    truncated: boolean2().optional(),
+    added: number2().optional(),
+    removed: number2().optional()
+  })
+);
+var toolResultFields = () => ({
+  output: BoundedPayload.optional(),
+  editPatch: EditPatch.optional()
+});
 
 // desktop/src/shared/agent-session/journal/agent-session-journal-schemas.ts
 var ProviderCallId = string2().refine((value) => value.trim().length > 0, "callId must contain a non-whitespace character");
@@ -8187,7 +8339,7 @@ var KnownItemBody = discriminatedUnion("kind", [
     state: string2().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: string2().min(1).optional(),
-    output: BoundedPayload.optional(),
+    ...toolResultFields(),
     mcpApp: JournalMcpApp.optional()
   }),
   object({
@@ -14877,35 +15029,6 @@ function claudeLocalCommandReplyText(row) {
 }
 
 // desktop/src/main/native-chat/transcript-decoding/transcript-line-decoders-claude.ts
-var MAX_EDIT_PATCH_HUNKS = 40;
-var MAX_EDIT_PATCH_HUNK_LINES = 400;
-function claudeEditPatch(record2) {
-  const result = asRecord(record2.toolUseResult);
-  const raw = result?.structuredPatch;
-  if (!Array.isArray(raw) || raw.length === 0) {
-    return null;
-  }
-  const hunks = [];
-  for (const entry of raw.slice(0, MAX_EDIT_PATCH_HUNKS)) {
-    const hunk = asRecord(entry);
-    const lines = hunk?.lines;
-    if (typeof hunk?.oldStart !== "number" || typeof hunk.newStart !== "number" || !Array.isArray(lines)) {
-      continue;
-    }
-    hunks.push({
-      oldStart: hunk.oldStart,
-      oldLines: typeof hunk.oldLines === "number" ? hunk.oldLines : 0,
-      newStart: hunk.newStart,
-      newLines: typeof hunk.newLines === "number" ? hunk.newLines : 0,
-      lines: lines.slice(0, MAX_EDIT_PATCH_HUNK_LINES).flatMap((line3) => typeof line3 === "string" ? [line3] : [])
-    });
-  }
-  if (hunks.length === 0) {
-    return null;
-  }
-  const filePath = extractString(result?.filePath);
-  return { ...filePath ? { filePath } : {}, hunks };
-}
 function withEditPatch(blocks, patch) {
   let attached = false;
   return blocks.map((block) => {
@@ -15298,7 +15421,9 @@ function boundedImageMetadata(value) {
   return value && value.length <= NATIVE_CHAT_RPC_IMAGE_METADATA_CAP ? value : void 0;
 }
 export {
+  boundEditPatch as boundPatch,
   decodeClaudeTurnLifecycle as decodeLifecycle,
   decodeClaudeChatTranscriptLine as decodeLine,
+  claudeWholeEditPatch as editPatch,
   sanitizeNativeChatRpcImageBlock as plainImage
 };

@@ -13,6 +13,11 @@ function waits(permission) {
     : {awaitsApproval:{tool:ask.tool,...(text ? {input:text} : {})}}
 }
 const cursor = (s,sequence) => ({epoch:s.epoch,sequence})
+// The commands the chat's box can send. `/clear` is typed as the person wrote it; for any other the page
+// points to the terminal tab. The page has the description in the person's language.
+export const COMMANDS = [{name:'clear',kind:'command',builtin:true,description:'Start over. The CLI forgets what was said above.'}]
+// What waits for the CLI, published whole with every frame.
+const queueOf = s => ({queuedMessages:s.queue?.messages ?? [],queuePause:s.queue?.pause ?? null,nextQueuedMessageId:s.queue?.next ?? null})
 const resetFor = (s,c,live) => c.epoch !== s.epoch ? 'epoch_changed' : c.sequence > s.head ? 'cursor_ahead'
   : live && c.sequence < s.head-REPLAY ? 'cursor_compacted' : null
 
@@ -58,7 +63,7 @@ export function createReads({store,driver,describeSession,permissionOf = () => n
     }
     return {sessionId:s.id,epoch:s.epoch,fence:s.fence,direction,items,removedItemIds,submissions,hasOlder,hasNewer,
       window:{oldest:items.length ? cursor(s,items[0].sequence) : null,newest:items.length ? cursor(s,items.at(-1).sequence) : null,nextCursor:next},
-      liveCursor:cursor(s,s.head),working:s.working,hostNow:clock()}
+      liveCursor:cursor(s,s.head),working:s.working,...queueOf(s),hostNow:clock()}
   }
   function history(p) {
     sync(); const s = get(p.sessionId)
@@ -82,11 +87,11 @@ export function createReads({store,driver,describeSession,permissionOf = () => n
       if (!applied || reset) {
         const p = page(current,{direction:'tail',limit:wire.AGENT_SESSION_INITIAL_HISTORY_LIMIT})
         applied = p.liveCursor
-        frame = {type:reset ? 'reset' : 'snapshot',...(reset ? {reset} : {}),sessionId,page:p,fence:current.fence}
+        frame = {type:reset ? 'reset' : 'snapshot',...(reset ? {reset} : {}),sessionId,page:p,fence:current.fence,commands:COMMANDS,...queueOf(current)}
       } else {
         const batch = delta(current,applied.sequence,REPLAY)
         applied = batch.cursor
-        frame = {type:'batch',sessionId,batch,fence:current.fence,working:current.working}
+        frame = {type:'batch',sessionId,batch,fence:current.fence,working:current.working,...queueOf(current)}
       }
       emit(frame)
     }
@@ -105,7 +110,7 @@ export function createReads({store,driver,describeSession,permissionOf = () => n
       const s = store.get(id), failed = seat.fault === 'stop_failure', state = failed ? seat.hookState : seat.state
       const status = ['blocked','permission','stuck'].includes(state) ? 'attention' : state === 'busy' || failed && s?.working ? 'working'
         : failed || ['idle','ended'].includes(state) ? 'idle' : null
-      const stop = status === 'idle' ? s?.stop : null
+      const stop = status === 'idle' && !s?.stop?.fault ? s?.stop : null
       const picked = permissionOf(id), runs = picked && seat.permissionMode ? pickOf(seat.permissionMode) : null
       all.set(id,{sessionId:id,workspaceId:info.workspaceId,agent:info.agent,status,latestPrompt:seat.prompt ?? '',
         ...(stop ? stop.kind === 'usage' ? {usageLimitStop:{resetsAt:stop.resetsAt ?? null}} : {turnOutcome:'failure'} : {}),

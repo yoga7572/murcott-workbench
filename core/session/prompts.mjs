@@ -13,7 +13,6 @@ const SESSION = {id:'allowForSession',label:'Allow for this session',intent:'all
 const DENY = {id:'deny',label:'Deny',intent:'reject_once'}
 const TERMINAL = {id:'terminal',label:'改到終端回答'}
 const ELSEWHERE = {id:'answeredInTerminal',label:'已在終端處理'} // only ever a record, never a choice
-const CONTINUE = {id:'continue',label:'繼續'}
 
 // The whole request in words, or, where it is too long for a card, every part of it cut and the cut said
 // out loud: what is allowed must not look shorter than it is. A command stands alone in `detail`, since
@@ -78,21 +77,6 @@ function ending(ask,at) {
   }
 }
 
-// Why the host stopped typing into a CLI, for the cases only a look at its terminal can settle.
-const STUCK = {
-  panel_open:['這個指令在終端分頁開了一個畫面','看完並在終端分頁關掉它之後，按「繼續」。'],
-  event_timeout:['CLI 一直沒有回報收到上一句話','請到終端分頁看一眼它停在哪裡，再按「繼續」。上一句不會重送。'],
-  send_uncertain:['不確定上一句話有沒有打進終端','請到終端分頁看一眼，再按「繼續」。上一句不會重送。'],
-  ambiguous_ack:['不確定上一句話有沒有打進終端','請到終端分頁看一眼，再按「繼續」。上一句不會重送。'],
-  interrupted_send:['Murcott 在送出途中關閉過','請到終端分頁看一眼上一句有沒有打進去，再按「繼續」。上一句不會重送。'],
-  session_replaced:['CLI 換了一個會話','上一句的結果不明。按「繼續」後，之後的話會送進新的會話。'],
-  turn_gap:['終端裡多跑了別的回合','上一句的回覆對不上。按「繼續」後照常收話。']
-}
-const KNOWN_OVER = new Set(['stop_failure','missing_reply','send_refused'])
-const stuckText = (fault,queued) => fault === 'terminal_gone' || fault === 'session_ended' || (KNOWN_OVER.has(fault) && !queued) ? null
-  : KNOWN_OVER.has(fault) ? ['後面排隊的話還沒送出','上一個回合沒有正常結束。按「繼續」送出排隊的話，或直接再說一句。']
-  : STUCK[fault] ?? ['席位停下來了','請到終端分頁看一眼，再按「繼續」。']
-
 export function createPrompts({store,driver,keyOf}) {
   const revise = (s,key,at,patch) => { const old = store.entry(s,key); if (old) store.set(s,key,{...old.body,...patch},at) }
   // A request was reported.
@@ -105,6 +89,8 @@ export function createPrompts({store,driver,keyOf}) {
   }
   // Bring the open cards to what the driver knows now. `gone`: there is nobody left to ask.
   function settle(s,at,gone = false) {
+    // A card of an earlier version that asked to go on; the row that says why the seat stopped has the button.
+    if (s.stuck) { revise(s,s.stuck.key,at,{resolution:over('cancelled',at,{cancelCause:'agentEnded'})}); s.stuck = null }
     if (s.approval) { revise(s,s.approval,at,ending(null,at)); s.approval = null }
     for (const [key,id] of Object.entries(s.asks ?? {})) {
       const ask = driver.ask(id), row = store.entry(s,key)
@@ -126,15 +112,5 @@ export function createPrompts({store,driver,keyOf}) {
   // Something is asked in the terminal and there is no card for it to be answered on.
   const elsewhere = seat => seat.state === 'blocked' || driver.asks(seat.id)
     .some(a => a.outcome?.kind === 'terminal' || (a.kind === 'question' && a.waiting === 0))
-  function stuck(s,seat,boxes,at) {
-    const text = seat && seat.fault && stuckText(seat.fault,boxes.some(b => b.status === 'queued'))
-    if (s.stuck && (!text || s.stuck.fault !== seat.fault)) {
-      revise(s,s.stuck.key,at,{resolution:seat && !text ? over('resolved',at,{selectedOptionId:'continue'}) : over('cancelled',at,{cancelCause:'agentEnded'})})
-      s.stuck = null
-    }
-    if (!text || s.stuck) return
-    s.stuck = {key:keyOf(seat.id,s.head+1,'stuck'),fault:seat.fault}
-    store.set(s,s.stuck.key,{kind:'approval',title:text[0],description:text[1],detail:null,options:[{...CONTINUE}],resolution:{...PENDING}},seat.stateSince ?? at)
-  }
-  return {open,settle,elsewhere,stuck}
+  return {open,settle,elsewhere}
 }

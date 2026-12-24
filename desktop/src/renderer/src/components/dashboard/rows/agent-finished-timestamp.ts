@@ -1,7 +1,8 @@
 import { agentEntryCompletionAt } from '../../../../../shared/agent-status/lifecycle/agent-completion-time'
 import {
   agentTurnEndedOnPurpose,
-  agentVerdictDisplayMark
+  agentVerdictDisplayMark,
+  agentVerdictIsFault
 } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { DashboardAgentRow } from './dashboard-agent-row'
 
@@ -24,7 +25,11 @@ export function lastEnteredDoneAt(
     return entry.stateStartedAt
   }
   // Why: a failed main agent reads failed while its subagents run, so it shows when it failed.
-  if (entry.state !== 'done' && entry.mainAgent && agentVerdictDisplayMark(entry) === 'failed') {
+  if (
+    entry.state !== 'done' &&
+    entry.mainAgent &&
+    agentVerdictIsFault(agentVerdictDisplayMark(entry))
+  ) {
     return entry.mainAgent.stateStartedAt
   }
   for (let i = (entry.stateHistory?.length ?? 0) - 1; i >= 0; i--) {

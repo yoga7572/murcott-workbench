@@ -28,6 +28,7 @@ import {
   removeConflictingWebOverrides
 } from './web-keybinding-normalization'
 import type { WebKeybindingDocument } from './web-keybinding-normalization'
+import { flushHostCopy } from '../preferences/host-copy'
 import {
   GITHUB_CACHE_STORAGE_KEY,
   KEYBINDINGS_STORAGE_KEY,
@@ -228,7 +229,11 @@ export function createWebKeybindingsApi(): WebKeybindingsApi {
   return {
     get: () => Promise.resolve(getWebKeybindingSnapshot()),
     ensureFile: () => Promise.resolve(getWebKeybindingSnapshot()),
-    setAction: async ({ actionId, bindings }) => writeWebKeybindingAction(actionId, bindings),
+    setAction: async ({ actionId, bindings }) => {
+      const snapshot = writeWebKeybindingAction(actionId, bindings)
+      await flushHostCopy()
+      return snapshot
+    },
     reload: () => {
       const snapshot = getWebKeybindingSnapshot()
       notifyWebKeybindingListeners(snapshot)

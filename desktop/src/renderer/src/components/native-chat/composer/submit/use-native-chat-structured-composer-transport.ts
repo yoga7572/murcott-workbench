@@ -214,6 +214,7 @@ export function useNativeChatStructuredComposerTransport(args: {
             sessionCommands: controller.sessionCommands,
             conversationCommands: controller.conversationCommands,
             compactInstructions: controller.compactInstructions,
+            typesAtRest: controller.typesAtRest,
             runConversationCommand: controller.runConversationCommand,
             ...(changeThreadGoal
               ? {
@@ -240,6 +241,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       optionsSurface: controller.optionSurface,
       conversationCommands: controller.conversationCommands,
       compactInstructions: controller.compactInstructions,
+      typesAtRest: controller.typesAtRest,
       optionSnapshot: controller.optionSnapshot,
       optionPickerRequest,
       ...(harnessSwitch ? { harnessSwitch } : {}),

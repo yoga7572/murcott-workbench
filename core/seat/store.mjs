@@ -62,10 +62,10 @@ export function openSeatStore(path) {
   db.exec('CREATE TEMP TABLE chain(seatId TEXT PRIMARY KEY, target INTEGER NOT NULL, pid TEXT) STRICT')
   transaction(() => extend('outbox', { followUps:"TEXT NOT NULL DEFAULT '[]'" }))
   transaction(() => extend('seats', { permission:'TEXT', transcriptPath:'TEXT', cwd:'TEXT', model:'TEXT',
-    stateSince:'INTEGER', permissionMode:'TEXT', prompt:'TEXT', lastMessage:'TEXT', subagents:"TEXT NOT NULL DEFAULT '[]'" }))
-  const jsonFields = new Set(['permission','subagents','followUps'])
-  const seatFields = new Set(['permission','permissionMode','transcriptPath','cwd','model','stateSince','prompt','lastMessage','subagents','state','hookState','sessionId','promptId','fault','updatedAt'])
-  const boxFields = new Set(['followUps','status','sendAt','updatedAt','sessionId','promptId','turn','reply','reason'])
+    stateSince:'INTEGER', permissionMode:'TEXT', prompt:'TEXT', lastMessage:'TEXT', subagents:"TEXT NOT NULL DEFAULT '[]'", pause:'TEXT' }))
+  const jsonFields = new Set(['permission','subagents','followUps','origin'])
+  const seatFields = new Set(['permission','permissionMode','transcriptPath','cwd','model','stateSince','prompt','lastMessage','subagents','state','hookState','sessionId','promptId','fault','pause','updatedAt'])
+  const boxFields = new Set(['body','origin','followUps','status','sendAt','updatedAt','sessionId','promptId','turn','reply','reason'])
   function update(table, fields, id, input) {
     const cols = Object.keys(input)
     if (!cols.length || cols.some(k => !fields.has(k))) throw Error('invalid seat store update')
@@ -117,6 +117,7 @@ export function openSeatStore(path) {
     cancel(id, at) {
       return Boolean(stmt("UPDATE outbox SET status='cancelled',updatedAt=? WHERE id=? AND status='queued'").run(at, id).changes)
     },
+    move:(id, seatId, at) => stmt("UPDATE outbox SET seatId=?,updatedAt=? WHERE id=? AND status='queued'").run(seatId, at, id),
     recoverSending(at) {
       return transaction(() => {
         db.exec('DELETE FROM chain')
@@ -143,6 +144,8 @@ export function openSeatStore(path) {
     seen(seatId, sessionId, name, promptId = null) {
       return Boolean(stmt('SELECT 1 FROM events WHERE seatId=? AND sessionId=? AND name=? AND promptId IS ?').get(seatId,sessionId,name,promptId))
     },
+    // Whether the CLI has reported any prompt of this conversation since then.
+    submitted:(seatId, sessionId, since) => Boolean(stmt("SELECT 1 FROM events WHERE seatId=? AND sessionId=? AND name='UserPromptSubmit' AND at>?").get(seatId, sessionId, since)),
     record(file, { seat:seatId, at, event:e }, disposition) {
       stmt('INSERT INTO events(file,seatId,at,sessionId,promptId,name,disposition,payload) VALUES (?,?,?,?,?,?,?,?)')
         .run(file, seatId, at, typeof e.session_id === 'string' ? e.session_id : null,

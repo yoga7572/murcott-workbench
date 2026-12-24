@@ -6,7 +6,7 @@ import { openAgents } from '../../core/agent/service.mjs'
 import { openTabBook } from '../../core/pane/tabs.mjs'
 import { handTimer, until } from '../patience.mjs'
 
-export async function world(t, { installed = { claude: '/opt/my tools/claude' }, front = {}, agents: more = {} } = {}) {
+export async function world(t, { installed = { claude: '/opt/my tools/claude' }, front = {}, agents: more = {}, tabs: book = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-world-')), created = [], inspected = [], logged = [], live = new Map()
   let agents, tabs, timer, last = 0, seq = 0
   const terminals = {
@@ -28,7 +28,7 @@ export async function world(t, { installed = { claude: '/opt/my tools/claude' },
       timer = handTimer()
       agents = openAgents({ dir: join(root, 'agent'), db: join(root, 'seat.sqlite'), terminal, find: async () => x.installed,
         after: timer.after, everyMs: 500, log: text => logged.push(text), ...more })
-      tabs = await openTabBook({ path: join(root, 'pane.sqlite'), terminals, agents, resolveCwd: () => root })
+      tabs = await openTabBook({ path: join(root, 'pane.sqlite'), terminals, agents, resolveCwd: () => root, ...book })
     },
     close() { tabs.close(); agents.close() },
     // The hook script's own file format; tests/agent-core.test.mjs goes through the script.

@@ -42,8 +42,12 @@ test('真主機連線驗證參數、傳回寫入回條，斷線後不再推',asy
     assert.equal((await c.call(name,bad,name === 'subscribe')).error.code,'invalid_argument')
   }
   assert.equal(h.x.rows().length,1); assert.equal(h.x.sent.length,0)
-  const missing = await c.call('commands',p)
-  assert.equal(missing._meta.source,'default'); assert.equal(missing.result,null)
+  // A stand-in answer here lights the page's Demo data label as soon as somebody types a slash.
+  const menu = await c.call('commands',p)
+  assert.equal(menu._meta.source,'real'); assert.deepEqual(menu.result.commands.map(x => [x.name,x.kind]),[['clear','command']])
+  assert.match(menu.result.commands[0].description,/forgets/); assert.deepEqual(snapshot.result.commands,menu.result.commands)
+  assert.equal((await c.call('commands',{...p,extra:1})).error.code,'invalid_argument')
+  assert.equal((await c.call('commands',{sessionId:'absent-session'})).error.code,'agent_session_ownership_unknown')
   assert.deepEqual((await c.call('hold',{...p,holderId:'pane'})).result,{held:true})
   assert.equal((await c.call('hold',p)).error.code,'invalid_argument')
   assert.deepEqual((await c.call('handoffStatus',p)).result,{owner:'native',direction:null,phase:'idle',stage:null,operationId:null})
@@ -51,9 +55,9 @@ test('真主機連線驗證參數、傳回寫入回條，斷線後不再推',asy
   c.close(); const count = c.frames.length; await h.x.tick(); assert.equal(c.frames.length,count)
 })
 
-test('只註冊有真實能力的十六個名字',() => {
+test('只註冊有真實能力的二十一個名字',() => {
   const methods = [],streams = []
   registerSessionRpc({method:n => methods.push(n),stream:n => streams.push(n)},{})
-  assert.deepEqual(methods.sort(),['cancel','handoffStatus','history','hold','item','modelCatalog','options','release','respondToApproval','respondToQuestion','send','setOption','setTargetSelection','takeAgain'].map(n => 'agentSession.'+n))
+  assert.deepEqual(methods.sort(),['cancel','commands','handoffStatus','history','hold','item','modelCatalog','options','queuedMessageDelete','queuedMessageEditHold','queuedMessageUpdate','queuedMessagesResume','release','respondToApproval','respondToQuestion','send','setOption','setTargetSelection','takeAgain'].map(n => 'agentSession.'+n))
   assert.deepEqual(streams,['agentSession.subscribe','agentSession.subscribeStatus'])
 })

@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { AgentStateHistoryEntry } from '../../../../../shared/agent-status/lifecycle/agent-state-history'
 import type {
   AgentStatusEntry,
@@ -197,7 +198,9 @@ export function getActivityThreadStatusPreview(
   >,
   agentState?: AgentStatusState | null
 ): string {
-  const verdictLine = agentVerdictStatusLine(entry)
+  const verdictLine = agentVerdictStatusLine(entry, {
+    limited: translate('workspace.activity.limited', 'Usage limit reached')
+  })
   if (verdictLine) {
     return verdictLine
   }

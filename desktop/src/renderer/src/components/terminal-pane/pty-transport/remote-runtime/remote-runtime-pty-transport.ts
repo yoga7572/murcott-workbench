@@ -80,6 +80,7 @@ import type {
 } from '../pty-transport-types'
 import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { localizeWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
+import { isTerminalEndedError } from '../../errors/terminal-error-display'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
 import {
   RuntimeRpcCallError,
@@ -2905,6 +2906,21 @@ export function createRemoteRuntimePtyTransport(
       }
       return
     }
+    if (isTerminalEndedError(message)) {
+      // The host keeps the tab, so the pane says it is over; asking again would get the same answer.
+      subscriptionGeneration += 1
+      recovery.cancel()
+      closeMultiplexedStream()
+      discardPendingInput()
+      clearPendingViewportClaim()
+      connected = false
+      connecting = false
+      terminalEnded = true
+      setAttachmentUnavailable()
+      emitRecoveryState()
+      surfaceErrorMessage(message)
+      return
+    }
     if (isRemoteTerminalGoneMessage(message)) {
       // Why: an explicit terminal-gone response is lifecycle evidence, unlike a replaceable stale handle seen during reconnect.
       retireRemoteTerminalId()
@@ -4235,7 +4251,7 @@ export function createRemoteRuntimePtyTransport(
           recovery.cancel()
           emitRecoveryState()
           storedCallbacks.onSpawnDeferred?.(deferral)
-        } else if (isRemoteTerminalGoneMessage(message)) {
+        } else if (isRemoteTerminalGoneMessage(message) || isTerminalEndedError(message)) {
           recovery.cancel()
           handleRemoteTerminalError(error)
         } else if (isSshSignInPendingTerminalError(message)) {

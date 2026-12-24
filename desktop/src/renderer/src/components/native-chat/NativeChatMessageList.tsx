@@ -135,7 +135,11 @@ export function NativeChatMessageList({
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
   const showTurnDiffs = useAppStoreKey('settings', nativeChatShowsTurnDiffSummary)
   const turns = scope.conversationTurns
-  const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
+  const turnDiffs = useNativeChatTurnDiffs(
+    showTurnDiffs ? turns : null,
+    rowsInOrder,
+    working || session.transcriptLifecycle?.state === 'working'
+  )
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)
   // The clock starts once the host has the opening message.
   const turnWorking =

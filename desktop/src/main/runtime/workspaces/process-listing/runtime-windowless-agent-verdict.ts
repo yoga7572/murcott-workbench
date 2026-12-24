@@ -1,6 +1,9 @@
 import type { ActivityMarks } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
 import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { agentVerdictDisplayMark } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import {
+  agentVerdictDisplayMark,
+  agentVerdictIsFault
+} from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type {
   AgentListStatus,
   AgentListVerdict
@@ -103,7 +106,7 @@ export function windowlessAgentListVerdict(
             ? row.state
             : 'idle')
   const baseTimeAt =
-    row.state !== 'done' && row.mainAgent && mark === 'failed'
+    row.state !== 'done' && row.mainAgent && agentVerdictIsFault(mark)
       ? row.mainAgent.stateStartedAt
       : row.stateStartedAt
   const sortAt =

@@ -7,7 +7,10 @@ import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/di
 import { NativeChatDiffCard } from './NativeChatDiffCard'
 import { warmNativeChatDiffCard } from './native-chat-diff-card-body-preload'
 import { NativeChatFileCard } from '../../files/NativeChatFileCard'
-import { useNativeChatChangedFileOpen } from '../../files/use-native-chat-changed-file-open'
+import {
+  useNativeChatTurnFileDiff,
+  type NativeChatTurnFileSource
+} from './use-native-chat-turn-file-diff'
 import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
@@ -26,9 +29,39 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
-function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.JSX.Element {
+function TurnDiffFilePatches({
+  file,
+  source
+}: {
+  file: NativeChatTurnDiffFile
+  source: NativeChatTurnFileSource | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  const note =
+    source === 'not-a-repository'
+      ? t(
+          'components.native-chat.turnDiff.notARepository',
+          'This folder is not a git repository. These are the edits of this turn.'
+        )
+      : source === 'repository-elsewhere'
+        ? t(
+            'components.native-chat.turnDiff.repositoryElsewhere',
+            'This folder is part of a git repository kept elsewhere, and Murcott cannot read its changes from here. These are the edits of this turn.'
+          )
+        : source === 'unchanged'
+          ? t(
+              'components.native-chat.turnDiff.noGitChange',
+              'Git has no uncommitted change of this file. These are the edits of this turn.'
+            )
+          : source === 'unknown'
+            ? t(
+                'components.native-chat.turnDiff.gitUnknown',
+                'Git could not be asked about this file. These are the edits of this turn.'
+              )
+            : null
   return (
     <div className="pl-1.5">
+      {note ? <p className="py-1">{note}</p> : null}
       {file.edits.map((edit) => {
         const patch = nativeChatTurnDiffEditFile(edit)
         return patch ? (
@@ -44,22 +77,18 @@ function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.
   )
 }
 
-function TurnDiffFileRow({
-  file,
-  hideButton
-}: {
-  file: NativeChatTurnDiffFile
-  hideButton?: React.ReactNode
-}): React.JSX.Element {
+function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.Element {
   const t = useTranslate()
   const name = nativeChatEditFileBaseName(file.path)
   const disclosureKey = `turn-diff:${file.edits[0]?.target.messageId}:${file.path}`
   const { open, setOpen } = useNativeChatDisclosure(disclosureKey, false)
-  // Deleted by this turn: nothing to open, though the chevron still shows what it removed.
-  const openAction = useNativeChatChangedFileOpen(file.path, !file.deleted)
+  const { source, onOpen } = useNativeChatTurnFileDiff(file.path, open, setOpen)
   const worktreePath = useNativeChatFileOpen()?.worktreePath ?? null
   // Agents often name files absolutely; the chat's own directory is noise in a narrow row.
   const shownPath = getRelativePathInsideRoot(file.path, worktreePath) ?? file.path
+  const showDiff = t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', {
+    path: file.path
+  })
   return (
     <div>
       <div className="group/timeline-row flex min-w-0 items-center gap-0.5">
@@ -70,23 +99,28 @@ function TurnDiffFileRow({
           detail={shownPath.slice(0, -name.length)}
           meta={
             <>
-              {file.deleted ? (
-                <span>{t('components.native-chat.turnDiff.deleted', 'Deleted')}</span>
-              ) : null}
+              <span>
+                {file.deleted
+                  ? t('components.native-chat.turnDiff.deleted', 'Deleted')
+                  : file.created
+                    ? t('components.native-chat.turnDiff.created', 'New')
+                    : t('components.native-chat.turnDiff.modified', 'Modified')}
+              </span>
               <DiffLineCounts added={file.added} removed={file.removed} />
             </>
           }
-          action={openAction}
+          action={{
+            label: t('components.native-chat.turnDiff.openDiff', 'Show diff'),
+            tooltip: showDiff,
+            onOpen
+          }}
         />
-        {hideButton}
         <Button
           variant="ghost"
           size="icon-xs"
           className="shrink-0"
           aria-expanded={open}
-          aria-label={t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', {
-            path: file.path
-          })}
+          aria-label={showDiff}
           onClick={() => setOpen(!open)}
           // Its patches open with the row, before a card of theirs could load the grammar.
           onPointerEnter={() => warmNativeChatDiffCard(file.path)}
@@ -99,7 +133,7 @@ function TurnDiffFileRow({
         </Button>
       </div>
       <NativeChatExpandable open={open}>
-        <TurnDiffFilePatches file={file} />
+        <TurnDiffFilePatches file={file} source={source} />
       </NativeChatExpandable>
     </div>
   )
@@ -129,36 +163,28 @@ export function NativeChatTurnDiffRollup({
       )}
     />
   )
-  // One whole file is its own summary: the row alone, one line tall, carries the Hide button.
-  const single = diff.files.length === 1 && !diff.truncated
   return (
     <div
-      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border text-xs text-chat-foreground-faint ${single ? 'p-1' : 'p-2'}`}
+      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint`}
     >
-      {single ? null : (
-        <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-1">
-          <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
-            <span className="min-w-0 truncate">
-              {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
-                count: diff.files.length,
-                defaultValue_one: '{{count}} changed file'
-              })}
-            </span>
-            <DiffLineCounts added={diff.added} removed={diff.removed} />
-            {diff.truncated ? (
-              <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
-            ) : null}
+      <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-1">
+        <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
+          <span className="min-w-0 truncate">
+            {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
+              count: diff.files.length,
+              defaultValue_one: '{{count}} changed file'
+            })}
           </span>
-          {hideButton}
-        </div>
-      )}
+          <DiffLineCounts added={diff.added} removed={diff.removed} />
+          {diff.truncated ? (
+            <span>{t('components.native-chat.turnDiff.partial', 'Only part is shown')}</span>
+          ) : null}
+        </span>
+        {hideButton}
+      </div>
       <div className="space-y-0.5">
         {files.map((file) => (
-          <TurnDiffFileRow
-            key={file.path}
-            file={file}
-            hideButton={single ? hideButton : undefined}
-          />
+          <TurnDiffFileRow key={file.path} file={file} />
         ))}
         {remaining > 0 ? (
           <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
@@ -168,6 +194,14 @@ export function NativeChatTurnDiffRollup({
           </Button>
         ) : null}
       </div>
+      {diff.ranCommand ? (
+        <p className="px-1.5 pt-1.5">
+          {t(
+            'components.native-chat.turnDiff.commandFiles',
+            'Files changed by a command are not listed here.'
+          )}
+        </p>
+      ) : null}
     </div>
   )
 }

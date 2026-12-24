@@ -31,6 +31,8 @@ export type NativeChatRowChromeMetrics = {
   hasStatus: boolean
   hasTurnDiff: boolean
   turnDiffFileCount?: number
+  /** The changed-files card ends with its line about commands. */
+  turnDiffRanCommand?: boolean
   hasOpenedPullRequests?: boolean
   /** Folded prose/tools paint only a roster and must not reserve their expanded height. */
   folded?: boolean
@@ -257,9 +259,8 @@ export function estimateNativeChatRowHeight(
   if (chrome.hasTurnDiff) {
     const files = chrome.turnDiffFileCount ?? 0
     const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_SHOWN_FILES)
-    // A one-file card has no header row.
-    const headerRows = files === 1 ? 0 : 1
-    height += TURN_DIFF_PX * scale * (headerRows + shownFiles + (shownFiles < files ? 1 : 0))
+    const otherRows = 1 + (shownFiles < files ? 1 : 0) + (chrome.turnDiffRanCommand ? 1 : 0)
+    height += TURN_DIFF_PX * scale * (otherRows + shownFiles)
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

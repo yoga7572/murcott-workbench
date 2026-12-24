@@ -114,10 +114,12 @@ test('房間原引文保留，錄下的子代理與補答不會另生一則使�
     }
   }
   const rows = ui.read().items, replies = events.filter(e => e.hook_event_name === 'Stop').map(e => e.last_assistant_message)
-  assert.deepEqual(rows.map(r => r.body.kind),['message','turn','tool-call','message','message'])
+  assert.deepEqual(rows.map(r => r.body.kind),['message','turn','tool-call','message','message','message'])
+  // The helper has a row of its own, where it was started, with how it ended.
+  assert.equal(rows[3].body.blocks[1].type,'subagent'); assert.equal(rows[3].body.blocks[1].state,'completed')
   assert.equal(rows[2].body.name,'Agent'); assert.equal(rows[2].body.state,'completed')
   assert.equal(rows[0].itemId,itemKey.agentJournalSubmissionKey('room-operation')); assert.equal(text(rows[0]),body)
-  assert.deepEqual(rows.slice(3).map(text),replies); assert.equal(h.x.rows()[0].followUps[0].text,replies[1])
+  assert.deepEqual(rows.slice(4).map(text),replies); assert.equal(h.x.rows()[0].followUps[0].text,replies[1])
   assert.equal(ui.receipts.get('room-operation').dispatchState,'accepted'); ui.agrees()
 })
 test('第二句排隊時不冒充已送，收下、失敗與下落不明各有憑據',async t => {
@@ -140,7 +142,8 @@ for (const how of ['CLI 結束','終端消失']) test(how+'時未收到結束的
   await h.hook('UserPromptSubmit',{prompt_id:'p',prompt:'未完'})
   if (how === 'CLI 結束') await h.hook('SessionEnd')
   else { h.x.states.get('a').alive = false; await h.x.tick() }
-  assert.deepEqual(ui.read().items.map(r => r.body.kind),['message','turn'])
+  assert.deepEqual(ui.read().items.map(r => r.body.kind),['message','turn','status'])
+  assert.match(ui.read().items[2].body.text,/^CLI .*這一回合/)
   assert.equal(ui.read().items[1].body.state,'unverifiable'); assert.equal(ui.read().items[1].body.completedAt,undefined); ui.agrees()
 })
 test('主機離線期間的事件補回原回合，沿用世代；CLI 重開不接受老 fence',async t => {
@@ -225,7 +228,7 @@ test('兩份未改寫的錄製樣本通過原有席位重放器，再由畫面�
       const ui = screen({j}), rows = ui.read().items
       const answers = real.filter(r => r.case === name && r.event.hook_event_name === 'Stop').map(r => r.event.last_assistant_message)
       assert.deepEqual(rows.filter(r => r.body.kind === 'message' && r.body.role === 'assistant').map(text),answers)
-      assert.deepEqual(rows.map(r => r.body.kind),name === 'permission' ? ['message','turn','tool-call','approval','message'] : ['message','turn','tool-call','message','message'])
+      assert.deepEqual(rows.map(r => r.body.kind),name === 'permission' ? ['message','turn','tool-call','approval','message'] : ['message','turn','tool-call','message','message','message'])
       assert.equal(rows[2].body.name,name === 'permission' ? 'Bash' : 'Agent'); assert.equal(rows[2].body.state,'completed')
       ui.agrees(); ui.disconnect()
     } finally { j.close() }

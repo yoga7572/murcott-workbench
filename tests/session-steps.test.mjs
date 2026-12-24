@@ -164,7 +164,7 @@ test('原九種事件保持訊息、許可、席位與回合語義；子代理�
   const rows = ui.read(); assert.deepEqual(tool(rows),[])
   assert.deepEqual(rows.filter(r => r.body.kind === 'turn').map(r => r.body.state),['completed','interrupted'])
   assert.equal(rows.find(r => r.itemId === pending.itemId).body.resolution.state,'resolved')
-  assert.deepEqual(rows.filter(r => r.body.kind === 'message').map(r => r.body.blocks[0].text),['hello','first','second'])
+  assert.deepEqual(rows.filter(r => r.body.kind === 'message').map(r => r.body.blocks[0].text),['hello','Ran subagent test','first','second'])
 })
 
 test('截過結構的輸出 head 真的是原文前綴；未顯示欄位截了不冒稱標準輸出少字',async t => {

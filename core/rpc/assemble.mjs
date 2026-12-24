@@ -86,6 +86,16 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     closing.push(() => tabs.close())
   }
 
+  // Pictures and files put into a chat, and a CLI tab read as a chat from the file its CLI writes.
+  const attachments = !demo && stateDir ? (await import('../session/attachments.mjs')).openAttachments(stateDir) : null
+  if (attachments) { attachments.register(host); closing.push(() => attachments.close()) }
+  if (agents) {
+    const nativeChat = (await import('../session/native-chat.mjs')).createNativeChat({ driver: agents.seats, attachments })
+    nativeChat.register(host)
+    closing.push(() => nativeChat.close())
+  }
+  if (!demo) (await import('../session/abilities.mjs')).registerAbilities(host, { agents, pictures: !!attachments })
+
   // A room member is a tab in the room's folder running that member's CLI, the person's own. What is
   // said to it in the room is typed into that terminal; what the CLI says at the end of its turn goes
   // back to the room. Without a real terminal backend nobody can be started, and the room says so.
@@ -144,7 +154,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
         }
         return null
       }
-      sessions = createSessions({ db: file('session.sqlite'), driver: agents.seats,
+      sessions = createSessions({ db: file('session.sqlite'), driver: agents.seats, attachments,
         seatOf: id => chats.seatOf(id) ?? seats.seatOf?.(id) ?? null,
         sessionOf: id => chats.sessionOf(id) ?? seats.sessionOf?.(id) ?? null,
         chatOf: chats.chatOf,
@@ -180,7 +190,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // where its CLI can be started and what that CLI reports can be read back, so the two the page asks
   // for before it offers an agent for a new bot, and lists bots at the side, come with the terminal backend.
   const capabilities = [...fileCapabilities, ...(bots ? ['bots.create.v1', 'bots.groups.v1',
-    ...(chatting ? ['agent-session.structured.v1', 'bots.mobile.v1', ...SESSION_CAPABILITIES] : [])] : [])]
+    ...(chatting ? ['agent-session.structured.v1', 'agent-session.item-detail.v1', 'agent-session.attachments.v1', 'bots.mobile.v1', ...SESSION_CAPABILITIES] : [])] : [])]
   // First of all: nothing the person asked git for may land after the window has gone.
   const stopGit = async () => { await projects?.stopGit() }
   closing.push(stopGit)

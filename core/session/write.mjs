@@ -5,7 +5,7 @@ export const no = (code,text,reason) => ({ok:false,refusal:reason
   ? refusals.refuse(code,{reason},text+' '+terminal) : refusals.refuseUnclassified(code,text+' '+terminal)})
 export const unsupported = text => no('structured_agent_session_unsupported',text)
 
-export function createWrites({store,seatFor,chatOf,driver,sync,gone}) {
+export function createWrites({store,seatFor,chatOf,driver,sync,gone,attachments}) {
   const q = store.q
   store.db.exec(`CREATE TABLE IF NOT EXISTS operations(sid TEXT, op TEXT, fingerprint TEXT NOT NULL,
     seat TEXT NOT NULL, result TEXT, PRIMARY KEY(sid,op)) STRICT`)
@@ -29,10 +29,14 @@ export function createWrites({store,seatFor,chatOf,driver,sync,gone}) {
     const absent = !seat || gone(seat) || !!chat && !chat.live()
     if (absent && (!chat || !s || reopened)) return no('agent_session_ownership_unknown',seat ? '席位已結束或終端已離開。' : '沒有這個會話的席位。','noLiveOwner')
     if (fence !== s.fence && !reopened) return no('agent_session_checkpoint_stale','畫面上的席位已過期，請重新連線。','fenceStale')
-    if (p.body.skills || p.body.blocks.some(b => b.type !== 'text') ||
+    const pictures = p.body.blocks.filter(b => b.type === 'image-ref')
+    if (p.body.skills || p.body.blocks.some(b => b.type !== 'text' && b.type !== 'image-ref') ||
         Object.keys(fields).some(k => k !== 'delivery' && k !== 'body'))
-      return unsupported('這個席位只接受文字，不會套用附件、技能或模型設定。')
-    const text = p.body.blocks.map(b => b.text).join('\n')
+      return unsupported('這個席位只接受文字和圖片，不會套用技能或模型設定。')
+    const words = p.body.blocks.flatMap(b => b.type === 'text' ? [b.text] : []).join('\n')
+    if (pictures.some(b => !attachments?.holds(b.path)))
+      return no('agent_session_operation_invalid','這張圖片不在主機的附件夾裡，或已經不在了；請重新貼上。')
+    const text = pictures.length ? attachments.join(pictures.map(b => b.path),words) : words
     if (!text.trim() || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/u.test(text))
       return no('agent_session_operation_invalid','無法送出空白或含終端控制字元的訊息。')
     if (store.receipt(s,op)) return no('agent_session_operation_conflict','此訊息編號已有發送紀錄。','operationIdReused')

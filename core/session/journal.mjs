@@ -8,12 +8,17 @@ import { createReads,unavailable } from './read.mjs'
 import { createSteps } from './steps.mjs'
 import { createPrompts } from './prompts.mjs'
 import { openJournal } from './store.mjs'
+import { createSaid } from './said.mjs'
+import { clip,helperBlocks,helperEvent,settleHelpers } from './helpers.mjs'
 
 export const message = (role,text) => ({kind:'message',role,blocks:[{type:'text',text}]})
 export const bodyHash = (sessionId,body) => mutation.structuredAgentSessionPayloadFingerprint({
   method:'agentSession.send', sessionId, fields:{body}
 })
 export const gone = seat => seat.state === 'ended' || seat.hookState === 'ended' || seat.fault === 'terminal_gone'
+const helperKey = id => itemKey.agentJournalItemKey({provider:'murcott',clientMessageId:'subagent:'+id})
+const LOOK = 300 // between two looks at the CLI's file while it works; a look that finds nothing new is one stat
+const GONE = 'CLI 的終端結束了，這一回合沒有做完。'
 const FRESH = '新的對話從這裡開始；CLI 不記得上面說過的內容。'
 const RAN = '指令已送進終端。CLI 不回報指令的結果，請到終端分頁看。'
 const isRunCommand = b => b.status === 'answered' && !b.promptId && /^\s*\//u.test(b.body)
@@ -22,16 +27,23 @@ const keyOf = (seat,id,kind) => JSON.stringify([seat,id,kind])
 const clientId = (row,id) => row.origin?.kind === 'session' && row.origin.sessionId === id
   ? row.origin.clientMessageId : row.origin?.kind === 'room' ? row.dedupeKey : null
 
+// What a turn failed of, in the CLI's own words where it gave any.
+const failureWords = p => {
+  const text = [p.last_assistant_message,p.error_details,p.error].find(v => typeof v === 'string' && v.trim())
+  return text ? clip(text.trim(),2000) : 'CLI 回報這一回合出錯，沒有說原因。'
+}
+
 // `chatOf(id)`: optional. For a conversation whose CLI the host may start again when the person speaks
 // to it, { live(), reopen() }; null for any other, whose reads and writes need a seat.
 // `permissionOf(id)`: what the person picked, { mode, change(mode) }, or { mode, why } where it cannot be
 // changed; null when nobody knows.
-export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatOf = () => null,permissionOf = () => null,clock = Date.now,ids = randomUUID}) {
+export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatOf = () => null,permissionOf = () => null,attachments = null,clock = Date.now,ids = randomUUID}) {
   const store = openJournal(db), steps = createSteps(store), prompts = createPrompts({store,driver,keyOf})
   // Unique positive JSON-safe number, independent of the wall clock and journal cursor.
   const nextFence = () => 1 + createHash('sha256').update(String(ids())).digest().readUIntBE(0,6)
   const host = String(ids()), listeners = new Set()
-  let closed = false
+  const said = createSaid({store,steps,clock,message,endTurn:(...a) => endTurn(...a)})
+  let closed = false, timer = null
   function available() { if (closed) throw Error('Session journal closed') }
   function seatFor(id) {
     const key = seatOf(id)
@@ -45,13 +57,26 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     store.set(s,s.turn,{...row.body,state,...(outcome ? {outcome} : {}),...(state === 'unverifiable' ? {} : {completedAt:at})},at)
     s.turn = s.pid = null
   }
+  // The CLI went away in the middle of a turn: that has to be said, or the turn only looks unfinished.
+  function lost(s,at,why) {
+    if (s.turn) store.set(s,JSON.stringify([s.turn,'lost']),{kind:'status',tone:'warning',text:why},at,s.turn)
+  }
+  function helpersChanged(s,changed) {
+    for (const h of changed) {
+      h.turn ??= s.turn ?? s.parent
+      store.set(s,helperKey(h.id),{kind:'message',role:'system',blocks:helperBlocks(h,h.turn ?? 'thread')},h.startedAt,h.turn)
+    }
+  }
   function reduce(s,e,boxes) {
     const at = e.at, p = e.payload, key = k => keyOf(s.seat,e.id,k)
+    helpersChanged(s,helperEvent(s.helpers ??= {},e,s.file?.path))
+    if (e.disposition === 'followup_submit') s.follow = {pid:e.promptId,turn:s.parent}
     if (steps.observe(s,e)) return
     steps.onStop(s,e)
     switch (e.disposition) {
       case 'session_start': case 'session_end':
         steps.closeAll(s,at)
+        if (e.disposition === 'session_end') lost(s,at,'CLI 在這一回合做完之前結束了。')
         endTurn(s,'unverifiable',at); s.parent = null
         if (e.disposition !== 'session_start') break
         s.fence = nextFence(); store.change(s,'frame','',null)
@@ -70,7 +95,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
         const hasText = typeof text === 'string' && !text.startsWith('<task-notification>')
         s.turn = key('turn'); s.pid = e.promptId
         if (e.promptId) store.q('INSERT OR IGNORE INTO native_turn VALUES(?,?,?,?)').run(s.seat,e.sessionId,e.promptId,s.turn)
-        if (hasText) store.set(s,user,message('user',text),at,s.turn)
+        if (hasText) store.set(s,user,spoken(text),at,s.turn)
         store.set(s,s.turn,{kind:'turn',turnId:s.turn,state:'running',startedAt:at,
           ...(hasText ? {userItemId:user} : {})},at)
         break
@@ -84,7 +109,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
           const row = store.entry(s,prior)
           if (row?.body.state === 'unverifiable') store.set(s,prior,{...row.body,state:'completed',completedAt:at},at)
         }
-        if (typeof p.last_assistant_message === 'string' && p.last_assistant_message.length)
+        if (typeof p.last_assistant_message === 'string' && p.last_assistant_message.length && !said.told(s,e))
           store.set(s,key('reply'),message('assistant',p.last_assistant_message),at,follow ? s.parent : same ? s.turn : prior || null)
         if (same) {
           s.parent = e.disposition === 'outbox_stop' ? s.turn : null
@@ -101,13 +126,19 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
         break
       case 'stop_failure':
         if (!e.promptId || e.promptId === s.pid) {
-          const text = [p.last_assistant_message,p.error_details,p.error].find(v => typeof v === 'string' && v.trim())?.trim() ?? 'CLI 沒有說明原因。'
+          const text = failureWords(p)
           store.set(s,key('failure'),{kind:'status',text,failure:p.error === 'rate_limit' ? {kind:'usageLimitReached'}
             : {kind:'providerResponseFailed',detail:{text,audience:'person'}}},at,s.turn)
           endTurn(s,'interrupted',at,'failure')
         }
         break
     }
+  }
+  // A picture reaches the CLI as the path of its file; the chat shows the picture.
+  function spoken(text) {
+    const {images,rest} = attachments?.split(text) ?? {images:[],rest:text}
+    if (!images.length) return message('user',text)
+    return {kind:'message',role:'user',blocks:[...images.map(path => ({type:'image-ref',path})),...(rest ? [{type:'text',text:rest}] : [])]}
   }
   // A command the CLI carries out itself is never reported as a prompt, so its row is written from the
   // outbox. One that began a new conversation needs no pointer to the terminal: that is said already.
@@ -155,6 +186,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     if (!chatOf(id) || !store.get(id)) return null
     return store.tx(() => {
       const s = store.get(id), at = clock(), {head} = s
+      lost(s,at,GONE); helpersChanged(s,settleHelpers(s.helpers ??= {},at))
       prompts.settle(s,at,true); prompts.stuck(s,null,[],at); endTurn(s,'unverifiable',at)
       if (s.blocked) { store.remove(s,s.blocked); s.blocked = null }
       if (s.working) { s.working = false; store.change(s,'frame','',null) }
@@ -162,6 +194,21 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       if (s.head !== head) store.save(s)
       return s
     })
+  }
+  // The events of one seat, as far as they can be told. True: one of them waits for the CLI's file.
+  function drain(s,seatId,boxes,over) {
+    let last = store.offset(seatId)?.last ?? 0, held = false
+    while (!held) {
+      const events = driver.eventsAfter(seatId,last,256)
+      for (const e of events) {
+        if (held = !said.before(s,e,over)) break
+        reduce(s,e,boxes); last = e.id
+      }
+      if (events.length < 256) break
+    }
+    if (!held) said.eat(s,over)
+    store.advance(seatId,s.id,last)
+    return held
   }
   function reconcile(id,seat) {
     return store.tx(() => {
@@ -171,21 +218,16 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       const initial = s.head
       if (s.host !== host || s.seat !== seat.id) {
         if (s.seat !== seat.id) {
+          if (s.seat) drain(s,s.seat,driver.outbox(s.seat),true) // nobody comes back to what still waited there
+          helpersChanged(s,settleHelpers(s.helpers ??= {},clock()))
           steps.closeAll(s,clock())
           prompts.settle(s,clock(),true); prompts.stuck(s,null,[],clock()); endTurn(s,'unverifiable',clock()); s.parent = null
           if (s.blocked) { store.remove(s,s.blocked); s.blocked = null }
         }
         s.host = host; s.seat = seat.id; s.fence = nextFence(); store.change(s,'frame','',null)
       }
-      const boxes = driver.outbox(seat.id)
-      let last = pos?.last ?? 0
-      for (;;) {
-        const events = driver.eventsAfter(seat.id,last,256)
-        for (const e of events) { reduce(s,e,boxes); last = e.id }
-        if (events.length < 256) break
-      }
-      store.advance(seat.id,id,last)
-      if (gone(seat)) { steps.closeAll(s,seat.updatedAt); endTurn(s,'unverifiable',seat.updatedAt) }
+      const boxes = driver.outbox(seat.id), held = drain(s,seat.id,boxes,gone(seat))
+      if (gone(seat)) { lost(s,seat.updatedAt,GONE); helpersChanged(s,settleHelpers(s.helpers ??= {},seat.updatedAt)); steps.closeAll(s,seat.updatedAt); endTurn(s,'unverifiable',seat.updatedAt) }
       commands(s,boxes) // before the card that says what one of them opened
       prompts.settle(s,seat.updatedAt,gone(seat)); prompts.stuck(s,gone(seat) ? null : seat,boxes,seat.updatedAt)
       const elsewhere = !gone(seat) && prompts.elsewhere(seat)
@@ -194,18 +236,35 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
         store.set(s,s.blocked,{kind:'status',text:'這位成員的 CLI 在終端裡等你回答'},seat.stateSince ?? seat.updatedAt,s.turn)
       } else if (!elsewhere && s.blocked) { store.remove(s,s.blocked); s.blocked = null }
       receipts(s,boxes); late(s,seat.id)
-      if (s.working !== working(seat)) { s.working = working(seat); store.change(s,'frame','',null) }
+      const busy = working(seat) || held // what ended the turn is known, but not yet written here
+      if (s.working !== busy) { s.working = busy; store.change(s,'frame','',null) }
       store.save(s)
-      return {id,seat,s,initial}
+      return {s,held}
     })
+  }
+  // The file grows between two events, and nothing tells of it. Looked at only while a CLI works, or while
+  // an event waits for it.
+  function lookAgain(watched) {
+    clearTimeout(timer); timer = null
+    if (closed || !watched.length) return
+    timer = setTimeout(() => {
+      timer = null
+      if (closed) return
+      try { if (watched.some(({s,held}) => held || said.waiting(s))) sync(); else lookAgain(watched) }
+      catch (err) { console.error('murcott chat: ' + String(err?.message ?? err)); lookAgain(watched) }
+    },LOOK)
+    timer.unref?.()
   }
   function sync() {
     available()
+    const watched = []
     for (const seat of driver.seats()) {
       const id = sessionOf(seat.id)
       if (typeof id !== 'string' || seatOf(id) !== seat.id) continue
-      reconcile(id,seat)
+      const now = reconcile(id,seat)
+      if (now.held || now.s.file && (now.s.working || said.waiting(now.s))) watched.push(now)
     }
+    lookAgain(watched)
     for (const fn of [...listeners]) {
       try { fn() } catch { listeners.delete(fn) }
     }
@@ -222,18 +281,18 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     })
     sync()
   }
-  const writes = createWrites({store,seatFor,chatOf,driver,sync,gone})
+  const writes = createWrites({store,seatFor,chatOf,driver,sync,gone,attachments})
   const answers = createAnswers({store,seatFor,driver,sync,gone,permissionOf})
   const off = driver.subscribe(sync)
   function close() {
     if (closed) return
-    closed = true; off(); listeners.clear(); store.close()
+    closed = true; clearTimeout(timer); off(); listeners.clear(); store.close()
   }
   function options({sessionId}) {
     available(); const seat = seatFor(sessionId)
     if (!seat && !readable(sessionId)) throw unavailable()
     const picked = permissionOf(sessionId)
-    return {models:[],modelsKnown:false,acceptsImages:false,current:{acceptedInputSources:{},...(seat?.model ? {reportedModel:seat.model} : {}),
+    return {models:[],modelsKnown:false,acceptsImages:!!attachments,current:{acceptedInputSources:{},...(seat?.model ? {reportedModel:seat.model} : {}),
       // Nothing picked means the person's own settings decide; then what the CLI reports is what it says.
       ...(picked ? {permissionMode:picked.mode ?? 'own',...(seat?.permissionMode ? {reportedPermissionMode:pickOf(seat.permissionMode)} : {})} : {})}}
   }
@@ -244,6 +303,15 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     if (!store.get(sessionId)) throw Object.assign(Error('agent_session_identity_required'),{code:'agent_session_identity_required'})
     return {owner:'native',direction:null,phase:'idle',stage:null,operationId:null}
   }
+  // One row whole: where the list shows only the beginning of an input or an output.
+  function item({sessionId,itemId}) {
+    sync()
+    const s = readable(sessionId)
+    if (!s) throw unavailable()
+    const row = store.entry(s,itemId), full = row && steps.whole(s,row)
+    if (row && !full) throw Object.assign(Error('CLI 的對話檔已經不在或被換掉了，完整的輸出讀不到。'),{code:'transcript_gone'})
+    return {item:full ?? null}
+  }
   const modelCatalog = () => ({origin:'unknown'})
-  return {send:writes.send,refuse:writes.refuse,...answers,options,modelCatalog,handoffStatus,renewed,...createReads({store,driver,describeSession,permissionOf,seatFor,readable,sessionOf,sync,listeners,clock}),sync,close}
+  return {send:writes.send,refuse:writes.refuse,...answers,options,item,modelCatalog,handoffStatus,renewed,...createReads({store,driver,describeSession,permissionOf,seatFor,readable,sessionOf,sync,listeners,clock}),sync,close}
 }

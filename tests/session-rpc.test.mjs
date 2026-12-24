@@ -51,9 +51,9 @@ test('真主機連線驗證參數、傳回寫入回條，斷線後不再推',asy
   c.close(); const count = c.frames.length; await h.x.tick(); assert.equal(c.frames.length,count)
 })
 
-test('只註冊有真實能力的十四個名字',() => {
+test('只註冊有真實能力的十五個名字',() => {
   const methods = [],streams = []
   registerSessionRpc({method:n => methods.push(n),stream:n => streams.push(n)},{})
-  assert.deepEqual(methods.sort(),['cancel','handoffStatus','history','hold','modelCatalog','options','release','respondToApproval','respondToQuestion','send','setOption','setTargetSelection'].map(n => 'agentSession.'+n))
+  assert.deepEqual(methods.sort(),['cancel','handoffStatus','history','hold','item','modelCatalog','options','release','respondToApproval','respondToQuestion','send','setOption','setTargetSelection'].map(n => 'agentSession.'+n))
   assert.deepEqual(streams,['agentSession.subscribe','agentSession.subscribeStatus'])
 })

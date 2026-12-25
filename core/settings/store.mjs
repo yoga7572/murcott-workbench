@@ -28,6 +28,8 @@ const AGENTS = new Set(['claude'])
 // Checks beside the page's own schema, for what the host itself reads.
 const isAgentName = v => typeof v === 'string' && /^[\w-]{1,60}$/.test(v)
 const CHECKS = {
+  aiVaultSearch: v => isObject(v) && typeof v.enabled === 'boolean' && (v.historyDays === null ||
+    Number.isInteger(v.historyDays) && v.historyDays >= 1 && v.historyDays <= 3650),
   workspaceDir: v => typeof v === 'string' && !v.includes('\0'),
   nestWorkspaces: v => typeof v === 'boolean',
   branchPrefix: v => ['git-username', 'custom', 'none'].includes(v),
@@ -51,6 +53,7 @@ export function openSettings({ path: file, home = homedir(), platform = process.
   const put = db.prepare('INSERT INTO kept VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value')
   const drop = db.prepare('DELETE FROM kept WHERE kind = ? AND name = ?')
   const defaults = { ...lib.getDefaultSettings(home), ...NOT_HERE,
+    aiVaultSearch: {enabled:true, historyDays:null},
     ...(env.MURCOTT_WORKSPACES_HOME ? { workspaceDir: env.MURCOTT_WORKSPACES_HOME } : {}) }
   const rows = (kind, read = JSON.parse) => Object.fromEntries(all.all(kind).map(r => [r.name, read(r.value)]))
   let stored = rows('setting')

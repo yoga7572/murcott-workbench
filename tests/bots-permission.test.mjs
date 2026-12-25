@@ -82,3 +82,16 @@ test('a CLI that is gone is started again in place: going on with the conversati
   assert.equal(x.started.length, 2); assert.match(flags(1), new RegExp(conversation))
   assert.notEqual(x.chats.seatOf(sessionId), seat); assert.deepEqual(terminals(), [x.chats.seatOf(sessionId)])
 })
+test('what the agent left running in the background is not cut off: the mode waits for it, and says so', async t => {
+  const { x, sessionId, hook, mode, flags } = await world(t), task = { id: 'b1', type: 'shell', status: 'running', description: 'Run the tests', command: 'secret' }
+  await hook('SessionStart'); await hook('UserPromptSubmit', { prompt: 'hi', prompt_id: 'p' })
+  assert.equal(mode().behind, false, 'the turn itself is still on')
+  await hook('Stop', { prompt_id: 'p', background_tasks: [task] })
+  await mode().change('ask')
+  assert.equal(x.started.length, 1); assert.deepEqual([mode().waits, mode().behind, x.live.size], [true, true, 1])
+  await x.restart(); assert.equal(x.started.length, 1); assert.equal(mode().behind, true)
+  // It has ended: the CLI hears of it in a turn of its own.
+  await hook('UserPromptSubmit', { prompt: '<task-notification>b1</task-notification>', prompt_id: 'q' })
+  await hook('Stop', { prompt_id: 'q', background_tasks: [] }); await until(() => x.started.length === 2)
+  assert.match(flags(1), /--permission-mode default/); await until(() => x.chats.chatOf(sessionId).live()); assert.deepEqual([mode().waits, mode().behind], [false, false])
+})

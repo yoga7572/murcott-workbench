@@ -103,6 +103,8 @@ export type NativeChatPermissionModePickerProps = {
   activeValue?: string
   /** `current` comes into force when the running turn ends. */
   appliesAfterTurn?: boolean
+  /** The turn is over; only what it left running in the background is waited for. */
+  appliesAfterBackground?: boolean
   onSelect: (mode: AgentChatPermissionMode) => void
   /** A first choice that sets no mode; shown as current while `current` is absent. */
   inherit?: { label: string; description: string; onSelect: () => void }
@@ -121,7 +123,8 @@ function NativeChatPermissionModePickerInner({
   appearance = 'compact',
   inherit,
   activeValue,
-  appliesAfterTurn = false
+  appliesAfterTurn = false,
+  appliesAfterBackground = false
 }: NativeChatPermissionModePickerProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
@@ -154,19 +157,31 @@ function NativeChatPermissionModePickerInner({
   // Said beside the icon and not only on hover: the turn goes on in the mode before.
   // What Own reports is still the mode before, so the pick goes by the settings' name.
   const picked = own ? ownSettings : selectedLabel
-  const afterTurn = appliesAfterTurn
-    ? t('components.native-chat.composer.permissionAfterTurn', 'After this turn: {{saved}}', {
-        saved: picked
-      })
-    : null
-  const label = afterTurn
-    ? activeLabel
+  const afterTurn = !appliesAfterTurn
+    ? null
+    : appliesAfterBackground
       ? t(
-          'components.native-chat.composer.permissionAfterTurnNow',
-          '{{saved}} applies when this turn ends; currently using {{active}}',
-          { saved: picked, active: activeLabel }
+          'components.native-chat.composer.permissionAfterBackground',
+          'After the background work: {{saved}}',
+          { saved: picked }
         )
-      : afterTurn
+      : t('components.native-chat.composer.permissionAfterTurn', 'After this turn: {{saved}}', {
+          saved: picked
+        })
+  const label = afterTurn
+    ? !activeLabel
+      ? afterTurn
+      : appliesAfterBackground
+        ? t(
+            'components.native-chat.composer.permissionAfterBackgroundNow',
+            '{{saved}} applies once what the agent left running has ended, so that it is not cut off; currently using {{active}}',
+            { saved: picked, active: activeLabel }
+          )
+        : t(
+            'components.native-chat.composer.permissionAfterTurnNow',
+            '{{saved}} applies when this turn ends; currently using {{active}}',
+            { saved: picked, active: activeLabel }
+          )
     : activeLabel
       ? t(
           'components.native-chat.composer.permissionAppliesNextMessage',
@@ -350,6 +365,7 @@ export function NativeChatComposerPermissionPicker({
         !switchAgent && descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined
       }
       appliesAfterTurn={!switchAgent && descriptor.appliesAfterTurn === true}
+      appliesAfterBackground={!switchAgent && descriptor.appliesAfterBackground === true}
       agent={switchSupport ? switchAgent : (agent ?? descriptor.kind.settingsAgent ?? null)}
       disabled={!descriptor.settable}
       onSelect={(mode) => {

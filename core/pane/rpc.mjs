@@ -202,7 +202,7 @@ export function registerPaneRpc(host, { tabs, terminals, processes }) {
   host.stream('session.tabs.subscribe', (p, ctx, emit) => scoped(ctx, () => tabs.subscribe(p, e => emit.result(e))))
   host.stream('session.tabs.subscribeAll', (_p, ctx, emit) => scoped(ctx, () => tabs.subscribeAll(e => emit.result(e))))
   host.stream('terminal.multiplex', (_p, ctx, emit) => scoped(ctx, () => {
-    const c = createPaneStreams({ terminals, resolve: handle => tabs.lookup(handle),
+    const c = createPaneStreams({ terminals, folderAsks: tabs.folderAsks, resolve: handle => tabs.lookup(handle),
       send: { text: e => emit.result(e), binary: b => emit.binary(b) } })
     const off = ctx.onBinary(b => c.receive(b))
     connections.add(c)

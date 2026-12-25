@@ -416,7 +416,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     return {models:[],modelsKnown:false,acceptsImages:!!attachments,current:{acceptedInputSources:{},...(seat?.model ? {reportedModel:seat.model} : {}),
       runs:saidRuns(store.get(sessionId)?.runs,describeSession?.(sessionId)?.launch) ?? {},
       // Picked while the CLI was at work: it still runs in the old mode, and is started again when its turn ends.
-      ...(picked?.waits && mode ? {runningPermissionMode:mode,permissionModeWaits:true} : {}),
+      ...(picked?.waits && mode ? {runningPermissionMode:mode,permissionModeWaits:true,...(picked.behind ? {permissionModeWaitsBehind:true} : {})} : {}),
       // Nothing picked means the person's own settings decide; then what the CLI reports is what it says.
       ...(picked ? {permissionMode:picked.mode ?? 'own',...(mode ? {reportedPermissionMode:mode} : {})} : {})}}
   }

@@ -65,6 +65,7 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   interactionModeSupported?: boolean
   reportedPermissionMode?: string | null
   permissionModeWaits?: boolean
+  permissionModeWaitsBehind?: boolean
   runningPermissionMode?: string
   /** What the chat's child runs with, as its host last said it. */
   runs?: { model?: string; effort?: string }
@@ -243,6 +244,7 @@ export function applyStructuredAgentSessionOptions(
     permissionMode: result.current.permissionMode ?? null,
     reportedPermissionMode: result.current.reportedPermissionMode,
     permissionModeWaits: result.current.permissionModeWaits,
+    permissionModeWaitsBehind: result.current.permissionModeWaitsBehind,
     runningPermissionMode: result.current.runningPermissionMode,
     runs: result.current.runs
   }

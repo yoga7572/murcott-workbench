@@ -31,7 +31,7 @@ const schema = `
   CREATE INDEX IF NOT EXISTS seat_asks ON asks(seatId,state);
   CREATE INDEX IF NOT EXISTS prompt_history ON events(seatId,sessionId,name,promptId);
 `
-const seatRow = r => r && ({ ...r, handle:JSON.parse(r.handle), hooks:Boolean(r.hooks), permission:JSON.parse(r.permission), subagents:JSON.parse(r.subagents) })
+const seatRow = r => r && ({ ...r, handle:JSON.parse(r.handle), hooks:Boolean(r.hooks), permission:JSON.parse(r.permission), subagents:JSON.parse(r.subagents), background:JSON.parse(r.background) })
 const boxRow = r => r && ({ ...r, origin:JSON.parse(r.origin), followUps:JSON.parse(r.followUps) })
 // `waiting`: 1 while a hook of the CLI waits for the answer, 0 once it no longer does, null if none ever did.
 // `reply`: what that hook still has to be told, until it has been written to its answer file.
@@ -62,9 +62,10 @@ export function openSeatStore(path) {
   db.exec('CREATE TEMP TABLE chain(seatId TEXT PRIMARY KEY, target INTEGER NOT NULL, pid TEXT) STRICT')
   transaction(() => extend('outbox', { followUps:"TEXT NOT NULL DEFAULT '[]'" }))
   transaction(() => extend('seats', { permission:'TEXT', transcriptPath:'TEXT', cwd:'TEXT', model:'TEXT',
-    stateSince:'INTEGER', permissionMode:'TEXT', prompt:'TEXT', lastMessage:'TEXT', subagents:"TEXT NOT NULL DEFAULT '[]'", pause:'TEXT' }))
-  const jsonFields = new Set(['permission','subagents','followUps','origin'])
-  const seatFields = new Set(['permission','permissionMode','transcriptPath','cwd','model','stateSince','prompt','lastMessage','subagents','state','hookState','sessionId','promptId','fault','pause','updatedAt'])
+    stateSince:'INTEGER', permissionMode:'TEXT', prompt:'TEXT', lastMessage:'TEXT', subagents:"TEXT NOT NULL DEFAULT '[]'", pause:'TEXT',
+    background:"TEXT NOT NULL DEFAULT '[]'" }))
+  const jsonFields = new Set(['permission','subagents','background','followUps','origin'])
+  const seatFields = new Set(['permission','permissionMode','transcriptPath','cwd','model','stateSince','prompt','lastMessage','subagents','background','state','hookState','sessionId','promptId','fault','pause','updatedAt'])
   const boxFields = new Set(['body','origin','followUps','status','sendAt','updatedAt','sessionId','promptId','turn','reply','reason'])
   function update(table, fields, id, input) {
     const cols = Object.keys(input)

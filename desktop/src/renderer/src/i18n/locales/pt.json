@@ -24571,6 +24571,8 @@
         "recent": "Recentes",
         "exitPlanMode": "Sair do modo de planejamento",
         "moreControls": "Mais controles do chat",
+        "permissionAfterBackground": "Após o trabalho em segundo plano: {{saved}}",
+        "permissionAfterBackgroundNow": "{{saved}} vale quando terminar o que o agente deixou em execução, para não interrompê-lo; usando {{active}} no momento",
         "permissionAfterTurn": "Após este turno: {{saved}}",
         "permissionAfterTurnNow": "{{saved}} vale quando este turno terminar; usando {{active}} no momento",
         "runningModel": "Modelo: {{model}}",

@@ -23704,6 +23704,8 @@
         "noMatchingChats": "No matching chats",
         "noOtherChats": "No other chats",
         "retryChats": "Retry",
+        "permissionAfterBackground": "After the background work: {{saved}}",
+        "permissionAfterBackgroundNow": "{{saved}} applies once what the agent left running has ended, so that it is not cut off; currently using {{active}}",
         "permissionAfterTurn": "After this turn: {{saved}}",
         "permissionAfterTurnNow": "{{saved}} applies when this turn ends; currently using {{active}}",
         "runningModel": "Model: {{model}}",

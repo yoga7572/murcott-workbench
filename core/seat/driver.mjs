@@ -6,7 +6,7 @@ import { ASK_LEAVES_MS, readSpool, writeAnswer } from './hooks.mjs'
 import { holdsCli } from '../terminal/running.mjs'
 import { turnEnd } from '../session/ending.mjs'
 import { typedLine } from '../session/lib/session-lib.generated.mjs'
-import { startedInBackground, stillRunning } from './background.mjs'
+import { missed, startedInBackground, wakeupOf } from './background.mjs'
 
 // Text of more than one line reaches the CLI as a paste, and the CLI reports a prompt that is one paste
 // and nothing else inside a pair of tags with one random id (seen with the real CLI, 2026-12-24):
@@ -32,6 +32,8 @@ export function matchesPrompt(original, submitted) {
 
 // A line for the CLI itself (/clear, /cost). It opens no turn, so no hook answers for it as for a prompt.
 // A command that is a prompt in disguise is reported as submitted, and is then a turn like any other.
+// This one the CLI answers with a new session, so rest alone does not tell that it was done.
+const isClear = row => typedLine.typedCommandName(row.body) === 'clear'
 export const isCommand = row => Boolean(row) && !row.promptId && typedLine.typedCommandName(row.body) !== null
 // The turn is known to be over, or was never begun: nothing can be typed twice by going on. The next
 // thing the person says is reason enough. After the others somebody has to look first.
@@ -206,7 +208,9 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
     if (name === 'SessionStart') {
       // /compact goes on under the same session and says no more than this. The CLI also compacts by itself
       // in the middle of a turn, and that is no end of anything.
-      if (store.seen(id, session, name)) {
+      const returning = e.source === 'resume' && s.sessionId !== session && s.hookState === 'pending' &&
+        store.canResume(id,s.sessionId,at,file)
+      if (!returning && store.seen(id, session, name)) {
         if (e.source !== 'compact' || !isCommand(active)) return 'duplicate_session'
         settleCommand(notify, id, active); hook('idle', null); return 'command_done'
       }
@@ -215,7 +219,9 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       if (isCommand(active)) settleCommand(notify, id, active)
       else if (active) halt(notify, id, 'session_replaced')
       // /clear and /resume leave what runs in the background alone; only a CLI that has just come up has none.
-      editSeat(notify, id, { sessionId:session, subagents:[], ...(['clear','resume','compact'].includes(e.source) ? {} : { background:[] }) })
+      const fresh = !['clear','resume','compact'].includes(e.source)
+      if (fresh) store.background.reset(id)
+      editSeat(notify, id, { sessionId:session, subagents:[], ...(fresh ? { background:[] } : {}), ...(e.source === 'compact' ? {} : { wakeup:null }) })
       metadata()
       hook('idle', null); return 'session_start'
     }
@@ -228,13 +234,25 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         const done = store.openAsks(id).find(a => sameCall(a, e))
         if (done) closeAsks(notify, id, a => a.id === done.id, 'terminal')
       }
+      // A Stop hook of the person's own may send the CLI on after its Stop. Nothing is submitted then: the
+      // next tool of the same turn is what tells that it is at work again, until it stops once more.
+      if (!e.agent_id && pid && !s.promptId && s.hookState === 'idle') {
+        const last = store.lastTurn(id, session)
+        if (last?.name === 'Stop' && last.promptId === pid && (at > last.at || at === last.at && file > last.file)) {
+          store.unhold(id); hook('busy', pid)
+        }
+      }
       // Known at once, since a turn that is cut short has no Stop to tell of it.
       const left = name === 'PostToolUse' && startedInBackground(e)
-      if (left && !s.background.some(b => b.id === left.id)) editSeat(notify, id, { background:[...s.background, left] })
+      if (left && s.fault !== 'terminal_gone' && store.background.start(id,e,left.id,at,file,s.promptId) &&
+          !s.background.some(b => b.id === left.id)) editSeat(notify, id, { background:[...s.background, left] })
+      const wakeup = name === 'PostToolUse' ? wakeupOf(e) : undefined
+      if (wakeup !== undefined && s.fault !== 'terminal_gone') editSeat(notify, id, { wakeup })
       notify('event', id); return disposition
     }
     if (name === 'SubagentStop' && typeof e.agent_id === 'string' && e.agent_id) closeAsks(notify, id, a => a.agentId === e.agent_id, 'ended')
     if (name === 'SubagentStop' && !s.subagents.some(a => a.id === e.agent_id)) return 'unmatched_subagent'
+    if (name === 'Stop' && e.agent_id) return 'other_prompt'
     metadata()
     switch (name) {
       case 'UserPromptSubmit': {
@@ -245,6 +263,8 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         if (guard && continuation && guard.untilMs !== null && clock() < guard.untilMs) store.hold(id, null)
         else if (guard) store.unhold(id)
         if (typeof e.prompt === 'string' && !continuation) editSeat(notify, id, { prompt:typed(e.prompt) })
+        // The time it set itself has come. What the person says before that leaves it standing.
+        if (s.wakeup && at >= s.wakeup.at - 1000) editSeat(notify, id, { wakeup:null })
         hook('busy', pid)
         if (pid && active?.status === 'sent' && active.sessionId === session && !active.promptId &&
             at >= active.sendAt && !active.reason && matchesPrompt(active.body, e.prompt)) {
@@ -306,8 +326,9 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       case 'Stop': {
         // The CLI's own list of what goes on after the turn, whole each time. When one of them ends, the
         // CLI takes another turn to hear of it, and that turn's Stop leaves it out.
-        if (Array.isArray(e.background_tasks)) editSeat(notify, id, { background:stillRunning(e.background_tasks) })
         if (!pid) return 'missing_prompt'
+        if (Array.isArray(e.background_tasks))
+          editSeat(notify, id, { background:store.background.snapshot(id,e,s.background,at,file,s.promptId) })
         if (s.promptId === pid) closeAsks(notify, id, mainAsk, 'terminal')
         const mine = active?.status === 'sent' && active.sessionId === session && active.promptId === pid
         if (mine) {
@@ -335,6 +356,8 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         return mine ? 'outbox_stop' : follows ? 'followup_stop' : s.promptId === pid ? 'owner_stop' : 'other_prompt'
       }
       case 'StopFailure':
+        // Of an earlier turn, and not of the message that is still under way here.
+        if (e.agent_id || (pid && s.promptId && pid !== s.promptId && active?.promptId !== pid)) return 'other_prompt'
         if (pid && store.seen(id, session, name, pid)) return 'duplicate_failure'
         if (!s.promptId || s.promptId === pid) closeAsks(notify, id, mainAsk, 'ended')
         halt(notify, id, 'stop_failure', active?.promptId && active.promptId === pid ? 'failed' : 'unknown',
@@ -355,6 +378,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         closeAsks(notify, id, mainAsk, 'stopped')
         if (mine) editItem(notify, active, { status:'failed', reason:'interrupted' })
         if (store.settle(id)?.untilMs === null) store.hold(id, clock() + settleMs)
+        editSeat(notify, id, { wakeup:null }) // the CLI calls it off with the turn
         hook('idle', null); return 'interrupt'
       }
       case 'SessionEnd':
@@ -369,7 +393,8 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
           return 'session_end'
         }
         if (active) halt(notify, id, 'session_ended')
-        editSeat(notify, id, { subagents:[], background:[] }); hook('ended', null); return 'session_end'
+        store.background.reset(id)
+        editSeat(notify, id, { subagents:[], background:[], wakeup:null }); hook('ended', null); return 'session_end'
       default: return 'observed'
     }
   }
@@ -388,9 +413,11 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
     const row = change(notify => {
       let s = store.seat(id)
       const active = store.active(id)
-      if (s.fault || s.hookState === 'ended') return
-      rests.delete(id)
+      if (s.hookState === 'ended') return
       if (facts?.alive === false) {
+        store.background.reset(id)
+        editSeat(notify, id, { background:[], wakeup:null, hookState:'ended' })
+        if (s.fault) return
         store.breakChain(id); closeAsks(notify, id, everyAsk, 'ended')
         if (s.state === 'blocked') {
           if (active) editItem(notify, active, { status:'unknown', reason:'terminal_gone' })
@@ -398,6 +425,9 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         } else halt(notify, id, 'terminal_gone')
         return
       }
+      if (s.wakeup && missed(s.wakeup, clock())) editSeat(notify, id, { wakeup:null })
+      if (s.fault) return
+      rests.delete(id)
       const live = facts?.alive === true, idle = live && facts.idle === true
       if (s.hookState === 'permission' && live) {
         // A subagent's request is not on the screen while its hook waits, so the screen says nothing of it.
@@ -441,7 +471,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         // The deadline covers only the wait for a receipt: with hooks, until the CLI reports our line as
         // submitted; without them, a terminal that is idle again though no turn finished. A turn that is
         // under way may run for hours and is never timed out.
-        if (s.hooks && idle && !waiting && active.status === 'sent' && isCommand(active) && clock() - active.sendAt >= settleMs) {
+        if (s.hooks && idle && !waiting && active.status === 'sent' && isCommand(active) && !isClear(active) && clock() - active.sendAt >= settleMs) {
           settleCommand(notify, id, active)
           editSeat(notify, id, { hookState:'idle', state:'idle' })
           // Its answer is a screen that takes the keys: the next line would be typed into that.

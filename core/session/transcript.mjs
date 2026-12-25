@@ -1,6 +1,7 @@
 // The conversation file the CLI writes for itself, read and never written. Which file is told by the hook
 // events of a seat this host started; no folder is listed and no other conversation is opened.
 import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { stripVTControlCharacters } from 'node:util'
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
 
 const CHUNK = 1024 * 1024
@@ -104,6 +105,14 @@ export function readLine(line) {
   if (typeof content !== 'string' && !(Array.isArray(content) && content.every(b => obj(b) && typeof b.type === 'string')))
     return { bad: 'message', version: r.version }
   return { record: r }
+}
+// What the CLI tells the person outside of any answer: a limit reached and when it goes on, a command it
+// does not know, a conversation made shorter. { text, tone } or null.
+export function noteOf(r) {
+  if (r?.type !== 'system' || r.subtype !== 'informational' || r.isSidechain === true || r.isMeta === true) return null
+  if (!['notice','warning','error'].includes(r.level) || typeof r.content !== 'string') return null
+  const text = stripVTControlCharacters(r.content).trim()
+  return text ? { text: text.slice(0,2000), tone: r.level === 'notice' ? 'neutral' : 'warning' } : null
 }
 export const interrupted = r => r.type === 'user' && (typeof r.interruptedMessageId === 'string' ||
   (Array.isArray(r.message?.content) ? r.message.content : [{ text: r.message?.content }])

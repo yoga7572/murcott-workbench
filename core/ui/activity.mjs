@@ -10,7 +10,7 @@ import { redact } from './files.mjs'
 // themselves. Their format is not a public interface, so an unknown row is skipped,
 // never an error. Nothing here writes, and no provider ID leaves this module.
 const CHUNK=1024*1024, LONGEST=32*CHUNK, WHOLE=256*CHUNK, PAGE=200, TEXT=20000, DETAIL=2000, LINES=40, TITLE=200
-const DAY=86400000
+const CACHED_DAYS=128, CACHED_NAMES=8192
 export const sessionHomes=(env=process.env)=>({
   claude:join(env.CLAUDE_CONFIG_DIR || join(homedir(),'.claude'),'projects'),
   codex:join(env.CODEX_HOME || join(homedir(),'.codex'),'sessions')})
@@ -128,18 +128,57 @@ function codexItem(i,cwd) {
   }
 }
 const callOutput=v=>typeof v==='string' ? parse(v)?.output ?? v : plain(v)
-const codex={
-  files(root,{opened},now) {
-    const found=[]
-    for(let t=Math.max(opened-DAY,now-60*DAY);t<=now+DAY;t+=DAY) {
-      const d=new Date(t), dir=join(root,String(d.getFullYear()),pad(d.getMonth()+1),pad(d.getDate()))
-      for(const n of names(dir)) {
-        const m=/^rollout-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-.+\.jsonl(\.zst)?$/.exec(n)
-        if(m && !(Date.parse(m[1]+'T'+m[2]+':'+m[3]+':'+m[4])<opened-2000)) found.push(join(dir,m[5] ? n.slice(0,-4) : n))
-      }
+// Enumerate local calendar dates, not 24-hour intervals. The dispatch's opening time
+// filters a shared listing; it is never part of what a day remembers.
+const calendarDay=(time,offset)=>{
+  const d=new Date(time)
+  return new Date(d.getFullYear(),d.getMonth(),d.getDate()+offset,12)
+}
+const rollout=/^rollout-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-.+\.jsonl(\.zst)?$/
+function codexDays() {
+  const cache=new Map()
+  let size=0
+  function forget(dir) {
+    const old=cache.get(dir)
+    if(old) {size-=old.rows.length;cache.delete(dir)}
+  }
+  function read(dir) {
+    const rows=[]
+    for(const name of readdirSync(dir).sort()) {
+      const m=rollout.exec(name)
+      if(m) rows.push({name:m[5] ? name.slice(0,-4) : name,at:Date.parse(m[1]+'T'+m[2]+':'+m[3]+':'+m[4])})
     }
-    return [...new Set(found)]
-  },
+    return rows
+  }
+  function listing(dir,hot) {
+    try {
+      if(hot) {forget(dir);return read(dir)}
+      const stat=statSync(dir), old=cache.get(dir)
+      if(!stat.isDirectory()) {forget(dir);return []}
+      if(old && old.ino===stat.ino && old.mtimeMs===stat.mtimeMs) {
+        cache.delete(dir);cache.set(dir,old);return old.rows
+      }
+      forget(dir)
+      const rows=read(dir), after=statSync(dir)
+      // If it changed across the read, use this result once but do not certify it.
+      if(after.ino===stat.ino && after.mtimeMs===stat.mtimeMs && rows.length<=CACHED_NAMES) {
+        cache.set(dir,{ino:stat.ino,mtimeMs:stat.mtimeMs,rows});size+=rows.length
+        while(cache.size>CACHED_DAYS || size>CACHED_NAMES) forget(cache.keys().next().value)
+      }
+      return rows
+    } catch {forget(dir);return []} // Neither a missing day nor a failed read is cached.
+  }
+  return (root,{opened},now)=>{
+    const found=new Set(), hot=calendarDay(now,-1), last=calendarDay(now,1)
+    const d=new Date(Math.max(calendarDay(opened,-1),calendarDay(now,-60)))
+    for(;d<=last;d.setDate(d.getDate()+1)) {
+      const dir=join(root,String(d.getFullYear()),pad(d.getMonth()+1),pad(d.getDate()))
+      for(const r of listing(dir,d>=hot)) if(!(r.at<opened-2000)) found.add(join(dir,r.name))
+    }
+    return [...found]
+  }
+}
+const codex={
   head(r) {
     if(r.type!=='session_meta') return null
     const p=object(r.payload), from=p.source
@@ -181,7 +220,6 @@ const codex={
     }
   }
 }
-const KINDS={claude,codex}
 function names(dir) {try {return readdirSync(dir).sort()} catch {return []}}
 
 // Opened for each read and never followed through a link.
@@ -206,8 +244,8 @@ async function unpack(path,most) {
 
 // `task`: {ref,kind,cwd,opened,until,opening}. `until()` is when the next round took over the
 // same checkout, or null. `opening` is the line Murcott itself typed.
-function follow(task,root,clock) {
-  const api=KINDS[task.kind], epoch=hash(task.ref+clock()+Math.random()).slice(0,8)
+function follow(task,root,clock,api) {
+  const epoch=hash(task.ref+clock()+Math.random()).slice(0,8)
   const items=[], byKey=new Map(), files=new Map()
   let rev=0, running=null
   function put(key,at,fields) {
@@ -309,11 +347,11 @@ function follow(task,root,clock) {
 
 // A dispatch is followed from the first time somebody looks at it.
 export function createActivity({homes,clock=Date.now,keep=16}) {
-  const open=new Map()
+  const open=new Map(), kinds={claude,codex:{...codex,files:codexDays()}}
   return {
     async read(task,after,ended) {
       let f=open.get(task.ref)
-      if(!f) f=follow(task,homes[task.kind],clock)
+      if(!f) f=follow(task,homes[task.kind],clock,kinds[task.kind])
       open.delete(task.ref);open.set(task.ref,f) // most recent last
       if(open.size>keep) open.delete(open.keys().next().value)
       await f.refresh();f.ended=ended;if(ended) f.finish()

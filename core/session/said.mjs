@@ -5,7 +5,7 @@
 // whichever is ahead waits for the other, HOLD milliseconds at most. A file that is missing, unreadable or
 // silent holds nothing back: then the chat shows what the hooks alone told, as before.
 import { errorLine } from './ending.mjs'
-import { interrupted, isTranscript, linesFrom, readLine, sizeOf, unreadWords } from './transcript.mjs'
+import { interrupted, isTranscript, linesFrom, noteOf, readLine, sizeOf, unreadWords } from './transcript.mjs'
 
 export const HOLD = 2000
 const START = 16 * 1024 * 1024 // of a file seen for the first time, how much of its end is looked through
@@ -55,6 +55,8 @@ export function createSaid({store,steps,clock,message,endTurn}) {
   function digest(b,line) {
     const {record:r,quiet,bad,version} = readLine(line), put = item => b.items.push({at:line.at,end:line.end,pid:b.pid,...item})
     if (bad) return put({kind:'bad',version})
+    const note = quiet && noteOf(r)
+    if (note) return put({kind:'note',ts:Date.parse(r.timestamp),id:r.uuid ?? line.at,note})
     if (quiet || r.isSidechain === true) return
     const ts = Date.parse(r.timestamp), content = r.message.content
     if (r.type === 'user') {
@@ -101,6 +103,7 @@ export function createSaid({store,steps,clock,message,endTurn}) {
     const wait = !all && fresh(item.ts)
     if (item.kind === 'use') return steps.fill(s,item.call,{input:item.input,path:s.file.path,at:item.at}) || !wait
     if (item.kind === 'result') { steps.fill(s,item.call,{result:item,path:s.file.path,at:item.at}); return true }
+    if (item.kind === 'note') { store.set(s,JSON.stringify([s.seat,item.id,'note']),{kind:'status',...item.note},item.ts,s.turn); return true }
     if (item.kind === 'failure') { s.failed = {pid:item.pid,line:item.failed}; return true }
     const turn = turnOf(s,item.pid)
     if (item.kind === 'interrupt') {

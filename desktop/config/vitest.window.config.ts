@@ -22,6 +22,7 @@ export default defineConfig({
       'src/renderer/src/components/bots/BotHomeChat.shared-agent.spec.tsx',
       'src/renderer/src/components/terminal/tab-lifecycle/close-asks-about.spec.ts',
       'src/renderer/src/components/terminal/tab-lifecycle/running-terminal-close-guard.spec.ts',
+      'src/renderer/src/components/terminal/tab-lifecycle/terminal-close-copy-kind.spec.ts',
       'src/renderer/src/lib/notifications/terminal-shortcut-capture-notification.spec.ts',
       'src/renderer/src/web/local-main.spec.ts',
       'src/renderer/src/lib/files/os-open/this-computer-host.spec.ts',

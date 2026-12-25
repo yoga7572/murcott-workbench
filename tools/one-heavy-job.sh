@@ -20,6 +20,10 @@ if [ $# -eq 0 ]; then
 fi
 
 lock="${MURCOTT_HEAVY_LOCK:-/tmp/murcott-heavy-job.lock}"
+# Called by the very job that holds the lock: waiting would be waiting for itself.
+if [ -n "${MURCOTT_HEAVY_HELD:-}" ] && [ "$(cat "$lock/pid" 2>/dev/null)" = "$MURCOTT_HEAVY_HELD" ]; then
+  exec "$@"
+fi
 min_idle="${MURCOTT_HEAVY_IDLE:-30}"
 max_wait="${MURCOTT_HEAVY_WAIT:-3600}"
 waited=0
@@ -58,4 +62,4 @@ while :; do
 done
 
 trap 'rm -rf "${lock:?}"' EXIT INT TERM
-nice -n 10 "$@"
+MURCOTT_HEAVY_HELD=$$ nice -n 10 "$@"

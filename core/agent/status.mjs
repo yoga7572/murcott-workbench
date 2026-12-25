@@ -1,3 +1,4 @@
+import { leftBy } from '../seat/background.mjs'
 import { SUBJECT, isFileTool, leading, nameOf, plain, subjectOf } from './plain.mjs'
 
 // What a seat's row says, in the words the page has for a tab's agent
@@ -62,7 +63,7 @@ export function seatStatus(seat, runs = null, stop = null, stopped = false, agai
     ({ id, ...(agentType ? { agentType } : {}), state: 'working', startedAt }))
   // Its turn is over and something it started goes on, which ends with the CLI. The page has a word for that:
   // still at work, watching, with the agent itself done.
-  const behind = state === 'done' ? (seat.background ?? []).map(b => clip(line(b.description ?? b.type), PROMPT)) : []
+  const behind = state === 'done' && word === 'idle' && seat.fault !== 'terminal_gone' ? leftBy(seat).map(b => clip(line(b.description ?? b.type), PROMPT)) : []
   return {
     state: behind.length ? 'working' : state,
     ...(behind.length ? { workingMode: 'monitoring', backgroundCommands: behind.slice(0, BEHIND) } : {}),
@@ -78,7 +79,7 @@ export function seatStatus(seat, runs = null, stop = null, stopped = false, agai
     ...(state === 'done' && !stop && !stopped && seat.lastMessage ? { lastAssistantMessage: clip(seat.lastMessage, MESSAGE) } : {}),
     ...(state === 'waiting' && seat.permission ? dialog(seat.permission) : {}),
     ...(state === 'done' && stop?.held ? { mainAgent: failedTurn(stop, seat) }
-      : behind.length ? { mainAgent: { state: 'done', outcome: stopped ? 'cancellation' : 'success', stateStartedAt: seat.stateSince ?? seat.updatedAt } } : {}),
+      : behind.length && !stop ? { mainAgent: { state: 'done', outcome: stopped ? 'cancellation' : 'success', stateStartedAt: seat.stateSince ?? seat.updatedAt } } : {}),
     ...(children.length ? { subagents: children } : {}),
     ...(seat.sessionId ? { providerSession: { key: 'session_id', id: seat.sessionId,
       ...(seat.transcriptPath ? { transcriptPath: seat.transcriptPath } : {}),

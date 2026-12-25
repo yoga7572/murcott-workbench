@@ -11,7 +11,7 @@ import { launchOptions } from '../core/agent/options.mjs'
 import { until } from './patience.mjs'
 import { world } from './agent-fixtures/world.mjs'
 
-const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222'
+const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222', C = '33333333-3333-4333-8333-333333333333'
 const ask = { worktree: 'id:r::/w', agent: 'claude' }
 
 test('what was picked becomes arguments; what cannot be done is refused in words the page shows', () => {
@@ -42,7 +42,6 @@ test('the last conversation that had a turn is gone on with', async t => {
   writeFileSync(file, '')
   const one = await open()
   one.hook('SessionStart', A, { source: 'startup', ...talk }); one.hook('UserPromptSubmit', A, { prompt_id: 'p', prompt: 'x', ...talk })
-  one.hook('SessionStart', B, { source: 'clear', ...talk }) // opened, and nothing was said in it
   await x.round(); await one.close()
   const two = await open({ after: one.id })
   assert.equal(two.resume, A)
@@ -61,6 +60,19 @@ test('the last conversation that had a turn is gone on with', async t => {
   assert.equal((await open({ after: one.id })).resume, null)
   assert.equal((await open({ after: 'nobody' })).resume, null)
   assert.equal((await open()).resume, null)
+})
+
+test('a conversation the person cleared is not gone back to, also when nothing was said since', async t => {
+  const { x, open } = await seats(t), file = join(x.root, 'talk.jsonl'), talk = { transcript_path: file }
+  writeFileSync(file, '')
+  const one = await open()
+  one.hook('SessionStart', A, { source: 'startup', ...talk }); one.hook('UserPromptSubmit', A, { prompt_id: 'p', prompt: 'x', ...talk })
+  one.hook('SessionStart', B, { source: 'clear', ...talk }); await x.round(); await one.close()
+  const two = await open({ after: one.id })
+  assert.equal(two.resume, null)
+  two.hook('SessionStart', C, { source: 'startup', ...talk }); two.hook('UserPromptSubmit', C, { prompt_id: 'q', prompt: 'y', ...talk })
+  await x.round(); await two.close()
+  assert.equal((await open({ after: two.id })).resume, C)
 })
 
 test('a CLI that stops at a question instead of going on is ended once; one that waits for the person is not', async t => {

@@ -147,7 +147,8 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
     [closePaneLocally, onCloseTab, tabId, worktreeId, managerRef, paneTransportsRef]
   )
   const getCloseDialogCopyKind = useCallback(
-    (paneId: number) => resolveLeafCloseCopyKind(tabId, managerRef.current?.getLeafId(paneId)),
+    (paneId: number, foregroundProcess?: string | null) =>
+      resolveLeafCloseCopyKind(tabId, managerRef.current?.getLeafId(paneId), foregroundProcess),
     [tabId, managerRef]
   )
   const handleRequestClosePane = useCallback(
@@ -177,14 +178,14 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
         decided = true
         act()
       }
-      const confirmClose = (): void => {
+      const confirmClose = (foregroundProcess?: string | null): void => {
         if (pending && !pending.isCurrent()) {
           return
         }
         confirmedCloseRef.current = close
         setPendingCloseConfirmation({
           paneId,
-          copyKind: getCloseDialogCopyKind(paneId)
+          copyKind: getCloseDialogCopyKind(paneId, foregroundProcess)
         })
       }
       const probeTimeout = setTimeout(
@@ -206,7 +207,7 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
             ) {
               close()
             } else {
-              confirmClose()
+              confirmClose(probes[0]?.foregroundProcess)
             }
           })
         })

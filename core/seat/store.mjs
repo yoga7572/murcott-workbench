@@ -1,3 +1,4 @@
+import { backgroundFacts } from './background.mjs'
 import { storedHook } from './tool-events.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual } from 'node:util'
@@ -31,7 +32,7 @@ const schema = `
   CREATE INDEX IF NOT EXISTS seat_asks ON asks(seatId,state);
   CREATE INDEX IF NOT EXISTS prompt_history ON events(seatId,sessionId,name,promptId);
 `
-const seatRow = r => r && ({ ...r, handle:JSON.parse(r.handle), hooks:Boolean(r.hooks), permission:JSON.parse(r.permission), subagents:JSON.parse(r.subagents), background:JSON.parse(r.background) })
+const seatRow = r => r && ({ ...r, handle:JSON.parse(r.handle), hooks:Boolean(r.hooks), permission:JSON.parse(r.permission), subagents:JSON.parse(r.subagents), background:JSON.parse(r.background), wakeup:JSON.parse(r.wakeup) })
 const boxRow = r => r && ({ ...r, origin:JSON.parse(r.origin), followUps:JSON.parse(r.followUps) })
 // `waiting`: 1 while a hook of the CLI waits for the answer, 0 once it no longer does, null if none ever did.
 // `reply`: what that hook still has to be told, until it has been written to its answer file.
@@ -63,9 +64,9 @@ export function openSeatStore(path) {
   transaction(() => extend('outbox', { followUps:"TEXT NOT NULL DEFAULT '[]'" }))
   transaction(() => extend('seats', { permission:'TEXT', transcriptPath:'TEXT', cwd:'TEXT', model:'TEXT',
     stateSince:'INTEGER', permissionMode:'TEXT', prompt:'TEXT', lastMessage:'TEXT', subagents:"TEXT NOT NULL DEFAULT '[]'", pause:'TEXT',
-    background:"TEXT NOT NULL DEFAULT '[]'" }))
-  const jsonFields = new Set(['permission','subagents','background','followUps','origin'])
-  const seatFields = new Set(['permission','permissionMode','transcriptPath','cwd','model','stateSince','prompt','lastMessage','subagents','background','state','hookState','sessionId','promptId','fault','pause','updatedAt'])
+    background:"TEXT NOT NULL DEFAULT '[]'", wakeup:'TEXT' }))
+  const jsonFields = new Set(['permission','subagents','background','wakeup','followUps','origin'])
+  const seatFields = new Set(['permission','permissionMode','transcriptPath','cwd','model','stateSince','prompt','lastMessage','subagents','background','wakeup','state','hookState','sessionId','promptId','fault','pause','updatedAt'])
   const boxFields = new Set(['body','origin','followUps','status','sendAt','updatedAt','sessionId','promptId','turn','reply','reason'])
   function update(table, fields, id, input) {
     const cols = Object.keys(input)
@@ -74,6 +75,15 @@ export function openSeatStore(path) {
       .run(...cols.map(k => jsonFields.has(k) && input[k] !== null ? JSON.stringify(input[k]) : input[k]), id).changes
   }
   return {
+    background:backgroundFacts(db),
+    canResume(seatId,sessionId,at,file) {
+      const end = stmt(`SELECT at,file,json_extract(payload,'$.reason') AS reason FROM events
+        WHERE seatId=? AND sessionId=? AND disposition IN ('session_start','session_end') ORDER BY id DESC LIMIT 1`).get(seatId,sessionId)
+      return end?.reason === 'resume' && (end.at < at || end.at === at && end.file < file)
+    },
+    // How the last turn ended, unless another has begun since.
+    lastTurn:(seatId,sessionId) => stmt(`SELECT name,at,file,promptId FROM events WHERE seatId=? AND sessionId=?
+      AND name IN ('UserPromptSubmit','Stop','StopFailure','Interrupt') ORDER BY id DESC LIMIT 1`).get(seatId,sessionId),
     settle:id => stmt('SELECT untilMs FROM settle WHERE seatId=?').get(id),
     hold:(id,untilMs) => stmt('INSERT OR REPLACE INTO settle(seatId,untilMs) VALUES (?,?)').run(id,untilMs),
     unhold:id => stmt('DELETE FROM settle WHERE seatId=?').run(id),

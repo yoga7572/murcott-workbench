@@ -63,7 +63,6 @@ test('each entry that is not built is asked for where it would be drawn', () => 
     'bots.itemsStale': ['bots/settings-view/BotSettingsRoot.tsx'],
     'bots.memoryHistory': ['settings/bots/BotMemoryPanel.tsx'],
     'bots.handWorkspace': ['bots/hand-to-bot/WorktreeHandToBotMenuItem.tsx'],
-    'sessions.search': ['right-sidebar/ai-vault/search/use-ai-vault-search.ts', 'right-sidebar/ai-vault/panel/AiVaultPanelHeader.tsx'],
     'sessions.delete': ['right-sidebar/ai-vault/session-list/AiVaultSessionActionMenuItems.tsx'],
     'agent.handOff': ['right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx', 'terminal-pane/session-continuation/terminal-agent-session-continuation.ts', 'native-chat/pane/actions/use-native-chat-hand-off.tsx', 'native-chat/usage/NativeChatUsageLimitActions.tsx'],
     'agent.fork': ['terminal-pane/context-menu/TerminalContextMenu.tsx'],

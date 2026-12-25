@@ -62,7 +62,6 @@ const UNBUILT = {
   'statusBar.ssh': 'Only this computer is supported.',
   // Panels at the right side, by the id of the tab.
   // Parts of the panel of earlier conversations.
-  'sessions.search': 'Only their names are searched, not what was said in them.',
   'sessions.delete': 'Murcott deletes no conversation of a CLI.',
   'panel.ports': 'See statusBar.ports.',
   'panel.checks': 'No code host is connected, so there are no pull requests and no checks.',
@@ -89,7 +88,8 @@ const UNBUILT = {
   'settings.setup-guide': 'See setupGuide.',
   'settings.mcp-servers': 'The MCP servers of a CLI are not read or changed here.',
   'settings.integrations': 'No outside service can be connected.',
-  'settings.session-history': 'See sessions.search.',
+  'settings.session-history':
+    'Conversations are searched without being asked to; there is nothing to set.',
   'settings.linear': 'See settings.integrations.',
   // Parts of a section that is shown.
   'settings.updates': 'Neither the app nor a CLI is updated from here.',

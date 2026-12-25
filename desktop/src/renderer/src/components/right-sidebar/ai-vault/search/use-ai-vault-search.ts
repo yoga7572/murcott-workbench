@@ -1,4 +1,3 @@
-import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AiVaultSearchHit,
@@ -249,8 +248,7 @@ export function useAiVaultPanelSearch(
   // A client cannot enable another host’s index; fall back to title filtering when it reports search off (#22453).
   const [titleOnlyScope, setTitleOnlyScope] = useState<ExecutionHostScope | null>(null)
   const titleOnly =
-    !isBuilt('sessions.search') ||
-    (scope !== null && scope !== ALL_EXECUTION_HOSTS_SCOPE && titleOnlyScope === scope)
+    scope !== null && scope !== ALL_EXECUTION_HOSTS_SCOPE && titleOnlyScope === scope
   const searching = hasQuery && !needsLocalConsent && !titleOnly
   // Callers must memoize within; new objects restart the search before it can settle.
   const request = useMemo(() => {

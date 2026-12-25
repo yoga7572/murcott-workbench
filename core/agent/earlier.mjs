@@ -16,7 +16,8 @@ const oneLine = s => {
 const OWN = /^<(?:local-command-|command-|bash-|system-reminder|task-notification)/
 const COMMAND = /<command-name>\s*([^<]+?)\s*<\/command-name>/, ARGS = /<command-args>([\s\S]*?)<\/command-args>/
 // { text, bare }: bare is a command and nothing with it, which says little of what it was about.
-function askOf(o) {
+export function askOf(o, fullText = false) {
+  const show = fullText === true ? s => s.replace(/\s+/g, ' ').trim() : oneLine
   if (o.type !== 'user' || o.isMeta || o.isSidechain) return null
   const parts = o.message?.content
   if (Array.isArray(parts) && parts.some(p => p?.type === 'tool_result')) return null
@@ -25,9 +26,9 @@ function askOf(o) {
   const text = raw.replace(/\[Image #\d+\]/g, '').trim(), command = OWN.test(text) && COMMAND.exec(text)
   if (command) {
     const args = ARGS.exec(text)?.[1].trim() ?? ''
-    return { text: oneLine(command[1] + ' ' + args), bare: !args }
+    return { text: show(command[1] + ' ' + args), bare: !args }
   }
-  const shown = OWN.test(text) ? '' : oneLine(text.replace(/<\/?pasted_content\b[^>]*>/g, ' '))
+  const shown = OWN.test(text) ? '' : show(text.replace(/<\/?pasted_content\b[^>]*>/g, ' '))
   return shown ? { text: shown, bare: false } : null
 }
 // What is wanted of a row; the rest of it, pictures and answers of tools, is not kept in memory.
@@ -43,6 +44,8 @@ function row(line) {
     message: m && { id: m.id, model: m.model, usage: m.usage, content } }
 }
 const iso = s => typeof s === 'string' && Number.isFinite(Date.parse(s)) ? new Date(s).toISOString() : null
+// A CLI at work only adds to the end; what was there when the reading began is still what was read.
+export const grew = (a, b) => a.dev === b.dev && a.ino === b.ino && b.size >= a.size
 const same = (a, b) => a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs
 
 async function readAt(fd, pos, len) {
@@ -112,11 +115,32 @@ function metadata(rows, id, full, exact) {
     messageCount: exact ? count : 0, totalTokens: exact && exactUsage && Number.isSafeInteger(total) ? total : 0 }
 }
 
-export function openEarlier({ places, held = () => new Set(), env = process.env, io = fs }) {
+export function openEarlier({ places, held = () => new Set(), env = process.env, io = fs, interrupted = () => false, sampleBudget = Infinity }) {
   const config = env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), '.claude')
   const cache = new Map(), openings = new Map(), flights = new Map()
+  const samples = new WeakMap(), charges = new Map()
+  let sampleBytes = 0
+  function drop(m, k) {
+    const old = m.get(k)
+    sampleBytes -= charges.get(old)?.cost ?? 0
+    charges.delete(old); m.delete(k)
+  }
+  function save(map, key, value, cost) {
+    // The text scanner retains only a small working set even for picture-heavy opening samples.
+    if (map.has(key)) drop(map, key)
+    if (cost > sampleBudget) return
+    while (sampleBytes + cost > sampleBudget && charges.size) {
+      const other = charges.values().next().value
+      drop(other.table, other.key)
+    }
+    if (map.size >= 5000) drop(map, map.keys().next().value)
+    if (Number.isFinite(sampleBudget)) {
+      charges.set(value, {table:map, key, cost}); sampleBytes += cost
+    }
+    map.set(key, value)
+  }
   let closed = false
-  const stop = () => { if (closed) throw Error('Agent Session History scan was cancelled') }
+  const stop = () => { if (closed || interrupted()) throw Error('Agent Session History scan was cancelled') }
   const real = path => typeof path === 'string' && isAbsolute(path) ? io.realpath(path).catch(() => null) : null
   // The rows up to the first question, however large the pictures in it. The CLI only adds to the end of
   // the file, so this part is read once.
@@ -134,8 +158,7 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
         excluded: /"entrypoint"\s*:\s*"sdk(?:-|")|"isSidechain"\s*:\s*true/i.test(text.slice(cut)) }
       // Else the opening itself may still grow.
       if (!rows.some(askOf) || !text.slice(0, cut).endsWith('\n')) return found
-      if (openings.size >= 5000) openings.delete(openings.keys().next().value)
-      openings.set(file, found)
+      save(openings,file,found,4 * found.end + 512 * rows.length + 256)
       return found
     }
   }
@@ -144,21 +167,22 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
     if (!before.isFile() || await real(dir) !== dir) return null
     const last = cache.get(file)
     if (last && same(last.stat, before)) return last.value
+    if (last && (before.size <= last.stat.size || before.ino !== last.stat.ino || before.dev !== last.stat.dev)) drop(openings,file)
     const fd = await io.open(file, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK)
     try {
       const st = await fd.stat()
-      if (!st.isFile() || !same(st, before) || await real(file) !== file) return null
+      if (!st.isFile() || !grew(before, st) || await real(file) !== file) throw Error('Session changed during scan')
       stop()
       const { rows, end, broken, excluded } = await opening(fd, st, file)
       // Later ones only from the end, where the CLI says the name again.
       const from = Math.max(end, st.size - sliceBytes), full = from === end
       const late = parsed(end < st.size ? (await readAt(fd, from, st.size - from)).split('\n').slice(full ? 0 : 1) : [])
       const data = excluded ? null : metadata([...rows, ...late.rows], id, full, full && !broken && !late.broken)
-      if (!same(st, await fd.stat()) || !same(st, await io.lstat(file)) || await real(file) !== file) return null
+      if (!grew(st, await fd.stat()) || !grew(st, await io.lstat(file)) || await real(file) !== file) throw Error('Session changed during scan')
       stop()
       const value = data && { ...data, filePath: file, sessionId: id, modifiedAt: st.mtime.toISOString() }
-      if (cache.size >= 5000) cache.delete(cache.keys().next().value)
-      cache.set(file, { stat: st, value })
+      if (value) samples.set(value, st)
+      save(cache,file,{ stat:st, value },512 + (Number.isFinite(sampleBudget) && value ? 4 * JSON.stringify(value).length : 0))
       return value
     } finally { await fd.close() }
   }
@@ -206,12 +230,13 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
           if (!entry.isFile() || !entry.name.endsWith('.jsonl')) return
           const id = entry.name.slice(0, -6)
           if (!sessionId.test(id)) return
-          const d = await transcript(dir, join(dir, entry.name), id).catch(() => null)
+          const file = join(dir, entry.name)
+          const d = await transcript(dir, file, id).catch(err => { issue(file, err); return null })
           if (!d) return
           const { cwds, ...data } = d
           const paths = await Promise.all(cwds.map(real))
           // The folder it was begun in: the CLI goes into others as it works, and says so in later rows.
-          for (const owner of allowed.filter(p => paths[0] === p.root)) found.push({ owner, row: { ...data, id: 'claude:' + id, executionHostId: 'local', executionHostPlatform: process.platform,
+          for (const owner of allowed.filter(p => paths[0] === p.root)) found.push({ owner, stat: samples.get(d), row: { ...data, id: 'claude:' + id, executionHostId: 'local', executionHostPlatform: process.platform,
             agent: 'claude', cwd: owner.root, cwdAliases: [...new Set([...owner.aliases, ...cwds.filter((_, i) => paths[i] === owner.root)])], codexHome: null,
             queuedMessageCount: 0, subagentTranscriptCount: 0, subagent: null, resumeCommand: 'claude --resume ' + id } })
         }))
@@ -258,7 +283,7 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
     if (place(key)?.root !== p.root) return null
     return found.find(f => f.owner.id === key && f.row.sessionId.toLowerCase() === id)?.row ?? null
   }
-  return { list: listed, config, place, match,
+  return { list: listed, searchSources: scan, config, place, match,
     // Only where the person has set it: told its own usual folder this way, the CLI looks elsewhere for
     // its sign-in and its settings, and takes the person for a new one.
     env: env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: config } : {},
@@ -270,5 +295,5 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
       }
       throw new RpcError('agent_session_resume_not_authorized', 'This conversation is not available for terminal resume.')
     },
-    close() { closed = true; cache.clear(); openings.clear() } }
+    close() { closed = true; cache.clear(); openings.clear(); charges.clear() } }
 }

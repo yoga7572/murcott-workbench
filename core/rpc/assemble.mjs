@@ -21,11 +21,14 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   events.register(host)
 
   // What the person set. Other parts read it from `settings`, a page through its methods.
-  let settings = null, settingsCapabilities = []
+  let settings = null, settingsCapabilities = [], said = null
   if (!demo) {
     const { openSettings } = await import('../settings/store.mjs')
     const { registerSettingsRpc, SETTINGS_CAPABILITIES } = await import('../settings/rpc.mjs')
-    settings = openSettings({ path: file('settings.sqlite'), env, emit: event => events.emit(event) })
+    settings = openSettings({ path: file('settings.sqlite'), env, emit: event => {
+      if (event.keys?.includes('aiVaultSearch')) said?.reset()
+      events.emit(event)
+    } })
     registerSettingsRpc(host, settings)
     settingsCapabilities = SETTINGS_CAPABILITIES
     closing.push(() => settings.close())
@@ -123,6 +126,14 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   if (projects) {
     const { openEarlier } = await import('../agent/earlier.mjs')
     earlier = openEarlier({ places: projects.registeredPlaces, held: () => agents?.heldSessions() ?? new Set(), env })
+    const { openSaid } = await import('../agent/said-host.mjs')
+    said = openSaid({ config:earlier.config, places:() => projects.registeredPlaces().map(p => ({ ...p, ...projects.placeOf(p.id) })),
+      policy:() => {
+        const saved = settings.get().aiVaultSearch
+        return {enabled:saved?.enabled === true, historyDays:saved?.historyDays ?? null}
+      } })
+    host.method('aiVault.searchSessions', p => said.search(p))
+    host.method('aiVault.searchStatus', () => said.status())
     host.method('aiVault.listSessions', p => earlier.list(p ?? {}))
     host.method('aiVault.prepareSessionResume', p => earlier.prepare(p ?? {}))
     if (tabs && agents) {
@@ -270,6 +281,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     host.empty(saysNothing)
   }
   return { events, terminals, terminalsUnavailable: unavailable, seats: agents?.seats ?? null, capabilities, stopGit, async close() {
+    await said?.close()
     earlier?.close()
     for (const f of closing.reverse()) {
       try { await f() } catch (error) { console.error('murcott close: ' + String(error?.message ?? error)) }

@@ -134,6 +134,8 @@ export function buildSettingsNavigationMetadata(
     const pageTitle =
       page &&
       (page.id !== 'skills-mcp' || skillsPageAvailable) &&
+      // The page is called by its chat section alone then.
+      (page.id !== 'chat-voice' || isBuilt('settings.voice')) &&
       t(page.titleKey, page.titleDefault)
     return pageTitle && pageTitle !== section.title
       ? { ...section, searchKeywords: [...(section.searchKeywords ?? []), pageTitle] }

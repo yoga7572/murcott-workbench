@@ -4,7 +4,7 @@ import { invalid } from './registry.mjs'
 
 const present = s => s.state !== 'ended' && s.hookState !== 'ended' && s.fault !== 'terminal_gone'
 // The page shows a host's own words only under this code, and only when they are a plain sentence.
-const refuse = sentence => { throw new RpcError('invalid_argument', sentence) }
+const refuse = (sentence, data) => { throw new RpcError('invalid_argument', sentence, data) }
 
 // A bot's one-to-one chat is a session with a fixed id, spoken through one seat: a tab in the bot's
 // own folder running its CLI. `book` is the tab book and `driver` the seat driver; both are null on a
@@ -17,20 +17,11 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
 
   // Both are asked: a tab just closed is gone from the book before its seat has been seen to end.
   const standing = (worktree, seatId) => !!seatId && driver.seats().some(s => s.id === seatId && present(s)) &&
-    book.list({ worktree }).tabs.some(t => t.type === 'terminal' && t.parentTabId === seatId)
-
-  // The tab a CLI is gone from is closed once another terminal speaks for the chat, unless a program of the
-  // person's runs in it: that is not ours to end. True: it stays.
-  async function clearAway(worktree, seatId) {
-    if (!seatId || !book.list({ worktree }).tabs.some(t => t.parentTabId === seatId)) return false
-    if (await book.holdsWork({ worktree, tabId: seatId }) === true) return true
-    await book.closeTab({ worktree, tabId: seatId }).catch(e => console.error('murcott bots: ' + String(e?.message ?? e)))
-    return false
-  }
+    book.list({ worktree }).tabs.some(t => t.type === 'terminal' && t.parentTabId === seatId && t.launchAgent)
 
   // The new terminal takes the place of the one whose CLI is gone, whoever asked for it: the page that
   // opens the chat, the button, or the next message. `kept`: the old tab stays beside it.
-  async function openOne(botId) {
+  async function openOne(botId, renewSeat) {
     const bot = bots.list().find(b => b.id === botId)
     if (!bot) throw new RpcError('bot_not_found', 'No such bot.')
     if (!book || !driver) refuse('This host has no terminal backend, so a bot cannot be started.')
@@ -38,39 +29,49 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
     if (!bots.homes.pathOf(bot.folderWorkspaceId)) refuse('The folder of this bot is missing or was replaced.')
     const worktree = workspace(bot), { sessionId, seatId } = bots.chats.of(botId)
     const chat = { sessionId, title: bot.name, agent: bot.agent, pinned: true }
-    if (standing(worktree, seatId)) {
+    if (renewSeat && renewSeat !== seatId) return { sessionId }
+    if (!renewSeat && standing(worktree, seatId)) {
       book.showChat({ worktree, ...chat })
       return { sessionId }
     }
-    let why = null
-    const missing = e => {
-      if (!['agent_not_installed', 'agent_lookup_failed'].includes(e?.code)) throw e
-      why = e.code === 'agent_lookup_failed' ? e.message : null
-    }
-    // The CLI goes on with what was said through the seat before, and with what was picked for this bot.
-    const begin = { after: seatId, launch: bot.launch, permissionMode: bot.permissionMode }
-    const start = () => book.createTerminal({ worktree, agent: bot.agent, title: bot.name, select: false,
-      ...(seatId ? { afterTabId: seatId } : {}) }, { chat, start: begin })
-    const made = await start().catch(missing) ?? await rescan().then(start).catch(missing)
-    if (!made) refuse(why ?? `The ${bot.agent} CLI is not installed. Install it and sign in, then open this bot again.`)
-    const { tab } = made
-    // What the person said and the old CLI never got stays theirs: the session layer takes it along.
-    if (seatId) driver.setAside(seatId)
-    try { bots.chats.bind(botId, tab.parentTabId) }
-    catch (e) {
-      // The bot was deleted while its CLI was starting: nothing would ever lead back to these tabs.
-      book.hideChat({ worktree, sessionId })
-      await book.closeTab({ worktree, tabId: tab.parentTabId })
-      throw e
-    }
-    return { sessionId, ...(await clearAway(worktree, seatId) ? { kept: true } : {}) }
+    return book.replacingTab(worktree, seatId, async replacement => {
+      if (renewSeat && (!replacement || !await replacement.endIdleAgent(() => standing(worktree, renewSeat) && quiet(renewSeat)))) return { sessionId }
+      let why = null
+      const missing = e => {
+        if (!['agent_not_installed', 'agent_lookup_failed'].includes(e?.code)) throw e
+        why = e.code === 'agent_lookup_failed' ? e.message : null
+      }
+      // The CLI goes on with what was said through the seat before, and with what was picked for this bot.
+      const begin = { after: seatId, launch: bot.launch, permissionMode: bot.permissionMode }
+      const looks = await replacement?.looks(), styled = looks && { ...looks, plain: bot.name }
+      const start = () => book.createTerminal({ worktree, agent: bot.agent, title: bot.name, select: false,
+        ...(replacement ? { afterTabId: replacement.afterTabId } : {}) }, { chat, start: begin, styled })
+      const made = await start().catch(missing) ?? await rescan().then(start).catch(missing)
+      if (!made) refuse(why ?? `The ${bot.agent} CLI is not installed. Install it and sign in, then open this bot again.`,
+        why ? undefined : { cliMissing: bot.agent })
+      const { tab } = made
+      // What the person said and the old CLI never got stays theirs: the session layer takes it along.
+      if (seatId) driver.setAside(seatId)
+      try { bots.chats.bind(botId, tab.parentTabId) }
+      catch (e) {
+        // The bot was deleted while its CLI was starting: nothing would ever lead back to these tabs.
+        book.hideChat({ worktree, sessionId })
+        await book.closeTab({ worktree, tabId: tab.parentTabId })
+        throw e
+      }
+      const kept = await replacement?.finish(tab.parentTabId, styled).catch(e => console.error('murcott bots: ' + String(e?.message ?? e)))
+      return { sessionId, ...(kept ? { kept: true } : {}) }
+    })
   }
 
   // The page asks from several places at once, and again whenever the tab is not there.
   function open(p) {
     const botId = p?.botId
     if (typeof botId !== 'string' || !botId.trim()) invalid('botId')
-    if (!opening.has(botId)) opening.set(botId, openOne(botId).finally(() => opening.delete(botId)))
+    return once(botId)
+  }
+  function once(botId, renewSeat) {
+    if (!opening.has(botId)) opening.set(botId, openOne(botId, renewSeat).finally(() => opening.delete(botId)))
     return opening.get(botId)
   }
 
@@ -90,10 +91,11 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
       // A CLI at rest is worth more than none: it is ended only once another one can be started.
       const found = await rescan()
       if (found && !found.includes(bot.agent)) refuse(`The ${bot.agent} CLI could not be started again just now, so its permissions were not changed. Try again.`)
+      await opening.get(bot.id)
       if (!standing(worktree, seatId) || !quiet(seatId)) return
-      await book.closeTab({ worktree, tabId: seatId })
       const mode = bots.list().find(b => b.id === bot.id)?.permissionMode ?? null
-      const { sessionId } = await chats.open({ botId: bot.id })
+      const { sessionId } = await once(bot.id, seatId)
+      if (bots.chats.seatOf(sessionId) === seatId) return
       // The new CLI runs whether or not this can be written down.
       try { renewed({ sessionId, seatId: bots.chats.seatOf(sessionId), mode }) }
       catch (e) { console.error('murcott bots: ' + String(e?.message ?? e)) }

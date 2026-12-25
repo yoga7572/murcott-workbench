@@ -11,6 +11,7 @@ backend="$repo/shell/window/backend.mjs"
 socket="$("$MURCOTT_NODE" "$backend" start)"
 MURCOTT_TERM="$("$MURCOTT_NODE" "$backend" term)"
 MURCOTT_BOTS_HOME="$("$MURCOTT_NODE" "$backend" bots)"
+MURCOTT_WORKSPACES_HOME="$("$MURCOTT_NODE" "$backend" workspaces)"
 [ -f "$repo/desktop/out/window/local-index.html" ] || "$repo/shell/window/build.sh"
-export MURCOTT_TERM MURCOTT_CORE_SOCKET="$socket" MURCOTT_BOTS_HOME
+export MURCOTT_TERM MURCOTT_CORE_SOCKET="$socket" MURCOTT_BOTS_HOME MURCOTT_WORKSPACES_HOME
 exec "$bin/electron" "$@" "$repo/shell/window/main.mjs"

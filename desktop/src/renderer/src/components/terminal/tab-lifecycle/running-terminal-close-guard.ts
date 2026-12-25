@@ -4,6 +4,7 @@ import type { TerminalTabCloseReason } from '@/store/terminals/retirement/termin
 import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
 import { resolveBusyPtyCloseSubject } from './terminal-close-copy-kind'
 import { probePtyRunningWork } from './pty-running-work-probe'
+import { closeAsksAbout } from './close-asks-about'
 import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './terminal-close-ptys'
 
 export type RunningTerminalCloseGuardOptions = {
@@ -123,7 +124,7 @@ export function guardRunningTerminalClose(params: {
       const busyPtyIds = probes
         .filter(
           (probe) =>
-            probe.verdict === 'live' ||
+            closeAsksAbout(terminalTabId, probe) ||
             (probe.verdict === 'unverifiable' && boundPtyIds.has(probe.ptyId))
         )
         .map((probe) => probe.ptyId)

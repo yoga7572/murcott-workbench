@@ -98,7 +98,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     tabs = await openTabBook({ path: file('pane.sqlite'), terminals, agents, processes, resolveCwd, launchDefaults: settings?.launchDefaults, shell: settings?.shell,
       nameOf: key => key.startsWith(HOME) ? bots?.homes.nameOf(key.slice(HOME.length)) ?? null : null })
     if (env.MURCOTT_TRACE) tabs = { ...tabs, ...traced({ createTerminal: tabs.createTerminal }, env.MURCOTT_TRACE) }
-    registerPaneRpc(host, { tabs, terminals })
+    registerPaneRpc(host, { tabs, terminals, processes })
     closing.push(() => tabs.close())
     const book = tabs
     // A new workspace opens its first terminals itself: the agent or a shell, and the setup script.

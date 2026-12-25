@@ -32787,7 +32787,10 @@
       "avatarHomeUnreadable": "無法讀取已儲存的圖片。請重新選擇。",
       "folderNotOwned": "無法驗證此機器人的資料夾。",
       "avatarInvalid": "無法使用該圖片。請選擇 PNG 或 JPG 圖片。",
-      "avatarTooBusy": "該圖片細節過多，無法傳送。請改用較簡單的圖片。"
+      "avatarTooBusy": "該圖片細節過多，無法傳送。請改用較簡單的圖片。",
+      "cliMissing": "這台電腦還沒裝 {{cli}}。",
+      "cliMissingFix": "這位成員要靠它說話。裝好之後，在終端打一次 `{{command}}` 登入，再按「再試一次」。",
+      "cliMissingAgain": "再試一次"
     },
     "slack": {
       "setup": {

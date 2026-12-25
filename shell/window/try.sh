@@ -23,5 +23,6 @@ trap 'backend server stop >/dev/null 2>&1 || true; rm -rf "${run:?}"' EXIT
 # Bots and rooms get their folders under one place the person can trust once for all their CLIs.
 # A state that already has bots keeps the folders they were given.
 MURCOTT_BOTS_HOME="$("$MURCOTT_NODE" "$repo/shell/window/backend.mjs" bots)" \
+MURCOTT_WORKSPACES_HOME="$("$MURCOTT_NODE" "$repo/shell/window/backend.mjs" workspaces)" \
   MURCOTT_WINDOW_STATE="$state" MURCOTT_CORE_SOCKET="$run/run/herdr-core/mtry.sock" MURCOTT_TERM="$term" \
   "$bin/electron" "$repo/shell/window/main.mjs"

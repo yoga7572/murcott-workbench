@@ -171,7 +171,8 @@ test('AC-2.2.4 a search that ran out of time says so, apart from one with as man
   const nothing = await opened(t, () => 'exec sleep 60\n', undefined, { searchTimeout: 300 })
   const empty = await nothing.ask('files.search', { query: 'needle' })
   assert.deepEqual([empty.totalMatches, empty.truncated, empty.stoppedBy], [0, true, 'time'])
-  const some = await opened(t, dir => `${slowSearch(dir).split('while')[0]}exec sleep 60\n`, undefined, { searchTimeout: 1500 })
+  const some = await opened(t, dir => `${slowSearch(dir).split('while')[0]}exec sleep 60\n`, undefined, { searchTimeout: 6000 })
+  // Long enough for the first line to come on a busy Mac: with 1.5 seconds it came too late when other work ran.
   const part = await some.ask('files.search', { query: 'needle' })
   assert.deepEqual([part.totalMatches, part.truncated, part.stoppedBy], [1, true, 'time'])
   some.put('early.md', 'a needle\n')

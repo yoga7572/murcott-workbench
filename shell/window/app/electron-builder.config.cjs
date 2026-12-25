@@ -1,12 +1,13 @@
 // Murcott.app for this Mac: the thin window, the host and the built page. tools/pack-app.sh runs it and
 // signs what comes out. Nothing here belongs to the borrowed desktop shell's own configuration.
+const fs = require('node:fs')
 const path = require('node:path')
 
 const repo = path.resolve(__dirname, '../../..'), modules = path.join(repo, 'desktop/node_modules')
 const need = name => process.env[name] || (() => { throw Error(name + ' is not set; use tools/pack-app.sh') })()
 const rg = path.join(modules, '@vscode/ripgrep-universal')
 // The same words as the backend's own bundle, which is the one macOS asks for.
-const { FOLDER_REASONS } = require('../bundle.mjs')
+const { FOLDER_REASONS, FOLDER_STRINGS } = require('../bundle.mjs')
 
 module.exports = {
   appId: 'app.murcott.desktop',
@@ -20,6 +21,15 @@ module.exports = {
   extraMetadata: { commit: need('MURCOTT_PACK_COMMIT') },
   // There are no dependencies. This also keeps every package manager out of it.
   beforeBuild: async () => false,
+  // The Chinese words. Electron brings empty folders of the older names, which macOS may take first: they get the words too.
+  afterPack: async ({ appOutDir }) => {
+    const older = { 'zh-Hant': 'zh_TW', 'zh-Hans': 'zh_CN' }
+    for (const [file, text] of Object.entries(FOLDER_STRINGS)) for (const name of [file, file.replace(/^[^.]+/, language => older[language])]) {
+      const target = path.join(appOutDir, 'Murcott.app/Contents/Resources', name)
+      fs.mkdirSync(path.dirname(target), { recursive: true })
+      fs.writeFileSync(target, text)
+    }
+  },
   publish: null,
   // The same places as in the repository, so nothing has to look for its files differently.
   files: [
@@ -42,6 +52,7 @@ module.exports = {
     icon: need('MURCOTT_PACK_ICON'),
     category: 'public.app-category.developer-tools',
     identity: null, // signed by pack-app.sh
-    extendInfo: FOLDER_REASONS
+    // The region: without it a Mac in any language but Chinese is told in Chinese.
+    extendInfo: { CFBundleDevelopmentRegion: 'en', ...FOLDER_REASONS }
   }
 }

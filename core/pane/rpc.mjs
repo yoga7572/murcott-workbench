@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import { createPaneStreams, viewportOK } from './streams.mjs'
 import { RpcError } from '../rpc/host.mjs'
 import { viewerColors } from './colors.mjs'
+import { typedCli } from '../terminal/running.mjs'
 import { fault, worktreeId } from './tabs.mjs'
 import { cannot, registerUnbuiltTerminal } from './unbuilt.mjs'
 
@@ -28,7 +29,8 @@ const GROUND = '\x1b[?2026l\x1b[<99u\x1b[=0u\x1b7\x1b[?1049l\x1b[?9l\x1b[?1000l\
 
 // Each registered host owns its connection registry; streamId is never
 // used across connections. Unary calls use the public handle + viewer id.
-export function registerPaneRpc(host, { tabs, terminals }) {
+// `processes`: every process of this Mac, or null (core/terminal/running.mjs).
+export function registerPaneRpc(host, { tabs, terminals, processes }) {
   const connections = new Set(), authorityGeneration = 'murcott:' + randomUUID()
   let observations = 0
   const method = (name, fn) => host.method(name, (p = {}, ctx) => fn(p, ctx))
@@ -58,11 +60,14 @@ export function registerPaneRpc(host, { tabs, terminals }) {
     if (fact?.alive !== true) return { process: { unavailable: true } }
     const evidence = fact.foregroundProcessEvidence
     const work = evidence || fact.hasChildProcesses != null ? null : runningWork(r.agent, fact)
+    // A CLI the person typed into a shell may run under another name (`node`). The page asks before it
+    // closes one, and not for other programs, so it is named here, and "cannot be told" is said as such.
+    const typed = work === 'children' && !r.agent && p.scanChildProcesses && processes ? typedCli(fact, await processes()) : false
     if (work) return { process: {
       // An agent is started by a line in the person's shell (core/agent/cli.mjs) that ends with it. The
       // page takes a shell's name for an agent that is over, so the agent is named instead.
-      foregroundProcess: r.agent && fact.foreground?.pid === fact.pid ? r.agent : fact.foreground?.name ?? null,
-      hasChildProcesses: work === 'children', childProcessEvidence: work,
+      foregroundProcess: typed || (r.agent && fact.foreground?.pid === fact.pid) ? typed || r.agent : fact.foreground?.name ?? null,
+      hasChildProcesses: work === 'children', childProcessEvidence: typed === null ? 'unverifiable' : work,
       // Without this member the page takes the whole answer for an old host's and does not believe it.
       // Its `live` form also wants the process start time and the tty, which the backend does not give,
       // so this says only that much: observed, by whom, when, for which terminal; identity not proven.

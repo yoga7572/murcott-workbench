@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import { dictationSeparators } from '../../../../../shared/speech/dictation/dictation-transcript-spacing'
 import { registerDictationComposerTarget } from '../../dictation/dictation-insertion-target'
 import { useNativeChatDictation } from '../../native-chat/composer/editor/use-native-chat-dictation'
@@ -84,7 +85,8 @@ export function useBotItemOtherDictation({
 
   return {
     dictation,
-    showButton: !dictation.dictationDisabled || dictation.isDictating,
+    showButton:
+      isBuilt('chat.dictation') && (!dictation.dictationDisabled || dictation.isDictating),
     recordSelection: (input: HTMLTextAreaElement, text?: string) => {
       selectionRef.current = {
         start: input.selectionStart,

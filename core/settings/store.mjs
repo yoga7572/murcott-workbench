@@ -50,7 +50,8 @@ export function openSettings({ path: file, home = homedir(), platform = process.
   const all = db.prepare('SELECT name, value FROM kept WHERE kind = ? ORDER BY name')
   const put = db.prepare('INSERT INTO kept VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value')
   const drop = db.prepare('DELETE FROM kept WHERE kind = ? AND name = ?')
-  const defaults = { ...lib.getDefaultSettings(home), ...NOT_HERE }
+  const defaults = { ...lib.getDefaultSettings(home), ...NOT_HERE,
+    ...(env.MURCOTT_WORKSPACES_HOME ? { workspaceDir: env.MURCOTT_WORKSPACES_HOME } : {}) }
   const rows = (kind, read = JSON.parse) => Object.fromEntries(all.all(kind).map(r => [r.name, read(r.value)]))
   let stored = rows('setting')
 

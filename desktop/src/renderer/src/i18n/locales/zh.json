@@ -34196,7 +34196,10 @@
       "avatarTooBusy": "该图片细节过多，无法发送。请换一张更简单的图片",
       "unsavedDrafts": "它的文件夹中有未保存的编辑器更改。请先保存或关闭这些更改，然后再删除",
       "avatarHomeUnreadable": "无法读取已保存的头像。请重新选择",
-      "folderNotOwned": "无法验证此 bot 的文件夹"
+      "folderNotOwned": "无法验证此 bot 的文件夹",
+      "cliMissing": "这台电脑还没装 {{cli}}。",
+      "cliMissingFix": "这位成员要靠它说话。装好之后，在终端打一次 `{{command}}` 登录，再按“再试一次”。",
+      "cliMissingAgain": "再试一次"
     },
     "slack": {
       "setup": {

@@ -33829,7 +33829,7 @@
       "new": "Novo bot ou grupo",
       "expandAll": "Expandir todos os bots",
       "collapseAll": "Recolher todos os bots",
-      "emptyCardDetail": "Atribua ou agende tarefas.",
+      "emptyCardDetail": "Atribua tarefas a ele.",
       "skipHint": "Desativar os bots neste computador"
     },
     "settingsView": {

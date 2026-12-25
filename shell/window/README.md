@@ -45,6 +45,9 @@ session of its own, never the person's. A second `start.sh` brings the open wind
   of its own that is called Murcott: `<home>/bin/terminals/Murcott.app`, bundle id `app.murcott.terminals`. The
   answer belongs to that bundle and its ad hoc signature: the same program is never written or signed again, and
   another one makes macOS ask again. `MURCOTT_CORE` runs a program outside it, which is asked for by its file name.
+- Whatever runs in a terminal asks macOS in the name of that bundle, and is ended when the bundle gives no reason.
+  So it has one for everything the backend's own releases have one for: microphone, camera, calendars and so on.
+  `bundle.mjs` has the words, in English and both kinds of Chinese; macOS picks by its own languages.
 - Notifications: macOS refuses them (`UNErrorDomain 1`) for the unsigned Electron from `node_modules`.
   The page is told so. The Dock badge works.
 - With the window closed nothing notifies and nothing keeps the computer awake; the terminals go on.

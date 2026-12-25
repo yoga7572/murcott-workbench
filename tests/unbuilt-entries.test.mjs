@@ -2,7 +2,7 @@
 // never with the example project. What cannot be answered yet is listed as not built, and is not shown.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { startHost } from '../core/rpc/main.mjs'
@@ -81,7 +81,8 @@ test('each entry that is not built is asked for where it would be drawn', () => 
     'chat.modelMenu': ['native-chat/session/options/controls/NativeChatSessionOptionPickers.tsx'],
     'settings.updates': ['sidebar/chrome/HelpMenuItems.tsx', 'settings/general/GeneralPane.tsx', 'settings/agents/AgentsPane.tsx', 'settings/general/general-search.ts'],
     'settings.cliSkill': ['settings/cli/install/CliSection.tsx', 'settings/general/general-search.ts'],
-    'settings.voice': ['settings/shortcuts/shortcut-groups.ts'],
+    'settings.voice': ['settings/shortcuts/shortcut-groups.ts', 'settings/navigation/build-settings-navigation-metadata.ts'],
+    'chat.dictation': ['native-chat/composer/controls/NativeChatComposerActions.tsx', 'native-chat/composer/controls/NativeChatDictationButton.tsx', 'bots/items/use-bot-item-other-dictation.ts', '../app-shell/root-surfaces/app-root-surface-settings.ts'],
     'page.tasks': ['settings/appearance/AppearanceWindowSidebarSection.tsx', 'settings/appearance/appearance-sidebar-search.ts', 'settings/shortcuts/shortcut-groups.ts', '../lib/app-commands/app-command-handlers.ts'],
     'page.plugins': ['settings/shortcuts/shortcut-groups.ts', '../lib/app-commands/plugin-settings-shortcut-handler.ts'],
     'workspace.prCards': ['../store/appearance/worktree-card-style.ts', 'settings/appearance/appearance-worktree-card-style-search.ts'],
@@ -102,6 +103,17 @@ test('each entry that is not built is asked for where it would be drawn', () => 
   assert.deepEqual(UNBUILT_ENTRY_IDS.filter(id => id.startsWith('panel.') && !panels.has(id)), [])
   const listed = UNBUILT_ENTRY_IDS.filter(id => !id.startsWith('page.') && !id.startsWith('tip.') && !id.startsWith('panel.') && !id.startsWith('settings.'))
   assert.deepEqual(listed.filter(id => !places[id]), [])
+})
+
+test('the card for the first bot promises no scheduled work, in any language', () => {
+  const dir = new URL('../desktop/src/renderer/src/i18n/locales/', import.meta.url)
+  const scheduled = { de: /plan/i, en: /schedul/i, es: /program|planific/i, fr: /planif|programm/i, ja: /予約|予定|スケジュール/, ko: /예약|일정/, pt: /agend|program/i,
+    ru: /планир|распис/i, tr: /planla|zamanla/i, zh: /排程|计划|定时|安排/, 'zh-Hant': /排程|排定|定時|安排/ }
+  assert.deepEqual(readdirSync(dir).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)).sort(), Object.keys(scheduled).sort())
+  for (const [language, word] of Object.entries(scheduled)) {
+    const said = JSON.parse(readFileSync(new URL(language + '.json', dir), 'utf8')).bots.section.emptyCardDetail
+    assert.ok(said); assert.doesNotMatch(said, word, language)
+  }
 })
 
 test('what stands behind the visible entries is answered by this host, not from a recording', async t => {

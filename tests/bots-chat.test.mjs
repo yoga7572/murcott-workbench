@@ -111,6 +111,7 @@ test('no CLI, no folder, no backend, no such bot: a reason the page can show, an
   const before = x.bots.list()
   let r = await w.send('bots.chat.open', { botId: bot.id })
   assert.equal(r.error.code, 'invalid_argument')
+  assert.deepEqual(r.error.data, { cliMissing: 'codex' })
   assert.match(r.error.message, /codex CLI is not installed/); assert.ok(shown(r.error.message))
   assert.deepEqual([x.tabs(bot), x.bots.list()], [[], before])
   x.installed = { codex: '/opt/codex' }

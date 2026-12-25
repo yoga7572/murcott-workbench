@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { openBotChat } from '@/lib/bot-catalog'
+import { sayCliMissing } from './bot-cli-missing'
 import { useWorkspaceAgent } from './bot-workspace'
 import { botErrorMessage } from './bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
@@ -97,8 +98,10 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
     }
     // Left the page meanwhile: its tab must not pull the user back.
     let left = false
-    openBotChat({ hostId, id: botId })
+    const open = (): Promise<string> => openBotChat({ hostId, id: botId })
+    open()
       .then((opened) => {
+        toast.dismiss(`bot-home-refused:${botId}`)
         // Added, never selected: opening the agent keeps the tab this window had open.
         if (!left) {
           revealSharedBotChat({ hostId }, workspaceId, opened, { activate: false })
@@ -106,6 +109,9 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
       })
       .catch((error: unknown) => {
         console.error('Failed to open the bot chat:', error)
+        if (sayCliMissing(botId, error, open)) {
+          return
+        }
         // A refused Home says why once per bot; a dropped call still retries quietly on the next change.
         if (readAgentSessionErrorRefusal(error)) {
           toast.error(botErrorMessage(error), { id: `bot-home-refused:${botId}` })

@@ -90,7 +90,7 @@ export function SessionMetadata({
                 : t('aiVault.antigravity2ToCli', '2.0 → CLI')}
           </Badge>
         ) : null}
-        {aiVaultSessionMessageCountKnown(session) ? (
+        {aiVaultSessionMessageCountKnown(session) && session.messageCount > 0 ? (
           <span className="shrink-0 tabular-nums">
             {t('auto.components.right.sidebar.AiVaultSessionRow.messageCount', '{{value0}} msgs', {
               value0: session.messageCount

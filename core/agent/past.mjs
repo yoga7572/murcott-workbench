@@ -13,6 +13,9 @@ export function openPast(path, store, gaveUp) {
   db.exec(`PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS launches(seat TEXT PRIMARY KEY, resume TEXT, transcript TEXT) STRICT`)
 
+  if (!db.prepare('PRAGMA table_info(launches)').all().some(col => col.name === 'config'))
+    db.exec('ALTER TABLE launches ADD COLUMN config TEXT')
+
   // The seat's last conversation that had a turn, or was itself continued. { id, transcript } or null.
   // One the person cleared is not gone back to, also when nothing has been said since.
   function spoken(seat) {
@@ -31,6 +34,7 @@ export function openPast(path, store, gaveUp) {
     }
   }
   return {
+    pending: seat => !gaveUp(seat) && db.prepare('SELECT resume FROM launches WHERE seat=?').get(seat)?.resume || null,
     // Null: start a new conversation. Whether the CLI still has the old one is asked by its file being
     // there; the file is not read.
     of(seat) {
@@ -39,9 +43,11 @@ export function openPast(path, store, gaveUp) {
       // still wanted. If the CLI ended of itself, trying the same again would only end the same way.
       const last = found ?? (!begun && row?.resume && !gaveUp(seat) ? { id: row.resume, transcript: row.transcript } : null)
       if (!last || !ID.test(last.id)) return null
-      return last.transcript && !existsSync(last.transcript) ? null : last
+      if (last.transcript && !existsSync(last.transcript)) return null
+      return row?.config ? { ...last, config: row.config } : last
     },
-    launched: (seat, resume) => { db.prepare('INSERT OR REPLACE INTO launches VALUES (?,?,?)').run(seat, resume?.id ?? null, resume?.transcript ?? null) },
+    launched: (seat, resume) => { db.prepare('INSERT OR REPLACE INTO launches(seat,resume,transcript,config) VALUES (?,?,?,?)')
+      .run(seat, resume?.id ?? null, resume?.transcript ?? null, resume?.config ?? null) },
     close: () => db.close()
   }
 }

@@ -75,7 +75,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
 
   // Terminals: MURCOTT_TERMINALS=echo is the in-process stand-in for looking at the panes;
   // MURCOTT_TERM (the murcott-term executable) with MURCOTT_CORE_SOCKET is the real backend.
-  let terminals = null, agents = null, unavailable = null
+  let terminals = null, agents = null, unavailable = null, resume = null
   if (env.MURCOTT_TERMINALS === 'echo') {
     terminals = (await import('../pane/echo-terminals.mjs')).createEchoTerminals()
   } else if (env.MURCOTT_TERM && (env.MURCOTT_CORE_SOCKET || env.MURCOTT_CORE_BIN)) {
@@ -103,7 +103,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     tabs = await openTabBook({ path: file('pane.sqlite'), terminals, agents, processes, resolveCwd, launchDefaults: settings?.launchDefaults, shell: settings?.shell,
       nameOf: key => key.startsWith(HOME) ? bots?.homes.nameOf(key.slice(HOME.length)) ?? null : null })
     if (env.MURCOTT_TRACE) tabs = { ...tabs, ...traced({ createTerminal: tabs.createTerminal }, env.MURCOTT_TRACE) }
-    registerPaneRpc(host, { tabs, terminals, processes })
+    registerPaneRpc(host, { tabs, terminals, processes, ensure: agents && projects ? p => resume.ensure(p) : null })
     closing.push(() => tabs.close())
     const book = tabs
     // A new workspace opens its first terminals itself: the agent or a shell, and the setup script.
@@ -118,6 +118,19 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   }
   // A CLI is started in a terminal of the real backend only: without one, none can be used here.
   if (!demo && !agents) (await import('../agent/rpc.mjs')).registerAgentRpc(host, { installed: () => [], refresh: async () => [] })
+
+  let earlier = null
+  if (projects) {
+    const { openEarlier } = await import('../agent/earlier.mjs')
+    earlier = openEarlier({ places: projects.registeredPlaces, held: () => agents?.heldSessions() ?? new Set(), env })
+    host.method('aiVault.listSessions', p => earlier.list(p ?? {}))
+    host.method('aiVault.prepareSessionResume', p => earlier.prepare(p ?? {}))
+    if (tabs && agents) {
+      const { openEarlierResume } = await import('../agent/earlier-resume.mjs')
+      const { processes } = await import('../terminal/running.mjs')
+      resume = openEarlierResume({ history: earlier, tabs, agents, processes })
+    }
+  }
 
   // Pictures and files put into a chat, and a CLI tab read as a chat from the file its CLI writes.
   const attachments = !demo && stateDir ? (await import('../session/attachments.mjs')).openAttachments(stateDir) : null
@@ -241,7 +254,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // host that says it keeps bots). Only what is really here is named. A bot can be chatted with only
   // where its CLI can be started and what that CLI reports can be read back, so the two the page asks
   // for before it offers an agent for a new bot, and lists bots at the side, come with the terminal backend.
-  const capabilities = [...settingsCapabilities, ...fileCapabilities, ...(tabs ? ['session-tabs.move-pane-to-new-tab.v1'] : []),
+  const capabilities = [...(resume ? ['agent-session.host-authority.v1'] : []), ...(earlier ? ['aiVault.v1'] : []), ...settingsCapabilities, ...fileCapabilities, ...(tabs ? ['session-tabs.move-pane-to-new-tab.v1'] : []),
     ...(projects ? ['worktree.archive-failure-blocking.v1',
     ...(tabs ? ['worktree.run-approved-setup.v1'] : []),
     // An agent is started together with its workspace, by what was picked and never by a command line.
@@ -257,6 +270,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     host.empty(saysNothing)
   }
   return { events, terminals, terminalsUnavailable: unavailable, seats: agents?.seats ?? null, capabilities, stopGit, async close() {
+    earlier?.close()
     for (const f of closing.reverse()) {
       try { await f() } catch (error) { console.error('murcott close: ' + String(error?.message ?? error)) }
     }

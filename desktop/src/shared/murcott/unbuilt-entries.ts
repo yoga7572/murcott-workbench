@@ -61,7 +61,9 @@ const UNBUILT = {
   'statusBar.ports': 'Ports are not looked for.',
   'statusBar.ssh': 'Only this computer is supported.',
   // Panels at the right side, by the id of the tab.
-  'panel.vault': 'Earlier conversations of the CLIs are not read.',
+  // Parts of the panel of earlier conversations.
+  'sessions.search': 'Only their names are searched, not what was said in them.',
+  'sessions.delete': 'Murcott deletes no conversation of a CLI.',
   'panel.ports': 'See statusBar.ports.',
   'panel.checks': 'No code host is connected, so there are no pull requests and no checks.',
   'panel.pr-checks': 'See panel.checks.',
@@ -87,8 +89,8 @@ const UNBUILT = {
   'settings.setup-guide': 'See setupGuide.',
   'settings.mcp-servers': 'The MCP servers of a CLI are not read or changed here.',
   'settings.integrations': 'No outside service can be connected.',
+  'settings.session-history': 'See sessions.search.',
   'settings.linear': 'See settings.integrations.',
-  'settings.session-history': 'See panel.vault.',
   // Parts of a section that is shown.
   'settings.updates': 'Neither the app nor a CLI is updated from here.',
   'settings.cliCommand': 'The murcott command is not put on the PATH from here.',

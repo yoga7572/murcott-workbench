@@ -642,6 +642,11 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       if (localWindow && open && trustedLocalBackend) grants ??= terminalGrants(clock)
       else { grants?.clear(); grants = null }
     },
+    registeredPlaces: () => [
+      ...store.repos().flatMap(r => [r.path, ...(r.settings.importedExternalWorktreePaths ?? [])]
+        .filter(root => path.isAbsolute(root)).map(root => ({ id: worktreeId(r.id, root), root }))),
+      ...store.managedPlaces().map(r => ({ id: worktreeId(r.repoId, r.path), root: r.path }))
+    ],
     get watching() { return watches.size },
     /** What a workspace's id stands for: { name, repoId, repoName }, or null when it is of no project here. */
     placeOf(id) {

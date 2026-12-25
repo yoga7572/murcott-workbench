@@ -14,7 +14,7 @@ const SAY_NOTHING = new Set([
   'jira.status', 'linear.status', 'skills.discover', 'stats.summary', 'ssh.listRemovedTargetLabels', 'ssh.listTargetSummaries',
   'workspaceCleanup.reportUnsavedEditors', 'workspacePorts.scan',
   // Answered with null by the last layer: the page asks after something that cannot be there.
-  'agentSession.handoffStatus', 'agentSession.hold', 'agentSession.release', 'aiVault.resolveSessionTitles',
+  'agentSession.handoffStatus', 'agentSession.hold', 'agentSession.release',
   'orchestration.sessionWorkers', 'orchestration.workerDockRead', 'terminal.subscribeClaudeAgentViews'
 ])
 export const saysNothing = method => SAY_NOTHING.has(method)
@@ -24,6 +24,8 @@ export const EMPTY_ANSWERS = [...SAY_NOTHING]
 // read off the type it parses the answer with: a null in its place takes a part of the page down.
 const nobody = { configured: false, source: 'none', credentialProtection: null, account: null, authMode: null, email: null, baseUrl: null }
 const NONE = {
+  // Listed Claude rows already include their titles; no deferred title requests are supported.
+  'aiVault.resolveSessionTitles': { titles: [] },
   'bitbucket.status': nobody,
   'jira.readStatus': { connected: false, viewer: null, sites: [], activeSiteId: null, selectedSiteId: null, credentialProtection: null },
   // Which GitHub repository a project is: asked for its picture, and by the search for issues.
@@ -52,7 +54,5 @@ export function registerOwn(host, { capabilities }) {
   host.method('bots.composio.key', () => ({ key: 'none', hint: null }))
   for (const [name, answer] of Object.entries(NONE)) host.method(name, () => structuredClone(answer))
   for (const name of UNKNOWN) host.method(name, () => { throw new RpcError('method_not_found', 'Unknown method') })
-  // Earlier conversations of the CLIs are not read.
-  host.method('aiVault.listSessions', () => ({ sessions: [], issues: [], scannedAt: new Date().toISOString() }))
   host.stream('layout.subscribe', (_params, { id }, out) => { out.result({ type: 'snapshot', subscriptionId: 'layout-' + id, workspaces: [] }) })
 }

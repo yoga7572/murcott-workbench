@@ -121,7 +121,7 @@ it('has no side panel for earlier conversations, ports, checks or connectors', (
     isBot: true
   }).map((item) => item.id)
   expect(ids).toEqual(expect.arrayContaining(['explorer', 'source-control', 'bot-activity']))
-  for (const id of ['vault', 'ports', 'checks', 'pr-checks', 'bot-connectors']) {
+  for (const id of ['ports', 'checks', 'pr-checks', 'bot-connectors']) {
     expect(ids).not.toContain(id)
   }
 })

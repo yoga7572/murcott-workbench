@@ -41,6 +41,7 @@ async function running(env,left) {
     return {socket,pid:(await coreSocket(socket,{after}).call('server.status')).pid}
   } catch(e) {
     if(left()<=0) throw late()
+    if (e.message === 'Core deadline') throw late()
     throw fail('core_failed','the terminal backend listens but does not answer properly: '+e.message)
   }
 }

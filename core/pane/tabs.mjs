@@ -382,7 +382,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     if (typeof handle !== 'string' || !handle) throw fault('invalid_terminal_handle')
     return { pty: key + '@@' + ids(), inc: ids(), handle, public: 'term_' + ids(), cwd }
   }
-  async function createOne(params, { chat, start, run, cwd: at, then, styled } = {}) {
+  async function createOne(params, { chat, start, run, cwd: at, then, styled, earlier, guard } = {}) {
     const key = worktreeId(params.worktree)
     // A wish, not an address. Before the page has the host's group it makes one of its own, keeps it, and
     // names it here; it then puts the new tab there itself. As in the original host, a group this book does
@@ -401,7 +401,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     const create = createAt(key, parent, leaf, cwd)
     // Opened by the person without picking anything: the settings say how. Whoever gives `start` picks for itself.
     const picked = start ?? (agent ? launchDefaults?.(agent) : null)
-    const { handle } = await (agent ? agents.launch({ ...picked, id: parent, agent, prompt: params.agentPrompt }, create)
+    const { handle } = await (agent ? agents.launch({ ...picked, earlier, worktree: key, cwd, id: parent, agent, prompt: params.agentPrompt }, spec => { guard?.(); return create(spec) })
       : run ? create(run) : plainShell(create))
     const fresh = surface(key, handle, cwd)
     const p = { parent, leaf, ...fresh, ...(agent ? { agent } : {}),

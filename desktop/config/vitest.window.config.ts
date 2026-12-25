@@ -12,6 +12,7 @@ export default defineConfig({
   },
   test: {
     include: [
+      'src/shared/native-chat/transcript/row-content/native-chat-live-line.spec.ts',
       'src/renderer/src/web/runtime/client/local-*.spec.ts',
       'src/renderer/src/web/preload-api/preferences/web-default-language.spec.ts',
       'src/renderer/src/web/preload-api/preferences/host-copy.spec.ts',
@@ -20,6 +21,8 @@ export default defineConfig({
       'src/renderer/src/web/window-awake.spec.ts',
       'src/renderer/src/components/bots/bot-cli-missing.spec.ts',
       'src/renderer/src/components/bots/BotHomeChat.shared-agent.spec.tsx',
+      'src/renderer/src/runtime/files/imports/dropped-on-this-computer.spec.ts',
+      'src/renderer/src/components/terminal-pane/links/pane-link-cwd.spec.ts',
       'src/renderer/src/components/terminal/tab-lifecycle/close-asks-about.spec.ts',
       'src/renderer/src/components/terminal/tab-lifecycle/running-terminal-close-guard.spec.ts',
       'src/renderer/src/components/terminal/tab-lifecycle/terminal-close-copy-kind.spec.ts',
@@ -40,6 +43,7 @@ export default defineConfig({
       'src/renderer/src/components/native-chat/usage/NativeChatInterruptedContinue.take-again.spec.tsx',
       'src/shared/bots/bot-usage-limit-stop.held.spec.ts',
       'src/main/bots/bot-item-usage-limit-wait.no-time.spec.ts',
+      'src/renderer/src/components/native-chat/attachments/intake/native-chat-local-attachment-drop.spec.ts',
       'src/renderer/src/components/native-chat/prompts/NativeChatApprovalCard.preview.spec.tsx',
       'src/renderer/src/components/native-chat/prompts/NativeChatApprovalCard.spec.tsx',
       'src/shared/agent-status/presentation/agent-tool-preview.spec.ts',

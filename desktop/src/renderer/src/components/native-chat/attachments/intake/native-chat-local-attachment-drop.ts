@@ -169,7 +169,13 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
                   ? (draftScopeKey ?? structuredAgentSessionDraftScopeKey(owner.sessionId))
                   : undefined
             const uploads = new Map<string, string[]>()
-            for (const { path, chipId } of readable) {
+            // Pictures first: each changes the draft at once, and a file whose reference is not in the
+            // draft yet, as it is written after the batch, would be let go as one the person removed.
+            const ordered = [
+              ...readable.filter(({ path }) => isAgentInlineImagePath(path)),
+              ...readable.filter(({ path }) => !isAgentInlineImagePath(path))
+            ]
+            for (const { path, chipId } of ordered) {
               const scope = stagingScope
                 ? nativeChatPendingAttachmentScope(stagingScope, chipId)
                 : null

@@ -15,6 +15,7 @@ import { ignoredPaths, readChunk, readDirectory, readPreview, readText, statFile
 import { createGit, gitReason, gitWithin } from './git.mjs'
 import { belongsToRepository, folderId, isCheckout, notRepository } from './folder.mjs'
 import { agentWish, openFirst, openSetup } from './first-tabs.mjs'
+import { importDropped, keepDropped } from './dropped.mjs'
 import { createHistory, localBranches, searchRefs } from './history.mjs'
 import { commit, stage, stageScope, unstage } from './index.mjs'
 import { findFiles, listAll, listMarkdown, listPage } from './listing.mjs'
@@ -29,6 +30,7 @@ import { hooksAt, hooksIn, mustBeDecided, planSetup } from './setup.mjs'
 import { pausedOperation, readStatus, readUpstream } from './status.mjs'
 import { openRepoStore } from './store.mjs'
 import { createTrash } from './trash.mjs'
+import { resolveTerminalPath, terminalGrants } from './terminal-path.mjs'
 import { registerUnbuilt } from './unbuilt.mjs'
 import { watchTree } from './watch.mjs'
 import { META_KEYS, describeWorktree, isPlain, listRows, splitWorktreeId, worktreeId } from './worktrees.mjs'
@@ -76,7 +78,9 @@ const wireRepo = ({ settings, ...row }) => ({ ...row, kind: 'git', externalWorkt
  */
 export function registerRepoRpc(host, { db, events, home = os.homedir(), clock = Date.now, ids = randomUUID,
   git = createGit(), workspaces = () => ({}), limits = {}, folderOf = () => null, trash = createTrash(),
-  crawler = createCrawler(),
+  // `dropsDir`: where files dragged in are kept that would be gone soon.
+  crawler = createCrawler(), localWindow = false, dropsDir = null,
+  folderWorkspaces = () => [],
   // What Settings has for a CLI ({ args, env, launch?, permissionMode? }), for the one a new workspace starts with.
   launchDefaults = () => null,
   // Ends what runs in a workspace (its id) or in all of a project ({ repoId }) before that is taken away.
@@ -87,6 +91,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   const store = openRepoStore(db)
   // Terminals come later than projects, and on some hosts not at all: { open(params, extra) } or null.
   let terminals = null
+  let grants = null
   const archiving = new Set()
   const stopGit = async () => { for (const stop of archiving) stop(); await git.close?.() }
   const reposChanged = () => events.emit({ type: 'reposChanged' })
@@ -522,6 +527,27 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   both('files.readChunk', inWorktree((root, p) => readChunk(root, p.relativePath, p.offset, p.length)))
   both('files.readPreview', inWorktree((root, p) => readPreview(root, p.relativePath)))
 
+  const foreground = async (key, owner) => {
+    try { return await terminals?.foreground?.(key, owner) } catch { return null }
+  }
+  const workspacesForLinks = async () => {
+    const found = [...folderWorkspaces()]
+    for (const repo of store.repos()) {
+      const rows = await listRows(git, repo).catch(() => [])
+      for (const row of rows) if (!row.isBare && !row.prunable) found.push({ id: worktreeId(repo.id, row.path), root: row.path })
+    }
+    return found
+  }
+  both('files.resolveTerminalPath', inWorktree((_root, p, _options, place) =>
+    resolveTerminalPath(place, p, { home, foreground, workspaces: workspacesForLinks, grants })))
+  for (const [name, kind] of [['readTerminalArtifact', 'read'], ['readTerminalArtifactPreview', 'preview'],
+    ['readTerminalArtifactChunk', 'chunk'], ['statTerminalArtifact', 'stat']]) {
+    both('files.' + name, inWorktree((_root, p, _options, place) => {
+      if (!grants) throw new RpcError('terminal_file_grant_expired', 'terminal_file_grant_expired')
+      return grants.read(kind, place, p)
+    }))
+  }
+
   // Searching and listing. What .gitignore leaves out stays out, but opening a file by name can ask for it.
   // A plain folder has no such list; there the folders tools keep for themselves are left out.
   // A folder the person opened can hold any number of files, a bot's own holds few.
@@ -540,6 +566,11 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   const changing = answer => inWorktree((root, p) => { meantForHere(p); return answer(root, p) })
   both('files.write', changing(writeFile))
   both('files.writeIfUnchanged', changing(writeIfUnchanged))
+  if (localWindow) {
+    both('files.importDropped', changing(importDropped))
+    host.method('files.keepDropped', p => keepDropped(p?.paths, dropsDir))
+  } else for (const name of ['files.importDropped', 'files.keepDropped'])
+    host.method(name, () => { throw new RpcError('method_not_found', 'Files on this computer are only read for its own window.') })
   both('files.createFile', changing((root, p) => createFile(root, p.relativePath)))
   both('files.createDir', changing((root, p) => createFolder(root, p.relativePath)))
   both('git.stage', inRepository((git, root, p) => stage(git, root, [p.filePath])))
@@ -602,10 +633,15 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     async close() {
       for (const { stop } of watches.values()) stop()
       watches.clear()
+      grants?.clear()
       try { await Promise.all([stopGit(), crawler?.close()]) } finally { store.close() }
     },
     stopGit,
-    useTerminals(open) { terminals = open && { open } },
+    useTerminals(open, foreground, trustedLocalBackend = false) {
+      terminals = open && { open, foreground }
+      if (localWindow && open && trustedLocalBackend) grants ??= terminalGrants(clock)
+      else { grants?.clear(); grants = null }
+    },
     get watching() { return watches.size },
     /** What a workspace's id stands for: { name, repoId, repoName }, or null when it is of no project here. */
     placeOf(id) {

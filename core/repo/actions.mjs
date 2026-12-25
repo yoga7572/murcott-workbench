@@ -2,6 +2,7 @@
 import { checkout, createBranch, switchBranch } from './branches.mjs'
 import { blame, compareCommit, diffCommitFile } from './commit.mjs'
 import { discard, discardMany, discardStaged } from './discard.mjs'
+import { registerOperations } from './operations.mjs'
 import { isBusy } from './index.mjs'
 import { copyPath, deletePath, renamePath } from './move.mjs'
 import { fetchRemote, pull, push } from './remote.mjs'
@@ -25,6 +26,7 @@ export function registerActions({ both, changing, inRepository, inWorktree, tras
   const moving = answer => inRepository(async (git, root, p, _options, place) => {
     try { return await answer(git, root, p) } finally { moved(place) }
   })
+  registerOperations({ both, moving, inRepository })
   both('git.switchBranch', moving((git, root, p) => switchBranch(git, root, p.target)))
   both('git.checkout', moving(checkout))
   both('git.createBranch', inRepository(createBranch))

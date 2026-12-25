@@ -1,3 +1,4 @@
+import { withFreshPaneCwd } from './pane-link-cwd'
 import type { ILinkProvider } from '@xterm/xterm'
 import {
   mayCheckFileLinkTargetUnprompted,
@@ -107,7 +108,10 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     createReplyFileLinkProvider(pane, linkDeps, readReplyLinks, fileOpenLinkHint)
   )
   const pathLinks = pane.terminal.registerLinkProvider(
-    createFilePathLinkProvider(pane.id, linkDeps, fileOpenLinkHint)
+    withFreshPaneCwd(
+      createFilePathLinkProvider(pane.id, linkDeps, fileOpenLinkHint),
+      linkDeps.refreshPaneLinkCwd && (() => linkDeps.refreshPaneLinkCwd!(pane.id))
+    )
   )
   refs.linkProviderDisposablesRef.current.set(pane.id, {
     dispose: () => {

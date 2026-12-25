@@ -1,4 +1,5 @@
 import { joinPath } from '@/lib/path'
+import { isThisComputerEnvironment } from '@/lib/files/os-open/this-computer-host'
 import type { ImportItemResult } from '../../../../../shared/file-import/filesystem-import-result'
 import { deconflictCopyName } from '../../../../../shared/file-import/import-copy-name'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
@@ -86,10 +87,13 @@ export async function importExternalPathsToRuntime(
     assertCurrent: assertImportSessionCurrent
   }
   importSession.assertCurrent()
-  const staged = await window.api.fs.stageExternalPathsForRuntimeUpload({
-    sourcePaths,
-    nameExtensionlessImages: options?.nameExtensionlessImages
-  })
+  const here = isThisComputerEnvironment(target.environmentId)
+  const staged = here
+    ? { sources: [] }
+    : await window.api.fs.stageExternalPathsForRuntimeUpload({
+        sourcePaths,
+        nameExtensionlessImages: options?.nameExtensionlessImages
+      })
   importSession.assertCurrent()
   const results: ImportItemResult[] = []
   const reservedNames = new Set<string>()
@@ -98,6 +102,20 @@ export async function importExternalPathsToRuntime(
   await ensureRuntimeDropStagingIgnored(context, destinationDir, importSession)
   // The ignore step swallows a stale session; re-check before results that never reach the host.
   importSession.assertCurrent()
+
+  if (here) {
+    // The files are on the host's own disk: it copies them itself.
+    return callRuntimeFileImportMutation(
+      importSession,
+      'files.importDropped',
+      withSshMutationExpectation(context, {
+        worktree: destinationArgs.worktreeSelector,
+        relativePath: destinationArgs.relativePath,
+        paths: sourcePaths
+      }),
+      600_000
+    )
+  }
 
   for (const source of staged.sources) {
     if (source.status !== 'staged') {

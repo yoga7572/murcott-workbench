@@ -42,6 +42,7 @@ export type LinkHandlerDeps = {
   worktreePath: string
   startupCwd: string
   getPaneLinkCwd?: (paneId: number) => string | null
+  refreshPaneLinkCwd?: (paneId: number) => Promise<void>
   managerRef: React.RefObject<PaneManager | null>
   linkProviderDisposablesRef: React.RefObject<Map<number, IDisposable>>
   pathExistsCache: TerminalPathExistsCache

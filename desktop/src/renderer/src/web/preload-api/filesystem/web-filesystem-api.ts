@@ -29,6 +29,7 @@ import {
   resolveRuntimeFilePath
 } from '../workspaces/web-runtime-worktree-catalog'
 import { noopUnsubscribe } from '../web-storage'
+import { windowBridge } from '../../window-bridge'
 import {
   abortWebAgentSessionAttachmentUpload,
   onWebAgentSessionAttachmentUploadProgress,
@@ -38,9 +39,17 @@ import {
 export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
   const searches = new Map<string, AbortController>()
   const grantRuntimeFilePreview = createWebRuntimeFilePreviewGrant()
+  const pathOf = windowBridge()?.pathOf
   return {
-    prepareDroppedPaths: async () => {
-      throw new Error('Preparing dropped file paths is not supported in the web client')
+    ...(pathOf ? { getPathForFile: pathOf } : {}),
+    prepareDroppedPaths: async ({ paths, consumer }) => {
+      if (!pathOf) {
+        throw new Error('Preparing dropped file paths is not supported in the web client')
+      }
+      // One that is read at once needs no copy.
+      return consumer === 'main-reader'
+        ? { paths, failures: [] }
+        : callRuntimeResult('files.keepDropped', { paths })
     },
     // Browser files have no local path to convert; they attach as they are.
     saveConvertedImage: async () => {

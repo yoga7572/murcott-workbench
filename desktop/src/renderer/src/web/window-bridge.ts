@@ -2,6 +2,8 @@
 export type MurcottWindowBridge = {
   /** The person's languages as set in macOS, best liked first. */
   languages?: readonly string[]
+  /** Where a file dragged in is on this computer; empty for one that is on no disk. */
+  pathOf?: (file: File) => string
   openExternal: (url: string) => Promise<{ ok: true } | { ok: false; reason: string }>
   /** The window is shown and has the keyboard. */
   inFront: () => Promise<boolean>

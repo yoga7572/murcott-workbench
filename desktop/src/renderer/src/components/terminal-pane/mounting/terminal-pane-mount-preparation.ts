@@ -32,7 +32,7 @@ import { terminalLinkClickBehaviorFor } from '../links/gestures/terminal-link-cl
 import { createTerminalPanePtyDeps } from './terminal-pane-pty-deps'
 import type { DeferredSplitPaneHandoffHandle } from '../layout/split/deferred-split-pane-handoff'
 import { prepareTerminalPaneScrollback } from './terminal-pane-mount-scrollback'
-import { resolvePaneLinkCwd } from '../links/pane-link-cwd'
+import { refreshPaneLinkCwd, resolvePaneLinkCwd } from '../links/pane-link-cwd'
 import { resolveQueuedInitialCwd } from './queued-initial-cwd'
 import { resolveTerminalHomePathFromEnv } from './terminal-home-path'
 import { extractUncHost } from '../host-files/unc-host'
@@ -159,6 +159,12 @@ export function prepareTerminalPaneMount(
     worktreePath,
     startupCwd,
     getPaneLinkCwd,
+    refreshPaneLinkCwd: (paneId) =>
+      refreshPaneLinkCwd(deps.paneCwdRef.current, paneId, {
+        environmentId: linkDeps.getRuntimeEnvironmentIdForPane?.(paneId) ?? null,
+        terminal: linkDeps.getRuntimeTerminalHandleForPane?.(paneId) ?? null,
+        worktreeId: deps.worktreeId
+      }),
     terminalHomePath,
     wslDistro,
     managerRef: deps.managerRef,

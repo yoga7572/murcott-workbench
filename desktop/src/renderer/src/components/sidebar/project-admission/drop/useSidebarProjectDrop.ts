@@ -9,6 +9,8 @@ import {
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { THIS_COMPUTER_HOST_ID } from '@/lib/files/os-open/this-computer-host'
+import { windowBridge } from '@/web/window-bridge'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   getFocusedDropRuntimeId,
@@ -39,6 +41,9 @@ function getWslDropHosts(state: Pick<AppState, 'runtimeEnvironments' | 'settings
 
 /** Routes a drop; a drive mapped to a host's distro share goes to that host, any other as before. */
 export async function routeDroppedPath(path: string): Promise<SidebarProjectDropRoute> {
+  if (windowBridge()) {
+    return { kind: 'this-computer', hostId: THIS_COMPUTER_HOST_ID, path }
+  }
   const sharePath =
     getWslDropHosts(useAppStore.getState()).length > 0
       ? await resolveWslMappedDrivePath(path)
@@ -127,7 +132,8 @@ export function useSidebarProjectDrop(): {
       runtimeEnvironments ? listWslHostWindowsPathAccess(runtimeEnvironments, wslHostsEnabled) : [],
     [runtimeEnvironments, wslHostsEnabled]
   )
-  const remoteRuntimeActive = isSidebarProjectDropRefusedByFocus(focusedRuntimeId, wslDropHosts)
+  const remoteRuntimeActive =
+    !windowBridge() && isSidebarProjectDropRefusedByFocus(focusedRuntimeId, wslDropHosts)
   const [isDragOver, setIsDragOver] = useState(false)
   const [isHandlingDrop, setIsHandlingDrop] = useState(false)
   const handlingDropRef = useRef(false)
@@ -174,6 +180,13 @@ export function useSidebarProjectDrop(): {
           try {
             const route = await routeDroppedPath(pathResolution.path)
             if (!mountedRef.current || refuseSidebarProjectDrop(route)) {
+              return
+            }
+            if (route.kind === 'this-computer') {
+              // The dialog asks the host about the folder, and says so if it is none.
+              openModal('add-repo', {
+                droppedHostPath: { hostId: route.hostId, path: route.path }
+              })
               return
             }
             const stat = await window.api.fs.stat({
@@ -269,7 +282,7 @@ export function useSidebarProjectDrop(): {
         isDragOver,
         isHandlingDrop,
         remoteRuntimeActive,
-        wslDropsOnly: focusedRuntimeId !== null && !remoteRuntimeActive
+        wslDropsOnly: !windowBridge() && focusedRuntimeId !== null && !remoteRuntimeActive
       },
       t
     )

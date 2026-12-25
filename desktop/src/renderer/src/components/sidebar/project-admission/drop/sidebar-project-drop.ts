@@ -44,6 +44,8 @@ export type SidebarProjectDropRoute =
   | { kind: 'wsl-host'; hostId: ExecutionHostId; linuxPath: string }
   /** D7: a Windows drive folder stays on this computer, never on the focused WSL host. */
   | { kind: 'windows-drive-on-wsl-host'; distro: string; path: string }
+  /** In the Murcott window: its host is asked like a server, but the folder is on the host's disk. */
+  | { kind: 'this-computer'; hostId: ExecutionHostId; path: string }
   | { kind: 'runtime-focused' }
 
 export function routeSidebarProjectDrop(args: {

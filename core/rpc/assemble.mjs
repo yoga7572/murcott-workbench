@@ -53,6 +53,11 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   if (!demo) {
     const { registerRepoRpc } = await import('../repo/rpc.mjs')
     projects = registerRepoRpc(host, { db: file('repo.sqlite'), events, workspaces: settings.workspaces, launchDefaults: settings.launchDefaults, folderOf: id => bots?.homes.pathOf(id) ?? null,
+      localWindow: true, dropsDir: stateDir ? file('dropped') : null,
+      folderWorkspaces: () => [...(bots?.list() ?? []), ...(rooms?.list() ?? [])].flatMap(row => {
+        const key = row.folderWorkspaceId, root = key && bots?.homes.pathOf(key)
+        return root ? [{ id: HOME + key, root }] : []
+      }),
       // The terminals come further down; without a backend nothing runs that would have to end.
       vacate: async of => tabs ? tabs.vacate(of) : { release() {}, forget() {} },
       programs: async id => tabs ? tabs.programs({ worktree: id }) : { names: [], complete: true } })
@@ -102,7 +107,11 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     closing.push(() => tabs.close())
     const book = tabs
     // A new workspace opens its first terminals itself: the agent or a shell, and the setup script.
-    projects?.useTerminals((params, extra) => book.createTerminal(params, extra))
+    const { terminalForeground, TERMINAL_PATH_CAPABILITIES } = await import('../repo/terminal-path.mjs')
+    // Only the real local terminal gives this window OS-user authority. Do not promote an echo or unavailable backend.
+    const localWindow = !demo && env.MURCOTT_TERMINALS !== 'echo'
+    projects?.useTerminals((params, extra) => book.createTerminal(params, extra), terminalForeground(book, terminals), localWindow)
+    if (projects && localWindow) fileCapabilities.push(...TERMINAL_PATH_CAPABILITIES)
   } else if (!demo) {
     const { registerNoTerminals } = await import('../pane/unbuilt.mjs')
     registerNoTerminals((name, answer) => host.method(name, answer), unavailable?.message)

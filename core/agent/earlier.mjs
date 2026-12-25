@@ -1,0 +1,274 @@
+// Adapted from Alma (MIT). Copyright (c) 2025-2026 yetone. License: core/agent/LICENSE-alma
+import { constants as C } from 'node:fs'
+import * as fs from 'node:fs/promises'
+import { RpcError } from '../rpc/host.mjs'
+import { homedir } from 'node:os'
+import { isAbsolute, join, normalize } from 'node:path'
+
+export const sessionId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const sliceBytes = 64 * 1024, openingBytes = 16 * 1024 * 1024
+const encoded = path => path.replace(/[^a-zA-Z0-9]/g, '-')
+const oneLine = s => {
+  const t = s.replace(/\s+/g, ' ').trim()
+  return t.length > 120 ? t.slice(0, 119).replace(/[\uD800-\uDBFF]$/, '') + '…' : t
+}
+// What the CLI itself writes in the person's place begins with one of these.
+const OWN = /^<(?:local-command-|command-|bash-|system-reminder|task-notification)/
+const COMMAND = /<command-name>\s*([^<]+?)\s*<\/command-name>/, ARGS = /<command-args>([\s\S]*?)<\/command-args>/
+// { text, bare }: bare is a command and nothing with it, which says little of what it was about.
+function askOf(o) {
+  if (o.type !== 'user' || o.isMeta || o.isSidechain) return null
+  const parts = o.message?.content
+  if (Array.isArray(parts) && parts.some(p => p?.type === 'tool_result')) return null
+  const raw = typeof parts === 'string' ? parts : Array.isArray(parts)
+    ? parts.filter(p => p?.type === 'text' && typeof p.text === 'string').map(p => p.text).join(' ') : ''
+  const text = raw.replace(/\[Image #\d+\]/g, '').trim(), command = OWN.test(text) && COMMAND.exec(text)
+  if (command) {
+    const args = ARGS.exec(text)?.[1].trim() ?? ''
+    return { text: oneLine(command[1] + ' ' + args), bare: !args }
+  }
+  const shown = OWN.test(text) ? '' : oneLine(text.replace(/<\/?pasted_content\b[^>]*>/g, ' '))
+  return shown ? { text: shown, bare: false } : null
+}
+// What is wanted of a row; the rest of it, pictures and answers of tools, is not kept in memory.
+function row(line) {
+  const o = JSON.parse(line), m = o?.message
+  if (!o || typeof o !== 'object') return null
+  const { type, cwd, entrypoint, isSidechain, isMeta, sessionId, timestamp, gitBranch, uuid, customTitle, aiTitle, summary } = o
+  let content
+  if (type === 'user' && typeof m?.content === 'string') content = m.content.slice(0, 4000)
+  else if (type === 'user' && Array.isArray(m?.content)) content = m.content.filter(p => p?.type === 'text' || p?.type === 'tool_result')
+    .map(p => ({ type: p.type, text: typeof p.text === 'string' ? p.text.slice(0, 4000) : undefined }))
+  return { type, cwd, entrypoint, isSidechain, isMeta, sessionId, timestamp, gitBranch, uuid, customTitle, aiTitle, summary,
+    message: m && { id: m.id, model: m.model, usage: m.usage, content } }
+}
+const iso = s => typeof s === 'string' && Number.isFinite(Date.parse(s)) ? new Date(s).toISOString() : null
+const same = (a, b) => a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs
+
+async function readAt(fd, pos, len) {
+  const buf = Buffer.alloc(len)
+  let n = 0
+  while (n < len) {
+    const { bytesRead } = await fd.read(buf, n, len - n, pos + n)
+    if (!bytesRead) break
+    n += bytesRead
+  }
+  return buf.subarray(0, n).toString('utf8')
+}
+
+function parsed(lines) {
+  const rows = []
+  let broken = false
+  for (const line of lines) {
+    if (!line.trim()) continue
+    try { const o = row(line); if (o) rows.push(o) } catch { broken = true }
+  }
+  return { rows, broken }
+}
+
+// Never interpret the text of a prompt as transcript metadata.
+function metadata(rows, id, full, exact) {
+  const cwds = new Set(), messages = [], counts = new Map(), seen = new Set()
+  let custom = '', given = '', summary = '', first = null, bare = null, created = null, updated = null, model = null, branch = null, count = 0
+  let exactUsage = full, terminalOrigin = false
+  function countOnce(key) { if (!key || !seen.has(key)) count++; if (key) seen.add(key) }
+  for (const o of rows) {
+    if (!o || typeof o !== 'object') continue
+    if (o.isSidechain || /^sdk(?:-|$)/i.test(o.entrypoint ?? '') ||
+        (o.sessionId != null && String(o.sessionId).toLowerCase() !== id.toLowerCase())) return null
+    if (o.entrypoint === 'cli') terminalOrigin = true
+    if (typeof o.cwd === 'string') cwds.add(o.cwd)
+    if (o.type === 'custom-title' && typeof o.customTitle === 'string') custom = oneLine(o.customTitle)
+    // The name the CLI finds for it, said again and again as it goes on.
+    if (o.type === 'ai-title' && typeof o.aiTitle === 'string') given = oneLine(o.aiTitle)
+    if (o.type === 'summary' && typeof o.summary === 'string' && !summary) summary = oneLine(o.summary)
+    const stamp = iso(o.timestamp)
+    if (stamp) { created ??= stamp; updated = stamp }
+    if (typeof o.gitBranch === 'string' && o.gitBranch) branch = o.gitBranch
+    const ask = askOf(o)
+    if (ask) {
+      if (ask.bare) bare ??= ask.text; else first ??= ask.text
+      if (messages.length < 4) messages.push({ role: 'user', text: ask.text, timestamp: stamp })
+      countOnce(o.uuid && 'user:' + o.uuid)
+    }
+    if (o.type === 'assistant' && !o.isMeta) {
+      countOnce(o.message?.id && 'assistant:' + o.message.id)
+      if (typeof o.message?.model === 'string') model = o.message.model
+      const u = o.message?.usage, mid = o.message?.id
+      if (!u || !mid) { exactUsage = false; continue }
+      const vector = ['input_tokens','output_tokens','cache_creation_input_tokens','cache_read_input_tokens'].map(k => u[k])
+      if (vector.some(n => !Number.isSafeInteger(n) || n < 0)) { exactUsage = false; continue }
+      if (counts.has(mid) && counts.get(mid).some((n,i) => n !== vector[i])) exactUsage = false
+      counts.set(mid, vector)
+    }
+  }
+  first ??= bare
+  if (!first || !cwds.size || (!full && !terminalOrigin)) return null
+  const total = [...counts.values()].flat().reduce((a,b) => a+b, 0)
+  return { cwds: [...cwds], title: custom || given || summary || first, titleKind: custom || given || summary ? 'named' : 'fallback',
+    createdAt: exact ? created : null, updatedAt: exact ? updated : null, model, branch, previewMessages: messages,
+    // Zero means not calculated, not zero usage. Never put a sampled lower bound in either counter.
+    // The page can offer Resume from the observed human question even without a message count.
+    messageCount: exact ? count : 0, totalTokens: exact && exactUsage && Number.isSafeInteger(total) ? total : 0 }
+}
+
+export function openEarlier({ places, held = () => new Set(), env = process.env, io = fs }) {
+  const config = env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), '.claude')
+  const cache = new Map(), openings = new Map(), flights = new Map()
+  let closed = false
+  const stop = () => { if (closed) throw Error('Agent Session History scan was cancelled') }
+  const real = path => typeof path === 'string' && isAbsolute(path) ? io.realpath(path).catch(() => null) : null
+  // The rows up to the first question, however large the pictures in it. The CLI only adds to the end of
+  // the file, so this part is read once.
+  async function opening(fd, st, file) {
+    const known = openings.get(file)
+    if (known && known.ino === st.ino && known.dev === st.dev && known.end <= st.size) return known
+    const most = Math.min(st.size, openingBytes)
+    for (let size = Math.min(most, 2 * sliceBytes); ; size = Math.min(most, size * 4)) {
+      stop()
+      const text = await readAt(fd, 0, size), cut = size < st.size ? text.lastIndexOf('\n') + 1 : text.length
+      const { rows, broken } = parsed(text.slice(0, cut).split('\n'))
+      if (size < most && !rows.some(askOf)) continue
+      const found = { ino: st.ino, dev: st.dev, end: Buffer.byteLength(text.slice(0, cut)), rows, broken,
+        // Said in a row too long to be read whole.
+        excluded: /"entrypoint"\s*:\s*"sdk(?:-|")|"isSidechain"\s*:\s*true/i.test(text.slice(cut)) }
+      // Else the opening itself may still grow.
+      if (!rows.some(askOf) || !text.slice(0, cut).endsWith('\n')) return found
+      if (openings.size >= 5000) openings.delete(openings.keys().next().value)
+      openings.set(file, found)
+      return found
+    }
+  }
+  async function transcript(dir, file, id) {
+    const before = await io.lstat(file)
+    if (!before.isFile() || await real(dir) !== dir) return null
+    const last = cache.get(file)
+    if (last && same(last.stat, before)) return last.value
+    const fd = await io.open(file, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK)
+    try {
+      const st = await fd.stat()
+      if (!st.isFile() || !same(st, before) || await real(file) !== file) return null
+      stop()
+      const { rows, end, broken, excluded } = await opening(fd, st, file)
+      // Later ones only from the end, where the CLI says the name again.
+      const from = Math.max(end, st.size - sliceBytes), full = from === end
+      const late = parsed(end < st.size ? (await readAt(fd, from, st.size - from)).split('\n').slice(full ? 0 : 1) : [])
+      const data = excluded ? null : metadata([...rows, ...late.rows], id, full, full && !broken && !late.broken)
+      if (!same(st, await fd.stat()) || !same(st, await io.lstat(file)) || await real(file) !== file) return null
+      stop()
+      const value = data && { ...data, filePath: file, sessionId: id, modifiedAt: st.mtime.toISOString() }
+      if (cache.size >= 5000) cache.delete(cache.keys().next().value)
+      cache.set(file, { stat: st, value })
+      return value
+    } finally { await fd.close() }
+  }
+  async function discover(scopes) {
+    stop()
+    const here = places(), found = [], issues = []
+    if (!here.length) return { found, issues }
+    const issue = (path, err) => issues.push({ agent: 'claude', executionHostId: 'local', kind: 'scope', path,
+      message: 'Could not read session directory: ' + (err.code || 'unavailable') })
+    const scoped = scopes && await Promise.all(scopes.map(async s => [s, await real(s)]))
+    const byDir = new Map()
+    for (const place of here) {
+      stop()
+      const root = await real(place.root)
+      if (scoped && !scoped.some(([s, r]) => s === place.root || (r && r === root))) continue
+      if (!root || !(await io.stat(root).catch(() => null))?.isDirectory()) {
+        issue(place.root, {})
+        continue
+      }
+      const aliases = new Set([root, place.root, ...(scoped ?? []).filter(([, r]) => r === root).map(([s]) => s)])
+      // System aliases can disappear when a project was registered by its canonical spelling.
+      const short = root.replace(/^\/private(?=\/(?:tmp|var|etc)(?:\/|$))/, '')
+      if (short !== root && await real(short) === root) aliases.add(short)
+      for (const alias of aliases) {
+        const name = encoded(normalize(alias))
+        const list = byDir.get(name) ?? []
+        list.push({ ...place, given: place.root, root, aliases: [...aliases] })
+        byDir.set(name, list)
+      }
+    }
+    if (!byDir.size) return { found, issues }
+    const base = await real(config)
+    if (!base) { issue(config, {}); return { found, issues } }
+    for (const [name, allowed] of byDir) {
+      stop()
+      const dir = join(base, 'projects', name)
+      let entries
+      try {
+        if (await io.realpath(dir) !== dir) throw Error('linked directory')
+        entries = await io.readdir(dir, { withFileTypes: true })
+      } catch (err) { if (err.code !== 'ENOENT') issue(dir, err); continue }
+      for (let i = 0; i < entries.length; i += 12) {
+        stop()
+        await Promise.all(entries.slice(i, i + 12).map(async entry => {
+          if (!entry.isFile() || !entry.name.endsWith('.jsonl')) return
+          const id = entry.name.slice(0, -6)
+          if (!sessionId.test(id)) return
+          const d = await transcript(dir, join(dir, entry.name), id).catch(() => null)
+          if (!d) return
+          const { cwds, ...data } = d
+          const paths = await Promise.all(cwds.map(real))
+          // The folder it was begun in: the CLI goes into others as it works, and says so in later rows.
+          for (const owner of allowed.filter(p => paths[0] === p.root)) found.push({ owner, row: { ...data, id: 'claude:' + id, executionHostId: 'local', executionHostPlatform: process.platform,
+            agent: 'claude', cwd: owner.root, cwdAliases: [...new Set([...owner.aliases, ...cwds.filter((_, i) => paths[i] === owner.root)])], codexHome: null,
+            queuedMessageCount: 0, subagentTranscriptCount: 0, subagent: null, resumeCommand: 'claude --resume ' + id } })
+        }))
+      }
+    }
+    stop()
+    return { found, issues }
+  }
+  async function scan(scopes) {
+    stop()
+    const key = JSON.stringify(scopes), active = flights.get(key)
+    if (active) return active
+    const task = discover(scopes).finally(() => flights.delete(key))
+    flights.set(key, task)
+    return task
+  }
+  async function listed(args = {}) {
+    const unscoped = args.scopePaths == null || (Array.isArray(args.scopePaths) && !args.scopePaths.length && args.scopeOnly !== true)
+    const scopes = unscoped ? null : Array.isArray(args.scopePaths)
+      ? [...new Set(args.scopePaths.filter(p => typeof p === 'string' && isAbsolute(p)).slice(0, 64))].sort() : []
+    const { found, issues } = await scan(scopes)
+    stop()
+    const current = places(), skip = held(), rows = new Map()
+    for (const { owner, row } of found) {
+      if (!current.some(p => p.id === owner.id && p.root === owner.given) || skip.has(row.sessionId.toLowerCase())) continue
+      const old = rows.get(row.id)
+      if (!old || old.modifiedAt < row.modifiedAt) rows.set(row.id, row)
+    }
+    let sessions = [...rows.values()].sort((a,b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.id.localeCompare(b.id))
+    if (!args.unlimited && Number.isSafeInteger(args.limit) && args.limit >= 0) sessions = sessions.slice(0,args.limit)
+    // The paired client supplies its own routing label, not a filesystem location or authority.
+    const label = args.executionHostId
+    if (typeof label === 'string' && label.length <= 512 && label.length && !/[\p{Cc}]/u.test(label)) {
+      sessions = sessions.map(r => ({ ...r, executionHostId: label }))
+      return { sessions, issues: issues.map(r => ({ ...r, executionHostId: label })), scannedAt: new Date().toISOString() }
+    }
+    return { sessions, issues, scannedAt: new Date().toISOString() }
+  }
+  const place = id => !closed && places().find(p => p.id === id)
+  async function match(key, id) {
+    const p = place(key)
+    if (!p) return null
+    const { found } = await scan([p.root])
+    if (place(key)?.root !== p.root) return null
+    return found.find(f => f.owner.id === key && f.row.sessionId.toLowerCase() === id)?.row ?? null
+  }
+  return { list: listed, config, place, match,
+    // Only where the person has set it: told its own usual folder this way, the CLI looks elsewhere for
+    // its sign-in and its settings, and takes the person for a new one.
+    env: env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: config } : {},
+    async prepare(p = {}) {
+      if (!p.fork && !p.sourceChat && p.agent === 'claude' && typeof p.sessionId === 'string' && sessionId.test(p.sessionId)) {
+        const { found } = await scan(null)
+        if (found.some(f => place(f.owner.id)?.root === f.owner.given && f.row.sessionId === p.sessionId && f.row.filePath === p.filePath))
+          return { useRealCodexHome: false }
+      }
+      throw new RpcError('agent_session_resume_not_authorized', 'This conversation is not available for terminal resume.')
+    },
+    close() { closed = true; cache.clear(); openings.clear() } }
+}

@@ -200,7 +200,7 @@ test('with a state folder the host keeps bots and rooms: made, listed, housed, a
     const page = started.host.connection({ sendText: text => got.push(JSON.parse(text)), sendBinary() {}, close() {} })
     await page.onText(JSON.stringify({ id: 's', method: 'status.get' }))
     assert.deepEqual(got.find(r => r.id === 's').result.capabilities, [
-      ...SETTINGS_CAPABILITIES,
+      'aiVault.v1', ...SETTINGS_CAPABILITIES,
       // Without these the page sends no save and no new file.
       'files.mutation-ownership.v1', 'files.write.disk-precondition.v1', 'files.write.identical-noop.v1',
       // Without these it hides checking out a commit, and who wrote a line.

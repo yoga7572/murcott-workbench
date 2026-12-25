@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { KeyboardEvent, ReactNode, Ref } from 'react'
 import { LoaderCircle, RefreshCw, Search, X } from 'lucide-react'
@@ -92,7 +93,7 @@ export function AiVaultPanelHeader({
             </span>
           </div>
           <div className="truncate text-[11px] text-muted-foreground">
-            {searching || hasScanResult
+            {isBuilt('sessions.search') && (searching || hasScanResult)
               ? t('sessionSearch.panel.indexedHistory', 'Indexed history')
               : t(
                   'auto.components.right.sidebar.AiVaultPanel.resumePastSessions',

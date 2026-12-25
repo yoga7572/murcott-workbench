@@ -28,8 +28,11 @@ const ASK_ANOTHER_WAY = ['session.tabs.terminalShellChoices', 'terminal.agentId'
 export const REFUSED_TERMINAL_METHODS = [...Object.keys(REFUSED), ...ASK_ANOTHER_WAY]
 export const cannot = what => new RpcError('not_built', 'Murcott cannot do this yet: ' + what)
 
-export function registerUnbuiltTerminal(method) {
-  for (const [name, what] of Object.entries(REFUSED)) method(name, () => { throw cannot(what) })
+export function registerUnbuiltTerminal(method, ensure = null) {
+  for (const [name, what] of Object.entries(REFUSED)) {
+    if (name === 'terminal.ensureAgentSession' && ensure) method(name, ensure)
+    else method(name, () => { throw cannot(what) })
+  }
   for (const name of ASK_ANOTHER_WAY) method(name, () => { throw new RpcError('method_not_found', 'Unknown method') })
 }
 

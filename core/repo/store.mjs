@@ -40,6 +40,8 @@ export function openRepoStore(source) {
     repoId, path, JSON.stringify(value))
   return {
     repos, repo, meta, putMeta, transaction,
+    // Only workspaces created by this host, never a path mentioned in a request or display note.
+    managedPlaces: () => all("SELECT repoId, path FROM worktrees WHERE json_extract(meta, '$.managed')=1"),
     close() { if (own) db.close() },
     /** Adds the folder, or answers with the row that already has that path. */
     addRepo: row => transaction(() => {

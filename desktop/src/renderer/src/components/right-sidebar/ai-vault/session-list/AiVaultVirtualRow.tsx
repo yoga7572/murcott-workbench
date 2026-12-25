@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { memo } from 'react'
 import { shallow } from '@/store/shallow'
@@ -268,7 +269,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
             }
           }}
           onContinueInNewSession={
-            searchResumeAllowed && continuationWorktreeId
+            isBuilt('agent.handOff') && searchResumeAllowed && continuationWorktreeId
               ? () => onContinueInNewSession(row.session, continuationWorktreeId)
               : undefined
           }

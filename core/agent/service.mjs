@@ -44,6 +44,7 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
   const told = new Map(), started = new Map() // by seat: what its CLI said of itself, and what it was started with
   const shown = new Map(), launches = new Set(), watches = new Map()
   const resets = new Set() // seats at a usage limit that ends at a known time
+  let verifyEarlier = null
   let moreOf = () => null, comingUp = () => false
   let changed = () => {}, cancel = null, closed = false, said = null, trouble = null
 
@@ -145,29 +146,47 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
 
   return {
     seats: driver,
+    verifyEarlier(check) { verifyEarlier = check },
+    // The provider id observed by a live seat, or its pending resume before the first hook.
+    heldSessions() {
+      const ids = new Map()
+      for (const id of shown.keys()) {
+        const seat = store.seat(id)
+        if (seat && seat.state !== 'ended') {
+          const sid = seat.sessionId || past.pending(id)
+          if (sid) ids.set(sid.toLowerCase(), id)
+        }
+      }
+      return ids
+    },
     installed: async () => Object.keys(await installed),
     refresh: async () => Object.keys(await (installed = search())),
     // `create` starts the terminal with what it is given. The seat exists before anybody hears of the tab.
     // `after`: the seat this one takes over from; the CLI goes on with the conversation of that one.
     // `launch`, `permissionMode`: what the person picked, as options.mjs reads it.
     // `args`, `env`: more arguments and variables from the settings, already checked there (core/settings).
-    async launch({ id, agent, prompt, after: before = null, launch, permissionMode, args: more = [], env: own = {} }, create) {
+    async launch({ id, agent, prompt, worktree, cwd, after: before = null, earlier = null, launch, permissionMode, args: more = [], env: own = {} }, create) {
       const how = (await installed)[agent]
       if (!how && trouble) throw new RpcError('agent_lookup_failed', trouble + ' The ' + agent + ' CLI was not started.')
       if (!how) throw new RpcError('agent_not_installed', `Agent ${agent} is not installed on this host.`)
       const text = prompt?.trim(), { args, settings } = launchOptions(agent, { launch, permissionMode })
-      const resume = before ? past.of(before) : null
-      past.launched(id, resume)
-      started.set(id, launch)
-      // One that goes on with a conversation does not say its model at first.
-      if (resume) told.set(id, { last: 0, runs: runsSince((after, n) => store.eventsAfter(before, after, n)).runs })
-      const made = create({
-        // After "--" a prompt that begins with a dash is still a prompt.
-        argv: command(agent, how, { resume: resume?.id, args: ['--settings', settingsFor(settings, resume), ...args, ...more, ...(text ? ['--', text] : [])] }),
-        env: { ...own, ...hooks.env, MURCOTT_SEAT: id, ...(resume ? { MURCOTT_BEGAN: join(began, id) } : {}) }, labels: { murcott_dispatch: id }
-      }).then(made => { sit(id, made.handle); if (resume) watch(id); return made })
-      launches.add(made)
-      try { return await made } finally { launches.delete(made) }
+      const resume = before ? past.of(before) : earlier
+      if (resume?.config && !verifyEarlier) throw new RpcError('agent_session_ownership_unknown', 'Cannot verify ownership of this conversation.')
+      const reservation = resume?.config ? await verifyEarlier(worktree, cwd, resume) : null
+      try {
+        reservation?.check()
+        past.launched(id, resume)
+        started.set(id, launch)
+        // One that goes on with a conversation does not say its model at first.
+        if (resume && before) told.set(id, { last: 0, runs: runsSince((after, n) => store.eventsAfter(before, after, n)).runs })
+        const made = create({
+          // After "--" a prompt that begins with a dash is still a prompt.
+          argv: command(agent, how, { resume: resume?.id, args: ['--settings', settingsFor(settings, resume), ...args, ...more, ...(text ? ['--', text] : [])] }),
+          env: { ...own, ...reservation?.env, ...hooks.env, MURCOTT_SEAT: id, ...(resume ? { MURCOTT_BEGAN: join(began, id) } : {}) }, labels: { murcott_dispatch: id }
+        }).then(made => { sit(id, made.handle); if (resume) watch(id); return made })
+        launches.add(made)
+        try { return await made } finally { launches.delete(made) }
+      } finally { reservation?.release() }
     },
     // Once, when the tabs are known: `open` is [{ id, handle }], and `changed(id)` is called whenever
     // the tab of that seat looks different.

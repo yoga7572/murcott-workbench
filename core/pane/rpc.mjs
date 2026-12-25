@@ -30,7 +30,7 @@ const GROUND = '\x1b[?2026l\x1b[<99u\x1b[=0u\x1b7\x1b[?1049l\x1b[?9l\x1b[?1000l\
 // Each registered host owns its connection registry; streamId is never
 // used across connections. Unary calls use the public handle + viewer id.
 // `processes`: every process of this Mac, or null (core/terminal/running.mjs).
-export function registerPaneRpc(host, { tabs, terminals, processes }) {
+export function registerPaneRpc(host, { tabs, terminals, processes, ensure = null }) {
   const connections = new Set(), authorityGeneration = 'murcott:' + randomUUID()
   let observations = 0
   const method = (name, fn) => host.method(name, (p = {}, ctx) => fn(p, ctx))
@@ -156,7 +156,7 @@ export function registerPaneRpc(host, { tabs, terminals, processes }) {
     await terminals.print(r.handle, GROUND)
     return { reset: { handle: p.terminal, reset: true } }
   })
-  registerUnbuiltTerminal(method)
+  registerUnbuiltTerminal(method, ensure)
   async function type(r, terminal, bytes, client, viewport) {
     const c = [...connections].find(c => c.has(terminal, client))
     if (c) return c.write(terminal, bytes, client)

@@ -1,3 +1,4 @@
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import {
   Copy,
   FileJson,
@@ -177,7 +178,7 @@ export function SessionActionMenuItems({
           {t('auto.components.right.sidebar.AiVaultSessionRow.copyLogPath', 'Copy Log Path')}
         </Item>
       ) : null}
-      {onDelete ? (
+      {onDelete && isBuilt('sessions.delete') ? (
         <>
           <Separator />
           <MenuItemBlockedReason

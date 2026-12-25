@@ -141,6 +141,9 @@ async function walkApp(first) {
   const info = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path.join(packed, 'Contents/Info.plist')], { encoding: 'utf8' }))
   const reasons = Object.keys(info).filter(key => key.endsWith('UsageDescription')).sort()
   check('i. it gives reasons for the three folders only', reasons.join() === ['Desktop', 'Documents', 'Downloads'].map(name => `NS${name}FolderUsageDescription`).join(), reasons.join())
+  const said = language => { const file = path.join(packed, `Contents/Resources/${language}.lproj/InfoPlist.strings`)
+    return existsSync(file) && JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', file], { encoding: 'utf8' })) }
+  check('i. and gives them in Chinese, to those who read it', info.CFBundleDevelopmentRegion === 'en' && ['zh-Hant', 'zh_TW', 'zh-Hans', 'zh_CN'].every(language => reasons.every(key => /終端|终端/.test(said(language)[key]))), said('zh-Hant')[reasons[0]])
   check('i. the page is refused the microphone', await at.page.evaluate(() => navigator.mediaDevices.getUserMedia({ audio: true }).then(() => 'given', error => error.name)) === 'NotAllowedError')
   const { commit } = JSON.parse(readFileSync(path.join(packed, 'Contents/Resources/app/package.json'), 'utf8')), rows = readFileSync(path.join(state, 'desk.log'), 'utf8').split('\n')
   check('i. the first line of the log names the commit', /^[0-9a-f]{40}\+?$/.test(commit) && JSON.parse(rows[0]).commit === commit, commit)

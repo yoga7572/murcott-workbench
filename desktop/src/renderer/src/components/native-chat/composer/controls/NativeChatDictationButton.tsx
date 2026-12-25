@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 
 /** The composer's mic: a tap toggles dictation, or in hold mode it records while pressed. */
 export function NativeChatDictationButton({
@@ -22,13 +23,16 @@ export function NativeChatDictationButton({
   onHoldEnd: () => void
   /** Compact 24px button for inline fields such as Needs-you "Other…" rows. */
   compact?: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const label = isDictating
     ? t('components.native-chat.composer.stopDictation', 'Stop dictation')
     : t('components.native-chat.composer.startDictation', 'Start dictation')
   const shortcut = useOptionalShortcutLabel('voice.dictation')
   const holds = isHoldMode && !disabled
+  if (!isBuilt('chat.dictation')) {
+    return null
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>

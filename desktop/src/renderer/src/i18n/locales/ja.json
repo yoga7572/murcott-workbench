@@ -32895,7 +32895,7 @@
       "new": "新規ボットまたはグループ",
       "expandAll": "すべてのボットを展開",
       "collapseAll": "すべてのボットを折りたたむ",
-      "emptyCardDetail": "タスクの割り当てや作業の予約ができます。",
+      "emptyCardDetail": "仕事を任せられます。",
       "skipHint": "このコンピュータでボットをオフにする"
     },
     "errors": {

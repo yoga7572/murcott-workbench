@@ -60,9 +60,39 @@ test('AC-1.9.3: the backend is in a bundle called Murcott, signed, with its reas
   const info = JSON.parse(spawnSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', join(app, 'Contents/Info.plist')], { encoding: 'utf8' }).stdout)
   assert.deepEqual([info.CFBundleDisplayName, info.CFBundleName, info.CFBundleIdentifier, info.LSUIElement], ['Murcott', 'Murcott', 'app.murcott.terminals', true])
   for (const folder of ['Desktop', 'Documents', 'Downloads']) assert.match(info[`NS${folder}FolderUsageDescription`], new RegExp(folder + ' folder'))
+  // What a CLI in a terminal may want: without a reason macOS ends it. As in the backend's own releases.
+  assert.deepEqual(Object.keys(info).filter(key => key.endsWith('UsageDescription')).map(key => key.slice(2, -16)).sort(), ['AppleEvents', 'BluetoothAlways',
+    'Calendars', 'CalendarsFullAccess', 'Camera', 'Contacts', 'DesktopFolder', 'DocumentsFolder', 'DownloadsFolder', 'LocalNetwork', 'Microphone',
+    'NetworkVolumes', 'PhotoLibrary', 'Reminders', 'RemindersFullAccess', 'RemovableVolumes', 'SystemAdministration'])
   assert.equal(spawnSync('/usr/bin/codesign', ['--verify', '--strict', app]).status, 0)
   assert.match(spawnSync('/usr/bin/codesign', ['-dv', app], { encoding: 'utf8' }).stderr, /Identifier=app\.murcott\.terminals[^]*Signature=adhoc/)
   assert.equal(spawnSync(join(home, 'bin', PROGRAM)).status, 0)
+})
+
+test('AC-1.9.3: the reasons are in both kinds of Chinese too, and count when the bundle is compared', async t => {
+  const root = place(t), home = join(root, 'home'), from = programs(root), app = join(home, 'bin', BUNDLE)
+  copyFileSync('/usr/bin/true', from['herdr-core'])
+  await installPrograms({ from, home })
+  const read = file => JSON.parse(spawnSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', join(app, 'Contents', file)], { encoding: 'utf8' }).stdout)
+  const strings = language => `Resources/${language}.lproj/InfoPlist.strings`, info = read('Info.plist'), reasons = Object.keys(info).filter(key => key.endsWith('UsageDescription')).sort()
+  assert.equal(info.CFBundleDevelopmentRegion, 'en', 'else every other language is told in Chinese')
+  for (const [language, starts] of [['zh-Hant', '你在 Murcott 終端裡跑的程式要'], ['zh-Hans', '你在 Murcott 终端里运行的程序要']]) {
+    const words = read(strings(language))
+    assert.deepEqual(Object.keys(words).sort(), reasons, language)
+    for (const key of reasons) assert.ok(words[key].startsWith(starts) && words[key].endsWith('。'), key)
+  }
+  // The same words: neither written nor signed again.
+  const files = ['Info.plist', strings('zh-Hant'), strings('zh-Hans'), '_CodeSignature/CodeResources', 'MacOS/herdr-core'].map(file => join(app, 'Contents', file))
+  const states = () => files.map(file => { const { ino, mtimeMs, ctimeMs } = statSync(file); return [ino, mtimeMs, ctimeMs] })
+  const before = states()
+  assert.equal((await installPrograms({ from, home, inUse: () => assert.fail('nothing to ask') }))['herdr-core'], 'same')
+  assert.deepEqual(states(), before)
+  // Other words, though signed as they should be, are replaced.
+  const older = join(app, 'Contents', strings('zh-Hant')), wanted = readFileSync(older, 'utf8')
+  writeFileSync(older, wanted.replace('麥克風', '話筒'))
+  assert.equal(spawnSync('/usr/bin/codesign', ['--force', '--sign', '-', app]).status, 0)
+  assert.equal((await installPrograms({ from, home }))['herdr-core'], 'replaced')
+  assert.equal(readFileSync(older, 'utf8'), wanted)
 })
 
 test('a damaged bundle is made again with the signature it had; one from before the bundle goes when nothing runs from it', async t => {

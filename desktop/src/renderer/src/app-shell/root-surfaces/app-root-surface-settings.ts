@@ -1,9 +1,10 @@
+import { isBuilt } from '../../../../shared/murcott/unbuilt-entries'
 import type { AppState } from '../../store/types'
 
 type AppRootSurfaceSettingsState = Pick<AppState, 'settings'>
 
 export function selectAppRootSurfaceVoiceEnabled(state: AppRootSurfaceSettingsState): boolean {
-  return state.settings?.voice?.enabled === true
+  return isBuilt('chat.dictation') && state.settings?.voice?.enabled === true
 }
 
 export function selectAppRootSurfacePetEnabled(state: AppRootSurfaceSettingsState): boolean {

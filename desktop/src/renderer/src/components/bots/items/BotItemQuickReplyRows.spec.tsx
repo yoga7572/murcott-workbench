@@ -12,6 +12,9 @@ import { captureInsertionTarget, insertText } from '../../dictation/dictation-in
 import { DICTATION_CONTROL_EVENT } from '../../dictation/dictation-control-events'
 import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 
+// As it is once dictation is built.
+vi.mock('../../../../../shared/murcott/unbuilt-entries', () => ({ isBuilt: () => true }))
+
 const initialSettings = useAppStore.getState().settings
 const initialDictationState = useAppStore.getState().dictationState
 

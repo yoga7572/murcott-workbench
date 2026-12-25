@@ -6,7 +6,7 @@ import net from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SESSION, botsOf, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf } from '../shell/window/home.mjs'
+import { SESSION, botsOf, workspacesOf, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf } from '../shell/window/home.mjs'
 import { PROGRAM } from '../shell/window/bundle.mjs'
 import { openTerminals } from '../core/terminal/attach.mjs'
 import { personsOwn } from '../core/terminal/without.mjs'
@@ -168,4 +168,15 @@ test('real Core: started twice it is one, outlives who started it, and stop.sh l
   assert.equal(said.code, 0, said.stderr); assert.match(said.stdout, /1 terminal.*\n.*t1.*sleep 987/); assert.match(said.stdout, /stopped/i)
   assert.throws(() => process.kill(found.pid, 0), { code: 'ESRCH' })
   assert.equal(await findCore({ session: SESSION, env: own }), null)
+})
+
+test('new workspaces are made inside the home, not in the person\'s own folder; what they picked wins', async () => {
+  assert.equal(workspacesOf('/x/home', {}), '/x/home/workspaces')
+  assert.equal(workspacesOf('/x/home', { MURCOTT_WORKSPACES_HOME: '/mine/ws' }), '/mine/ws')
+  const { openSettings } = await import('../core/settings/store.mjs')
+  const settings = openSettings({ path: ':memory:', home: '/home/me', env: { MURCOTT_WORKSPACES_HOME: '/x/home/workspaces' } })
+  assert.equal(settings.workspaces().workspaceDir, '/x/home/workspaces')
+  settings.update({ workspaceDir: '~/work' })
+  assert.equal(settings.workspaces().workspaceDir, '/home/me/work')
+  settings.close?.()
 })

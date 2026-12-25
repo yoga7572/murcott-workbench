@@ -33464,7 +33464,7 @@
       "new": "Nuevo bot o grupo",
       "expandAll": "Expandir todos los bots",
       "collapseAll": "Contraer todos los bots",
-      "emptyCardDetail": "Asigna tareas o programa el trabajo.",
+      "emptyCardDetail": "Asígnale tareas.",
       "skipHint": "Desactivar los bots en este equipo"
     },
     "errors": {

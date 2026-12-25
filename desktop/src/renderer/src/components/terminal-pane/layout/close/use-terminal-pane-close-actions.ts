@@ -10,6 +10,7 @@ import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pa
 import { closeWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-close'
 import { resolveLeafCloseCopyKind } from '../../../terminal/tab-lifecycle/terminal-close-copy-kind'
 import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/terminal-close-ptys'
+import { closeAsksAbout } from '../../../terminal/tab-lifecycle/close-asks-about'
 import { probePtyRunningWork } from '../../../terminal/tab-lifecycle/pty-running-work-probe'
 import { clearPaneTerminalError } from '../../errors/terminal-error-accumulation'
 import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
@@ -200,6 +201,7 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
           decide(() => {
             if (
               probes[0]?.verdict === 'exited' ||
+              (probes[0]?.verdict === 'live' && !closeAsksAbout(tabId, probes[0])) ||
               settings?.skipCloseTerminalWithRunningProcessConfirm
             ) {
               close()

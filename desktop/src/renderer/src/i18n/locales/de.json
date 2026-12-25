@@ -32591,7 +32591,7 @@
       "new": "Neuer Bot oder neue Gruppe",
       "expandAll": "Alle Bots ausklappen",
       "collapseAll": "Alle Bots einklappen",
-      "emptyCardDetail": "Vergib Aufgaben oder plane sie ein.",
+      "emptyCardDetail": "Gib ihm Aufgaben.",
       "skipHint": "Bots auf diesem Computer deaktivieren"
     },
     "errors": {

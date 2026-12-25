@@ -32835,7 +32835,7 @@
       "new": "새 봇 또는 그룹",
       "expandAll": "모든 봇 확장",
       "collapseAll": "모든 봇 축소",
-      "emptyCardDetail": "작업을 맡기거나 예약하세요.",
+      "emptyCardDetail": "작업을 맡기세요.",
       "skipHint": "이 컴퓨터에서 봇 끄기"
     },
     "errors": {

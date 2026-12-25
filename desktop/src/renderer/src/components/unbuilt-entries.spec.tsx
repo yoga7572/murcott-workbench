@@ -25,6 +25,16 @@ import { WorktreeCardLinkedItemsSection } from './sidebar/workspace-card/review/
 import { WorktreeCardDisplayTiles } from './sidebar/workspace-card/template/WorktreeCardDisplayTiles'
 import { createPluginsSettingsShortcutHandler } from '@/lib/app-commands/plugin-settings-shortcut-handler'
 import { buildBotScopeEntries } from './worktree-jump/worktree-jump-palette-bot-scope-entries'
+import { BotItemQuickReplyRows } from './bots/items/BotItemQuickReplyRows'
+import { NativeChatComposerActions } from './native-chat/composer/controls/NativeChatComposerActions'
+import { buildSettingsNavigationMetadata } from './settings/navigation/build-settings-navigation-metadata'
+import {
+  buildSettingsSearchResults,
+  rankSettingsSearchResults
+} from './settings/navigation/settings-search-results'
+import { selectAppRootSurfaceVoiceEnabled } from '@/app-shell/root-surfaces/app-root-surface-settings'
+import { i18n } from '@/i18n/i18n'
+import { getDefaultSettings } from '../../../shared/murcott-profiles/constants'
 import { BotSettingsRoot } from './bots/settings-view/BotSettingsRoot'
 import { getDefaultRightSidebarActivityItems } from './right-sidebar/activity-bar/right-sidebar-default-activity-items'
 import { ProjectSettingsHub } from './settings/repository/project/ProjectSettingsHub'
@@ -607,6 +617,86 @@ it('takes no workspace dropped on another one as its child', () => {
   target.getBoundingClientRect = () => new DOMRect(0, 0, 100, 60)
   expect(getWorktreeLineageDropTargetIdentity({ container, target, pointerY: 30 })).toBeNull()
 })
+
+it('has no microphone beside a message, even when dictation was turned on before', () => {
+  const settings = getDefaultSettings('/home')
+  settings.voice = { ...settings.voice!, enabled: true }
+  const before = useAppStore.getState().settings
+  useAppStore.setState({ settings })
+  onTestFinished(() => useAppStore.setState({ settings: before }))
+  const nothing = (): void => {}
+  const actions = (launchPrompt: boolean): React.JSX.Element => (
+    <TooltipProvider>
+      <NativeChatComposerActions
+        attachDisabled={false}
+        dictationDisabled={false}
+        sendDisabled={false}
+        isWorking={false}
+        isDictating={false}
+        isDictationHoldMode={false}
+        onAttach={nothing}
+        onDictationToggle={nothing}
+        onDictationHoldStart={nothing}
+        onDictationHoldEnd={nothing}
+        onSend={nothing}
+        sessionOptionsSurface={null}
+        sessionOptionsSnapshot={[]}
+        launchPrompt={launchPrompt}
+      />
+    </TooltipProvider>
+  )
+  render(actions(false))
+  expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Start dictation' })).toBeNull()
+  cleanup()
+  render(actions(true))
+  expect(screen.queryByRole('button')).toBeNull()
+  cleanup()
+  render(
+    <TooltipProvider>
+      <BotItemQuickReplyRows
+        quickReplies={[{ label: 'Yes', recommended: false }]}
+        question="Merge it?"
+        onPick={nothing}
+        onOther={nothing}
+        onAnswerInBox={nothing}
+      />
+    </TooltipProvider>
+  )
+  expect(screen.getByRole('textbox')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Start dictation' })).toBeNull()
+  // Nor does its key start anything.
+  expect(selectAppRootSurfaceVoiceEnabled({ settings })).toBe(false)
+})
+
+it.each([
+  ['en', ['voice', 'dictation']],
+  ['zh-Hant', ['語音', '聽寫', 'voice']]
+] as const)(
+  'finds no voice settings in the search of Settings in %s',
+  async (language, queries) => {
+    i18n.addResourceBundle('zh-Hant', 'translation', zhHant)
+    await i18n.changeLanguage(language)
+    onTestFinished(async () => {
+      await i18n.changeLanguage('en')
+      i18n.removeResourceBundle('zh-Hant', 'translation')
+    })
+    const results = buildSettingsSearchResults(
+      buildSettingsNavigationMetadata({
+        isMac: true,
+        isWindows: false,
+        isWebClient: false,
+        repos: []
+      }),
+      () => undefined
+    )
+    expect(results.map((result) => result.section.id)).toContain('chat')
+    for (const query of queries) {
+      const found = rankSettingsSearchResults(query, results)
+      expect(found.filter((result) => ['chat', 'voice'].includes(result.section.id))).toEqual([])
+    }
+  }
+)
 
 it('names the resource button without a count before one is known', () => {
   const name = (sessionCount: number | null): string =>

@@ -3,6 +3,7 @@
 //   <home>/run, core   the terminal backend's own runtime, state and config folders
 //   <home>/bin         murcott-term, and herdr-core in a bundle of its own (install-core.sh, bundle.mjs)
 //   <home>/bots        the folders of bots and rooms, unless MURCOTT_BOTS_HOME names another place
+//   <home>/workspaces  new workspaces, unless MURCOTT_WORKSPACES_HOME or the person's settings name another place
 import { accessSync, constants, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
@@ -36,6 +37,7 @@ export function placesOf(home) {
 }
 
 export const botsOf = (home, env = process.env) => env.MURCOTT_BOTS_HOME || placesOf(home).bots
+export const workspacesOf = (home, env = process.env) => env.MURCOTT_WORKSPACES_HOME || join(home, 'workspaces')
 
 // For the backend's own commands only. The window and what it starts keep the person's environment.
 export function coreEnv(env, home) {

@@ -22,6 +22,7 @@ const UNBUILT = {
   'ai.pullRequest': 'No agent writes pull request text yet.',
   'chat.modelMenu':
     'The host does not know which models a CLI has, so none is offered before a chat starts. A started chat names its model in words.',
+  'chat.dictation': 'See settings.voice (the microphone beside a message, and its keys).',
   'bots.connections': 'Bots are reached in this window only: no Slack, Google or Composio sign-in.',
   'bots.schedule':
     'Nothing runs for a bot by itself: no looking around, no memory upkeep, no automations.',

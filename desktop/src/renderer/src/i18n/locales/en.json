@@ -31362,7 +31362,10 @@
       "folderNotOwned": "Couldn't verify this bot's folder.",
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
       "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
-      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again."
+      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again.",
+      "cliMissing": "{{cli}} is not installed on this computer.",
+      "cliMissingFix": "This bot speaks through it. Install it, run `{{command}}` in a terminal once to sign in, then try again.",
+      "cliMissingAgain": "Try again"
     },
     "slack": {
       "setup": {

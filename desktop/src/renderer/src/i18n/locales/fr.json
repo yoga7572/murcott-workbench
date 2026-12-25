@@ -33231,7 +33231,7 @@
       "new": "Nouveau bot ou groupe",
       "expandAll": "Développer tous les bots",
       "collapseAll": "Réduire tous les bots",
-      "emptyCardDetail": "Confiez des tâches ou planifiez-les.",
+      "emptyCardDetail": "Confiez-lui des tâches.",
       "skipHint": "Désactiver les bots sur cet ordinateur"
     },
     "errors": {

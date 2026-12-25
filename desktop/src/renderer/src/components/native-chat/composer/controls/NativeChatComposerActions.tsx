@@ -28,6 +28,7 @@ import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
 export type NativeChatComposerActionsProps = {
@@ -212,7 +213,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   )
 
   const attach = <NativeChatAttachButton disabled={attachDisabled} onAttach={onAttach} />
-  const dictation = (
+  const dictation = isBuilt('chat.dictation') ? (
     <NativeChatDictationButton
       disabled={dictationDisabled}
       isDictating={isDictating}
@@ -221,7 +222,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onHoldStart={onDictationHoldStart}
       onHoldEnd={onDictationHoldEnd}
     />
-  )
+  ) : null
   if (launchPrompt) {
     return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }
@@ -311,7 +312,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           }
         ]
       : []),
-    { id: 'dictation', priority: 2, content: dictation },
+    ...(dictation ? [{ id: 'dictation', priority: 2, content: dictation }] : []),
     ...(draftNotSaved
       ? [{ id: 'draft', priority: 1, content: <NativeChatComposerDraftNotSavedIcon shown /> }]
       : []),

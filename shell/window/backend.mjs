@@ -2,6 +2,7 @@
 //   node backend.mjs start   finds it, or starts it; prints its socket
 //   node backend.mjs term    prints the path of murcott-term
 //   node backend.mjs bots    prints where new bots and rooms get their folders
+//   node backend.mjs workspaces  prints where new workspaces are made
 //   node backend.mjs list    lists what runs in it; starts and ends nothing
 //   node backend.mjs stop    lists what still runs in it, then ends it all (asks first at a terminal; --yes: does not)
 import { mkdirSync } from 'node:fs'
@@ -11,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { ensureCore, findCore, stopCore } from '../../core/terminal/core-process.mjs'
 import { coreSocket } from '../../core/terminal/herdr.mjs'
 import { asked } from '../../core/terminal/without.mjs'
-import { SESSION, botsOf, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf } from './home.mjs'
+import { SESSION, botsOf, coreEnv, findCoreProgram, findTermProgram, homeOf, placesOf, workspacesOf } from './home.mjs'
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const home = homeOf(), places = placesOf(home), session = SESSION, env = coreEnv(process.env, home)
@@ -62,10 +63,10 @@ async function stop() {
 }
 const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }
 
-const verbs = { start, list, stop, bots: () => console.log(botsOf(home)), term: () => console.log(findTermProgram({ home, repo })) }
+const verbs = { start, list, stop, bots: () => console.log(botsOf(home)), workspaces: () => console.log(workspacesOf(home)), term: () => console.log(findTermProgram({ home, repo })) }
 try {
   const verb = verbs[process.argv[2]]
-  if (!verb) throw Error('usage: backend.mjs start|list|stop|term|bots')
+  if (!verb) throw Error('usage: backend.mjs start|list|stop|term|bots|workspaces')
   await verb()
 } catch (error) {
   console.error('murcott: ' + (error?.message ?? error))

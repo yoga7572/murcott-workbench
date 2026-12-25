@@ -7,7 +7,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { pathOf } from '../../core/agent/cli.mjs'
 import { findCore } from '../../core/terminal/core-process.mjs'
-import { botsOf, homeOf, placesOf } from './home.mjs'
+import { botsOf, homeOf, placesOf, workspacesOf } from './home.mjs'
 import { PROGRAMS, backendRuns, installPrograms } from './install.mjs'
 
 const quote = text => "'" + text.replaceAll("'", "'\\''") + "'"
@@ -71,6 +71,7 @@ export function createPacked({ repo, resources, program, env = process.env, note
       const socket = await backend('start')
       return { MURCOTT_CORE_SOCKET: socket, MURCOTT_TERM: path.join(places.bin, 'murcott-term'), MURCOTT_NODE: node,
         MURCOTT_RG: path.join(resources, 'bin/rg'), MURCOTT_BOTS_HOME: botsOf(home, env),
+        MURCOTT_WORKSPACES_HOME: workspacesOf(home, env),
         PATH: await searching }
     } catch (error) { throw failed(step, error) }
   }

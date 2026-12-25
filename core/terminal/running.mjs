@@ -42,6 +42,19 @@ export function holdsCli(fact, list, cli = 'claude') {
   return front !== own || !beside(list, own).length ? false : null
 }
 
+// Which of the CLIs a person may have typed into a shell is in it: a name, false, or null for "cannot be told".
+const TYPED = ['claude', 'codex', 'grok', 'gemini', 'opencode'], RUNNERS = new Set(['node', 'bun', 'deno', 'python', 'python3'])
+export function typedCli(fact, list) {
+  // What says which program it is: its own name, or the file an interpreter was given; not a document.
+  const argv = fact?.foreground?.argv ?? [], runner = RUNNERS.has(nameOf(argv[0]))
+  const seen = runner ? fact : { ...fact, foreground: { ...fact?.foreground, argv: argv.slice(0, 1) } }
+  const said = TYPED.map(cli => [cli, holdsCli(seen, list, cli)]), found = said.find(([, held]) => held === true)
+  if (found) return found[0]
+  // `null` for a program that took the shell's place is an answer when its own name says what it is.
+  if (![pidOf(fact), pidOf(fact?.foreground)].every(pid => list?.some(p => p.pid === pid))) return null
+  return said.some(([, held]) => held === null) && runner ? null : false
+}
+
 // A shell that waits for a command, not one that runs a script or a line it was given.
 const atPrompt = argv => isShell(argv[0]) && argv.slice(1).every(a => /^(-[il]+|--login)$/.test(a))
 
@@ -51,7 +64,7 @@ export function holdsWork(fact, list, { agent = null } = {}) {
   if (fact?.alive === false) return false
   const own = pidOf(fact), front = pidOf(fact?.foreground), argv = fact?.foreground?.argv
   if (fact?.alive !== true || own === null || front === null || !argv?.length) return null
-  if (front !== own) return !atPrompt(argv)
+  if (front !== own) return !atPrompt(argv) && !(agent && nameOf(argv[0]) === agent)
   if (!agent) return isShell(fact.argv?.[0]) && !isShell(argv[0])
   return list ? beside(list, own).some(p => nameOf(p.name) !== agent) : null
 }

@@ -1,7 +1,14 @@
 import { StringDecoder } from 'node:string_decoder'
+import { scanVisible } from './folder-ask.mjs'
 import { Op, decodeFrame, encodeFrame, jsonFrame, readObject, uint } from './frames.mjs'
 
 export const viewportOK = v => !!v && [v.cols, v.rows].every(n => uint(n, 65535) && n > 0)
+const FOLDER_HINT = '\x1b[2m' + [
+  'macOS 正在問你要不要讓 Murcott 讀這個資料夾。',
+  '請在螢幕上的詢問按「允許」，終端會自己接著跑。沒看到詢問的話，是 shell 開得比較慢，等一下就好。',
+  'macOS is asking whether Murcott may read this folder.',
+  'Answer the question on your screen and the terminal goes on by itself. If you see no question, the shell is only slow to start.'
+].join('\r\n') + '\x1b[0m'
 const maxId = 0xffffffff
 const requireValue = (value, message) => { if (!value) throw new Error(message) }
 // How the backend says that a terminal is over, or that it does not know it any more. The page has its own
@@ -12,12 +19,13 @@ const detach = io => { if (io) Promise.resolve().then(() => io.detach()).catch((
 
 // One instance belongs to one connection. A slot object, not just its numeric
 // id, owns callbacks: an older attach may finish after a replacement/abort.
-export function createPaneStreams({ terminals, send, resolve = terminal => ({ handle: terminal }) }) {
+export function createPaneStreams({ terminals, send, folderAsks, resolve = terminal => ({ handle: terminal }) }) {
   const slots = new Map()
   let closed = false, cursor = 0
   const active = s => !closed && slots.get(s.id) === s
   function drop(s) {
     if (!s || !active(s)) return
+    s.stopAsk?.()
     slots.delete(s.id)
     const io = s.io
     s.io = null
@@ -67,7 +75,7 @@ export function createPaneStreams({ terminals, send, resolve = terminal => ({ ha
   // window that comes back, or a tab that is shown again, is given.
   const HISTORY_LINES = 5000
   const FRESH = '\x1bc' // full reset: screen, scrollback and modes
-  function snapshot(s, request) {
+  function snapshot(s, request, image = FRESH) {
     const info = { kind: 'scrollback', cols: s.cols, rows: s.rows, displayMode: 'desktop',
       seq: s.seq, cwd: s.meta.cwd ?? '', source: 'headless', oscLinks: [],
       kittyKeyboardFlags: 0, truncated: false, truncatedByByteBudget: false, scrollbackRows: 0 }
@@ -76,10 +84,11 @@ export function createPaneStreams({ terminals, send, resolve = terminal => ({ ha
     // What the backend sends after this is written for a terminal that has shown nothing yet. The
     // page keeps the same one across tab switches, so the image it is given is "make it new";
     // without that every return to a tab adds another copy of the history.
-    send.binary(encodeFrame({ opcode: Op.SnapshotChunk, streamId: s.id, seq: cursor++, payload: Buffer.from(FRESH) }))
+    send.binary(encodeFrame({ opcode: Op.SnapshotChunk, streamId: s.id, seq: cursor++, payload: Buffer.from(image) }))
     send.binary(encodeFrame({ opcode: Op.SnapshotEnd, streamId: s.id, seq: cursor++ }))
   }
   async function attach(s, first, request) {
+    s.stopAsk?.()
     const old = s.io
     s.io = null
     if (old) await old.detach()
@@ -100,10 +109,25 @@ export function createPaneStreams({ terminals, send, resolve = terminal => ({ ha
     const decoder = new StringDecoder('utf8')
     let pending = 0
     const live = () => active(s) && s.io === io
+    let parser = 'ground', refreshing = false
+    const show = () => {
+      if (!live()) return
+      try { snapshot(s, null, FRESH + FOLDER_HINT) } catch (error) { fail(s, error) }
+    }
+    const ask = folderAsks?.watch(s.meta.handle, show, () => {
+      if (!live()) return
+      // Fence callbacks immediately, even when a resize or input owns the queue.
+      // Leave the old io available to that operation; attach releases it in turn.
+      refreshing = true
+      run(s, () => live() ? attach(s, false) : undefined)
+    })
+    s.stopAsk = ask?.stop
     io.onClose(event => {
       if (!live()) return
       try {
+        s.stopAsk?.()
         if (event.reason === 'ended') {
+          folderAsks?.ended(s.meta.handle)
           output(s, io, decoder.end(), pending)
           slots.delete(s.id)
           send.text({ type: 'end', streamId: s.id, verdict: 'exited' })
@@ -114,15 +138,24 @@ export function createPaneStreams({ terminals, send, resolve = terminal => ({ ha
       } catch (error) { fail(s, error) }
     })
     io.onData(bytes => {
-      if (!live()) return
+      if (!live() || refreshing) return
       try {
         const text = decoder.write(bytes)
         const held = decoder.lastNeed ? decoder.lastTotal - decoder.lastNeed : 0
         const raw = pending + bytes.length - held
         pending = held
+        if (ask?.waiting) {
+          const next = scanVisible(text, parser)
+          parser = next.state
+          if (next.visible) ask.visible()
+          if (refreshing) return // The authoritative repaint includes this batch.
+        }
         output(s, io, text, raw)
+        // A control-only repaint could erase the notice or switch screens.
+        if (ask?.showing && text) show()
       } catch (error) { fail(s, error) }
     })
+    ask?.arm()
   }
   async function resize(s, v) {
     requireValue(viewportOK(v), 'invalid_viewport')

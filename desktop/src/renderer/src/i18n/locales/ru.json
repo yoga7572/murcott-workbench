@@ -24390,6 +24390,8 @@
         "recent": "Недавние",
         "exitPlanMode": "Выйти из режима планирования",
         "moreControls": "Другие элементы управления чатом",
+        "permissionAfterBackground": "После фоновой работы: {{saved}}",
+        "permissionAfterBackgroundNow": "{{saved}} вступит в силу, когда завершится фоновая работа агента, чтобы её не прервать; сейчас используется {{active}}",
         "permissionAfterTurn": "После этого хода: {{saved}}",
         "permissionAfterTurnNow": "{{saved}} применится, когда этот ход завершится; сейчас используется: {{active}}",
         "runningModel": "Модель: {{model}}",

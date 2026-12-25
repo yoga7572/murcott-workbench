@@ -57,6 +57,17 @@ it('says beside the icon what comes after the turn, and keeps the icon of what i
   expect(html).toContain(drawn('ask'))
 })
 
+it('says that it waits for background work once the turn itself is over', () => {
+  const waiting = pill({
+    permissionMode: 'full-access',
+    runningPermissionMode: 'ask',
+    permissionModeWaits: true,
+    permissionModeWaitsBehind: true
+  })
+  expect(waiting.textContent).toBe('After the background work: Full access')
+  expect(waiting.getAttribute('aria-label')).toContain('currently using Ask for approval')
+})
+
 it('names the person’s own settings when those are what comes next', () => {
   const waiting = pill({
     permissionMode: 'own',

@@ -77,6 +77,8 @@ export type AgentSessionOptionsResult = {
     reportedPermissionMode?: string | null
     /** Picked during a turn: the child runs `runningPermissionMode` until it is started again at the turn's end. */
     permissionModeWaits?: true
+    /** The turn is over; what it left running in the background is all the change waits for. */
+    permissionModeWaitsBehind?: true
     runningPermissionMode?: string
     /** The model the child reported, and the effort it reported or was started with; an unknown one is absent. */
     runs?: { model?: string; effort?: string }

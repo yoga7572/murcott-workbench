@@ -23638,6 +23638,8 @@
         "recent": "最近",
         "moreControls": "更多聊天控制項",
         "exitPlanMode": "結束計畫模式",
+        "permissionAfterBackground": "背景工作結束後換成{{saved}}",
+        "permissionAfterBackgroundNow": "等代理留在背景的工作結束後才換成{{saved}}，以免把它中斷；目前使用{{active}}",
         "permissionAfterTurn": "回合結束後換成{{saved}}",
         "permissionAfterTurnNow": "回合結束後換成{{saved}}；目前使用{{active}}",
         "runningModel": "模型：{{model}}",

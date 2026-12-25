@@ -6,6 +6,7 @@ import { ASK_LEAVES_MS, readSpool, writeAnswer } from './hooks.mjs'
 import { holdsCli } from '../terminal/running.mjs'
 import { turnEnd } from '../session/ending.mjs'
 import { typedLine } from '../session/lib/session-lib.generated.mjs'
+import { startedInBackground, stillRunning } from './background.mjs'
 
 // Text of more than one line reaches the CLI as a paste, and the CLI reports a prompt that is one paste
 // and nothing else inside a pair of tags with one random id (seen with the real CLI, 2026-12-24):
@@ -213,7 +214,8 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       closeAsks(notify, id, everyAsk, 'ended')
       if (isCommand(active)) settleCommand(notify, id, active)
       else if (active) halt(notify, id, 'session_replaced')
-      editSeat(notify, id, { sessionId:session, subagents:[] })
+      // /clear and /resume leave what runs in the background alone; only a CLI that has just come up has none.
+      editSeat(notify, id, { sessionId:session, subagents:[], ...(['clear','resume','compact'].includes(e.source) ? {} : { background:[] }) })
       metadata()
       hook('idle', null); return 'session_start'
     }
@@ -226,6 +228,9 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         const done = store.openAsks(id).find(a => sameCall(a, e))
         if (done) closeAsks(notify, id, a => a.id === done.id, 'terminal')
       }
+      // Known at once, since a turn that is cut short has no Stop to tell of it.
+      const left = name === 'PostToolUse' && startedInBackground(e)
+      if (left && !s.background.some(b => b.id === left.id)) editSeat(notify, id, { background:[...s.background, left] })
       notify('event', id); return disposition
     }
     if (name === 'SubagentStop' && typeof e.agent_id === 'string' && e.agent_id) closeAsks(notify, id, a => a.agentId === e.agent_id, 'ended')
@@ -299,6 +304,9 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         editSeat(notify, id, { subagents:s.subagents.filter(a => a.id !== e.agent_id) })
         return 'subagent_stop'
       case 'Stop': {
+        // The CLI's own list of what goes on after the turn, whole each time. When one of them ends, the
+        // CLI takes another turn to hear of it, and that turn's Stop leaves it out.
+        if (Array.isArray(e.background_tasks)) editSeat(notify, id, { background:stillRunning(e.background_tasks) })
         if (!pid) return 'missing_prompt'
         if (s.promptId === pid) closeAsks(notify, id, mainAsk, 'terminal')
         const mine = active?.status === 'sent' && active.sessionId === session && active.promptId === pid
@@ -361,7 +369,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
           return 'session_end'
         }
         if (active) halt(notify, id, 'session_ended')
-        editSeat(notify, id, { subagents:[] }); hook('ended', null); return 'session_end'
+        editSeat(notify, id, { subagents:[], background:[] }); hook('ended', null); return 'session_end'
       default: return 'observed'
     }
   }
@@ -386,7 +394,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
         store.breakChain(id); closeAsks(notify, id, everyAsk, 'ended')
         if (s.state === 'blocked') {
           if (active) editItem(notify, active, { status:'unknown', reason:'terminal_gone' })
-          editSeat(notify, id, { state:'ended', hookState:'ended', promptId:null, subagents:[], permission:null })
+          editSeat(notify, id, { state:'ended', hookState:'ended', promptId:null, subagents:[], background:[], permission:null })
         } else halt(notify, id, 'terminal_gone')
         return
       }

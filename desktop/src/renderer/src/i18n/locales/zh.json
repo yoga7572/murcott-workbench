@@ -22246,6 +22246,8 @@
         "noMatchingChats": "没有匹配的聊天",
         "noOtherChats": "没有其他聊天",
         "retryChats": "重试",
+        "permissionAfterBackground": "后台任务结束后换成{{saved}}",
+        "permissionAfterBackgroundNow": "等代理留在后台的任务结束后才换成{{saved}}，以免把它中断；当前使用{{active}}",
         "permissionAfterTurn": "回合结束后换成{{saved}}",
         "permissionAfterTurnNow": "回合结束后换成{{saved}}；当前使用{{active}}",
         "runningModel": "模型：{{model}}",

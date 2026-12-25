@@ -22395,6 +22395,8 @@
         "sessionAttachmentsFailed": "{{agent}} チャットを開けませんでした。チャットで [再試行] を使用して、ファイルを再度添付してください。",
         "moreControls": "その他のチャット操作",
         "exitPlanMode": "プランモードを終了",
+        "permissionAfterBackground": "バックグラウンド作業の後: {{saved}}",
+        "permissionAfterBackgroundNow": "{{saved}} は、エージェントが残したバックグラウンド作業を中断しないよう、その終了後に適用されます。現在は {{active}} を使用しています",
         "permissionAfterTurn": "このターンの後: {{saved}}",
         "permissionAfterTurnNow": "{{saved}} はこのターンの終了時に適用されます。現在は {{active}} を使用しています",
         "runningModel": "モデル: {{model}}",

@@ -1,5 +1,6 @@
 // Staging, unstaging and committing from the page.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -15,8 +16,12 @@ async function opened(t, { limits, ...repository } = {}) {
     // `-z` keeps odd names readable.
     staged: () => git('diff', '--cached', '--name-only', '--no-renames', '-z').split('\0').filter(Boolean),
     hook(name, script) {
-      place.write(path.join(root, '.git/hooks', name), '#!/bin/sh\n' + script)
-      chmodSync(path.join(root, '.git/hooks', name), 0o755)
+      const file = path.join(root, '.git/hooks', name)
+      place.write(file, '#!/bin/sh\n[ -z "$FIRST_RUN" ] || exit 0\n' + script)
+      chmodSync(file, 0o755)
+      // macOS looks a new program over before it runs for the first time, for up to three seconds (measured
+      // 2026-12-25). That is not to come out of the few seconds a commit is given here.
+      spawnSync(file, { env: { FIRST_RUN: '1' } })
     } }
 }
 const alive = pid => { try { process.kill(pid, 0); return true } catch { return false } }

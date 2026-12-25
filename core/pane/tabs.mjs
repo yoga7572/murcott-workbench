@@ -4,6 +4,7 @@ import { stat } from 'node:fs/promises'
 import { basename, isAbsolute } from 'node:path'
 import { homedir } from 'node:os'
 import { RpcError } from '../rpc/host.mjs'
+import { createFolderAsks } from './folder-ask.mjs'
 import { fitGroups, orderTabs, placeTab, splitGroup } from './groups.mjs'
 import { fitLayout, leaves, splitLeaf } from './layout.mjs'
 import { holdsCli, holdsWork, programsIn } from '../terminal/running.mjs'
@@ -30,7 +31,7 @@ const STRAY = 'stray:'
 const given = title => typeof title === 'string' && title.replace(/\p{Cc}+/gu, ' ').trim().slice(0, 512) || null
 
 export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids = randomUUID, clock = Date.now, agents = null,
-  processes = async () => null, nameOf = () => null, launchDefaults = null, shell = () => null }) {
+  folderAsks = createFolderAsks({ clock }), processes = async () => null, nameOf = () => null, launchDefaults = null, shell = () => null }) {
   const db = new DatabaseSync(path)
   const watchers = new Set()
   const opening = new Map()
@@ -185,6 +186,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     for (const p of panes) closing.delete(p.public)
     const ended = panes.filter((_, i) => results[i].status === 'fulfilled')
     // One that would not end is shown again, so that is a change too.
+    for (const p of ended) folderAsks.ended(p.handle)
     const b = change(key, b => {
       if (ended.length === panes.length) also(b)
       return remove(b, x => ended.some(p => p.public === x.public)) || ended.length < panes.length
@@ -353,6 +355,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       if ((await terminals.inspect(p.handle))?.alive === true)
         return { closed: false, refused: true, refusalReason: 'live-host-pty', snapshotRepublished: true }
     }
+    folderAsks.ended(p.handle)
     const b = change(key, b => remove(b, x => x.public === p.public))
     if (p.agent) void agents?.left(p.parent)
     return { closed: true, publicationEpoch: b.epoch, snapshotVersion: b.version, frameSeq: b.version }
@@ -365,8 +368,12 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       worktree: t.labels.worktree, parent: t.labels.parentTabId ?? '', leaf: t.labels.leafId ?? '', cwd: t.cwd, title: null, agent: null, stray: true }))
     return [...rows, ...lost]
   }
-  const createAt = (key, parent, leaf, cwd) => ({ labels, ...launch } = {}) => terminals.create({
-    cwd, cols: 80, rows: 24, ...launch, labels: { worktree: key, parentTabId: parent, leafId: leaf, ...labels } })
+  const createAt = (key, parent, leaf, cwd) => async ({ labels, ...launch } = {}) => {
+    const result = await terminals.create({ cwd, cols: 80, rows: 24, ...launch,
+      labels: { worktree: key, parentTabId: parent, leafId: leaf, ...labels } })
+    if (typeof result?.handle === 'string' && result.handle) folderAsks.opened(result.handle, cwd)
+    return result
+  }
   const plainShell = (create, labels) => {
     const argv = shell()
     return create({ ...(argv ? { argv } : {}), ...(labels ? { labels } : {}) })
@@ -434,8 +441,8 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     const here = (await Promise.resolve(terminals.inspect?.(from.handle)).catch(() => null))?.foreground?.cwd
     const cwd = typeof here === 'string' && isAbsolute(here) && (await stat(here).catch(() => null))?.isDirectory() ? here : from.cwd
     const leaf = ids(), argv = shell()
-    const { handle } = await terminals.create({ cwd, ...(argv ? { argv } : {}), cols: size?.cols ?? 80, rows: size?.rows ?? 24,
-      labels: { worktree: key, parentTabId: from.parent, leafId: leaf } })
+    const { handle } = await createAt(key, from.parent, leaf, cwd)({ ...(argv ? { argv } : {}),
+      cols: size?.cols ?? 80, rows: size?.rows ?? 24 })
     if (typeof handle !== 'string' || !handle) throw fault('invalid_terminal_handle')
     const p = { parent: from.parent, leaf, pty: key + '@@' + ids(), inc: ids(), handle, public: 'term_' + ids(), cwd }
     let b
@@ -450,6 +457,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
         return true
       })
     } catch (e) {
+      folderAsks.ended(handle)
       await Promise.resolve(terminals.kill(handle)).catch(() => {})
       throw e
     }
@@ -597,7 +605,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
   } catch (e) { db.close(); throw e }
 
   return {
-    lookup, clock,
+    lookup, clock, folderAsks,
     agentState: r => agents?.status(r.parent, { tabId: r.parent, leafId: r.leaf, terminal: r.terminal, worktreeId: r.worktree })?.state ?? null,
     list: ({ worktree }) => project(load(worktreeId(worktree))),
     subscribe: ({ worktree }, fn) => watch(worktreeId(worktree), fn),
@@ -702,6 +710,6 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       await closeShown(worktree, load(worktree).panes.filter(p => p.public === terminal))
       return { close: { handle: terminal, tabId: parent, closed: true, ptyKilled: true } }
     },
-    close() { watchers.clear(); db.close() }
+    close() { folderAsks.close(); watchers.clear(); db.close() }
   }
 }

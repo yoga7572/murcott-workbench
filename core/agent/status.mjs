@@ -4,7 +4,7 @@ import { SUBJECT, isFileTool, leading, nameOf, plain, subjectOf } from './plain.
 // (desktop/src/shared/agent-status/contracts/agent-status-types.ts).
 const WORDS = { busy: 'working', permission: 'waiting', blocked: 'blocked', idle: 'done', stuck: 'done' }
 // The page's own limits for these fields.
-const PROMPT = 200, TOOL_INPUT = 160, SUMMARY = 200, MESSAGE = 8000
+const PROMPT = 200, TOOL_INPUT = 160, SUMMARY = 200, MESSAGE = 8000, BEHIND = 4
 
 function clip(text, limit, mark = '') {
   if (text.length <= limit) return text
@@ -60,20 +60,25 @@ export function seatStatus(seat, runs = null, stop = null, stopped = false, agai
   const untouched = state === 'done' && (stop ? !stop.held : stopped || !seat.prompt && !seat.lastMessage && !seat.promptId)
   const children = (seat.subagents ?? []).map(({ id, agentType, startedAt }) =>
     ({ id, ...(agentType ? { agentType } : {}), state: 'working', startedAt }))
+  // Its turn is over and something it started goes on, which ends with the CLI. The page has a word for that:
+  // still at work, watching, with the agent itself done.
+  const behind = state === 'done' ? (seat.background ?? []).map(b => clip(line(b.description ?? b.type), PROMPT)) : []
   return {
-    state,
+    state: behind.length ? 'working' : state,
+    ...(behind.length ? { workingMode: 'monitoring', backgroundCommands: behind.slice(0, BEHIND) } : {}),
     prompt: clip(line(seat.prompt ?? ''), PROMPT),
     updatedAt: seat.updatedAt,
     stateStartedAt: seat.stateSince ?? seat.updatedAt,
     stateHistory: [],
     agentType: 'claude',
-    ...(untouched ? { sessionBoundary: true } : {}),
+    ...(untouched && !behind.length ? { sessionBoundary: true } : {}),
     ...(runs?.model ? { model: runs.model } : {}),
     // While it works the page takes this for the answer being written, and the last one is not that.
     // Nor is it the answer to a turn that failed or was stopped.
     ...(state === 'done' && !stop && !stopped && seat.lastMessage ? { lastAssistantMessage: clip(seat.lastMessage, MESSAGE) } : {}),
     ...(state === 'waiting' && seat.permission ? dialog(seat.permission) : {}),
-    ...(state === 'done' && stop?.held ? { mainAgent: failedTurn(stop, seat) } : {}),
+    ...(state === 'done' && stop?.held ? { mainAgent: failedTurn(stop, seat) }
+      : behind.length ? { mainAgent: { state: 'done', outcome: stopped ? 'cancellation' : 'success', stateStartedAt: seat.stateSince ?? seat.updatedAt } } : {}),
     ...(children.length ? { subagents: children } : {}),
     ...(seat.sessionId ? { providerSession: { key: 'session_id', id: seat.sessionId,
       ...(seat.transcriptPath ? { transcriptPath: seat.transcriptPath } : {}),

@@ -77,11 +77,16 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
 
   // A CLI takes another permission mode only when it is started; typing its own command would change the
   // person's default for every other session. So it is ended and started again, going on with the same
-  // conversation, and only while it does nothing and nothing waits for it.
+  // conversation, and only while it does nothing and nothing waits for it. What it left running in the
+  // background would end with it, so that is waited for as well.
   const quiet = seatId => {
     const s = driver.seats().find(s => s.id === seatId)
-    return s?.state === 'idle' && !s.fault && !s.subagents.length &&
+    return s?.state === 'idle' && !s.fault && !s.subagents.length && !s.background.length &&
       !driver.outbox(seatId).some(r => ['queued', 'sending', 'sent'].includes(r.status))
+  }
+  const left = seatId => {
+    const s = driver?.seats().find(s => s.id === seatId)
+    return s?.state === 'idle' && s.background.length > 0
   }
   const renewals = new Map()
   function renew(bot) {
@@ -128,7 +133,9 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
       const bot = bots.list().find(b => b.chatSessionId === sessionId)
       // `waits`: picked, but its CLI still runs in the mode before, until it is started again.
       return bot ? { mode: bot.permissionMode ?? null,
-        waits: !renewals.has(bot.id) && bots.chats.renewing().some(r => r.botId === bot.id), async change(mode) {
+        waits: !renewals.has(bot.id) && bots.chats.renewing().some(r => r.botId === bot.id),
+        // Its turn is over, and what it left running is all that is waited for.
+        behind: left(bots.chats.seatOf(sessionId)), async change(mode) {
         if (mode !== 'own' && !isPermissionPick(mode)) refuse('Claude Code has no such permission mode. Pick another one.')
         if (bot.agent !== 'claude') refuse(`Murcott cannot change the permissions of the ${bot.agent} CLI yet.`)
         const before = bot.permissionMode ?? null, waited = bots.chats.renewing().some(r => r.botId === bot.id)

@@ -65,6 +65,8 @@ export type SessionOptionDescriptor = {
   activeValue?: string
   /** The pick is taken over when the running turn ends; until then `activeValue` stays in force. */
   appliesAfterTurn?: true
+  /** With `appliesAfterTurn`: the turn is over, and its background work is all that is waited for. */
+  appliesAfterBackground?: true
   /** Model-pill display only: a provider fallback runs in place of currentValue, which stays the selection. */
   fallbackModel?: string
   /** Picker-only/flip-only PTY commands need action rows rather than invented absolute control states. */

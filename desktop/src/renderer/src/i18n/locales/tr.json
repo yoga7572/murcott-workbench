@@ -23580,6 +23580,8 @@
         "imageUnavailable": "Önizleme kullanılamıyor",
         "exitPlanMode": "Plan modundan çık",
         "moreControls": "Diğer sohbet kontrolleri",
+        "permissionAfterBackground": "Arka plan işinden sonra: {{saved}}",
+        "permissionAfterBackgroundNow": "{{saved}}, ajanın arka planda bıraktığı iş kesilmesin diye o iş bitince geçerli olur; şu anda {{active}} kullanılıyor",
         "permissionAfterTurn": "Bu turdan sonra: {{saved}}",
         "permissionAfterTurnNow": "{{saved}} bu tur bitince geçerli olur; şu anda {{active}} kullanılıyor",
         "runningModel": "Model: {{model}}",

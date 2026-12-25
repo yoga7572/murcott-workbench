@@ -1,5 +1,6 @@
 import { RpcError } from '../rpc/host.mjs'
 import { isPermissionPick } from '../agent/options.mjs'
+import { leftBy } from '../seat/background.mjs'
 import { invalid } from './registry.mjs'
 
 const present = s => s.state !== 'ended' && s.hookState !== 'ended' && s.fault !== 'terminal_gone'
@@ -79,14 +80,11 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
   // person's default for every other session. So it is ended and started again, going on with the same
   // conversation, and only while it does nothing and nothing waits for it. What it left running in the
   // background would end with it, so that is waited for as well.
+  const readyExceptBackground = s => s?.state === 'idle' && !s.fault && !s.subagents.length &&
+    !driver.outbox(s.id).some(r => ['queued', 'sending', 'sent'].includes(r.status))
   const quiet = seatId => {
     const s = driver.seats().find(s => s.id === seatId)
-    return s?.state === 'idle' && !s.fault && !s.subagents.length && !s.background.length &&
-      !driver.outbox(seatId).some(r => ['queued', 'sending', 'sent'].includes(r.status))
-  }
-  const left = seatId => {
-    const s = driver?.seats().find(s => s.id === seatId)
-    return s?.state === 'idle' && s.background.length > 0
+    return readyExceptBackground(s) && !leftBy(s).length
   }
   const renewals = new Map()
   function renew(bot) {
@@ -132,10 +130,12 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
     permissionOf(sessionId) {
       const bot = bots.list().find(b => b.chatSessionId === sessionId)
       // `waits`: picked, but its CLI still runs in the mode before, until it is started again.
-      return bot ? { mode: bot.permissionMode ?? null,
-        waits: !renewals.has(bot.id) && bots.chats.renewing().some(r => r.botId === bot.id),
+      if (!bot) return null
+      const pending = bots.chats.renewing().find(r => r.botId === bot.id)
+      const s = pending && driver?.seats().find(s => s.id === pending.seatId)
+      return { mode: bot.permissionMode ?? null, waits: Boolean(pending),
         // Its turn is over, and what it left running is all that is waited for.
-        behind: left(bots.chats.seatOf(sessionId)), async change(mode) {
+        behind: Boolean(s && readyExceptBackground(s) && leftBy(s).length), async change(mode) {
         if (mode !== 'own' && !isPermissionPick(mode)) refuse('Claude Code has no such permission mode. Pick another one.')
         if (bot.agent !== 'claude') refuse(`Murcott cannot change the permissions of the ${bot.agent} CLI yet.`)
         const before = bot.permissionMode ?? null, waited = bots.chats.renewing().some(r => r.botId === bot.id)
@@ -145,7 +145,7 @@ export function createBotChats({ bots, book, driver, rescan = async () => {}, re
           if (standing(workspace(bot), bots.chats.seatOf(sessionId))) bots.chats.permission(bot.id, before, waited)
           throw e
         }
-      } } : null
+      } }
     },
     // For the session layer: is the CLI of this chat there, and how to start it again. Null when the
     // session is no bot's own chat.

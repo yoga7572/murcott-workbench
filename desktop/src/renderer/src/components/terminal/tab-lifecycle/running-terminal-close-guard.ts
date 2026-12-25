@@ -89,7 +89,10 @@ export function guardRunningTerminalClose(params: {
     pendingCloses.delete(terminalTabId)
     onClose()
   }
-  const confirmClose = (busyPtyIds: readonly string[]): void => {
+  const confirmClose = (
+    busyPtyIds: readonly string[],
+    foregroundProcesses?: ReadonlyMap<string, string>
+  ): void => {
     if (decided) {
       return
     }
@@ -99,7 +102,7 @@ export function guardRunningTerminalClose(params: {
     }
     useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
       terminalTabId,
-      ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds),
+      ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds, foregroundProcesses),
       ...(worktreeId ? { worktreeId } : {}),
       onConfirm: onClose,
       onCancel
@@ -132,7 +135,10 @@ export function guardRunningTerminalClose(params: {
         closeNow()
         return
       }
-      confirmClose(busyPtyIds)
+      confirmClose(
+        busyPtyIds,
+        new Map(probes.flatMap((p) => (p.foregroundProcess ? [[p.ptyId, p.foregroundProcess]] : [])))
+      )
     })
     // Probe never rejects, but decision callbacks can throw; retain the pane path’s feedback/fallback instead of silently blocking close.
     .catch(() => {

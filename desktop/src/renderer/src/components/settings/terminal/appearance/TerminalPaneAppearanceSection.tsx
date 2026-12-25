@@ -55,7 +55,7 @@ export function TerminalPaneAppearanceSection({
           min={0}
           max={1}
           step={0.05}
-          suffix="0-1"
+          suffix={t('auto.components.settings.TerminalWindowSection.opacityRange', '0 to 1')}
           onChange={(value) =>
             updateSettings({
               terminalInactivePaneOpacity: clampNumber(value, 0, 1)

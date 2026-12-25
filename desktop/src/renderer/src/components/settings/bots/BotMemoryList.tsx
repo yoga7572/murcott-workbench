@@ -239,7 +239,8 @@ export function BotMemoryList({
         title={
           <span className="inline-flex items-center gap-1">
             <span className="font-mono text-2xs">MEMORY.md</span>
-            {onOpenAsFile ? (
+            {/* Without a word in it the file may not be there yet. */}
+            {onOpenAsFile && file.disk !== '' ? (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button

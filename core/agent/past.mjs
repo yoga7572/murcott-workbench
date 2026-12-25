@@ -14,6 +14,7 @@ export function openPast(path, store, gaveUp) {
     CREATE TABLE IF NOT EXISTS launches(seat TEXT PRIMARY KEY, resume TEXT, transcript TEXT) STRICT`)
 
   // The seat's last conversation that had a turn, or was itself continued. { id, transcript } or null.
+  // One the person cleared is not gone back to, also when nothing has been said since.
   function spoken(seat) {
     let last = 0, found = null, begun = false
     for (;;) {
@@ -22,6 +23,7 @@ export function openPast(path, store, gaveUp) {
         last = e.id
         const start = e.disposition === 'session_start'
         begun ||= start
+        if (start && e.payload.source === 'clear') found = null
         if (TURN.has(e.disposition) || (start && e.payload.source === 'resume'))
           found = { id: e.sessionId, transcript: e.payload.transcript_path ?? null }
       }

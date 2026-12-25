@@ -270,8 +270,8 @@ export function useNativeChatExternalAttachments({
           releaseBrowserAttachmentFiles(paths.filter((path) => !intake.claimedPaths.has(path)))
         })
       deliver.insertion = insertion
-      deliver.preparationConsumer = intake.preparationConsumer
-      return deliver
+      const { preparationConsumer } = intake
+      return Object.assign(deliver, { preparationConsumer, takesPaths: serverOwned })
     },
     [captureIntake, mountedRef, setNotice]
   )

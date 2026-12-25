@@ -2,6 +2,7 @@
 import { constants } from 'node:fs'
 import { access, open, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { adminDir, indexObservation, runIdentity } from './operation-state.mjs'
 import { gitReason, mustGit } from './git.mjs'
 
 // The page shows "too many changes" past this many rows.
@@ -141,6 +142,9 @@ export async function readUpstream(git, cwd, { pushTarget, signal } = {}) {
 export async function readStatus(git, cwd, params = {}, signal) {
   const options = { signal }
   const conflictOperation = await pausedOperation(git, cwd, options)
+  const dir = conflictOperation !== 'unknown' ? await adminDir(git, cwd, options) : null
+  const earlier = dir && await runIdentity(dir, conflictOperation)
+  const indexBefore = conflictOperation === 'rebase' ? await indexObservation(dir) : null
   const answer = await git(cwd, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all',
     ...(params.includeIgnored ? ['--ignored=matching'] : [])], options)
   // An empty list with a reason; without the reason it would read as "nothing changed".
@@ -155,6 +159,9 @@ export async function readStatus(git, cwd, params = {}, signal) {
     const own = branch && upstreamName === 'origin/' + branch.replace(/^refs\/heads\//, '')
     upstreamStatus = own && counts ? { hasUpstream: true, upstreamName, ...counts } : await readUpstream(git, cwd, { signal })
   }
+  const stable = earlier && earlier === await runIdentity(dir, conflictOperation) ? earlier : null
+  const observed = stable && indexBefore && indexBefore === await indexObservation(dir)
   return { entries, conflictOperation, head, branch, upstreamStatus,
+    ...(dir ? { operationRunIdentity: stable } : {}), ...(observed ? { rebaseIndexObservation: indexBefore } : {}),
     ...(params.includeIgnored ? { ignoredPaths } : {}), ...(over ? { didHitLimit: true, statusLength: found.length } : {}) }
 }

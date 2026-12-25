@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store/index'
+import { isBrowserAttachmentFileToken } from '@/lib/files/drop/browser-attachment-files'
+import { isThisComputerEnvironment } from '@/lib/files/os-open/this-computer-host'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import {
   parseExecutionHostId,
@@ -68,6 +70,18 @@ export async function stageClientFilesForAgent(
   // A page's upload keeps the files' own names: each file gets its own folder and no image is renamed.
   { keepNames = false }: { keepNames?: boolean } = {}
 ): Promise<AgentFileStagingResult> {
+  if (isThisComputerEnvironment(target.runtimeEnvironmentId)) {
+    // The agent runs on this computer and can read the files where they are. One the page only holds
+    // in its memory is nowhere the agent could look.
+    const held = sourcePaths.filter(isBrowserAttachmentFileToken)
+    return {
+      staged: sourcePaths
+        .filter((path) => !isBrowserAttachmentFileToken(path))
+        .map((path) => ({ sourcePath: path, hostPath: path })),
+      skipped: [],
+      failed: held.map((sourcePath) => ({ sourcePath, reason: 'This file is not on the disk.' }))
+    }
+  }
   const { worktreePath } = target
   const windowsHost = isTerminalDropWindowsPathLike(worktreePath)
   const dropDir = `${worktreePath.replace(/[\\/]+$/, '')}/${DROP_STAGING_RELATIVE_DIR}`

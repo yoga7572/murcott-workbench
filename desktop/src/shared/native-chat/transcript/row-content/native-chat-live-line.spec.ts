@@ -38,6 +38,21 @@ it('waits on the newest prompt only while nothing in the live turn answered it',
   expect(scans).toBe(1)
 })
 
+it('does not wait again on a message whose turn stopped, while its CLI comes back', () => {
+  const stop = row('stop', 'system', {
+    blocks: [
+      { type: 'text', text: 'This turn failed.', seatStop: { kind: 'timeout', held: false } }
+    ]
+  })
+  expect(nativeChatUnansweredPrompt([row('ask', 'user'), stop])).toBeUndefined()
+  expect(
+    nativeChatUnansweredPrompt([row('ask', 'user'), stop, row('note', 'system')])
+  ).toBeUndefined()
+  expect(nativeChatUnansweredPrompt([row('ask', 'user'), stop, row('next', 'user')])?.id).toBe(
+    'next'
+  )
+})
+
 it("finds the live turn's output wherever draw order splits the turn", () => {
   // Another turn's row drawn between the live turn's output and its later rows.
   const split = [row('u1', 'user'), row('a1', 'assistant'), row('u2', 'user'), row('s1', 'system')]

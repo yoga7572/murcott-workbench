@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { basename, joinPath } from '@/lib/path'
+import { mustCopyDropBeforeOpening } from './editor-drop-copy-first'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
@@ -25,14 +26,6 @@ import {
 import type { EditorFileDropDestination } from './editor-file-drop-destination'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-
-export function shouldUploadRemoteEditorFileDrop(
-  target: RuntimeClientTarget,
-  connectionId: string | null | undefined
-): boolean {
-  return target.kind === 'environment' || Boolean(connectionId?.trim())
-}
 
 export function getEditorFileDropOperationContext(
   store: WorktreeRuntimeOwnerState,
@@ -188,12 +181,11 @@ async function openEditorFileDropPaths(
   clientLocalPaths: boolean
 ): Promise<void> {
   const { fileContext, worktreePath } = context
-  const { connectionId } = fileContext
   const { openFile, setActiveTabType } = useAppStore.getState()
   const { worktreeId, groupId } = destination
   const groupOptions = groupId ? { targetGroupId: groupId } : null
   const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)
-  if (clientLocalPaths && shouldUploadRemoteEditorFileDrop(fileContext.target, connectionId)) {
+  if (clientLocalPaths && mustCopyDropBeforeOpening(context, paths)) {
     if (!worktreePath) {
       toast.error(
         translate(

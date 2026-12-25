@@ -9,6 +9,7 @@ import {
   type DroppedPathConsumer,
   type PreparedDroppedPaths
 } from '../../../../../shared/file-import/native-file-drop-preparation'
+import { windowBridge } from '@/web/window-bridge'
 import { prepareOsFileDropPaths } from './os-file-drop-preparation'
 import { hasOsFileDragTypes } from './os-file-drop-cancellation-guard'
 import {
@@ -44,6 +45,8 @@ type OsFileDropOwnerOptions<Destination> = {
       sequence: OsFileDropSequence
       /** Web destinations that upload bytes receive held-file tokens because browser drops have no local paths. */
       acceptsBrowserFiles?: boolean
+      /** In the Murcott window, which has both: this destination wants paths after all. */
+      prefersPaths?: (destination: Destination | undefined) => boolean
       /** Replaces root liveness for paths; preparation failures still reach onDrop. */
       isDestinationLive?: (context: OsFileDropContext<Destination>) => boolean
       onDrop: (
@@ -177,7 +180,11 @@ export function useOsFileDropOwner<Destination = undefined>(
         const fs = window.api?.fs
         // The web fallback proxy fabricates methods absent from the concrete namespace.
         const getPathForFile = fs && 'getPathForFile' in fs ? fs.getPathForFile : undefined
-        if (!getPathForFile) {
+        const wantsFiles =
+          currentOptions.acceptsBrowserFiles &&
+          windowBridge() &&
+          !currentOptions.prefersPaths?.(context.destination)
+        if (!getPathForFile || wantsFiles) {
           queueDelivery(
             currentOptions.acceptsBrowserFiles
               ? { paths: holdBrowserAttachmentFiles(files), failures: [] }

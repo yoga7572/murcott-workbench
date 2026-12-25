@@ -92,6 +92,7 @@ export function NativeChatPaneFileDropSurface({
     consumer: (destination) => destination?.preparationConsumer ?? 'agent',
     // A paired server's chat uploads the bytes; any other owner refuses with a notice.
     acceptsBrowserFiles: true,
+    prefersPaths: (destination) => destination?.takesPaths === true,
     sequence,
     canAccept: (event) => {
       const claim = claimForTarget(event.target)

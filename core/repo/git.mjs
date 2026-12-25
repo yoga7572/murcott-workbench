@@ -79,7 +79,7 @@ export function gitWithin(git, root) {
  * With `whole`, stdout comes back complete and as bytes, and one longer than that many bytes is 'enough'.
  * While it is at work `running` holds { stop, gone }.
  */
-function run(bin, cwd, args, { input, timeout = READ_TIMEOUT, signal, onData, asUser = false, keep = 1024 * 1024, whole, ceiling } = {}, env, running) {
+function run(bin, cwd, args, { input, timeout = READ_TIMEOUT, signal, onData, asUser = false, keep = 1024 * 1024, whole, ceiling, waitForWriters = false } = {}, env, running) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new RpcError('cancelled', 'Cancelled'))
     const child = spawn(bin, ['-C', cwd, ...(asUser ? [] : ['--no-optional-locks', '-c', 'core.quotePath=false', '-c', 'core.fsmonitor=false']), ...args],
@@ -106,14 +106,19 @@ function run(bin, cwd, args, { input, timeout = READ_TIMEOUT, signal, onData, as
     }
     const out = kept(), errors = kept(), all = []
     let size = 0
-    function finish() {
+    async function finish() {
       if (over) return
       over = true
       clearTimeout(timer); clearTimeout(late)
       signal?.removeEventListener('abort', abort)
       child.stdout.destroy(); child.stderr.destroy()
       // A hook that does not listen outlives its git for a moment, until `killer` has been.
-      if (stopped) void settled(child.pid).then(leave)
+      if (stopped && waitForWriters) {
+        clearTimeout(killer)
+        kill('SIGKILL')
+        await settled(child.pid)
+        leave()
+      } else if (stopped) void settled(child.pid).then(leave)
       else leave()
       if (stopped === 'cancelled') return reject(new RpcError('cancelled', 'Cancelled'))
       resolve({ code, stdout: whole ? Buffer.concat(all) : out.read(), stderr: errors.read(), ...(stopped ? { stopped } : {}) })

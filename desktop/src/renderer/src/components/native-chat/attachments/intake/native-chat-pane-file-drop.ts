@@ -19,6 +19,8 @@ export type NativeChatPaneDragEvent = {
 
 export type CapturedNativeChatDrop = ((paths: string[]) => Promise<void>) & {
   insertion?: AttachmentInsertion
+  /** The CLI is told where a file is; the bytes are not wanted. */
+  takesPaths?: boolean
   preparationConsumer?: DroppedPathConsumer
 }
 

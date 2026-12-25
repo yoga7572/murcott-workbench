@@ -5,7 +5,7 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
  * server, but its files are on this computer: Finder and the person's editor can have them.
  */
 export const THIS_COMPUTER_ENVIRONMENT_ID = 'murcott-local'
-const THIS_COMPUTER_HOST_ID = toRuntimeExecutionHostId(THIS_COMPUTER_ENVIRONMENT_ID)
+export const THIS_COMPUTER_HOST_ID = toRuntimeExecutionHostId(THIS_COMPUTER_ENVIRONMENT_ID)
 
 export function isThisComputerEnvironment(environmentId: string | null | undefined): boolean {
   return environmentId?.trim() === THIS_COMPUTER_ENVIRONMENT_ID

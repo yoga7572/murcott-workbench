@@ -64,7 +64,8 @@ const NATIVE_CHAT_OUTPUT_ROLES: ReadonlySet<NativeChatMessage['role']> = new Set
 /** The person's newest message while nothing has answered it: system notes and sends that wait elsewhere don't count.
  *  `liveTurnAnswered` (nativeChatLiveTurnAnswered): a message queued behind a turn that already answered is not waited on. */
 export function nativeChatUnansweredPrompt<
-  T extends Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>
+  T extends Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'> &
+    Partial<Pick<NativeChatMessage, 'blocks'>>
 >(
   rows: readonly T[],
   liveTurnAnswered: boolean | (() => boolean) = false,
@@ -72,6 +73,10 @@ export function nativeChatUnansweredPrompt<
 ): T | undefined {
   let index = rows.length - 1
   while (index >= 0 && (skipsUnansweredPrompt(rows[index]!) || failed(rows[index]!))) {
+    // How a turn stopped is the answer its message got: it is not waited on again when the CLI comes back.
+    if (rows[index]!.blocks?.some((block) => block.type === 'text' && block.seatStop)) {
+      return undefined
+    }
     index -= 1
   }
   const prompt = rows[index]

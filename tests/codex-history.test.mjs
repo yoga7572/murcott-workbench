@@ -14,7 +14,7 @@ const meta = (n,cwd,extra={})=>line('session_meta',{timestamp,id:id(n),cwd,sourc
 const speech=(text,role='UserMessage',extra=[])=>line('event_msg',{type:'item_completed',item:{type:role,content:[{type:'text',text},...extra]}})
 const noise=n=>line('compacted',{message:'x'.repeat(n)})
 const limitMessage='Only part of the Codex history could be scanned.'
-async function setup(t) {
+async function setup(t,codexLimits) {
   const home=await fs.realpath(await fs.mkdtemp(join(tmpdir(),'mur-codex-history-')))
   t.after(()=>fs.rm(home,{recursive:true,force:true}))
   const root=join(home,'project'), codexHome=join(home,'.codex'), dir=join(codexHome,'sessions','2026','01','02')
@@ -28,7 +28,7 @@ async function setup(t) {
       const result=await fd.read(...args);bytes+=result.bytesRead;return result
     }}
   }}
-  const history=openEarlier({places:()=>places,env:{HOME:home},io})
+  const history=openEarlier({places:()=>places,env:{HOME:home},io,codexLimits})
   const said=openSaid({places:()=>places,config:history.config,codexHome})
   t.after(async()=>{history.close();await said.close()})
   const write=(n,body)=>fs.writeFile(join(dir,name(n)),body)
@@ -80,7 +80,7 @@ test('opening image beyond the head budget uses a visible tail question or answe
   assert.ok(f.bytes()<=2*(4*1024*1024+256*1024+4096))
 })
 test('list byte exhaustion never skips an unfit newer transcript to list a tiny older one',async t=>{
-  const f=await setup(t)
+  const f=await setup(t,{files:256,bytes:32*1024*1024,decoded:32*1024*1024})
   const chunky=noise(1900*1024)
   await f.write(1,meta(1,f.root)+speech('old small'))
   for(let n=2;n<=22;n++) await f.write(n,meta(n,f.root)+speech('question '+n)+chunky)
@@ -92,7 +92,7 @@ test('list byte exhaustion never skips an unfit newer transcript to list a tiny 
   assert.ok(f.bytes()<=32*1024*1024)
 })
 test('file count exhaustion preserves newest starting dates with one issue',async t=>{
-  const f=await setup(t)
+  const f=await setup(t,{files:256,bytes:32*1024*1024,decoded:32*1024*1024})
   for(let n=1;n<=258;n++) await f.write(n,meta(n,f.root)+speech('question '+n))
   const {sessions,issues}=await f.history.list()
   assert.equal(sessions.length,256)

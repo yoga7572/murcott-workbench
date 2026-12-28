@@ -117,15 +117,31 @@ function metadata(rows, id, full, exact) {
 }
 
 export function openEarlier({ places, held = () => new Set(), env = process.env, io = fs, interrupted = () => false,
-  sampleBudget = Infinity, selectedHome = '' }) {
+  sampleBudget = Infinity, selectedHome = '', codexLimits = {} }) {
   const home = env.HOME || env.USERPROFILE || (env === process.env ? homedir() : null)
   const config = env.CLAUDE_CONFIG_DIR || (home && join(home, '.claude'))
   const standard = env.CODEX_HOME || (home && join(home, '.codex'))
+  const codexCache = new Map()
+  const { cacheEntries=5000, ...codexScanLimits }=codexLimits
+  const codexMemory={
+    get(key) {
+      const value=codexCache.get(key)
+      if(value) { codexCache.delete(key);codexCache.set(key,value) }
+      return value
+    },
+    set(key,value) {
+      codexCache.delete(key)
+      if(cacheEntries<=0) return
+      codexCache.set(key,value)
+      while(codexCache.size>cacheEntries) codexCache.delete(codexCache.keys().next().value)
+    }
+  }
   let revision = 0, codexHome, selected
   function selectCodexHome(value) {
     selected = Boolean(value)
     codexHome = !selected ? standard : typeof value !== 'string' ? '' :
       value.startsWith('~/') && home ? join(home, value.slice(2)) : value
+    codexCache.clear()
     revision++
   }
   selectCodexHome(selectedHome)
@@ -265,7 +281,7 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
       const checkSource=()=>{ stop(); if (revision!==version) throw Error('Source changed') }
       checkSource()
       await codexSources({ home:codexHome, selected, owners:byDir, io, stop:checkSource, search, since, found,
-        warn:err => issue('',err,'codex') })
+        warn:err => issue('',err,'codex'), memory:codexMemory, options:codexScanLimits })
     }
     if (!agents.includes('claude') || !config) return { found, issues }
     let base
@@ -364,5 +380,5 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
       }
       throw new RpcError('agent_session_resume_not_authorized', 'This conversation is not available for terminal resume.')
     },
-    close() { closed = true; cache.clear(); openings.clear(); charges.clear() } }
+    close() { closed = true; codexCache.clear(); cache.clear(); openings.clear(); charges.clear() } }
 }

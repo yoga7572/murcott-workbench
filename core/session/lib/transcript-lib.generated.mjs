@@ -413,6 +413,59 @@ var BACKSLASH_CHAR_CODE = "\\".charCodeAt(0);
 
 // desktop/src/shared/file-access/cross-platform-path.ts
 var SLASH_CHAR_CODE2 = "/".charCodeAt(0);
+function isWindowsAbsolutePathLike(value) {
+  const c0 = value.charCodeAt(0);
+  const c1 = value.charCodeAt(1);
+  if (c0 === 47 || c0 === 92) {
+    return c1 === c0;
+  }
+  const c2 = value.charCodeAt(2);
+  return c1 === 58 && (c2 === 47 || c2 === 92) && (c0 >= 65 && c0 <= 90 || c0 >= 97 && c0 <= 122);
+}
+
+// desktop/src/shared/file-links/file-uri-path.ts
+var WINDOWS_DRIVE_PATH_PREFIX = /^\/[A-Za-z]:\//;
+function escapeLiteralPercent(text) {
+  return text.replace(/%(?![0-9A-Fa-f]{2})/g, "%25");
+}
+var UNC_PATH_PREFIX = /^(?:\\\\|\/\/)([^\\/]+)[\\/]+([^\\/]+)(?:[\\/](.*))?$/;
+function encodePathSegments(path2) {
+  return path2.split("/").map((segment, index) => {
+    if (index === 0 && /^[A-Za-z]:$/.test(segment)) {
+      return segment;
+    }
+    return encodeURIComponent(segment);
+  }).join("/");
+}
+function filesystemPathToFileUri(filePath) {
+  const uncMatch = UNC_PATH_PREFIX.exec(filePath);
+  if (uncMatch) {
+    const [, host, share, rest = ""] = uncMatch;
+    const pathSegments = [share, ...rest.replaceAll("\\", "/").split("/").filter(Boolean)];
+    return `file://${encodeURIComponent(host)}/${pathSegments.map(encodeURIComponent).join("/")}`;
+  }
+  const normalizedPath = filePath.startsWith("/") ? filePath : filePath.replaceAll("\\", "/");
+  const encodedPath = encodePathSegments(normalizedPath);
+  return normalizedPath.startsWith("/") ? `file://${encodedPath}` : `file:///${encodedPath}`;
+}
+function fileUriToFilesystemPath(url) {
+  if (url.protocol !== "file:") {
+    return null;
+  }
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(escapeLiteralPercent(url.pathname));
+  } catch {
+    return null;
+  }
+  if (url.hostname && url.hostname !== "localhost") {
+    return `//${url.hostname}${decodedPath}`;
+  }
+  if (WINDOWS_DRIVE_PATH_PREFIX.test(decodedPath)) {
+    return decodedPath.slice(1);
+  }
+  return decodedPath;
+}
 
 // desktop/src/shared/native-chat/input/composer/agent-image-paste.ts
 var NATIVE_CHAT_QUOTED_FILE_REFERENCE = /@"(?:\\"|[^"])*"|@'[^']*'/;
@@ -602,7 +655,210 @@ function imageRefBlock(record2) {
   };
 }
 
+// desktop/src/shared/file-preview/raster-image-dimensions.ts
+var ICO_MAX_IMAGES = 1024;
+var JPEG_START_OF_FRAME_MARKERS = /* @__PURE__ */ new Set([
+  192,
+  193,
+  194,
+  195,
+  197,
+  198,
+  199,
+  201,
+  202,
+  203,
+  205,
+  206,
+  207
+]);
+var PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+function hasBytes(bytes, offset, length) {
+  return offset >= 0 && length >= 0 && offset + length <= bytes.byteLength;
+}
+function hasPngDimensionsHeader(bytes) {
+  if (!hasBytes(bytes, 8, 16)) {
+    return false;
+  }
+  for (let i = 0; i < PNG_SIGNATURE.length; i++) {
+    if (bytes[i] !== PNG_SIGNATURE[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+function matchesAscii(bytes, offset, expected) {
+  if (!hasBytes(bytes, offset, expected.length)) {
+    return false;
+  }
+  for (let index = 0; index < expected.length; index += 1) {
+    if (bytes[offset + index] !== expected.charCodeAt(index)) {
+      return false;
+    }
+  }
+  return true;
+}
+function readUint16Le(bytes, offset) {
+  return bytes[offset] | bytes[offset + 1] << 8;
+}
+function readUint16Be(bytes, offset) {
+  return bytes[offset] << 8 | bytes[offset + 1];
+}
+function readUint24Le(bytes, offset) {
+  return bytes[offset] | bytes[offset + 1] << 8 | bytes[offset + 2] << 16;
+}
+function readUint32Le(bytes, offset) {
+  return (bytes[offset] | bytes[offset + 1] << 8 | bytes[offset + 2] << 16 | bytes[offset + 3] << 24) >>> 0;
+}
+function readUint32Be(bytes, offset) {
+  return (bytes[offset] << 24 >>> 0 | bytes[offset + 1] << 16 | bytes[offset + 2] << 8 | bytes[offset + 3]) >>> 0;
+}
+function readInt32Le(bytes, offset) {
+  return readUint32Le(bytes, offset) | 0;
+}
+function positiveDimensions(width, height) {
+  return Number.isSafeInteger(width) && Number.isSafeInteger(height) && width > 0 && height > 0 ? { width, height } : null;
+}
+function readPngDimensions(bytes) {
+  if (!hasPngDimensionsHeader(bytes) || readUint32Be(bytes, 8) !== 13 || !matchesAscii(bytes, 12, "IHDR")) {
+    return null;
+  }
+  return positiveDimensions(readUint32Be(bytes, 16), readUint32Be(bytes, 20));
+}
+function readGifDimensions(bytes) {
+  if (!hasBytes(bytes, 0, 10) || !matchesAscii(bytes, 0, "GIF87a") && !matchesAscii(bytes, 0, "GIF89a")) {
+    return null;
+  }
+  return positiveDimensions(readUint16Le(bytes, 6), readUint16Le(bytes, 8));
+}
+function readJpegDimensions(bytes) {
+  if (!hasBytes(bytes, 0, 4) || bytes[0] !== 255 || bytes[1] !== 216) {
+    return null;
+  }
+  let offset = 2;
+  const scanEnd = bytes.byteLength;
+  while (offset < scanEnd) {
+    while (offset < scanEnd && bytes[offset] !== 255) {
+      offset += 1;
+    }
+    while (offset < scanEnd && bytes[offset] === 255) {
+      offset += 1;
+    }
+    const marker = bytes[offset];
+    offset += 1;
+    if (marker === void 0 || marker === 0 || marker === 217 || marker === 218) {
+      return null;
+    }
+    if (marker === 1 || marker >= 208 && marker <= 216) {
+      continue;
+    }
+    if (!hasBytes(bytes, offset, 2)) {
+      return null;
+    }
+    const segmentLength = readUint16Be(bytes, offset);
+    if (segmentLength < 2 || offset + segmentLength > scanEnd) {
+      return null;
+    }
+    if (JPEG_START_OF_FRAME_MARKERS.has(marker)) {
+      return segmentLength >= 7 ? positiveDimensions(readUint16Be(bytes, offset + 5), readUint16Be(bytes, offset + 3)) : null;
+    }
+    offset += segmentLength;
+  }
+  return null;
+}
+function readWebpDimensions(bytes) {
+  if (!hasBytes(bytes, 0, 20) || !matchesAscii(bytes, 0, "RIFF") || !matchesAscii(bytes, 8, "WEBP")) {
+    return null;
+  }
+  let offset = 12;
+  while (hasBytes(bytes, offset, 8)) {
+    const chunkSize = readUint32Le(bytes, offset + 4);
+    const dataOffset = offset + 8;
+    const dataEnd = dataOffset + chunkSize;
+    if (matchesAscii(bytes, offset, "VP8X") && chunkSize >= 10 && hasBytes(bytes, dataOffset, 10)) {
+      return positiveDimensions(
+        readUint24Le(bytes, dataOffset + 4) + 1,
+        readUint24Le(bytes, dataOffset + 7) + 1
+      );
+    }
+    if (matchesAscii(bytes, offset, "VP8L") && chunkSize >= 5 && hasBytes(bytes, dataOffset, 5) && bytes[dataOffset] === 47) {
+      const b0 = bytes[dataOffset + 1];
+      const b1 = bytes[dataOffset + 2];
+      const b2 = bytes[dataOffset + 3];
+      const b3 = bytes[dataOffset + 4];
+      return positiveDimensions(
+        1 + ((b1 & 63) << 8 | b0),
+        1 + ((b3 & 15) << 10 | b2 << 2 | (b1 & 192) >> 6)
+      );
+    }
+    if (matchesAscii(bytes, offset, "VP8 ") && chunkSize >= 10 && hasBytes(bytes, dataOffset, 10) && bytes[dataOffset + 3] === 157 && bytes[dataOffset + 4] === 1 && bytes[dataOffset + 5] === 42) {
+      return positiveDimensions(
+        readUint16Le(bytes, dataOffset + 6) & 16383,
+        readUint16Le(bytes, dataOffset + 8) & 16383
+      );
+    }
+    if (dataEnd > bytes.byteLength) {
+      return null;
+    }
+    offset = dataEnd + chunkSize % 2;
+  }
+  return null;
+}
+function readDibDimensions(bytes, offset) {
+  if (!hasBytes(bytes, offset, 12)) {
+    return null;
+  }
+  const headerSize = readUint32Le(bytes, offset);
+  if (headerSize === 12) {
+    return positiveDimensions(readUint16Le(bytes, offset + 4), readUint16Le(bytes, offset + 6));
+  }
+  if (headerSize < 40 || !hasBytes(bytes, offset, 12)) {
+    return null;
+  }
+  return positiveDimensions(
+    Math.abs(readInt32Le(bytes, offset + 4)),
+    Math.abs(readInt32Le(bytes, offset + 8))
+  );
+}
+function readBmpDimensions(bytes) {
+  return matchesAscii(bytes, 0, "BM") ? readDibDimensions(bytes, 14) : null;
+}
+function readIcoDibDimensions(bytes) {
+  const dib = readDibDimensions(bytes, 0);
+  return dib ? positiveDimensions(dib.width, Math.ceil(dib.height / 2)) : null;
+}
+function readIcoDimensions(bytes) {
+  if (!hasBytes(bytes, 0, 6) || readUint16Le(bytes, 0) !== 0 || readUint16Le(bytes, 2) !== 1) {
+    return null;
+  }
+  const imageCount = readUint16Le(bytes, 4);
+  if (imageCount <= 0 || imageCount > ICO_MAX_IMAGES || !hasBytes(bytes, 6, imageCount * 16)) {
+    return null;
+  }
+  let maxWidth = 0;
+  let maxHeight = 0;
+  for (let index = 0; index < imageCount; index += 1) {
+    const entryOffset = 6 + index * 16;
+    const encodedSize = readUint32Le(bytes, entryOffset + 8);
+    const imageOffset = readUint32Le(bytes, entryOffset + 12);
+    if (encodedSize <= 0 || !hasBytes(bytes, imageOffset, encodedSize)) {
+      return null;
+    }
+    const payload = bytes.subarray(imageOffset, imageOffset + encodedSize);
+    const embedded = readPngDimensions(payload) ?? readIcoDibDimensions(payload);
+    const width = embedded?.width ?? (bytes[entryOffset] === 0 ? 256 : bytes[entryOffset]);
+    const height = embedded?.height ?? (bytes[entryOffset + 1] === 0 ? 256 : bytes[entryOffset + 1]);
+    maxWidth = Math.max(maxWidth, width);
+    maxHeight = Math.max(maxHeight, height);
+  }
+  return positiveDimensions(maxWidth, maxHeight);
+}
+function readRasterImageDimensions(bytes) {
+  return readPngDimensions(bytes) ?? readGifDimensions(bytes) ?? readJpegDimensions(bytes) ?? readWebpDimensions(bytes) ?? readBmpDimensions(bytes) ?? readIcoDimensions(bytes);
+}
+
 // desktop/src/shared/file-preview/raster-image-preview-limits.ts
+var MAX_RASTER_IMAGE_PREVIEW_DIMENSION_PX = 32768;
 var MAX_RASTER_IMAGE_PREVIEW_PIXELS = 32 * 1024 * 1024;
 var RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES = 8 * 1024 * 1024;
 var RASTER_IMAGE_MIME_TYPES = /* @__PURE__ */ new Set([
@@ -628,6 +884,13 @@ function isKnownRasterImageMimeType(mimeType) {
   const normalized = normalizeMimeType(mimeType);
   return normalized !== null && RASTER_IMAGE_MIME_TYPES.has(normalized);
 }
+function isRasterImagePreviewDimensions(value) {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const dimensions = value;
+  return Number.isSafeInteger(dimensions.width) && Number.isSafeInteger(dimensions.height) && dimensions.width > 0 && dimensions.height > 0 && dimensions.width <= MAX_RASTER_IMAGE_PREVIEW_DIMENSION_PX && dimensions.height <= MAX_RASTER_IMAGE_PREVIEW_DIMENSION_PX && dimensions.width <= Math.floor(MAX_RASTER_IMAGE_PREVIEW_PIXELS / dimensions.height);
+}
 
 // desktop/src/shared/agent-hook-listener/providers/claude/transcripts/claude-bash-input.ts
 var BASH_INPUT = /^\s*<bash-input>([\s\S]*)<\/bash-input>\s*$/;
@@ -650,6 +913,9 @@ function claudeInterruptedMessageId(record2) {
   }
   return extractString(record2.interruptedMessageId) ?? void 0;
 }
+var CODEX_EVENT_TURN_STARTED = "task_started";
+var CODEX_EVENT_TURN_COMPLETE = "task_complete";
+var CODEX_EVENT_TURN_ABORTED = "turn_aborted";
 
 // desktop/src/shared/agent-session/journal/agent-session-turn-notice.ts
 var AGENT_SESSION_TURN_NOTICE_PRESENTATION = "turn-notice";
@@ -15321,6 +15587,22 @@ function isNoiseMessage(message) {
 }
 
 // desktop/src/main/native-chat/transcript-decoding/transcript-turn-lifecycle.ts
+function decodeCodexTurnLifecycle(line3, fallbackId) {
+  const record2 = parseJsonObject(line3);
+  const payload = asRecord(record2?.payload);
+  if (record2?.type !== "event_msg" || !payload) {
+    return null;
+  }
+  if (payload.type !== CODEX_EVENT_TURN_STARTED && payload.type !== CODEX_EVENT_TURN_COMPLETE && payload.type !== CODEX_EVENT_TURN_ABORTED) {
+    return null;
+  }
+  const state = payload.type === CODEX_EVENT_TURN_STARTED ? "working" : payload.type === CODEX_EVENT_TURN_ABORTED ? "interrupted" : "completed";
+  return {
+    state,
+    turnId: extractString(payload.turn_id) ?? fallbackId,
+    timestamp: lifecycleTimestamp(record2.timestamp)
+  };
+}
 var CLAUDE_TERMINAL_STOP_REASONS = /* @__PURE__ */ new Set(["end_turn", "max_tokens", "stop_sequence", "refusal"]);
 function isClaudeTerminalStopReason(value) {
   return typeof value === "string" && CLAUDE_TERMINAL_STOP_REASONS.has(value);
@@ -15403,6 +15685,713 @@ function assistantHasToolUse(message) {
   return content.some((block) => asRecord(block)?.type === "tool_use");
 }
 
+// desktop/src/shared/agent-session/options/permissions/structured-agent-session-permission-option.ts
+var OTHER_AGENT_DESCRIPTIONS = {
+  ask: "Asks before edits or commands it isn't already allowed to make"
+};
+var CODEX_DESCRIPTIONS = {
+  ...OTHER_AGENT_DESCRIPTIONS,
+  "full-access": "Never asks; can edit any file and use the network"
+};
+var ANTIGRAVITY_DESCRIPTIONS = {
+  ...OTHER_AGENT_DESCRIPTIONS,
+  "accept-edits": "Approves file edits; asks for the rest"
+};
+
+// desktop/src/shared/native-chat/transcript/notices/native-chat-notice.ts
+var NATIVE_CHAT_NOTICE_COPY = {
+  compaction: "Context compacted",
+  idleCompaction: "Context compacted while idle",
+  contextCleared: "Context cleared",
+  forkedFrom: "Forked from",
+  forkedFromUnknown: "Forked from another chat",
+  plan: "Plan"
+};
+var permissionRestarts = /* @__PURE__ */ new Map();
+for (const [recorded, pick2] of [
+  ["Ask for approval", "ask"],
+  ["Accept edits", "accept-edits"],
+  ["Approve for me", "auto"],
+  ["Full access", "full-access"],
+  ["\u4F60\u81EA\u5DF1\u7684\u8A2D\u5B9A", "own"]
+]) {
+  const prefix = `\u8A31\u53EF\u6A21\u5F0F\u6539\u6210 ${recorded}\uFF0CClaude Code \u5DF2\u7528\u65B0\u6A21\u5F0F`;
+  permissionRestarts.set(`${prefix}\u63A5\u7E8C\u91CD\u958B\u3002`, { pick: pick2, continued: true });
+  permissionRestarts.set(`${prefix}\u91CD\u958B\u3002`, { pick: pick2, continued: false });
+}
+var modelRestarts = /* @__PURE__ */ new Map([["\u5DF2\u7528\u9810\u8A2D\u6A21\u578B\u63A5\u7E8C\u91CD\u958B Claude Code\u3002", ""]]);
+for (const model of ["opus", "sonnet", "fable", "haiku"]) {
+  modelRestarts.set(`\u5DF2\u7528\u6A21\u578B ${model} \u63A5\u7E8C\u91CD\u958B Claude Code\u3002`, model);
+}
+
+// desktop/src/main/codex/app-server/codex-item-field-readers.ts
+function readRecord(value) {
+  return typeof value === "object" && value !== null ? value : {};
+}
+function readString(source, key) {
+  const value = source[key];
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+// desktop/src/main/codex/history/rollouts/codex-rollout-item-projection.ts
+import { posix, win32 } from "node:path";
+
+// desktop/src/main/codex/history/rollouts/codex-command-presentation.ts
+var WORD = String.raw`\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}`;
+var BOUNDARY = `(?<![${WORD}])`;
+var END_BOUNDARY = `(?![${WORD}])`;
+var BEARER = new RegExp(
+  `${BOUNDARY}[Bb][Ee][Aa][Rr][Ee][Rr][ \\t]+[A-Za-z0-9._~+/-]{16,}=*`,
+  "gu"
+);
+var AWS_ID = new RegExp(`${BOUNDARY}AKIA[0-9A-Z]{16}${END_BOUNDARY}`, "gu");
+var ASSIGNMENT = new RegExp(
+  `${BOUNDARY}(api[_-]?key|token|secret|password)${END_BOUNDARY}(\\p{White_Space}*[:=]\\p{White_Space}*)(["']?)[^\\p{White_Space}"']{8,}`,
+  "giu"
+);
+function redactCodexCommand(text) {
+  return text.replace(BEARER, "Bearer [REDACTED_SECRET]").replace(/sk-[A-Za-z0-9]{20,}/g, "[REDACTED_SECRET]").replace(AWS_ID, "[REDACTED_SECRET]").replace(ASSIGNMENT, "$1$2$3[REDACTED_SECRET]");
+}
+function quoteWord(word) {
+  if (!word) {
+    return "''";
+  }
+  let output = "";
+  for (let start = 0; start < word.length; ) {
+    let allowed = word[start] === "^" ? 2 : 7;
+    let end = start + (word[start] === "^" ? 1 : 0);
+    while (end < word.length) {
+      const char = word[end];
+      let next = allowed;
+      if (!/^[A-Za-z0-9+./:@\]_-]$/.test(char)) {
+        next &= ~1;
+      }
+      if ("'^\\".includes(char)) {
+        next &= ~2;
+      }
+      if ("`$!^".includes(char)) {
+        next &= ~4;
+      }
+      if (!next) {
+        break;
+      }
+      allowed = next;
+      end++;
+    }
+    const chunk = word.slice(start, end);
+    output += allowed & 1 ? chunk : allowed & 2 ? `'${chunk}'` : `"${chunk.replace(/["\\]/g, "\\$&")}"`;
+    start = end;
+  }
+  return output;
+}
+function codexCommandPresentation(argv) {
+  return redactCodexCommand(
+    argv.some((word) => word.includes("\0")) ? "<command included NUL byte>" : argv.map(quoteWord).join(" ")
+  );
+}
+
+// desktop/src/main/codex/history/rollouts/codex-rollout-item-projection.ts
+var ITEM_TYPES = new Map(
+  [
+    "UserMessage",
+    "FunctionCallOutput",
+    "HookPrompt",
+    "AgentMessage",
+    "Plan",
+    "Reasoning",
+    "CommandExecution",
+    "DynamicToolCall",
+    "CollabAgentToolCall",
+    "SubAgentActivity",
+    "WebSearch",
+    "ImageView",
+    "ImageGeneration",
+    "EnteredReviewMode",
+    "ExitedReviewMode",
+    "FileChange",
+    "McpToolCall",
+    "ContextCompaction"
+  ].map((type) => [type, type[0].toLowerCase() + type.slice(1)])
+);
+var EXTENSIONS = /* @__PURE__ */ new Map([
+  ["clock.sleep", "sleep"],
+  ["web.search", "webSearch"],
+  ["image_gen.generation", "imageGeneration"]
+]);
+function filesystemPath(value) {
+  if (typeof value !== "string" || !value.startsWith("file:")) {
+    return value;
+  }
+  try {
+    return fileUriToFilesystemPath(new URL(value)) ?? value;
+  } catch {
+    return value;
+  }
+}
+function readPath(path2, cwd) {
+  if (typeof cwd !== "string") {
+    return null;
+  }
+  try {
+    const base = cwd.startsWith("file:") ? fileUriToFilesystemPath(new URL(cwd)) : cwd;
+    if (!base || path2.includes("\0")) {
+      return null;
+    }
+    const paths = isWindowsAbsolutePathLike(base) ? win32 : posix;
+    if (paths === win32 && /^[A-Za-z]:(?![\\/])/.test(path2) && path2.slice(0, 2).toLowerCase() !== base.slice(0, 2).toLowerCase()) {
+      return null;
+    }
+    return fileUriToFilesystemPath(new URL(filesystemPathToFileUri(paths.resolve(base, path2))));
+  } catch {
+    return null;
+  }
+}
+function commandActions(value, cwd) {
+  return (Array.isArray(value) ? value : []).flatMap((raw) => {
+    const action = readRecord(raw);
+    const command = typeof action.cmd === "string" ? redactCodexCommand(action.cmd) : "";
+    if (action.type === "read") {
+      const path2 = typeof action.path === "string" ? readPath(action.path, cwd) : null;
+      return path2 === null ? [] : [{ type: "read", command, name: action.name, path: path2 }];
+    }
+    if (action.type === "search") {
+      return [
+        {
+          type: "search",
+          command,
+          query: typeof action.query === "string" ? redactCodexCommand(action.query) : null,
+          path: action.path
+        }
+      ];
+    }
+    if (action.type === "list_files") {
+      return [{ type: "listFiles", command, path: action.path }];
+    }
+    return [{ type: "unknown", command }];
+  });
+}
+function durationMs(value) {
+  const duration2 = readRecord(value);
+  if (typeof duration2.secs === "number" && typeof duration2.nanos === "number" && duration2.secs >= 0 && duration2.nanos >= 0 && duration2.nanos < 1e9) {
+    const ms = duration2.secs * 1e3 + Math.floor(duration2.nanos / 1e6);
+    return Number.isSafeInteger(ms) ? ms : void 0;
+  }
+  return void 0;
+}
+function codexRolloutItem(value) {
+  const raw = readRecord(value);
+  const id = readString(raw, "id") ?? "";
+  const tag = readString(raw, "type");
+  if (!tag) {
+    return null;
+  }
+  const type = ITEM_TYPES.get(tag) ?? (tag === "command_execution" ? "commandExecution" : tag === "file_change" ? "fileChange" : tag === "Extension" ? EXTENSIONS.get(String(raw.kind)) ?? "extension" : tag[0].toLowerCase() + tag.slice(1));
+  const item = { ...raw, type, id };
+  if (raw.status === "in_progress") {
+    item.status = "inProgress";
+  }
+  if (!ITEM_TYPES.has(tag) && /^[A-Z]/.test(tag)) {
+    item.persistedType = tag;
+  }
+  if (type === "commandExecution" && Array.isArray(raw.command)) {
+    item.command = codexCommandPresentation(
+      raw.command.filter((part) => typeof part === "string")
+    );
+    item.cwd = filesystemPath(raw.cwd);
+    item.commandActions = commandActions(raw.parsed_cmd, raw.cwd);
+    item.processId = raw.process_id;
+    item.source = raw.source === "unified_exec_startup" ? "unifiedExecStartup" : raw.source;
+    item.exitCode = raw.exit_code;
+    item.durationMs = durationMs(raw.duration);
+    item.aggregatedOutput = raw.aggregated_output || void 0;
+    delete item.parsed_cmd;
+  } else if (type === "dynamicToolCall") {
+    const error2 = readString(raw, "error");
+    item.contentItems = error2 === null ? raw.content_items : [{ type: "inputText", text: error2 }];
+    item.durationMs = durationMs(raw.duration);
+  } else if (type === "fileChange" && !Array.isArray(raw.changes)) {
+    item.changes = Object.entries(readRecord(raw.changes)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([path2, value2]) => {
+      const change = readRecord(value2);
+      const diff = change.unified_diff ?? change.content ?? "";
+      return {
+        path: path2,
+        // Same kind shape as App Server's PatchChangeKind, whose fields stay snake_case.
+        kind: {
+          type: change.type,
+          ...change.move_path == null ? {} : { move_path: change.move_path }
+        },
+        diff: change.move_path ? `${String(diff)}
+
+Moved to: ${String(change.move_path)}` : diff
+      };
+    });
+    item.status = item.status ?? "inProgress";
+  } else if (type === "userMessage" && Array.isArray(raw.content)) {
+    item.content = raw.content.map((value2) => {
+      const part = readRecord(value2);
+      if (["image", "Image", "input_image"].includes(String(part.type))) {
+        return { ...part, type: "image", url: part.image_url ?? part.url };
+      }
+      return ["local_image", "LocalImage"].includes(String(part.type)) ? { ...part, type: "localImage" } : value2;
+    });
+  } else if (type === "agentMessage" && Array.isArray(raw.content) && raw.text === void 0) {
+    item.text = raw.content.map((part) => readString(readRecord(part), "text") ?? "").join("");
+  } else if (type === "reasoning") {
+    item.summary = raw.summary_text ?? raw.summary;
+    item.content = raw.raw_content ?? raw.content;
+  } else if (type === "imageGeneration") {
+    item.savedPath = raw.savedPath ?? raw.saved_path;
+  }
+  return item;
+}
+
+// desktop/src/shared/file-preview/raster-image-base64-preview.ts
+var BASE64_PADDING = -2;
+var INVALID_BASE64 = -1;
+function base64Value(code) {
+  if (code >= 65 && code <= 90) {
+    return code - 65;
+  }
+  if (code >= 97 && code <= 122) {
+    return code - 71;
+  }
+  if (code >= 48 && code <= 57) {
+    return code + 4;
+  }
+  if (code === 43) {
+    return 62;
+  }
+  if (code === 47) {
+    return 63;
+  }
+  if (code === 61) {
+    return BASE64_PADDING;
+  }
+  return INVALID_BASE64;
+}
+function isWhitespace(code) {
+  return code === 9 || code === 10 || code === 12 || code === 13 || code === 32;
+}
+function writeQuartet(output, offset, quartet, quartetLength) {
+  const a = quartet[0];
+  const b = quartet[1];
+  const c = quartetLength > 2 ? quartet[2] : BASE64_PADDING;
+  const d = quartetLength > 3 ? quartet[3] : BASE64_PADDING;
+  if (quartetLength < 2 || a === void 0 || b === void 0 || a < 0 || b < 0) {
+    return null;
+  }
+  if (c === BASE64_PADDING) {
+    if (d !== BASE64_PADDING) {
+      return null;
+    }
+    if (offset < output.length) {
+      output[offset] = a << 2 | b >> 4;
+    }
+    return { bytesWritten: Math.min(1, output.length - offset), padded: true };
+  }
+  if (c === void 0 || c < 0) {
+    return null;
+  }
+  if (offset < output.length) {
+    output[offset] = a << 2 | b >> 4;
+  }
+  if (offset + 1 < output.length) {
+    output[offset + 1] = (b & 15) << 4 | c >> 2;
+  }
+  if (d === BASE64_PADDING) {
+    return { bytesWritten: Math.min(2, output.length - offset), padded: true };
+  }
+  if (d === void 0 || d < 0) {
+    return null;
+  }
+  if (offset + 2 < output.length) {
+    output[offset + 2] = (c & 3) << 6 | d;
+  }
+  return { bytesWritten: Math.min(3, output.length - offset), padded: false };
+}
+function decodeBase64Prefix(content, maxBytes) {
+  const capacity = Math.min(maxBytes, Math.ceil(content.length / 4) * 3);
+  const output = new Uint8Array(capacity);
+  const quartet = [0, 0, 0, 0];
+  let quartetLength = 0;
+  let outputLength = 0;
+  let padded = false;
+  for (let index = 0; index < content.length && outputLength < capacity; index += 1) {
+    const code = content.charCodeAt(index);
+    if (isWhitespace(code)) {
+      continue;
+    }
+    if (padded) {
+      return null;
+    }
+    const value = base64Value(code);
+    if (value === INVALID_BASE64) {
+      return null;
+    }
+    quartet[quartetLength] = value;
+    quartetLength += 1;
+    if (quartetLength !== 4) {
+      continue;
+    }
+    const decoded = writeQuartet(output, outputLength, quartet, 4);
+    if (!decoded) {
+      return null;
+    }
+    outputLength += decoded.bytesWritten;
+    padded = decoded.padded;
+    quartetLength = 0;
+  }
+  if (!padded && outputLength < capacity && quartetLength > 0) {
+    for (let index = 0; index < quartetLength; index += 1) {
+      if (quartet[index] === BASE64_PADDING) {
+        return null;
+      }
+    }
+    const decoded = writeQuartet(output, outputLength, quartet, quartetLength);
+    if (!decoded) {
+      return null;
+    }
+    outputLength += decoded.bytesWritten;
+  }
+  return output.subarray(0, outputLength);
+}
+var RASTER_IMAGE_HEADER_PROBE_BYTES = 64;
+var RASTER_IMAGE_HEADER_PROBE_GROWTH = 16;
+function exceedsRasterImagePreviewLimits(content, mimeType) {
+  if (!isKnownRasterImageMimeType(mimeType)) {
+    return false;
+  }
+  let probeBytes = RASTER_IMAGE_HEADER_PROBE_BYTES;
+  for (; ; ) {
+    const prefix = decodeBase64Prefix(content, probeBytes);
+    if (!prefix) {
+      return false;
+    }
+    const exhausted = prefix.byteLength < probeBytes || probeBytes >= RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES;
+    const dimensions = readRasterImageDimensions(prefix);
+    if (dimensions !== null) {
+      const withinLimits = isRasterImagePreviewDimensions(dimensions);
+      if (withinLimits || exhausted) {
+        return !withinLimits;
+      }
+      probeBytes = RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES;
+      continue;
+    }
+    if (exhausted) {
+      return false;
+    }
+    probeBytes = Math.min(
+      probeBytes * RASTER_IMAGE_HEADER_PROBE_GROWTH,
+      RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
+    );
+  }
+}
+
+// desktop/src/shared/file-preview/image-data-uri.ts
+function buildImageDataUri(mimeType, base64Content) {
+  if (!mimeType || !/^image\//i.test(mimeType)) {
+    return null;
+  }
+  const cleaned = base64Content.replace(/\s/g, "");
+  if (!cleaned) {
+    return null;
+  }
+  if (exceedsRasterImagePreviewLimits(cleaned, mimeType)) {
+    return null;
+  }
+  return `data:${mimeType};base64,${cleaned}`;
+}
+
+// desktop/src/shared/native-chat/transcript/images/native-chat-generated-image.ts
+var NATIVE_CHAT_GENERATED_IMAGE_PRESENTATION = "generated-image";
+var NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION = "image-operation";
+
+// desktop/src/main/codex/structured/items/codex-image-item-translation.ts
+var MAX_IMAGE_REFERENCE_BYTES = 8 * 1024;
+function imagePath(item, key) {
+  const value = readString(item, key);
+  return value?.trim() && Buffer.byteLength(value, "utf8") <= MAX_IMAGE_REFERENCE_BYTES ? value : null;
+}
+function generatedImageUrl(item) {
+  const result = readString(item, "result");
+  if (!result || result.length > MAX_IMAGE_REFERENCE_BYTES) {
+    return null;
+  }
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,(.*)$/s.exec(result);
+  const base642 = (match?.[2] ?? result).replace(/\s/g, "");
+  if (!base642 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base642)) {
+    return null;
+  }
+  const url = buildImageDataUri(match?.[1] ?? "image/png", base642);
+  return url && url.length <= MAX_IMAGE_REFERENCE_BYTES ? url : null;
+}
+function codexImageItemBody(item) {
+  let image = null;
+  let text;
+  let presentation = NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION;
+  if (item.type === "imageView") {
+    const path2 = imagePath(item, "path");
+    text = path2 ? "Viewed image" : "Image view: preview unavailable";
+    image = path2 ? { type: "image-ref", path: path2 } : null;
+  } else {
+    const status = readString(item, "status");
+    if (item.failure || status === "failed") {
+      text = "Image generation failed";
+    } else if (status !== "completed") {
+      text = status === "in_progress" || status === "inProgress" || status === "generating" ? "Generating image\u2026" : "Image generation: preview unavailable";
+    } else {
+      const path2 = imagePath(item, "savedPath");
+      const url = path2 ? null : generatedImageUrl(item);
+      image = path2 ? { type: "image-ref", path: path2 } : url ? { type: "image-ref", url, alt: "Generated image" } : null;
+      text = image ? "Generated image" : "Image generated: preview unavailable";
+      if (image) {
+        presentation = NATIVE_CHAT_GENERATED_IMAGE_PRESENTATION;
+      }
+    }
+  }
+  return {
+    kind: "message",
+    role: "assistant",
+    blocks: [{ type: "text", text, presentation }, ...image ? [image] : []]
+  };
+}
+
+// desktop/src/main/native-chat/transcript-decoding/transcript-line-decoders-codex.ts
+function isCodexVisibleHistoryRecord(record2, paginated) {
+  const type = paginated ? asRecord(record2?.payload)?.type : void 0;
+  return !paginated || !(record2?.type === "response_item" && (type === "message" || type === "reasoning" || type === "image_generation_call") || record2?.type === "event_msg" && (type === "user_message" || type === "agent_message"));
+}
+function decodeCodexTranscriptLine(line3, fallbackId, options) {
+  const record2 = parseJsonObject(line3);
+  if (!record2) {
+    return null;
+  }
+  const payload = asRecord(record2.payload);
+  if (!payload) {
+    const id = extractString(record2.id) ?? fallbackId;
+    return codexUnwrappedResponseItem(record2, id, parseTimestamp2(record2.timestamp));
+  }
+  const timestamp = parseTimestamp2(record2.timestamp);
+  const baseId = extractString(payload.id) ?? fallbackId;
+  if (record2.type === "response_item") {
+    if (payload.type === "image_generation_call" && typeof record2.ordinal === "number") {
+      return null;
+    }
+    return codexResponseItem(payload, baseId, timestamp);
+  }
+  if (record2.type === "event_msg") {
+    return codexEventMessage(payload, baseId, timestamp, options?.historyImport === true);
+  }
+  return null;
+}
+function codexUnwrappedResponseItem(record2, id, timestamp) {
+  if (record2.type !== "message") {
+    return codexResponseItem(record2, id, timestamp);
+  }
+  const role = record2.role === "assistant" ? "assistant" : record2.role === "user" ? "user" : null;
+  const decodedBlocks = codexTurnItemBlocks(record2.content);
+  const blocks = role === "user" ? decodedBlocks.filter((block) => !isSkillContext(block)) : decodedBlocks;
+  return role && blocks.length > 0 ? { id, role, blocks, timestamp, source: "transcript" } : null;
+}
+function codexResponseItem(payload, id, timestamp) {
+  if (payload.type === "message") {
+    const role = payload.role === "assistant" ? "assistant" : payload.role === "user" ? "user" : null;
+    if (!role) {
+      return null;
+    }
+    const decodedBlocks = claudeContentBlocks(payload.content);
+    const blocks = role === "user" ? decodedBlocks.filter((block) => !isSkillContext(block)) : decodedBlocks;
+    if (blocks.length === 0) {
+      return null;
+    }
+    return { id, role, blocks, timestamp, source: "transcript" };
+  }
+  if (payload.type === "reasoning") {
+    const text = blockText(payload.text) ?? codexSummaryText(payload.summary);
+    if (!text) {
+      return null;
+    }
+    return {
+      id,
+      role: "reasoning",
+      blocks: [{ type: "text", text }],
+      timestamp,
+      source: "transcript"
+    };
+  }
+  if (payload.type === "function_call" || payload.type === "local_shell_call" || payload.type === "custom_tool_call") {
+    const name = extractString(payload.name) ?? "tool";
+    const callId = extractString(payload.call_id);
+    return {
+      id,
+      role: "assistant",
+      blocks: [
+        { type: "tool-call", name, input: codexCallInput(payload), ...callId ? { callId } : {} }
+      ],
+      timestamp,
+      source: "transcript"
+    };
+  }
+  if (payload.type === "image_generation_call") {
+    return codexGeneratedImage({ ...payload, type: "ImageGeneration" }, id, timestamp);
+  }
+  if (payload.type === "function_call_output" || payload.type === "custom_tool_call_output") {
+    return {
+      id,
+      role: "tool",
+      blocks: [codexToolResult(payload.output, extractString(payload.call_id))],
+      timestamp,
+      source: "transcript"
+    };
+  }
+  return null;
+}
+function isSkillContext(block) {
+  return block.type === "text" && block.text.trimStart().slice(0, 7).toLowerCase() === "<skill>";
+}
+function codexEventMessage(payload, id, timestamp, historyImport) {
+  if (payload.type === CODEX_EVENT_TURN_ABORTED) {
+    return {
+      id,
+      role: "system",
+      blocks: [{ type: "text", text: NATIVE_CHAT_INTERRUPTED_STATUS_TEXT }],
+      timestamp,
+      source: "transcript"
+    };
+  }
+  if (payload.type === "context_compacted") {
+    return codexCompactionMarker(id, timestamp);
+  }
+  if (payload.type === "item_completed") {
+    return codexCompletedTurnItem(payload, id, timestamp, historyImport);
+  }
+  if (payload.type === "user_message") {
+    const text = blockText(payload.message);
+    return text ? { id, role: "user", blocks: [{ type: "text", text }], timestamp, source: "transcript" } : null;
+  }
+  if (payload.type === "agent_message") {
+    const text = blockText(payload.message);
+    return text ? { id, role: "assistant", blocks: [{ type: "text", text }], timestamp, source: "transcript" } : null;
+  }
+  return null;
+}
+function codexCompletedTurnItem(payload, fallbackId, timestamp, historyImport) {
+  const item = asRecord(payload.item);
+  if (!item) {
+    return null;
+  }
+  const id = extractString(item.id) ?? fallbackId;
+  if (historyImport && item.type === "Reasoning") {
+    return codexResponseItem(
+      {
+        type: "reasoning",
+        text: codexSummaryText(item.summary_text) ?? codexSummaryText(item.raw_content)
+      },
+      id,
+      timestamp
+    );
+  }
+  if (item.type === "ContextCompaction") {
+    return codexCompactionMarker(id, timestamp);
+  }
+  if (item.type === "ImageGeneration" || item.kind === "image_gen.generation") {
+    return codexGeneratedImage(item, id, timestamp);
+  }
+  const blocks = codexTurnItemBlocks(item.content);
+  if (blocks.length === 0) {
+    return null;
+  }
+  if (item.type === "UserMessage" || item.type === "user_message") {
+    return { id, role: "user", blocks, timestamp, source: "transcript" };
+  }
+  if (item.type === "AgentMessage" || item.type === "agent_message") {
+    return { id, role: "assistant", blocks, timestamp, source: "transcript" };
+  }
+  return null;
+}
+function codexGeneratedImage(raw, id, timestamp) {
+  const item = typeof raw.status === "string" ? codexRolloutItem(raw) : null;
+  const blocks = item?.type === "imageGeneration" ? codexImageItemBody(item).blocks : null;
+  return blocks ? { id, role: "assistant", blocks, timestamp, source: "transcript" } : null;
+}
+function codexCompactionMarker(id, timestamp) {
+  return {
+    id,
+    role: "system",
+    blocks: [
+      { type: "text", text: NATIVE_CHAT_NOTICE_COPY.compaction, presentation: "compaction" }
+    ],
+    timestamp,
+    source: "transcript"
+  };
+}
+function codexTurnItemBlocks(content) {
+  if (!Array.isArray(content)) {
+    return [];
+  }
+  const blocks = [];
+  for (const value of content) {
+    const item = asRecord(value);
+    if (!item) {
+      continue;
+    }
+    if (item.type === "text" || item.type === "Text" || item.type === "input_text" || item.type === "output_text") {
+      const text = blockText(item.text);
+      if (text) {
+        blocks.push({ type: "text", text });
+      }
+      continue;
+    }
+    if (item.type === "image" || item.type === "Image" || item.type === "input_image") {
+      const url = extractString(item.image_url) ?? extractString(item.url);
+      if (url) {
+        blocks.push({ type: "image-ref", url });
+      }
+      continue;
+    }
+    if (item.type === "local_image" || item.type === "LocalImage") {
+      const path2 = extractString(item.path);
+      if (path2) {
+        blocks.push({ type: "image-ref", path: path2 });
+      }
+    }
+  }
+  return blocks;
+}
+function codexCallInput(payload) {
+  if (payload.arguments !== void 0) {
+    return payload.arguments;
+  }
+  return payload.input ?? payload.action ?? null;
+}
+function codexToolResult(output, callId) {
+  const record2 = asRecord(output);
+  const isError = record2?.success === false || record2?.is_error === true;
+  return {
+    type: "tool-result",
+    output: toolResultOutput(record2?.content ?? record2?.output ?? output),
+    ...callId ? { callId } : {},
+    ...isError ? { isError: true } : {}
+  };
+}
+function codexSummaryText(summary) {
+  if (!Array.isArray(summary)) {
+    return null;
+  }
+  const parts = [];
+  for (const item of summary) {
+    const text = blockText(asRecord(item)?.text) ?? blockText(item);
+    if (text) {
+      parts.push(text);
+    }
+  }
+  return parts.length ? parts.join("\n") : null;
+}
+function parseTimestamp2(value) {
+  const parsed = timestampMs(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 // desktop/src/shared/native-chat/attachments/native-chat-inline-data-url.ts
 function isInlineDataUrl(value) {
   let schemeStart = 0;
@@ -15431,6 +16420,9 @@ function boundedImageMetadata(value) {
 }
 export {
   boundEditPatch as boundPatch,
+  isCodexVisibleHistoryRecord as codexVisible,
+  decodeCodexTurnLifecycle as decodeCodexLifecycle,
+  decodeCodexTranscriptLine as decodeCodexLine,
   decodeClaudeTurnLifecycle as decodeLifecycle,
   decodeClaudeChatTranscriptLine as decodeLine,
   claudeWholeEditPatch as editPatch,

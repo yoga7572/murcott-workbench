@@ -1,8 +1,9 @@
 // A terminal tab read as a chat: the page asks for the conversation its CLI is in, and gets what the CLI
-// wrote in its own file. Only the file of a seat this host started is opened; the path the page sends along
-// is not used. Nothing is written here, and what the person says still goes into the terminal.
+// wrote in its own file. Claude comes from a seat this host started; Codex comes from its
+// authorized local history. The path the page sends along is not used. Nothing is written here.
 import { RpcError } from '../rpc/host.mjs'
 import { decodeLifecycle,decodeLine,plainImage } from './lib/transcript-lib.generated.mjs'
+import { codexPage,codexAppend,codexStat,codexWarning,terminalLifecycle,PAGE_BYTES } from './codex-chat.mjs'
 import { helperBlocks,helperEvent,settleHelpers } from './helpers.mjs'
 import { isTranscript,linesBack,linesFrom,readLine,sizeOf,unreadWords } from './transcript.mjs'
 
@@ -11,13 +12,17 @@ const refuse = words => { throw new RpcError('invalid_argument',words) }
 const token = v => typeof v === 'string' && v.length > 0 && v.length <= 1024
 const over = seat => seat.state === 'ended' || seat.hookState === 'ended' || seat.fault === 'terminal_gone'
 
-export function createNativeChat({driver,attachments = null,every = LOOK}) {
+export function createNativeChat({driver,attachments = null,every = LOOK,codex,codexPageBytes = PAGE_BYTES}) {
   const receipts = new Map(), open = new Set(), named = new Map()
+  let closed = false
 
-  function check(p) {
+  function parameters(p) {
     if (p === null || typeof p !== 'object' || !token(p.agent) || !token(p.sessionId) ||
         p.limit !== undefined && !(Number.isSafeInteger(p.limit) && p.limit > 0) ||
         p.beforeOffset !== undefined && !(Number.isSafeInteger(p.beforeOffset) && p.beforeOffset >= 0)) refuse('Invalid session parameters')
+  }
+  function check(p) {
+    parameters(p)
     if (p.agent !== 'claude') refuse(`This host cannot read the conversations of ${p.agent.slice(0,40)}.`)
     const seat = driver.seats().findLast(s => s.sessionId === p.sessionId)
     if (!seat) refuse('No tab of this window runs that conversation, so its file is not read.')
@@ -117,14 +122,88 @@ export function createNativeChat({driver,attachments = null,every = LOOK}) {
     return {message,extras,tail}
   }
 
+  const inaccessible = 'This Codex conversation is not available to read.'
+  const changed = 'This Codex conversation is no longer available to read.'
+  async function locate(p) {
+    const source = await codex(p.sessionId)
+    if (source?.refused === 'packed') refuse('Compressed Codex conversations cannot be read as chat.')
+    if (source?.refused === 'legacy') refuse('Legacy Codex conversations cannot be read as chat.')
+    if (!source || !source.still() || closed) refuse(inaccessible)
+    return source
+  }
+  async function readCodex(p) {
+    const source = await locate(p)
+    try {
+      const {page} = codexPage(source,Math.min(p.limit ?? DEFAULT,MOST),p.beforeOffset,codexPageBytes)
+      return page.error ? {error:page.error} : page
+    }
+    catch { refuse(changed) }
+  }
+
   function readSession(p) {
+    parameters(p)
+    if (p.agent === 'codex' && codex) return readCodex(p)
     const source = check(p)
     if (!sizeOf(source.path)) return {error:'The CLI has not written this conversation down yet.',notFound:true}
     const {page} = reader(source).tail(p.beforeOffset,p.beforeOffset !== undefined)
     return page.error ? {error:page.error} : page
   }
 
-  function subscribe(p,emit) {
+  async function subscribeCodex(p,emit,signal) {
+    let live = !closed && !signal?.aborted, timer, source, file, next = 0, bad = 0, latest, draining = false
+    const stop = () => { live = false; clearTimeout(timer); signal?.removeEventListener('abort',stop); open.delete(stop) }
+    if (!live) return stop
+    open.add(stop); signal?.addEventListener('abort',stop,{once:true})
+    const lose = () => {
+      if (live) emit({type:'snapshot',messages:[],hasMore:false,error:changed})
+      stop()
+    }
+    function first(type) {
+      file = codexStat(source)
+      if (!file) throw Error('Conversation changed')
+      const {end,page} = codexPage(source,Math.min(p.limit ?? DEFAULT,MOST),undefined,codexPageBytes)
+      next = end; bad = 0; latest = undefined; draining = false
+      if (live) emit({type,...page})
+    }
+    async function replace() {
+      if (!source.still()) return lose()
+      source = await locate(p)
+      if (live) first('replacement')
+    }
+    async function look() {
+      if (!source.still()) return lose()
+      const now = codexStat(source)
+      if (!now || now.dev !== file.dev || now.ino !== file.ino || now.size < file.size ||
+          now.size === file.size && (now.mtimeMs !== file.mtimeMs || now.ctimeMs !== file.ctimeMs)) return replace()
+      if (now.size === file.size && !draining) return
+      let got
+      try { got = codexAppend(source,next) } catch { return replace() }
+      file = now; draining = got.more
+      next = got.next
+      if (got.latest) latest = got.latest
+      if (got.bad) { bad += got.bad; got.messages.push(codexWarning(bad,got.badAt)) }
+      const lifecycle = got.more ? {} : terminalLifecycle(latest)
+      if (!got.more) latest = undefined
+      if (live && (got.messages.length || lifecycle.lifecycle)) emit({type:'appended',messages:got.messages,...lifecycle})
+    }
+    function again() {
+      timer = setTimeout(async () => {
+        if (!live) return
+        try { await look() } catch { lose() }
+        if (live) again()
+      },every)
+      timer.unref?.()
+    }
+    try {
+      source = await locate(p)
+      if (live) { first('snapshot'); again() }
+    } catch (err) { if (live) { stop(); throw err } }
+    return stop
+  }
+
+  function subscribe(p,emit,signal) {
+    parameters(p)
+    if (p.agent === 'codex' && codex) return subscribeCodex(p,emit,signal)
     const source = check(p)
     let r = null, next = 0, file = null, rows = new Map(), timer = null, live = true, waited = false
     function first(type) {
@@ -170,9 +249,17 @@ export function createNativeChat({driver,attachments = null,every = LOOK}) {
   function register(host) {
     host.method('nativeChat.readSession',readSession)
     host.stream('nativeChat.subscribe',(p,ctx,out) => {
-      const stop = subscribe(p,out.result), name = token(p.subscriptionId) ? p.subscriptionId : null
+      const name = token(p?.subscriptionId) ? p.subscriptionId : null
+      const cleanup = () => { if (name && named.get(name) === ctx.id) named.delete(name) }
+      if (p?.agent === 'codex' && codex) {
+        // Register before asynchronous lookup so cancellation can abort even while locating the file.
+        if (name) named.set(name,ctx.id)
+        return Promise.resolve().then(() => subscribe(p,out.result,ctx.signal)).then(stop => () => { stop(); cleanup() },
+          err => { cleanup(); throw err })
+      }
+      const stop = subscribe(p,out.result)
       if (name) named.set(name,ctx.id)
-      return () => { stop(); if (name && named.get(name) === ctx.id) named.delete(name) }
+      return () => { stop(); cleanup() }
     })
     host.method('nativeChat.unsubscribe',(p,ctx) => {
       if (!token(p?.subscriptionId)) refuse('Invalid session parameters')
@@ -180,5 +267,5 @@ export function createNativeChat({driver,attachments = null,every = LOOK}) {
       return {unsubscribed:id !== undefined && ctx.endSubscription(id)}
     })
   }
-  return {readSession,subscribe,register,close() { for (const stop of [...open]) stop() }}
+  return {readSession,subscribe,register,close() { closed = true; for (const stop of [...open]) stop() }}
 }

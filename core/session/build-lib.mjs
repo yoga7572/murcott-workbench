@@ -36,6 +36,9 @@ const READING = {
   editPatch: ['main/native-chat/transcript-decoding/claude-edit-patch', 'claudeWholeEditPatch'],
   boundPatch: ['shared/native-chat/tools/native-chat-edit-patch', 'boundEditPatch'],
   decodeLifecycle: ['main/native-chat/transcript-decoding/transcript-turn-lifecycle', 'decodeClaudeTurnLifecycle'],
+  decodeCodexLine: ['main/native-chat/transcript-decoding/transcript-line-decoders-codex', 'decodeCodexTranscriptLine'],
+  codexVisible: ['main/native-chat/transcript-decoding/transcript-line-decoders-codex', 'isCodexVisibleHistoryRecord'],
+  decodeCodexLifecycle: ['main/native-chat/transcript-decoding/transcript-turn-lifecycle', 'decodeCodexTurnLifecycle'],
   plainImage: ['main/runtime/rpc/methods/native-chat/native-chat-rpc-image-block', 'sanitizeNativeChatRpcImageBlock']
 }
 

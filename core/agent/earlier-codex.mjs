@@ -10,14 +10,21 @@ const maxHeader = 256 * 1024, maxFile = 16 * 1024 * 1024
 const date = s => typeof s === 'string' && Number.isFinite(Date.parse(s)) ? new Date(s).toISOString() : null
 const clean = s => typeof s === 'string' && s.replace(/\s+/gu,' ').trim()
 const shorten = (s,n) => s.length <= n ? s : s.slice(0,n-1).replace(/[\uD800-\uDBFF]$/, '') + '…'
+const grew = (a,b) => a.dev===b.dev && a.ino===b.ino && b.size>=a.size && b.nlink===1
 const unchanged = (a,b) => a.dev===b.dev && a.ino===b.ino && a.size===b.size && a.ctimeMs===b.ctimeMs && a.mtimeMs===b.mtimeMs
 const injected = /^(?:# AGENTS\.md instructions\b|<(?:environment_context|permissions instructions|user_instructions|INSTRUCTIONS|app-context|skills_instructions|multi_agent_mode|turn_aborted|subagent_notification|collaboration_mode)\b)/i
 
-function speech(record) {
+function speech(record, paginated) {
   const p = record?.payload
   if (!p) return null
   let role, value
-  if (record.type === 'event_msg') {
+  if (paginated) {
+    if (record.type !== 'event_msg' || p.type !== 'item_completed') return null
+    const item = p.item
+    if (!['UserMessage', 'AgentMessage'].includes(item?.type)) return null
+    role = item.type === 'UserMessage' ? 'user' : 'assistant'
+    value = Array.isArray(item.content) ? item.content.filter(v => ['text','Text'].includes(v?.type) && typeof v.text === 'string').map(v=>v.text).join(' ') : ''
+  } else if (record.type === 'event_msg') {
     if (p.type !== 'user_message' && p.type !== 'agent_message') return null
     role = p.type === 'user_message' ? 'user' : 'assistant'
     value = p.message
@@ -30,19 +37,21 @@ function speech(record) {
       : p.content
   }
   const text = clean(value)
-  if (!text || (role==='user' && injected.test(text))) return null
+  if (!text || (!paginated && role==='user' && injected.test(text))) return null
   return { role, text, timestamp:date(record.timestamp) }
 }
 
 // Prefer the user-facing event stream. The model-input stream can contain duplicate turns and injected context.
-function project(bytes, start, meta, owner, stop) {
+function project(bytes, start, meta, owner, stop, sampled = false, tailStart = Infinity) {
   const records = [], eventRoles = new Set()
   let partial = false, model = null
   for (let pos=start; pos<bytes.length;) {
     stop()
+    const tail = pos>=tailStart
     const lf = bytes.indexOf(10,pos), end = lf<0 ? bytes.length : lf
     const line = bytes.subarray(pos,end)
     pos = end+1
+    if (meta.history_mode === 'paginated' && lf<0) break
     if (line.length>2*1024*1024) { partial=true; continue }
     if (!line.length) continue
     let record
@@ -53,27 +62,29 @@ function project(bytes, start, meta, owner, stop) {
       if (p?.cwd!=null && (typeof p.cwd!=='string' || !owner.aliases.includes(normalize(p.cwd)))) return null
       if (typeof p?.model==='string') model=shorten(p.model,120)
     }
-    const message=speech(record)
+    const message=speech(record,meta.history_mode==='paginated')
     if (!message) continue
     if (records.length>=8192) { partial=true; continue }
     if (message.text.length>65536) { partial=true; message.text=shorten(message.text,65536) }
     const event=record.type==='event_msg'
     if (event) eventRoles.add(message.role)
-    records.push({event,message})
+    records.push({event,message,tail})
   }
-  const messages = records.filter(r=>r.event || !eventRoles.has(r.message.role)).map(r=>r.message)
-  const first = messages.findIndex(m=>m.role==='user')
-  if (first<0) return null
-  const turns = messages.slice(first)
+  const visible = records.filter(r=>r.event || !eventRoles.has(r.message.role))
+  let first = visible.findIndex(r=>r.message.role==='user')
+  if (first<0 && sampled) first=visible.findIndex(r=>r.tail && r.message.role==='assistant')
+  if (first<0) return sampled ? {empty:true} : null
+  const title=visible[first].message
+  const turns = visible.slice(meta.history_mode==='paginated' && !sampled ? 0 : first).map(r=>r.message)
   const previews = turns.length>8 ? [turns[0], ...turns.slice(-7)] : turns
   return { partial, turns, summary: {
-    title:shorten(turns[0].text,120), titleKind:'fallback',
-    ...(turns[0].text.length<=640 ? {firstUserPrompt:turns[0].text} : {}),
+    title:shorten(title.text,120), titleKind:'fallback',
+    ...(title.role==='user' && title.text.length<=640 ? {firstUserPrompt:title.text} : {}),
     createdAt:date(meta.timestamp) ?? turns[0].timestamp, updatedAt:turns.at(-1).timestamp, model,
     branch:typeof meta.git?.branch==='string' ? shorten(meta.git.branch,160) : null,
-    messageCount:partial ? 0 : turns.length, totalTokens:0,
+    messageCount:partial || sampled ? 0 : turns.length, totalTokens:0,
     previewMessages:previews.map(m=>({...m,text:shorten(m.text,640)})),
-    previewMessagesTruncated:partial || turns.length>8 || previews.some(m=>m.text.length>640)
+    previewMessagesTruncated:sampled || partial || turns.length>8 || previews.some(m=>m.text.length>640)
   } }
 }
 
@@ -104,21 +115,78 @@ function registered(header,id,byPath,warn) {
   return owner && {owner,meta}
 }
 
-async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,since}) {
+// A sampling boundary is not a corrupt record. Discard incomplete rows at either cut.
+const chunkSize = 256 * 1024, openingSize = 4 * 1024 * 1024
+const completeEnd = bytes => bytes.lastIndexOf(10) + 1
+function firstUser(bytes, start, meta, stop) {
+  for (let pos=start; pos<bytes.length;) {
+    stop()
+    const end=bytes.indexOf(10,pos)
+    if (end<0) break
+    try {
+      const record=end-pos<=2*1024*1024 && JSON.parse(bytes.toString('utf8',pos,end))
+      if (speech(record,meta.history_mode==='paginated')?.role==='user') return true
+    } catch {}
+    pos=end+1
+  }
+  return false
+}
+async function sample({fd,stat,parts,start,offset,entry,limits,stop,warn}) {
+  async function takeAt(pos,len) {
+    if (len>limits.bytes || len>limits.decoded) {
+      limits.blocked=true
+      warn({code:'LIMIT'})
+      return null
+    }
+    const block=Buffer.allocUnsafe(len)
+    let read=0
+    while (read<len) {
+      stop()
+      const {bytesRead}=await fd.read(block,read,len-read,pos+read)
+      if (!bytesRead) return null
+      read+=bytesRead
+      limits.bytes-=bytesRead; limits.decoded-=bytesRead
+    }
+    return block
+  }
+  let head=Buffer.concat(parts)
+  while (!firstUser(head,start,entry.meta,stop) && offset<Math.min(openingSize,stat.size)) {
+    const next=await takeAt(offset,Math.min(chunkSize,openingSize-offset,stat.size-offset))
+    if (!next) return null
+    offset+=next.length
+    head=Buffer.concat([head,next])
+  }
+  const tailFrom=Math.max(offset,stat.size-chunkSize)
+  const tail=await takeAt(tailFrom,stat.size-tailFrom)
+  if (!tail) return null
+  let tailStart=Math.max(0,stat.size-chunkSize)
+  if (tailFrom===offset) head=Buffer.concat([head,tail])
+  else {
+    tailStart=completeEnd(head)
+    head=Buffer.concat([head.subarray(0,tailStart),tail.subarray(tail.indexOf(10)<0 ? tail.length : tail.indexOf(10)+1,completeEnd(tail))])
+  }
+  const data=project(head.subarray(0,completeEnd(head)),start,entry.meta,entry.owner,stop,true,tailStart)
+  if (data?.empty) { warn({code:'PARTIAL'}); return null }
+  return data
+}
+
+async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,since,lookup}) {
+  if (search) limits.blocked=false
   const before = await io.lstat(file)
   if (!before.isFile() || before.nlink!==1 || !before.size || before.mtimeMs<since || await io.realpath(file)!==file) return
   const fd=await io.open(file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
   try {
     const stat = await fd.stat()
-    if (!unchanged(before,stat) || await io.realpath(file)!==file) return
-    if (packed && stat.size>maxFile) { warn({code:'LIMIT'}); return }
+    const sampled=!packed && stat.size>(search ? maxFile : 2*1024*1024)
+    if (!(sampled || lookup ? grew(before,stat) : unchanged(before,stat)) || await io.realpath(file)!==file) return
+    if (packed && !lookup && stat.size>maxFile) { warn({code:'LIMIT'}); return }
     let offset=0, entry, size=0, start=0
     const parts=[]
     async function* input() {
       while (offset<stat.size) {
         stop()
         const take=Math.min(entry ? 65536 : 4096,stat.size-offset,limits.bytes)
-        if (!take) { warn({code:'LIMIT'}); return }
+        if (!take) { limits.blocked=true; warn({code:'LIMIT'}); return }
         const buf=Buffer.allocUnsafe(take)
         const {bytesRead}=await fd.read(buf,0,take,offset)
         if (!bytesRead) return
@@ -132,7 +200,7 @@ async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,s
       stop()
       limits.decoded-=block.length
       size+=block.length
-      if (limits.decoded<0 || size>maxFile) { warn({code:'LIMIT'}); return }
+      if (limits.decoded<0 || size>maxFile) { if(limits.decoded<0) limits.blocked=true; warn({code:'LIMIT'}); return }
       parts.push(block)
       if (entry) continue
       const lf=block.indexOf(10)
@@ -141,13 +209,21 @@ async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,s
       if (lf<0) continue
       entry=registered(Buffer.concat(parts,start-1),id,byPath,warn)
       if (!entry) return
-      if (stat.size>maxFile || stat.size-offset>limits.bytes) { warn({code:'LIMIT'}); return }
+      if (lookup) {
+        if (!grew(stat,await fd.stat()) || !grew(stat,await io.lstat(file))) return
+        if (await io.realpath(file)!==file || await io.realpath(entry.owner.given)!==entry.owner.root) return
+        return {owner:entry.owner,meta:entry.meta,file,packed,identity:{dev:stat.dev,ino:stat.ino}}
+      }
+      if (sampled) break
+      if (stat.size>maxFile || stat.size-offset>limits.bytes) { if(stat.size-offset>limits.bytes) limits.blocked=true; warn({code:'LIMIT'}); return }
     }
-    if (offset!==stat.size || !entry) { warn({code:'PARTIAL'}); return }
+    if ((!sampled && offset!==stat.size) || !entry) { if(!limits.blocked) warn({code:'PARTIAL'}); return }
     const {owner,meta}=entry
-    const data=project(Buffer.concat(parts,size),start,meta,owner,stop)
+    if (sampled && search) warn({code:'LIMIT'})
+    const data=sampled ? await sample({fd,stat,parts,start,offset,entry,limits,stop,warn}) : project(Buffer.concat(parts,size),start,meta,owner,stop)
     if (!data) return
-    if (!unchanged(stat,await fd.stat()) || !unchanged(stat,await io.lstat(file)) ||
+    const matches=sampled ? grew : unchanged
+    if (!matches(stat,await fd.stat()) || !matches(stat,await io.lstat(file)) ||
         await io.realpath(file)!==file || await io.realpath(owner.given)!==owner.root) return
     if (data.partial) warn({code:'PARTIAL'})
     return {owner,stat,turns:search ? data.turns : undefined,row:{
@@ -159,7 +235,7 @@ async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,s
   } finally { await fd.close() }
 }
 
-export async function codexSources({home,selected,owners,io,stop,search,since,found,warn:report}) {
+export async function codexSources({home,selected,owners,io,stop,search,since,found,warn:report,lookup}) {
   const reported=new Set()
   function warn(err) {
     if (err.code==='ENOENT' || reported.has(err.code)) return
@@ -170,25 +246,28 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
   const byPath=new Map()
   for (const places of owners.values()) for (const p of places) for (const alias of p.aliases) byPath.set(normalize(alias),p)
   const limits={entries:4096,dirs:256,files:256,bytes:32*1024*1024,decoded:32*1024*1024}
-  const exhausted=()=>!limits.files || !limits.bytes || limits.decoded<=0
+  const exhausted=()=>!lookup && (!limits.files || !limits.bytes || limits.decoded<=0 || (!search && limits.blocked))
+  let located=false
   async function visit(dir,parts) {
     stop()
-    if (!limits.dirs || !limits.entries) { warn({code:'LIMIT'}); return }
+    if (!lookup && (!limits.dirs || !limits.entries)) { warn({code:'LIMIT'}); return }
     const level=parts.length
     const names=[]
     try {
       if (await io.realpath(dir)!==dir) return warn({code:'ELOOP'})
-      limits.dirs--
+      if(!lookup) limits.dirs--
       for await (const entry of await io.opendir(dir)) {
         stop()
+        const match=level===3 ? rollout.exec((selected || lookup) ? entry.name.replace(/\.zst$/,'') : entry.name) : null
         if (level<3 ? entry.isDirectory() && levels[level].test(entry.name) :
-          entry.isFile() && rollout.test(selected ? entry.name.replace(/\.zst$/,'') : entry.name)) names.push(entry.name)
-        if (--limits.entries===0) { warn({code:'LIMIT'}); break }
+          (entry.isFile() || (lookup && entry.isSymbolicLink())) && match && (!lookup || match[2].toLowerCase()===lookup.toLowerCase())) names.push(entry.name)
+        if (!lookup && --limits.entries===0) { warn({code:'LIMIT'}); break }
       }
     } catch (err) { stop(); warn(selected && level===0 && err.code==='ENOENT' ? {code:'SOURCE_MISSING'} : err); return }
     const plain=new Set(names)
     for (const name of names.sort().reverse()) {
       stop()
+      if (lookup && located) return
       if (exhausted()) { warn({code:'LIMIT'}); break }
       const file=join(dir,name)
       if (level<3) { await visit(file,[...parts,name]); continue }
@@ -196,11 +275,12 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
       const stem=packed ? name.slice(0,-4) : name
       if (packed && plain.has(stem)) continue
       const [,day,id]=rollout.exec(stem)
-      if (day!==parts.join('-')) continue
+      if (day!==parts.join('-') || (lookup && id.toLowerCase()!==lookup.toLowerCase())) continue
       limits.files--
+      if (lookup) located=true
       try {
-        const source=await readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,since})
-        if(source) found.push(source)
+        const source=await readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,since,lookup})
+        if(source) { found.push(source); if(lookup) return }
       } catch (err) { stop(); warn(err) }
     }
   }

@@ -198,6 +198,53 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
       return value
     } finally { await fd.close() }
   }
+  async function projectOwners(here,scopes,issue,agent) {
+    const scoped = scopes && await Promise.all(scopes.map(async s => [s, await real(s)]))
+    const byDir = new Map()
+    for (const place of here) {
+      stop()
+      let root, error
+      try {
+        if (typeof place.root === 'string' && isAbsolute(place.root)) root = await io.realpath(place.root)
+      } catch (err) { error = err }
+      if (scoped && !scoped.some(([s, r]) => s === place.root || (r && r === root))) continue
+      if (!root || !(await io.stat(root).catch(err => { error = err }))?.isDirectory()) {
+        issue(place.root, error ?? {code:'ENOTDIR'}, agent)
+        continue
+      }
+      const aliases = new Set([root, place.root, ...(scoped ?? []).filter(([, r]) => r === root).map(([s]) => s)])
+      // System aliases can disappear when a project was registered by its canonical spelling.
+      const short = root.replace(/^\/private(?=\/(?:tmp|var|etc)(?:\/|$))/, '')
+      if (short !== root && await real(short) === root) aliases.add(short)
+      for (const alias of aliases) {
+        const name = encoded(normalize(alias))
+        const list = byDir.get(name) ?? []
+        list.push({ ...place, given: place.root, root, aliases: [...aliases] })
+        byDir.set(name, list)
+      }
+    }
+    return byDir
+  }
+  async function codexConversation(id) {
+    if (typeof id!=='string' || !sessionId.test(id) || !codexHome || closed) return null
+    const version=revision
+    const checkSource=()=>{ stop(); if (revision!==version) throw Error('Source changed') }
+    const found=[]
+    try {
+      const owners=await projectOwners(places(),null,()=>{},'codex')
+      if (!owners.size) return null
+      await codexSources({home:codexHome,selected,owners,io,stop:checkSource,search:false,since:-Infinity,found,warn:()=>{},lookup:id})
+      checkSource()
+      const source=found[0]
+      if (!source) return null
+      const {owner,meta,file,packed,identity}=source
+      const still=()=>!closed && !interrupted() && revision===version && places().some(p=>p.id===owner.id && p.root===owner.given)
+      if (!still()) return null
+      if (packed) return {refused:'packed'}
+      if (meta.history_mode!=='paginated') return {refused:'legacy'}
+      return {id:meta.id,path:file,cwd:owner.root,still,identity}
+    } catch { return null }
+  }
   async function discover(scopes, agents, search, since, version) {
     stop()
     const here = places(), found = [], issues = []
@@ -212,30 +259,7 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
       issues.push({agent, executionHostId: 'local', kind: 'scope', path,
         message: reason || 'Could not read history (' + (err.code || 'invalid path') + ').'})
     }
-    const scoped = scopes && await Promise.all(scopes.map(async s => [s, await real(s)]))
-    const byDir = new Map()
-    for (const place of here) {
-      stop()
-      let root, error
-      try {
-        if (typeof place.root === 'string' && isAbsolute(place.root)) root = await io.realpath(place.root)
-      } catch (err) { error = err }
-      if (scoped && !scoped.some(([s, r]) => s === place.root || (r && r === root))) continue
-      if (!root || !(await io.stat(root).catch(err => { error = err }))?.isDirectory()) {
-        issue(place.root, error ?? {code:'ENOTDIR'}, agents[0])
-        continue
-      }
-      const aliases = new Set([root, place.root, ...(scoped ?? []).filter(([, r]) => r === root).map(([s]) => s)])
-      // System aliases can disappear when a project was registered by its canonical spelling.
-      const short = root.replace(/^\/private(?=\/(?:tmp|var|etc)(?:\/|$))/, '')
-      if (short !== root && await real(short) === root) aliases.add(short)
-      for (const alias of aliases) {
-        const name = encoded(normalize(alias))
-        const list = byDir.get(name) ?? []
-        list.push({ ...place, given: place.root, root, aliases: [...aliases] })
-        byDir.set(name, list)
-      }
-    }
+    const byDir = await projectOwners(here,scopes,issue,agents[0])
     if (!byDir.size) return { found, issues }
     if (agents.includes('codex') && (codexHome || selected)) {
       const checkSource=()=>{ stop(); if (revision!==version) throw Error('Source changed') }
@@ -327,7 +351,7 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
     if (place(key)?.root !== p.root) return null
     return found.find(f => f.owner.id === key && f.row.sessionId.toLowerCase() === id)?.row ?? null
   }
-  return { list: listed, searchSources: scan, config, get codexHome(){return codexHome},
+  return { list: listed, searchSources: scan, codexConversation, config, get codexHome(){return codexHome},
     get codexSelected(){return selected}, selectCodexHome, place, match,
     // Only where the person has set it: told its own usual folder this way, the CLI looks elsewhere for
     // its sign-in and its settings, and takes the person for a new one.

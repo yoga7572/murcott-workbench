@@ -160,8 +160,8 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // Pictures and files put into a chat, and a CLI tab read as a chat from the file its CLI writes.
   const attachments = !demo && stateDir ? (await import('../session/attachments.mjs')).openAttachments(stateDir) : null
   if (attachments) { attachments.register(host); closing.push(() => attachments.close()) }
-  if (agents) {
-    const nativeChat = (await import('../session/native-chat.mjs')).createNativeChat({ driver: agents.seats, attachments })
+  if (agents || earlier) {
+    const nativeChat = (await import('../session/native-chat.mjs')).createNativeChat({ driver: agents?.seats ?? {seats:() => []}, attachments, codex:earlier?.codexConversation })
     nativeChat.register(host)
     closing.push(() => nativeChat.close())
   }

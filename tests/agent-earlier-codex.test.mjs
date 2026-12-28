@@ -163,22 +163,28 @@ test('response messages with a malformed line are readable but never presented a
 
 test('size cap and project filter reject the body after at most the first metadata block',async t=>{
   let bytes=0
+  const byFile=new Map()
   const io={...fs,async open(...args) {
+    const [argsFile]=args
     const fd=await fs.open(...args)
     return {stat:()=>fd.stat(),close:()=>fd.close(),async read(...args) {
-      const result=await fd.read(...args); bytes+=result.bytesRead;return result
+      const result=await fd.read(...args); bytes+=result.bytesRead;byFile.set(argsFile,(byFile.get(argsFile)??0)+result.bytesRead);return result
     }}
   }}
   const f=await setup(t,{io})
-  for(const cwd of [f.root,f.other]){
-    const id=randomUUID(), file=await f.write(id,[meta(id,cwd),user('unread')])
-    await fs.truncate(file,cwd===f.root ? 17*1024*1024 : 512*1024)
-  }
+  const largeId=randomUUID(), outsideId=randomUUID()
+  const huge=await f.write(largeId,[meta(largeId,f.root),user('unread'),''])
+  await fs.truncate(huge,17*1024*1024)
+  const outside=await f.write(outsideId,[meta(outsideId,f.other),user('unread')])
+  await fs.truncate(outside,512*1024)
   const {sessions,issues}=await f.history.list()
-  assert.deepEqual(sessions,[])
-  assert.equal(issues.length,1)
-  assert.match(issues[0].message,/part of the Codex history/)
-  assert.ok(bytes<=8192)
+  assert.deepEqual(sessions.map(s=>s.title),['unread'])
+  assert.equal(sessions[0].messageCount,0)
+  assert.equal(sessions[0].previewMessagesTruncated,true)
+  assert.deepEqual(issues,[])
+  assert.ok(byFile.get(huge)<=4096+256*1024)
+  assert.ok(byFile.get(outside)<=4096)
+  assert.ok(bytes<=8192+256*1024)
 })
 
 test('the same UUID in two providers never makes a Codex row eligible for Claude resume or named matches',async t=>{

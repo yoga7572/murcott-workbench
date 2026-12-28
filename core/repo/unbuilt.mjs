@@ -34,7 +34,6 @@ const REFUSED = {
   // Only a plan, but one the page asks to have confirmed and carried out. An empty plan would look approved.
   'worktree.previewNestedRemoval': 'delete nested workspaces together',
   'worktree.adoptProvisionedRoot': 'use a workspace made on another machine',
-  'worktree.teardownMissingTerminals': 'close the terminals of a missing workspace',
   'worktree.releaseBotHome': 'release a bot home',
   'worktree.autoName.retry': 'name a workspace automatically',
   'worktree.autoName.dismiss': 'dismiss a naming error'

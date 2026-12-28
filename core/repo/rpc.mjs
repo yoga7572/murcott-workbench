@@ -21,6 +21,7 @@ import { createHistory, localBranches, searchRefs } from './history.mjs'
 import { commit, stage, stageScope, unstage } from './index.mjs'
 import { findFiles, listAll, listMarkdown, listPage } from './listing.mjs'
 import { checkTarget, cloneInto, cloneTarget, createProject } from './make.mjs'
+import { missingTerminals } from './missing.mjs'
 import { findNested } from './nested.mjs'
 import { confine, isInside } from './paths.mjs'
 import { defaultBase, remoteNames, searchBranches } from './refs.mjs'
@@ -499,6 +500,8 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       return { ...result, ...archived }
     } finally { held?.release() }
   })
+
+  both('worktree.teardownMissingTerminals', missingTerminals({ findRepo, inspect, git, vacate }))
 
   both('git.atRiskLocalFiles', async (p, ctx) => {
     const { repo, row } = await findWorktree(p?.worktree, { signal: ctx?.signal })

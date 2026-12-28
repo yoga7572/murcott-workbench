@@ -135,11 +135,14 @@ function contentFacts(meta,head,tail=null,previous=null) {
   const mask=head.mask | (tail?.mask ?? 0), h=head.variants[mask], t=tail?.variants[mask]
   const sampled=Boolean(tail), partial=head.partial || Boolean(tail?.partial)
   let title=h.user ?? t?.user ?? (sampled ? t?.assistant : null)
-  const turns=meta.history_mode==='paginated' && !sampled ? h.all :
+  const continuation=meta.history_base && !h.user && !t?.user
+  const turns=continuation ? joinParts(h.all,t?.all) ?? h.all : meta.history_mode==='paginated' && !sampled ? h.all :
     h.user ? joinParts(h.user,t?.all) : t?.user ?? (sampled ? t?.assistant : null)
+  if(continuation && turns.count) title=turns
   let titleRole=title?.first.role ?? null
   let titleFromTail=Boolean(title && !h.user)
   let summary=title && summaryFor(meta,turns,title,sampled,partial,tail?.model ?? head.model)
+  if(continuation && summary) summary.previewMessages=turns.last
   if(!summary && previous?.titleFromTail && previous.titleRole==='user' && !h.user) {
     summary={...previous.summary,previewMessages:previous.summary.previewMessages.slice(0),model:tail?.model ?? head.model}
     titleFromTail=true
@@ -158,12 +161,16 @@ function project(bytes,start,meta,owner,stop,sampled=false,tailStart=Infinity) {
   if(data.invalid || data.cwds.some(cwd=>!owner.aliases.includes(cwd))) return null
   const visible=data.records.filter(r=>r.event || !data.roles.has(r.message.role))
   let first=visible.findIndex(r=>r.message.role==='user')
+  const continuation=first<0 && meta.history_base
+  if(continuation && visible.length) first=0
   if(first<0 && sampled) first=visible.findIndex(r=>r.tail && r.message.role==='assistant')
-  if(first<0) return meta.history_base ? {turns:[],summary:{createdAt:date(meta.timestamp),updatedAt:date(meta.timestamp),branch:meta.git?.branch ?? null,model:data.model,previewMessages:[]},cwds:data.cwds} : sampled ? {empty:true} : null
+  if(first<0) return meta.history_base ? {partial:data.partial,turns:[],summary:{createdAt:date(meta.timestamp),updatedAt:date(meta.timestamp),branch:meta.git?.branch ?? null,model:data.model,previewMessages:[]},cwds:data.cwds} : sampled ? {empty:true} : null
   const turns=visible.slice(meta.history_mode==='paginated' && !sampled ? 0 : first).map(r=>r.message)
   const title=compact([visible[first].message]).all
+  const summary=summaryFor(meta,compact(turns).all,title,sampled,data.partial,data.model)
+  if(continuation) summary.previewMessages=summary.previewMessages.slice(-7)
   return {partial:data.partial,turns,cwds:data.cwds,firstUser:(()=>{const r=visible.find(r=>r.message.role==='user');return r && {message:preview(r.message),end:r.end,long:r.message.text.length>640}})(),
-    summary:summaryFor(meta,compact(turns).all,title,sampled,data.partial,data.model)}
+    summary}
 }
 
 // A compressed stream may expand far beyond its stored size. Limit the decoder window as well as
@@ -212,11 +219,12 @@ function openingScanner() {
 }
 function packedOpening(meta,bytes,start,stat,stop) {
   const facts=contentFacts(meta,compactFacts(recordsIn(bytes.subarray(0,completeEnd(bytes)),start,meta,stop)))
-  if(!facts.firstUser) return facts
-  const m=facts.firstUser.message
+  if(!facts.firstUser && !meta.history_base) return facts
+  const m=facts.firstUser?.message
+  if(!m) facts.summary={createdAt:date(meta.timestamp),branch:typeof meta.git?.branch==='string' ? shorten(meta.git.branch,160) : null,model:facts.model,previewMessages:[]}
   if(facts.summary) {
     const modified=new Date(Math.round(stat.mtimeMs)).toISOString()
-    Object.assign(facts.summary,{previewMessages:[m],messageCount:0,previewMessagesTruncated:true,
+    Object.assign(facts.summary,{previewMessages:m ? [m] : [],messageCount:0,previewMessagesTruncated:true,
       updatedAt:date(meta.timestamp) && date(meta.timestamp)>modified ? date(meta.timestamp) : modified})
   }
   return facts
@@ -357,8 +365,8 @@ async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,s
     if(packed && (opening || limited)) {
       warn({code:'LIMIT'})
       const facts=packedOpening(meta,Buffer.concat(parts,size),start,stat,stop)
-      if(!facts.firstUser || (cutAt!==undefined && facts.firstUser.end>cutAt) || facts.invalid || facts.cwds.some(cwd=>!owner.aliases.includes(cwd))) return
-      data={summary:facts.summary,firstUser:facts.firstUser,cwds:facts.cwds,turns:[facts.firstUser.message]}
+      if((!facts.firstUser && !meta.history_base) || (cutAt!==undefined && facts.firstUser?.end>cutAt) || facts.invalid || facts.cwds.some(cwd=>!owner.aliases.includes(cwd))) return
+      data={summary:facts.summary,firstUser:facts.firstUser,cwds:facts.cwds,turns:facts.firstUser ? [facts.firstUser.message] : []}
     }
     if (!data) return
     const matches=sampled ? grew : unchanged
@@ -410,7 +418,7 @@ async function listCandidate({file,packed,id,part,byPath,io,stop,limits,warn,mem
     if(owner && !entry.content?.invalid && !entry.content?.cwds?.some(cwd=>!owner.aliases.includes(cwd))) for(const code of entry.contentWarnings) warn({code})
     return cachedSource(file,id,entry.stat,owner,entry.content,entry.header)
   }
-  if((same || firstOnly && growing) && (known.complete || firstOnly && (known.openingComplete || known.content?.firstUser) || known.headerComplete && !oldOwner)) return replay(known)
+  if((same || firstOnly && growing && known.content?.firstUser) && (known.complete || firstOnly && (known.openingComplete || known.content?.firstUser) || known.headerComplete && !oldOwner)) return replay(known)
   if(growing && known.headerComplete && known.header===null && !known.headerWarnings.length) {
     const current={...known,stat:identity(before)}
     memory.set(file,current)
@@ -528,7 +536,7 @@ async function listCandidate({file,packed,id,part,byPath,io,stop,limits,warn,mem
     if(packed && (limited || opening)) {
       entry.content=packedOpening(entry.header,Buffer.concat(parts,size),start,stat,stop)
       entry.complete=true
-      if(!entry.content.firstUser) {contentWarn('LIMIT');entry.content=null}
+      if(!entry.content.firstUser) {contentWarn('LIMIT');if(!entry.header.history_base) entry.content=null}
       return await publish()
     }
     if(!sampled) {
@@ -627,7 +635,7 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
       candidates.push({file,packed,id,part,order:day+'T'+time+'-'+part})
     }
   }
-  async function read(c,firstOnly=false,quiet=false) {
+  async function read(c,firstOnly=false,quiet=false,newest=false) {
       const {file,packed,id,part}=c
       const reportWarn=quiet ? err=>{if(err.code==='LIMIT' && limits.blocked) warn(err)} : warn
       try {
@@ -635,7 +643,7 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
         if(lookup || !memory) source=await readCandidate({file,packed,id,byPath,io,stop,limits,warn:reportWarn,search,since,lookup})
         else {
           const before=await io.lstat(file)
-          if(!before.isFile() || before.nlink!==1 || !before.size || (!firstOnly && before.mtimeMs<since) || await io.realpath(file)!==file) return
+          if(!before.isFile() || before.nlink!==1 || !before.size || ((!firstOnly || newest) && before.mtimeMs<since) || await io.realpath(file)!==file) return
           if(!search || firstOnly) source=await listCandidate({file,packed,id,part,byPath,io,stop,limits,warn:reportWarn,memory,before,firstOnly})
           else {
             const known=memory.get(file)
@@ -656,7 +664,8 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
             if(candidate && unchanged(before,await io.lstat(file)) && await io.realpath(file)===file) {
               stop()
               const old=memory.get(file)
-              if(!old?.complete) {
+              // Keep a finished opening as opening-only evidence, even after a full search.
+              if(!old?.complete && !(old?.openingComplete && unchanged(old.stat,before))) {
                 if(candidate.header) candidate.header.part=part
                 if(source?.content?.firstUser) candidate.content=source.content
                 else if(old?.content?.firstUser && unchanged(old.stat,before)) candidate.content=old.content
@@ -668,7 +677,8 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
         return source
       } catch (err) { stop(); reportWarn(err) }
   }
-  async function assemble(source,c) {
+  async function assemble(source,c,titlesOnly=false) {
+    if(search) limits.blocked=false
     if(!source.header?.history_base) return source
     const own=source.content?.firstUser
     let first=own, createdAt=source.row.createdAt ?? source.header.timestamp
@@ -688,14 +698,15 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
       chain.unshift({parent,link})
       link=old.header?.history_base
     }
-    if(!first) return
+    if(titlesOnly || !first) return
     const m=first.message
     source.row.title=shorten(m.text,120)
     source.row.titleKind='fallback'
     delete source.row.firstUserPrompt
     if(!first.long) source.row.firstUserPrompt=m.text
     source.row.createdAt=createdAt
-    source.row.previewMessages=[m,...source.row.previewMessages.filter(v=>v.role!==m.role || v.text!==m.text || v.timestamp!==m.timestamp).slice(-7)]
+    const isTitle=v=>v.role===m.role && v.text===m.text && v.timestamp===m.timestamp
+    if(first!==own || !source.row.previewMessages.some(isTitle)) source.row.previewMessages=[m,...source.row.previewMessages.filter(v=>!isTitle(v)).slice(-7)]
     source.row.updatedAt=source.row.updatedAt ?? source.header.timestamp
     source.row.branch=source.row.branch ?? source.header.git.branch
     source.row.model=source.row.model ?? source.content?.model ?? null
@@ -724,6 +735,17 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
     candidates.sort((a,b)=>b.order.localeCompare(a.order) || Number(a.packed)-Number(b.packed))
     const latest=new Map()
     for(const c of candidates) if(!latest.has(c.id.toLowerCase())) latest.set(c.id.toLowerCase(),c)
+    // Spend the shared budget on split titles before scanning full latest files.
+    if(search && memory) {
+      const counts=new Map()
+      for(const c of candidates) if(selected || !c.packed) counts.set(c.id.toLowerCase(),(counts.get(c.id.toLowerCase()) ?? 0)+1)
+      for(const c of latest.values()) {
+        if(c.packed && !selected || counts.get(c.id.toLowerCase())<2) continue
+        limits.blocked=false
+        const source=await read(c,true,true,true)
+        if(source) await assemble(source,c,true)
+      }
+    }
     const sources=[]
     for(const c of latest.values()) {
       if(c.packed && !selected && !lookup) continue

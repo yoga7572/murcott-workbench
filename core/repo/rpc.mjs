@@ -13,6 +13,7 @@ import { createCrawler } from './crawl.mjs'
 import { compareBranch, diffBranchFile, diffFile } from './compare.mjs'
 import { ignoredPaths, readChunk, readDirectory, readPreview, readText, statFile, pathsExist } from './files.mjs'
 import { createGit, gitReason, gitWithin } from './git.mjs'
+import { registerGroups } from './groups.mjs'
 import { belongsToRepository, folderId, isCheckout, notRepository } from './folder.mjs'
 import { agentWish, openFirst, openSetup } from './first-tabs.mjs'
 import { importDropped, keepDropped } from './dropped.mjs'
@@ -81,7 +82,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   git = createGit(), workspaces = () => ({}), limits = {}, folderOf = () => null, trash = createTrash(),
   // `dropsDir`: where files dragged in are kept that would be gone soon.
   crawler = createCrawler(), localWindow = false, dropsDir = null,
-  folderWorkspaces = () => [],
+  folderWorkspaces = () => [], otherGroups = () => [],
   // What Settings has for a CLI ({ args, env, launch?, permissionMode? }), for the one a new workspace starts with.
   launchDefaults = () => null,
   // Ends what runs in a workspace (its id) or in all of a project ({ repoId }) before that is taken away.
@@ -362,6 +363,8 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     const count = status => projects.filter(row => row.status === status).length
     return { projects, importedCount: count('imported'), alreadyKnownCount: count('already-known'), failedCount: count('failed') }
   })
+
+  const groups = registerGroups(host, { store, otherGroups, findRepo, wireRepo, ids, clock, reposChanged })
 
   both('worktree.detectedList', async (p, ctx) => {
     const repo = findRepo(p?.repo), answer = { repoId: repo.id, repoKind: isPlain(repo) ? 'folder' : 'git' }
@@ -662,7 +665,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       staged.close()
       try { await Promise.all([stopGit(), crawler?.close()]) } finally { store.close() }
     },
-    stopGit,
+    stopGit, groups,
     useTerminals(open, foreground, trustedLocalBackend = false) {
       terminals = open && { open, foreground }
       if (localWindow && open && trustedLocalBackend) grants ??= terminalGrants(clock)

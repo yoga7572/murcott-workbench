@@ -10,7 +10,7 @@ function listing(params, read, key) {
 
 // Install on the private owner host, not a connection shared with agents.
 // `chats` (chats.mjs) opens one-to-one chats; without it that method is not registered.
-export function registerBotsRpc(host, bots, { chats = null, presence = null } = {}) {
+export function registerBotsRpc(host, bots, { chats = null, presence = null, groups = bots.groups } = {}) {
   for (const action of ['modelStatus','switchModel']) if (chats?.[action]) host.method('bots.chat.'+action, (p,ctx) => {
     if (ctx && 'caller' in ctx && ctx.caller?.kind !== 'desktop')
       throw new RpcError('forbidden', 'Use the local desktop.')
@@ -37,7 +37,7 @@ export function registerBotsRpc(host, bots, { chats = null, presence = null } = 
     'bots.delete': p => (chats ?? bots).delete(p),
     'folderWorkspace.list': p => listing(p, bots.folders, 'folderWorkspaces'),
     ...folderMethods(bots, { renamed: chats?.folderRenamed }),
-    'projectGroup.list': p => listing(p, bots.groups, 'groups'),
+    'projectGroup.list': p => listing(p, groups, 'groups'),
     ...(chats && { 'bots.chat.open': async p => ({ sessionId: (await chats.open(p)).sessionId }) }),
     ...nothing(bots)
   }

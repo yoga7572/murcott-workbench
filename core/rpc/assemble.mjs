@@ -64,6 +64,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
         const key = row.folderWorkspaceId, root = key && bots?.homes.pathOf(key)
         return root ? [{ id: HOME + key, root }] : []
       }),
+      otherGroups: () => bots?.groups() ?? [],
       // The terminals come further down; without a backend nothing runs that would have to end.
       vacate: async of => tabs ? tabs.vacate(of) : { release() {}, forget() {} },
       programs: async id => tabs ? tabs.programs({ worktree: id }) : { names: [], complete: true } })
@@ -284,7 +285,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     }
     const { roomPresence, homePresence } = await import('../rooms/presence.mjs')
     const presence = { driver: agents?.seats, tabs, workspace: id => HOME + id }
-    registerBotsRpc(host, bots, { chats, presence: homePresence({ bots, seats: chats, ...presence }) })
+    registerBotsRpc(host, bots, { chats, groups: projects?.groups ?? bots.groups, presence: homePresence({ bots, seats: chats, ...presence }) })
     registerRoomRpc(host, rooms, roomPresence({ seats, ...presence }))
     // In this order, and before the tabs and the seats they stand on (the closers run last to first).
     closing.push(async () => {
@@ -307,7 +308,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // where its CLI can be started and what that CLI reports can be read back, so the two the page asks
   // for before it offers an agent for a new bot, and lists bots at the side, come with the terminal backend.
   const capabilities = [...(resume ? ['agent-session.host-authority.v1'] : []), ...(earlier ? ['aiVault.v1'] : []), ...settingsCapabilities, ...fileCapabilities, ...(tabs ? ['session-tabs.move-pane-to-new-tab.v1'] : []),
-    ...(projects ? ['worktree.archive-failure-blocking.v1',
+    ...(projects ? ['projectGroup.root-project-order.v1', 'worktree.archive-failure-blocking.v1',
     ...(tabs ? ['worktree.run-approved-setup.v1'] : []),
     // An agent is started together with its workspace, by what was picked and never by a command line.
     ...(agents ? ['worktree.create-agent-options.v1', 'agent.launch.v2'] : [])] : []),

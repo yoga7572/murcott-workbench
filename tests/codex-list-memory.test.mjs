@@ -229,7 +229,7 @@ test('remembered warnings, incomplete metadata and initially silent files',async
   const f=await setup(t)
   f.history.selectCodexHome(f.codexHome)
   await f.write(1,meta(1,f.root)+say('question')+'{broken}\n')
-  await fs.writeFile(f.path(2)+'.zst',zstdCompressSync(meta(2,f.root)+say('large')+noise(1024*1024).repeat(17)))
+  await fs.writeFile(f.path(2)+'.zst',zstdCompressSync(meta(2,f.root)+noise(1024*1024).repeat(17)+say('large')))
   const header=meta(3,f.root), cut=Math.floor(header.length/2)
   const p=await f.write(3,header.slice(0,cut))
   const q=await f.write(4,meta(4,f.root)+noise(600))

@@ -5,7 +5,7 @@ import { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import { createZstdDecompress, constants as zlib } from 'node:zlib'
 
-const rollout = /^rollout-(\d{4}-\d\d-\d\d)T\d\d-\d\d-\d\d-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/i
+const rollout = /^rollout-(\d{4}-\d\d-\d\d)T(\d\d-\d\d-\d\d)-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:_([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}))?\.jsonl$/i
 const levels = [/^\d{4}$/, /^(0[1-9]|1[0-2])$/, /^(0[1-9]|[12]\d|3[01])$/]
 const maxHeader = 256 * 1024, maxFile = 16 * 1024 * 1024
 const date = s => typeof s === 'string' && Number.isFinite(Date.parse(s)) ? new Date(s).toISOString() : null
@@ -43,7 +43,7 @@ function speech(record, paginated) {
 }
 
 // Prefer the user-facing event stream. The model-input stream can contain duplicate turns and injected context.
-function recordsIn(bytes, start, meta, stop, cap = 8192, tailStart = Infinity) {
+function recordsIn(bytes, start, meta, stop, cap = 8192, tailStart = Infinity, baseOffset=0) {
   const records=[], roles=new Set(), cwds=new Set()
   let partial=false, model=null, invalid=false
   for(let pos=start;pos<bytes.length;) {
@@ -53,7 +53,11 @@ function recordsIn(bytes, start, meta, stop, cap = 8192, tailStart = Infinity) {
     const line=bytes.subarray(pos,end)
     pos=end+1
     if(meta.history_mode==='paginated' && lf<0) break
-    if(line.length>2*1024*1024) { partial=true; continue }
+    if(line.length>2*1024*1024) {
+      const prefix=line.subarray(0,4096).toString('utf8').split(/"payload"\s*:/,1)[0]
+      if(meta.history_mode!=='paginated' || /"type"\s*:\s*"event_msg"/.test(prefix)) partial=true
+      continue
+    }
     if(!line.length) continue
     let record
     try { record=JSON.parse(line.toString('utf8')) } catch { partial=true; continue }
@@ -72,7 +76,7 @@ function recordsIn(bytes, start, meta, stop, cap = 8192, tailStart = Infinity) {
     if(message.text.length>65536) { partial=true; message.text=shorten(message.text,65536) }
     const event=record.type==='event_msg'
     if(event) roles.add(message.role)
-    records.push({event,message,tail})
+    records.push({event,message,tail,end:baseOffset+pos})
   }
   return {records,roles,cwds:[...cwds],partial,invalid,model}
 }
@@ -109,7 +113,7 @@ function compactFacts(data) {
   const {records,roles,...facts}=data
   const previews=new Map(), variants=new Map()
   const responseMask=records.reduce((mask,r)=>r.event ? mask : mask|roleBit(r.message.role),0)
-  return {...facts,mask:maskOf(roles),count:records.length,
+  return {...facts,firstUsers:Array.from({length:4},(_,mask)=>{const r=records.find(r=>r.message.role==='user' && (r.event || !(mask&1)));return r && {message:preview(r.message),end:r.end,long:r.message.text.length>640}}),mask:maskOf(roles),count:records.length,
     variants:Array.from({length:4},(_,mask)=>{
       const key=mask&responseMask
       if(!variants.has(key)) variants.set(key,compact(visible(records,key),previews))
@@ -134,16 +138,20 @@ function contentFacts(meta,head,tail=null,previous=null) {
   const turns=meta.history_mode==='paginated' && !sampled ? h.all :
     h.user ? joinParts(h.user,t?.all) : t?.user ?? (sampled ? t?.assistant : null)
   let titleRole=title?.first.role ?? null
-  const titleFromTail=Boolean(title && !h.user)
-  const summary=title && summaryFor(meta,turns,title,sampled,partial,tail?.model ?? head.model)
+  let titleFromTail=Boolean(title && !h.user)
+  let summary=title && summaryFor(meta,turns,title,sampled,partial,tail?.model ?? head.model)
+  if(!summary && previous?.titleFromTail && previous.titleRole==='user' && !h.user) {
+    summary={...previous.summary,previewMessages:previous.summary.previewMessages.slice(0),model:tail?.model ?? head.model}
+    titleFromTail=true
+  }
   if(summary && previous?.titleFromTail && previous.titleRole==='user' && !h.user) {
     summary.title=previous.summary.title
     delete summary.firstUserPrompt
     if(previous.summary.firstUserPrompt!==undefined) summary.firstUserPrompt=previous.summary.firstUserPrompt
     titleRole='user'
   }
-  return {cwds:[...new Set([...head.cwds,...(tail?.cwds ?? [])])],
-    invalid:head.invalid || Boolean(tail?.invalid),partial,summary,titleRole,titleFromTail}
+  return {firstUser:head.firstUsers[mask] ?? (previous?.titleFromTail && previous.titleRole==='user' ? previous.firstUser : null) ?? tail?.firstUsers[mask] ?? null,cwds:[...new Set([...head.cwds,...(tail?.cwds ?? [])])],
+    invalid:head.invalid || Boolean(tail?.invalid),partial,summary,titleRole,titleFromTail,model:tail?.model ?? head.model}
 }
 function project(bytes,start,meta,owner,stop,sampled=false,tailStart=Infinity) {
   const data=recordsIn(bytes,start,meta,stop,8192,tailStart)
@@ -151,10 +159,10 @@ function project(bytes,start,meta,owner,stop,sampled=false,tailStart=Infinity) {
   const visible=data.records.filter(r=>r.event || !data.roles.has(r.message.role))
   let first=visible.findIndex(r=>r.message.role==='user')
   if(first<0 && sampled) first=visible.findIndex(r=>r.tail && r.message.role==='assistant')
-  if(first<0) return sampled ? {empty:true} : null
+  if(first<0) return meta.history_base ? {turns:[],summary:{createdAt:date(meta.timestamp),updatedAt:date(meta.timestamp),branch:meta.git?.branch ?? null,model:data.model,previewMessages:[]},cwds:data.cwds} : sampled ? {empty:true} : null
   const turns=visible.slice(meta.history_mode==='paginated' && !sampled ? 0 : first).map(r=>r.message)
   const title=compact([visible[first].message]).all
-  return {partial:data.partial,turns,
+  return {partial:data.partial,turns,cwds:data.cwds,firstUser:(()=>{const r=visible.find(r=>r.message.role==='user');return r && {message:preview(r.message),end:r.end,long:r.message.text.length>640}})(),
     summary:summaryFor(meta,compact(turns).all,title,sampled,data.partial,data.model)}
 }
 
@@ -172,6 +180,46 @@ async function* unpack(chunks) {
     input.destroy(); output.destroy()
     await finished(input).catch(()=>{})
   }
+}
+
+// The frame content size is optional and only selects an opening strategy.
+function frameSize(bytes) {
+  if(bytes.length<6 || bytes.readUInt32LE(0)!==0xfd2fb528) return null
+  const descriptor=bytes[4], flag=descriptor>>6, single=Boolean(descriptor&32)
+  const widths=[single ? 1 : 0,2,4,8]
+  const width=widths[flag], at=5+(single ? 0 : 1)+[0,1,2,4][descriptor&3]
+  if(!width || at+width>bytes.length) return null
+  if(width===8) return Number(bytes.readBigUInt64LE(at))
+  return bytes.readUIntLE(at,width)+(width===2 ? 256 : 0)
+}
+function openingScanner() {
+  let pieces=[], size=0
+  return (block,meta)=>{
+    for(let i=0;i<block.length;) {
+      const lf=block.indexOf(10,i), end=lf<0 ? block.length : lf
+      size+=end-i
+      if(size<=2*1024*1024) pieces.push(block.subarray(i,end))
+      else pieces=[]
+      i=end+1
+      if(lf<0) break
+      if(pieces.length) {
+        try {if(speech(JSON.parse(Buffer.concat(pieces,size).toString('utf8')),meta.history_mode==='paginated')?.role==='user') return true} catch {}
+      }
+      pieces=[];size=0
+    }
+    return false
+  }
+}
+function packedOpening(meta,bytes,start,stat,stop) {
+  const facts=contentFacts(meta,compactFacts(recordsIn(bytes.subarray(0,completeEnd(bytes)),start,meta,stop)))
+  if(!facts.firstUser) return facts
+  const m=facts.firstUser.message
+  if(facts.summary) {
+    const modified=new Date(Math.round(stat.mtimeMs)).toISOString()
+    Object.assign(facts.summary,{previewMessages:[m],messageCount:0,previewMessagesTruncated:true,
+      updatedAt:date(meta.timestamp) && date(meta.timestamp)>modified ? date(meta.timestamp) : modified})
+  }
+  return facts
 }
 
 function registered(header,id,byPath,warn) {
@@ -226,6 +274,7 @@ async function sample({fd,stat,parts,start,offset,entry,limits,stop,warn}) {
     offset+=next.length
     head=Buffer.concat([head,next])
   }
+  const openingEnd=completeEnd(head)
   const tailFrom=Math.max(offset,stat.size-chunkSize)
   const tail=await takeAt(tailFrom,stat.size-tailFrom)
   if (!tail) return null
@@ -237,10 +286,11 @@ async function sample({fd,stat,parts,start,offset,entry,limits,stop,warn}) {
   }
   const data=project(head.subarray(0,completeEnd(head)),start,entry.meta,entry.owner,stop,true,tailStart)
   if (data?.empty) { warn({code:'PARTIAL'}); return null }
+  if(data?.firstUser && data.firstUser.end>openingEnd) data.firstUser=null
   return data
 }
 
-async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,since,lookup,recordHeader,onOpen}) {
+async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,since,lookup,recordHeader,onOpen,cutAt}) {
   if (search) limits.blocked=false
   const before = await io.lstat(file)
   if (!before.isFile() || before.nlink!==1 || !before.size || before.mtimeMs<since || await io.realpath(file)!==file) return
@@ -248,32 +298,41 @@ async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,s
   onOpen?.()
   try {
     const stat = await fd.stat()
-    const sampled=!packed && stat.size>(search ? maxFile : 2*1024*1024)
+    const physicalEnd=packed || cutAt===undefined ? stat.size : Math.min(stat.size,cutAt)
+    const sampled=!packed && physicalEnd>(search ? maxFile : 2*1024*1024)
     if (!(sampled || lookup ? grew(before,stat) : unchanged(before,stat)) || await io.realpath(file)!==file) return
-    if (packed && !lookup && stat.size>maxFile) { warn({code:'LIMIT'}); return }
-    let offset=0, entry, size=0, start=0
+    let offset=0, entry, size=0, start=0, opening=false, limited=false
+    const scanOpening=openingScanner()
     const parts=[]
     async function* input() {
-      while (offset<stat.size) {
+      while (offset<physicalEnd) {
         stop()
-        const take=Math.min(entry ? 65536 : 4096,stat.size-offset,limits.bytes)
+        const take=Math.min(entry ? 65536 : 4096,physicalEnd-offset,limits.bytes)
         if (!take) { limits.blocked=true; warn({code:'LIMIT'}); return }
         const buf=Buffer.allocUnsafe(take)
         const {bytesRead}=await fd.read(buf,0,take,offset)
         if (!bytesRead) return
+        if(packed && offset===0 && !lookup) {
+          const declared=frameSize(buf.subarray(0,bytesRead))
+          opening=declared===null ? stat.size>maxFile : declared>maxFile
+        }
         offset+=bytesRead
         limits.bytes-=bytesRead
         yield buf.subarray(0,bytesRead)
       }
     }
     const chunks=packed ? unpack(input()) : input()
-    for await (const block of chunks) {
+    for await (let block of chunks) {
       stop()
+      if(packed && !lookup && size+block.length>maxFile) {block=block.subarray(0,maxFile-size);limited=true}
       limits.decoded-=block.length
       size+=block.length
       if (limits.decoded<0 || size>maxFile) { if(limits.decoded<0) limits.blocked=true; warn({code:'LIMIT'}); return }
       parts.push(block)
-      if (entry) continue
+      if (entry) {
+        if(packed && (opening && scanOpening(block,entry.meta) || limited || size===maxFile)) {limited=true;break}
+        continue
+      }
       const lf=block.indexOf(10)
       start=lf<0 ? size : size-block.length+lf+1
       if (start>maxHeader) { warn({code:'LIMIT'}); return }
@@ -287,19 +346,26 @@ async function readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,s
         if (await io.realpath(file)!==file || await io.realpath(entry.owner.given)!==entry.owner.root) return
         return {owner:entry.owner,meta:entry.meta,file,packed,identity:{dev:stat.dev,ino:stat.ino}}
       }
+      if(packed && opening && scanOpening(block.subarray(start-(size-block.length)),entry.meta)) {limited=true;break}
       if (sampled) break
-      if (stat.size>maxFile || stat.size-offset>limits.bytes) { if(stat.size-offset>limits.bytes) limits.blocked=true; warn({code:'LIMIT'}); return }
+      if (!packed && (physicalEnd>maxFile || physicalEnd-offset>limits.bytes)) { if(physicalEnd-offset>limits.bytes) limits.blocked=true; warn({code:'LIMIT'}); return }
     }
-    if ((!sampled && offset!==stat.size) || !entry) { if(!limits.blocked) warn({code:'PARTIAL'}); return }
+    if ((!sampled && !limited && offset!==physicalEnd) || !entry) { if(!limits.blocked) warn({code:'PARTIAL'}); return }
     const {owner,meta}=entry
     if (sampled && search) warn({code:'LIMIT'})
-    const data=sampled ? await sample({fd,stat,parts,start,offset,entry,limits,stop,warn}) : project(Buffer.concat(parts,size),start,meta,owner,stop)
+    let data=sampled ? await sample({fd,stat:{...stat,size:physicalEnd},parts,start,offset,entry,limits,stop,warn}) : project(Buffer.concat(parts,size).subarray(0,cutAt ?? size),start,meta,owner,stop)
+    if(packed && (opening || limited)) {
+      warn({code:'LIMIT'})
+      const facts=packedOpening(meta,Buffer.concat(parts,size),start,stat,stop)
+      if(!facts.firstUser || (cutAt!==undefined && facts.firstUser.end>cutAt) || facts.invalid || facts.cwds.some(cwd=>!owner.aliases.includes(cwd))) return
+      data={summary:facts.summary,firstUser:facts.firstUser,cwds:facts.cwds,turns:[facts.firstUser.message]}
+    }
     if (!data) return
     const matches=sampled ? grew : unchanged
     if (!matches(stat,await fd.stat()) || !matches(stat,await io.lstat(file)) ||
         await io.realpath(file)!==file || await io.realpath(owner.given)!==owner.root) return
     if (data.partial) warn({code:'PARTIAL'})
-    return {owner,stat,turns:search ? data.turns : undefined,row:{
+    return {owner,stat,header:headerFacts(Buffer.from(JSON.stringify({type:'session_meta',payload:meta})),id,()=>{}),content:{firstUser:data.firstUser,cwds:data.cwds ?? [],summary:data.summary},turns:search ? data.turns : undefined,row:{
       ...data.summary,agent:'codex',id:'codex:'+id,sessionId:id,executionHostId:'local',
       executionHostPlatform:process.platform,cwd:owner.root,cwdAliases:owner.aliases,
       modifiedAt:stat.mtime.toISOString(),filePath:file,codexHome:null,queuedMessageCount:0,
@@ -318,21 +384,21 @@ function headerFacts(header,id,warn) {
     (meta.source!=null && !['cli','vscode','desktop','app-server'].includes(meta.source))) return null
   return {id:meta.id,cwd:normalize(meta.cwd),source:meta.source ?? null,
     history_mode:meta.history_mode==='paginated' ? 'paginated' : null,
-    timestamp:date(meta.timestamp),git:{branch:typeof meta.git?.branch==='string' ? bounded(meta.git.branch,160) : null}}
+    timestamp:date(meta.timestamp),history_base:meta.history_base && typeof meta.history_base.thread_id==='string' ? {thread_id:meta.history_base.thread_id,end_byte_offset:meta.history_base.end_byte_offset,end_ordinal_exclusive:meta.history_base.end_ordinal_exclusive} : null,git:{branch:typeof meta.git?.branch==='string' ? bounded(meta.git.branch,160) : null}}
 }
 const fingerprint=bytes=>createHash('sha256').update(bytes).digest('hex')
 const identity=stat=>({dev:stat.dev,ino:stat.ino,size:stat.size,mtimeMs:stat.mtimeMs,ctimeMs:stat.ctimeMs})
 const limit=limits=>{ limits.blocked=true; return Object.assign(Error('Scan budget exhausted'),{code:'SCAN_BUDGET'}) }
 function canOpen(limits) { return limits.files>0 && limits.bytes>0 && limits.decoded>0 && !limits.blocked }
-function cachedSource(file,id,stat,owner,content) {
-  if(!owner || !content || content.invalid || !content.summary || content.cwds.some(cwd=>!owner.aliases.includes(cwd))) return
-  return {owner,stat,row:{...content.summary,previewMessages:content.summary.previewMessages.map(m=>({...m})),agent:'codex',id:'codex:'+id,sessionId:id,executionHostId:'local',
+function cachedSource(file,id,stat,owner,content,header) {
+  if(!owner || !content || content.invalid || (!content.summary && !header?.history_base && !content.firstUser) || content.cwds?.some(cwd=>!owner.aliases.includes(cwd))) return
+  return {owner,stat,header,content,row:{...content.summary,previewMessages:(content.summary?.previewMessages ?? []).map(m=>({...m})),agent:'codex',id:'codex:'+id,sessionId:id,executionHostId:'local',
     executionHostPlatform:process.platform,cwd:owner.root,cwdAliases:owner.aliases,
-    modifiedAt:new Date(stat.mtimeMs).toISOString(),filePath:file,codexHome:null,queuedMessageCount:0,
+    modifiedAt:new Date(Math.round(stat.mtimeMs)).toISOString(),filePath:file,codexHome:null,queuedMessageCount:0,
     subagentTranscriptCount:0,subagent:null,readOnly:true,resumeCommand:''}}
 }
 
-async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,before}) {
+async function listCandidate({file,packed,id,part,byPath,io,stop,limits,warn,memory,before,firstOnly=false}) {
   const known=memory.get(file)
   const same=known && unchanged(known.stat,before)
   const growing=known && !packed && before.size>known.stat.size && grew(known.stat,before)
@@ -341,10 +407,10 @@ async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,b
     for(const code of entry.headerWarnings) warn({code})
     const owner=entry.header && byPath.get(entry.header.cwd)
     if(owner && await io.realpath(owner.given)!==owner.root) return
-    if(owner) for(const code of entry.contentWarnings) warn({code})
-    return cachedSource(file,id,entry.stat,owner,entry.content)
+    if(owner && !entry.content?.invalid && !entry.content?.cwds?.some(cwd=>!owner.aliases.includes(cwd))) for(const code of entry.contentWarnings) warn({code})
+    return cachedSource(file,id,entry.stat,owner,entry.content,entry.header)
   }
-  if(same && (known.complete || known.headerComplete && !oldOwner)) return replay(known)
+  if((same || firstOnly && growing) && (known.complete || firstOnly && (known.openingComplete || known.content?.firstUser) || known.headerComplete && !oldOwner)) return replay(known)
   if(growing && known.headerComplete && known.header===null && !known.headerWarnings.length) {
     const current={...known,stat:identity(before)}
     memory.set(file,current)
@@ -355,6 +421,7 @@ async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,b
     return undefined
   }
   if(!canOpen(limits)) {
+    limits.blocked=true
     warn({code:'LIMIT'})
     return growing && known.complete ? replay(known) : null
   }
@@ -368,6 +435,8 @@ async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,b
   const matches=after=>unchanged(before,after) || sampled && after.size>before.size && grew(before,after)
   const valid=async()=>matches(await fd.stat()) && matches(await io.lstat(file)) && await io.realpath(file)===file
   let append=growing
+  let offset=0,size=0,start=0,opening=firstOnly,limited=false
+  const parts=[]
   const publish=async()=>{
     if(!await valid()) return
     stop()
@@ -388,7 +457,7 @@ async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,b
   }
   try {
     if(!unchanged(before,await fd.stat()) || await io.realpath(file)!==file) return
-    if(packed && stat.size>maxFile) { headerWarn('LIMIT');entry.complete=true;return await publish() }
+
     if(growing && known.sample && oldOwner) {
       const old=known.sample
       const endBytes=await takeAt(Math.max(0,known.stat.size-4096),Math.min(4096,known.stat.size))
@@ -397,16 +466,15 @@ async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,b
         const from=Math.max(old.offset,stat.size-chunkSize)
         const bytes=await takeAt(from,stat.size-from)
         const cut=bytes.indexOf(10)+1
-        const tail=compactFacts(recordsIn(bytes.subarray(cut || bytes.length,completeEnd(bytes)),0,known.header,stop,8192-old.head.count))
+        const tail=compactFacts(recordsIn(bytes.subarray(cut || bytes.length,completeEnd(bytes)),0,known.header,stop,8192-old.head.count,Infinity,from+(cut || bytes.length)))
         entry={...known,stat,content:contentFacts(known.header,old.head,tail,known.content),
           contentWarnings:[],sample:{...old,digest:fingerprint(bytes.subarray(-4096)),tail}}
-        if(entry.content.partial || !entry.content.summary && !entry.content.invalid) contentWarn('PARTIAL')
+        if(!entry.content.invalid && (entry.content.partial || !entry.content.summary)) contentWarn('PARTIAL')
         return await publish()
       }
     }
     // Header reading is also used for small files and the initial sample.
-    let offset=0,size=0,start=0
-    const parts=[]
+    const scanOpening=openingScanner()
     async function* input() {
       while(offset<stat.size) {
         stop()
@@ -415,28 +483,54 @@ async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,b
         const buf=Buffer.allocUnsafe(take)
         const {bytesRead}=await fd.read(buf,0,take,offset)
         if(!bytesRead) throw Object.assign(Error('Read ended early'),{code:'PARTIAL'})
+        if(packed && offset===0) {
+          const declared=frameSize(buf.subarray(0,bytesRead))
+          opening ||= declared===null ? stat.size>maxFile : declared>maxFile
+        }
         offset+=bytesRead;limits.bytes-=bytesRead
         yield buf.subarray(0,bytesRead)
       }
     }
-    for await(const block of packed ? unpack(input()) : input()) {
+    for await(let block of packed ? unpack(input()) : input()) {
       stop()
+      if(packed && size+block.length>maxFile) {block=block.subarray(0,maxFile-size);limited=true}
       limits.decoded-=block.length;size+=block.length
       if(limits.decoded<0) throw limit(limits)
-      if(size>maxFile) { (entry.headerComplete ? contentWarn : headerWarn)('LIMIT');entry.complete=true;return await publish() }
       parts.push(block)
-      if(entry.headerComplete) continue
+      if(entry.headerComplete) {
+        if(packed && (opening && scanOpening(block,entry.header) || limited || size===maxFile)) {limited=true;break}
+        continue
+      }
       const lf=block.indexOf(10)
       start=lf<0 ? size : size-block.length+lf+1
       if(start>maxHeader) { headerWarn('LIMIT');entry.complete=true;return await publish() }
       if(lf<0) continue
       entry.header=headerFacts(Buffer.concat(parts,start-1),id,headerWarn)
       entry.headerComplete=true
+      if(entry.header) entry.header.part=part
       if(!entry.header || !byPath.has(entry.header.cwd)) return await publish()
-      if(sampled) break
+      if(packed && opening && scanOpening(block.subarray(start-(size-block.length)),entry.header)) {limited=true;break}
+      if(sampled || firstOnly && !packed) break
       if(!packed && (stat.size-offset>limits.bytes || stat.size-offset>limits.decoded)) throw limit(limits)
     }
     if(!entry.headerComplete) {headerWarn('PARTIAL');entry.complete=true;return await publish()}
+    if(firstOnly) {
+      let head=Buffer.concat(parts)
+      while(!firstUser(head,start,entry.header,stop) && !packed && offset<Math.min(openingSize,stat.size)) {
+        const next=await takeAt(offset,Math.min(chunkSize,openingSize-offset,stat.size-offset))
+        offset+=next.length;head=Buffer.concat([head,next])
+      }
+      entry.content=contentFacts(entry.header,compactFacts(recordsIn(head.subarray(0,completeEnd(head)),start,entry.header,stop)))
+      entry.complete=false
+      entry.openingComplete=true
+      return await publish()
+    }
+    if(packed && (limited || opening)) {
+      entry.content=packedOpening(entry.header,Buffer.concat(parts,size),start,stat,stop)
+      entry.complete=true
+      if(!entry.content.firstUser) {contentWarn('LIMIT');entry.content=null}
+      return await publish()
+    }
     if(!sampled) {
       if(offset!==stat.size) throw Object.assign(Error('Read ended early'),{code:'PARTIAL'})
       entry.content=contentFacts(entry.header,compactFacts(recordsIn(Buffer.concat(parts,size),start,entry.header,stop)))
@@ -451,7 +545,7 @@ async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,b
       let cut=completeEnd(head)
       // In a contiguous sample, the old reader marks rows starting in the
       // physical last 256 KiB as tail rows, even when they overlap the opening.
-      const settled=offset>=openingSize || firstUser(head,start,entry.header,stop)
+      const settled=offset>=openingSize || offset<stat.size && firstUser(head,start,entry.header,stop)
       if(from===offset && stat.size-chunkSize<cut) {
         const wanted=Math.max(start,stat.size-chunkSize)
         const next=head.indexOf(10,wanted-1)
@@ -461,8 +555,8 @@ async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,b
       // At a contiguous cut complete any line that straddled the opening.
       const tailBytes=from===offset ? Buffer.concat([head.subarray(cut),bytes]) :
         bytes.subarray(bytes.indexOf(10)+1 || bytes.length)
-      const tail=compactFacts(recordsIn(tailBytes.subarray(0,completeEnd(tailBytes)),0,entry.header,stop,8192-headFacts.count))
-      entry.content=contentFacts(entry.header,headFacts,tail)
+      const tail=compactFacts(recordsIn(tailBytes.subarray(0,completeEnd(tailBytes)),0,entry.header,stop,8192-headFacts.count,Infinity,from===offset ? cut : from+(bytes.indexOf(10)+1 || bytes.length)))
+      entry.content=contentFacts(entry.header,headFacts,tail,append && known?.sample ? known.content : null)
       const ending=bytes.length>=4096 ? bytes.subarray(-4096) : Buffer.concat([head.subarray(-4096),bytes]).subarray(-4096)
       entry.sample={head:headFacts,tail,offset,settled:settled && cut===completeEnd(head),
         digest:fingerprint(ending)}
@@ -477,7 +571,15 @@ async function listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,b
       stop()
       // Never overwrite a usable older snapshot with an unfinished append.
       if(append && known.complete) return replay(known)
-      if(entry.headerComplete || growing && !append) memory.set(file,entry)
+      if(entry.headerComplete || growing && !append) {
+        if(entry.header && parts.length) {
+          const head=Buffer.concat(parts)
+          entry.content=contentFacts(entry.header,compactFacts(recordsIn(head.subarray(0,completeEnd(head)),start,entry.header,stop)))
+        }
+        const old=memory.get(file)
+        if(old?.content?.firstUser && (same || growing && append) && !entry.content?.firstUser) entry.content=old.content
+        memory.set(file,entry)
+      }
     }
   } finally { await fd.close() }
 }
@@ -492,10 +594,10 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
   if (!isAbsolute(home)) return warn({code:'EINVAL'})
   const byPath=new Map()
   for (const places of owners.values()) for (const p of places) for (const alias of p.aliases) byPath.set(normalize(alias),p)
+  const candidates=[]
   const limits=lookup ? {bytes:32*1024*1024,decoded:32*1024*1024} :
-    {entries:4096,dirs:256,files:2048,bytes:64*1024*1024,decoded:64*1024*1024,...options}
-  let located=false
-  async function visit(dir,parts) {
+    {entries:4096,dirs:256,files:2048,bytes:64*1024*1024,decoded:128*1024*1024,...options}
+    async function visit(dir,parts) {
     stop()
     if (!lookup && (!limits.dirs || !limits.entries)) { warn({code:'LIMIT'}); return }
     const level=parts.length
@@ -505,39 +607,44 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
       if(!lookup) limits.dirs--
       for await (const entry of await io.opendir(dir)) {
         stop()
-        const match=level===3 ? rollout.exec((selected || lookup) ? entry.name.replace(/\.zst$/,'') : entry.name) : null
+        const match=level===3 ? rollout.exec(entry.name.replace(/\.zst$/,'')) : null
         if (level<3 ? entry.isDirectory() && levels[level].test(entry.name) :
-          (entry.isFile() || (lookup && entry.isSymbolicLink())) && match && (!lookup || match[2].toLowerCase()===lookup.toLowerCase())) names.push(entry.name)
+          (entry.isFile() || entry.isSymbolicLink()) && match && (!lookup || match[3].toLowerCase()===lookup.toLowerCase())) names.push(entry.name)
         if (!lookup && --limits.entries===0) { warn({code:'LIMIT'}); break }
       }
     } catch (err) { stop(); warn(selected && level===0 && err.code==='ENOENT' ? {code:'SOURCE_MISSING'} : err); return }
     const plain=new Set(names)
     for (const name of names.sort().reverse()) {
       stop()
-      if (lookup && located) return
+
       const file=join(dir,name)
       if (level<3) { await visit(file,[...parts,name]); continue }
       const packed=name.endsWith('.zst')
       const stem=packed ? name.slice(0,-4) : name
       if (packed && plain.has(stem)) continue
-      const [,day,id]=rollout.exec(stem)
+      const [,day,time,id,part=id]=rollout.exec(stem)
       if (day!==parts.join('-') || (lookup && id.toLowerCase()!==lookup.toLowerCase())) continue
-      if (lookup) located=true
+      candidates.push({file,packed,id,part,order:day+'T'+time+'-'+part})
+    }
+  }
+  async function read(c,firstOnly=false,quiet=false) {
+      const {file,packed,id,part}=c
+      const reportWarn=quiet ? err=>{if(err.code==='LIMIT' && limits.blocked) warn(err)} : warn
       try {
         let source
-        if(lookup || !memory) source=await readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,since,lookup})
+        if(lookup || !memory) source=await readCandidate({file,packed,id,byPath,io,stop,limits,warn:reportWarn,search,since,lookup})
         else {
           const before=await io.lstat(file)
-          if(!before.isFile() || before.nlink!==1 || !before.size || before.mtimeMs<since || await io.realpath(file)!==file) continue
-          if(!search) source=await listCandidate({file,packed,id,byPath,io,stop,limits,warn,memory,before})
+          if(!before.isFile() || before.nlink!==1 || !before.size || (!firstOnly && before.mtimeMs<since) || await io.realpath(file)!==file) return
+          if(!search || firstOnly) source=await listCandidate({file,packed,id,part,byPath,io,stop,limits,warn:reportWarn,memory,before,firstOnly})
           else {
             const known=memory.get(file)
             if(known?.headerComplete && (unchanged(known.stat,before) || !packed && before.size>known.stat.size && grew(known.stat,before) && !known.headerWarnings.length) &&
               (!known.header || !byPath.has(known.header.cwd))) {
               for(const code of known.headerWarnings) warn({code})
-              continue
+              return
             }
-            if(!limits.files || !limits.bytes || limits.decoded<=0) {warn({code:'LIMIT'});break}
+            if(!limits.files || !limits.bytes || limits.decoded<=0) {warn({code:'LIMIT'});return}
             let candidate
             source=await readCandidate({file,packed,id,byPath,io,stop,limits,warn,search,since,lookup,
               onOpen(){limits.files--},
@@ -547,18 +654,85 @@ export async function codexSources({home,selected,owners,io,stop,search,since,fo
                 candidate={stat:identity(before),header:facts,headerComplete:true,headerWarnings:warnings,contentWarnings:[],complete:false}
               }})
             if(candidate && unchanged(before,await io.lstat(file)) && await io.realpath(file)===file) {
-              stop();if(!memory.get(file)?.complete) memory.set(file,candidate)
+              stop()
+              const old=memory.get(file)
+              if(!old?.complete) {
+                if(candidate.header) candidate.header.part=part
+                if(source?.content?.firstUser) candidate.content=source.content
+                else if(old?.content?.firstUser && unchanged(old.stat,before)) candidate.content=old.content
+                memory.set(file,candidate)
+              }
             }
           }
         }
-        if(source) { found.push(source); if(lookup) return }
-      } catch (err) { stop(); warn(err) }
+        return source
+      } catch (err) { stop(); reportWarn(err) }
+  }
+  async function assemble(source,c) {
+    if(!source.header?.history_base) return source
+    const own=source.content?.firstUser
+    let first=own, createdAt=source.row.createdAt ?? source.header.timestamp
+    const chain=[],seen=new Set([c.part.toLowerCase()])
+    let link=source.header.history_base
+    for(let depth=0;link && depth<32;depth++) {
+      if(!Number.isSafeInteger(link.end_byte_offset) || link.end_byte_offset<0) break
+      if(seen.has(link.thread_id.toLowerCase())) {first=own;createdAt=source.row.createdAt ?? source.header.timestamp;chain.length=0;break}
+      seen.add(link.thread_id.toLowerCase())
+      const parent=candidates.find(x=>x.id.toLowerCase()===c.id.toLowerCase() && x.part.toLowerCase()===link.thread_id.toLowerCase() && (selected || !x.packed))
+      if(!parent) break
+      const old=await read(parent,true,true)
+      if(!old || old.owner.root!==source.owner.root) break
+      const v=old.content?.firstUser
+      createdAt=old.header?.timestamp ?? createdAt
+      if(v && v.end<=link.end_byte_offset && v.end<=(parent.packed ? maxFile : openingSize)) first=v
+      chain.unshift({parent,link})
+      link=old.header?.history_base
     }
+    if(!first) return
+    const m=first.message
+    source.row.title=shorten(m.text,120)
+    source.row.titleKind='fallback'
+    delete source.row.firstUserPrompt
+    if(!first.long) source.row.firstUserPrompt=m.text
+    source.row.createdAt=createdAt
+    source.row.previewMessages=[m,...source.row.previewMessages.filter(v=>v.role!==m.role || v.text!==m.text || v.timestamp!==m.timestamp).slice(-7)]
+    source.row.updatedAt=source.row.updatedAt ?? source.header.timestamp
+    source.row.branch=source.row.branch ?? source.header.git.branch
+    source.row.model=source.row.model ?? source.content?.model ?? null
+    source.row.totalTokens=0
+    source.row.messageCount=0
+    source.row.previewMessagesTruncated=true
+    if(search) {
+      const turns=[]
+      for(const {parent,link} of chain) {
+        if(!canOpen(limits)) {warn({code:'LIMIT'});break}
+        try {
+          const old=await readCandidate({...parent,byPath,io,stop,limits,warn,search,since:-Infinity,
+            cutAt:link.end_byte_offset,onOpen(){limits.files--}})
+          if(old?.owner.root===source.owner.root) turns.push(...old.turns)
+        } catch(err) {stop();warn(err)}
+      }
+      source.turns=[...turns,...(source.turns ?? [])]
+    }
+    return source
   }
   try {
     if ((await io.lstat(home)).isSymbolicLink()) return warn({code:'ELOOP'})
     const real=await io.realpath(home)
     if (selected && real!==resolve(home)) return warn({code:'ELOOP'})
     await visit(join(real,'sessions'),[])
+    candidates.sort((a,b)=>b.order.localeCompare(a.order) || Number(a.packed)-Number(b.packed))
+    const latest=new Map()
+    for(const c of candidates) if(!latest.has(c.id.toLowerCase())) latest.set(c.id.toLowerCase(),c)
+    const sources=[]
+    for(const c of latest.values()) {
+      if(c.packed && !selected && !lookup) continue
+      const source=await read(c)
+      if(source) sources.push({source,c})
+    }
+    for(const {source,c} of sources) {
+      const result=lookup ? source : await assemble(source,c)
+      if(result) found.push(result)
+    }
   } catch (err) { stop(); warn(selected && err.code==='ENOENT' ? {code:'SOURCE_MISSING'} : err) }
 }

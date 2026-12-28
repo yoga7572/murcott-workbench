@@ -316,7 +316,7 @@ test('corrupt and truncated streams warn without publishing partial speech, plai
 
 test('small compressed files cannot bypass the expanded byte budget',async t=>{
   const f=await setup(t)
-  const file=await packed(f,[user('sensitive'),...Array(17).fill(' '.repeat(1024*1024))])
+  const file=await packed(f,[...Array(17).fill(' '.repeat(1024*1024)),user('sensitive')])
   assert.ok((await fs.stat(file)).size<65536)
   select(f,f.chosen)
   const result=await f.history.list()

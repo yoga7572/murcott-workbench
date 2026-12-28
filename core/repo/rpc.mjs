@@ -24,6 +24,7 @@ import { checkTarget, cloneInto, cloneTarget, createProject } from './make.mjs'
 import { findNested } from './nested.mjs'
 import { confine, isInside } from './paths.mjs'
 import { defaultBase, remoteNames, searchBranches } from './refs.mjs'
+import { remoteFileUrl } from './remote-file-url.mjs'
 import { searchText } from './search.mjs'
 import { dropAnyway, leftBehind } from './merged.mjs'
 import { archiveScript, runArchive } from './archive.mjs'
@@ -530,6 +531,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       status: 'error', errorMessage: notRepository().message }, entries: [] })))
   host.method('git.diff', inRepository(diffFile))
   host.method('git.branchDiff', inRepository(diffBranchFile))
+  host.method('git.remoteFileUrl', inRepository(remoteFileUrl, () => null))
   const readHistory = createHistory()
   both('git.history', inRepository(readHistory))
   both('git.refs', inRepository((git, root, p, options) => searchRefs(git, root, { ...options, query: p.query })))

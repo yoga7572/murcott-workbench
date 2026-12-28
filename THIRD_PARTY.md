@@ -77,6 +77,13 @@ General Public License 3.0. The notice and the full texts of the LGPL and the GP
 of its own, `heic-to-*.js` in `Contents/Resources/app/desktop/out/window/assets`, and can be replaced with
 a changed build.
 
+## hosted-git-info 9.0.3
+
+`core/repo/remote-file-url.mjs` and `desktop/src/main/git/remotes/hosted-remote-url.ts` recognise the
+addresses of GitHub, GitLab and Bitbucket remotes and build links to a file there the way hosted-git-info does,
+https://github.com/npm/hosted-git-info. ISC License, Copyright (c) 2015, Rebecca Turner. The full text is in
+[core/repo/LICENSE-hosted-git-info](core/repo/LICENSE-hosted-git-info).
+
 ## ripgrep
 
 Murcott.app carries the program `rg` in `Contents/Resources/bin`, from the package

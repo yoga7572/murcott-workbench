@@ -10,6 +10,7 @@ import { createSeatDriver } from '../seat/driver.mjs'
 import { attend, writeHookSettings } from '../seat/hooks.mjs'
 import { openSeatStore } from '../seat/store.mjs'
 import { command } from './cli.mjs'
+import { doingAfter } from './doing.mjs'
 import { launchOptions } from './options.mjs'
 import { openPast } from './past.mjs'
 import { runsAfter, runsSince, saidRuns } from './runs.mjs'
@@ -43,6 +44,7 @@ export function openAgents({ dir, db, terminal, find, processes, roomReady, ever
     store: { ...store, seats: () => store.seats().filter(s => seated.has(s.id)) } })
   const told = new Map() // by seat: what its CLI said of itself
   const shown = new Map(), launches = new Set(), watches = new Map()
+  const pendingTools = new Set() // tool-only changes wait for the end of the round
   const resets = new Set() // seats at a usage limit that ends at a known time
   let verifyEarlier = null
   let checkModels = null
@@ -67,6 +69,7 @@ export function openAgents({ dir, db, terminal, find, processes, roomReady, ever
     // A quiet terminal after a settling delay need not generate another seat event.
     if (!closed && checkModels) try { checkModels() } catch (e) { report(e) }
     for (const id of [...resets]) look(id)
+    for (const id of [...pendingTools]) show(id, true)
   }
   function wake() {
     if (closed || cancel || !seated.size) return
@@ -74,24 +77,37 @@ export function openAgents({ dir, db, terminal, find, processes, roomReady, ever
   }
   // What the CLI of a seat has told so far: what it runs, how its last turn failed, and whether it was stopped.
   function heard(id) {
-    let { last = 0, runs = {}, turn = {} } = told.get(id) ?? {}, events
+    let { last = 0, runs = {}, turn = {}, doing = null } = told.get(id) ?? {}, events
     do {
       events = store.eventsAfter(id, last, 256)
-      for (const e of events) { runs = runsAfter(runs, e); turn = stopAfter(turn, e); last = e.id }
+      for (const e of events) { runs = runsAfter(runs, e); turn = stopAfter(turn, e); doing = doingAfter(doing, e); last = e.id }
     } while (events.length === 256)
-    told.set(id, { last, runs, turn })
+    told.set(id, { last, runs, turn, doing })
     const seat = store.seat(id), now = clock()
     // The chat has also read the CLI's own file, which knows more of a failure than the hook. And it kept
     // the one of the seat before this one, for as long as this one has not begun a turn of its own.
     const carried = !turn.failed && turn.on === undefined
     const said = (turn.failed || carried) && moreOf(id), stop = stopOf(seat, said || turn.failed, now, !!said, carried)
     if (stop?.held && stop.kind === 'usage' && stop.resetsAt) resets.add(id); else resets.delete(id)
-    return [saidRuns(runs), stop, turn.stopped, comingUp(id)]
+    const outcome = doing?.ask && driver.ask(doing.ask)?.outcome?.kind
+    const current = outcome === 'deny' || outcome === 'dismiss' ? null : doing
+    return [saidRuns(runs), stop, turn.stopped, comingUp(id), current]
   }
-  function look(id) {
+  function withoutTool(value) {
+    const { toolName, toolInput, ...rest } = JSON.parse(value)
+    return rest.state === 'working' ? JSON.stringify(rest) : null
+  }
+  function look(id) { show(id) }
+  function show(id, flush = false) {
     if (closed || !shown.has(id)) return
     const now = face(store.seat(id), ...heard(id))
-    if (now === shown.get(id)) return
+    const before = shown.get(id)
+    if (now === before) { pendingTools.delete(id); return }
+    if (!flush && now && before) {
+      const other = withoutTool(now)
+      if (other && other === withoutTool(before)) { pendingTools.add(id); return }
+    }
+    pendingTools.delete(id)
     shown.set(id, now)
     changed(id)
   }
@@ -136,7 +152,7 @@ export function openAgents({ dir, db, terminal, find, processes, roomReady, ever
   // rounds: the one already running may have looked before the end.
   async function leave(id) {
     shown.delete(id)
-    told.delete(id); resets.delete(id)
+    told.delete(id); resets.delete(id); pendingTools.delete(id)
     seated.add(id)
     watches.get(id)?.(); watches.delete(id)
     for (const end of ['', '.try', '.stop']) rmSync(join(began, id + end), { force: true })

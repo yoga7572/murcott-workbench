@@ -11,7 +11,7 @@ import { addWorktree, initialLabel, removeWorktree, resolveBase } from './change
 import { atRisk } from './at-risk.mjs'
 import { createCrawler } from './crawl.mjs'
 import { compareBranch, diffBranchFile, diffFile } from './compare.mjs'
-import { ignoredPaths, readChunk, readDirectory, readPreview, readText, statFile } from './files.mjs'
+import { ignoredPaths, readChunk, readDirectory, readPreview, readText, statFile, pathsExist } from './files.mjs'
 import { createGit, gitReason, gitWithin } from './git.mjs'
 import { belongsToRepository, folderId, isCheckout, notRepository } from './folder.mjs'
 import { agentWish, openFirst, openSetup } from './first-tabs.mjs'
@@ -34,6 +34,7 @@ import { resolveTerminalPath, terminalGrants } from './terminal-path.mjs'
 import { registerUnbuilt } from './unbuilt.mjs'
 import { watchTree } from './watch.mjs'
 import { META_KEYS, describeWorktree, isPlain, listRows, splitWorktreeId, worktreeId } from './worktrees.mjs'
+import { createStaged } from './staged.mjs'
 import { createFile, createFolder, meantForHere, writeFile, writeIfUnchanged } from './write.mjs'
 
 const NEUTRAL = '#737373'
@@ -535,6 +536,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   // Always the whole folder: the page takes a plain list also when it asked for one page of it.
   host.method('files.readDir', inWorktree((root, p) => readDirectory(root, p.relativePath, { followSymlinks: p.followSymlinks === true })))
   host.method('files.read', inWorktree(async (root, p, _options, { id }) => ({ worktree: id, ...await readText(root, p.relativePath) })))
+  both('files.pathsExist', inWorktree((root, p) => pathsExist(root, p.relativePaths)))
   both('files.stat', inWorktree((root, p) => statFile(root, p.relativePath)))
   both('files.readChunk', inWorktree((root, p) => readChunk(root, p.relativePath, p.offset, p.length)))
   both('files.readPreview', inWorktree((root, p) => readPreview(root, p.relativePath)))
@@ -576,6 +578,17 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
 
   // Changes run to their end even when the page has gone: half of one would be worse than one nobody watched.
   const changing = answer => inWorktree((root, p) => { meantForHere(p); return answer(root, p) })
+  const staged = createStaged(limits.staged, (id, ctx) => findPlace(id, ctx))
+  const stagedChange = answer => inWorktree((root, p, _options, place) => {
+    meantForHere(p)
+    return answer(root, p, place.id)
+  })
+  both('files.saveBegin', stagedChange(staged.begin))
+  both('files.saveChunk', staged.chunk)
+  both('files.saveCommit', staged.commit)
+  both('files.saveAbort', staged.abort)
+  both('files.writeBase64Chunk', stagedChange(staged.upload))
+  both('files.replaceWithUpload', stagedChange(staged.replace))
   both('files.write', changing(writeFile))
   both('files.writeIfUnchanged', changing(writeIfUnchanged))
   if (localWindow) {
@@ -646,6 +659,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       for (const { stop } of watches.values()) stop()
       watches.clear()
       grants?.clear()
+      staged.close()
       try { await Promise.all([stopGit(), crawler?.close()]) } finally { store.close() }
     },
     stopGit,

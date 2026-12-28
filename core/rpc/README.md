@@ -67,8 +67,9 @@ JS
 bot 與房間的資料夾（工作區編號 `folder:<編號>`，路徑由 `folderOf` 給）也能看、搜、存檔；裡面沒有自己的 `.git` 資料夾時
 改用走訪（最多 5 萬檔、8 秒，跳過 `node_modules` 一類），要 git 的方法回 `not_a_git_repository`，且 git 不往上層找。
 寫檔請求要帶 `expectedExecutionHostId`（這台主機是 `local`），沒帶或指到別台就回 `host_changed`，不寫。
-專案是真的時主機才宣告 `files.mutation-ownership.v1`、`files.write.disk-precondition.v1`、`files.write.identical-noop.v1`；
-`FILES_RUNTIME_CAPABILITIES` 其餘的沒做，不宣告。
+專案是真的時主機才宣告 `files.mutation-ownership.v1`、`files.write.disk-precondition.v1`、`files.write.identical-noop.v1`、`files.pathsExist`、`files.write.staged.v1`、`files.replace-with-upload.v1`。
+分塊存在主機記憶體，每份最多 50 MiB、全主機最多 8 份、閒置兩分鐘丟掉；主機不知連線，故未做每條連線最多 2 份、100 MiB 的上限。
+`files.writeBase64`、`files.uploadBegin`、`files.uploadCommit`、`files.commitUpload`、`files.formatText`、`files.writeTerminalArtifact`、`files.hostPathsExist` 照舊未做；不宣告其他能力。
 主機結束時（`close()`、SIGTERM、SIGINT、SIGHUP、父行程的管線斷掉）先結束自己起的每個 git 連同它的 hook，
 等它們真的不在了才關資料庫；被 SIGKILL 的主機做不到這件事，自己脫離行程群的 hook 也管不到。
 還不會做的列在 `core/repo/unbuilt.mjs`：會改東西的一律回 `not_built` 加一句說明，

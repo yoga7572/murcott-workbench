@@ -5,16 +5,10 @@ import { RpcError } from '../rpc/host.mjs'
 
 const REFUSED = {
   'files.writeBase64': 'save a file',
-  'files.writeBase64Chunk': 'save a file',
   'files.writeTerminalArtifact': 'save a file outside the workspace',
-  'files.saveBegin': 'save a large file',
-  'files.saveChunk': 'save a large file',
-  'files.saveCommit': 'save a large file',
-  'files.saveAbort': 'save a large file',
   'files.uploadBegin': 'copy files into the workspace',
   'files.uploadCommit': 'copy files into the workspace',
   'files.commitUpload': 'copy files into the workspace',
-  'files.replaceWithUpload': 'replace a file',
 
   'git.generateCommitMessage': 'write a commit message',
   'git.generatePullRequestFields': 'write a pull request description',
@@ -52,7 +46,6 @@ const emptyDiff = { kind: 'text', originalContent: '', modifiedContent: '', orig
 const askAnotherWay = () => { throw new RpcError('method_not_found', 'Unknown method') }
 
 const EMPTY = {
-  'files.pathsExist': askAnotherWay,
   'files.hostPathsExist': askAnotherWay,
   'files.formatText': () => ({ kind: 'skipped' }),
 

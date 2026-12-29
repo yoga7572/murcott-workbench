@@ -4,6 +4,7 @@ import { existsSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:
 import path from 'node:path'
 import test from 'node:test'
 import { fakeTrash, projects, scratch } from './repo-fixtures/git-scratch.mjs'
+import { macOnly } from './platform.mjs'
 
 async function opened(t, options) {
   const place = scratch(t), root = place.repository('shop'), bin = fakeTrash(place), page = projects(t, place, { trash: bin.trash, ...options })
@@ -91,7 +92,7 @@ test('staged changes: thrown away, but edits made after staging survive', async 
   assert.deepEqual([bin.names(), existsSync(at('new.txt')), status()], [['new.txt'], false, 'M b.txt\n M d.txt'])
 })
 
-test('a staged change of upper and lower case loses no file', async t => {
+test('a staged change of upper and lower case loses no file', { skip: macOnly('needs case-insensitive file names') }, async t => {
   const { at, bin, git, staged } = await opened(t)
   renameSync(at('a.txt'), at('tmp')); renameSync(at('tmp'), at('A.txt'))
   git('rm', '-q', '--cached', 'a.txt'); git('add', 'A.txt')

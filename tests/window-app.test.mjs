@@ -10,6 +10,7 @@ import { installPrograms } from '../shell/window/install.mjs'
 import { createPacked, menuTemplate, stopAll } from '../shell/window/packed.mjs'
 import { trouble, troublePage } from '../shell/window/trouble.mjs'
 import { wordsFor } from '../shell/window/words.mjs'
+import { macOnly } from './platform.mjs'
 
 const repo = fileURLToPath(new URL('..', import.meta.url))
 const program = (path, text) => { writeFileSync(path, '#!/bin/sh\n' + text); chmodSync(path, 0o755); return path }
@@ -31,7 +32,7 @@ function app(t, more = {}) {
   return { root, from, notes, home, env, packed }
 }
 
-test('AC-1.9.1: a program that is the same is never written again', async t => {
+test('AC-1.9.1: a program that is the same is never written again', { skip: macOnly('installs and signs an app with codesign') }, async t => {
   const root = place(t), home = join(root, 'home'), from = programs(root), core = join(home, 'bin', PROGRAM)
   assert.deepEqual(await installPrograms({ from, home }), { 'herdr-core': 'installed', 'murcott-term': 'installed' })
   const written = statSync(core).ino
@@ -39,7 +40,7 @@ test('AC-1.9.1: a program that is the same is never written again', async t => {
   assert.equal(statSync(core).ino, written)
 })
 
-test('AC-1.9.1: a newer program waits until no terminal runs, at the same path; its hash is written down', async t => {
+test('AC-1.9.1: a newer program waits until no terminal runs, at the same path; its hash is written down', { skip: macOnly('installs and signs an app with codesign') }, async t => {
   const root = place(t), home = join(root, 'home'), from = programs(root), core = join(home, 'bin', PROGRAM)
   await installPrograms({ from, home })
   const old = readFileSync(core, 'utf8'), sums = readFileSync(join(home, 'bin/SHA256SUMS'), 'utf8')
@@ -51,7 +52,7 @@ test('AC-1.9.1: a newer program waits until no terminal runs, at the same path; 
   assert.equal(spawnSync('/usr/bin/shasum', ['-a', '256', '-c', 'SHA256SUMS'], { cwd: join(home, 'bin') }).status, 0)
 })
 
-test('AC-1.9.3: the backend is in a bundle called Murcott, signed, with its reasons and no Dock icon', async t => {
+test('AC-1.9.3: the backend is in a bundle called Murcott, signed, with its reasons and no Dock icon', { skip: macOnly('installs and signs an app with codesign') }, async t => {
   const root = place(t), home = join(root, 'home'), from = programs(root), app = join(home, 'bin', BUNDLE)
   // A program macOS can really run, as the backend is.
   copyFileSync('/usr/bin/true', from['herdr-core'])
@@ -69,7 +70,7 @@ test('AC-1.9.3: the backend is in a bundle called Murcott, signed, with its reas
   assert.equal(spawnSync(join(home, 'bin', PROGRAM)).status, 0)
 })
 
-test('AC-1.9.3: the reasons are in both kinds of Chinese too, and count when the bundle is compared', async t => {
+test('AC-1.9.3: the reasons are in both kinds of Chinese too, and count when the bundle is compared', { skip: macOnly('installs and signs an app with codesign') }, async t => {
   const root = place(t), home = join(root, 'home'), from = programs(root), app = join(home, 'bin', BUNDLE)
   copyFileSync('/usr/bin/true', from['herdr-core'])
   await installPrograms({ from, home })
@@ -95,7 +96,7 @@ test('AC-1.9.3: the reasons are in both kinds of Chinese too, and count when the
   assert.equal(readFileSync(older, 'utf8'), wanted)
 })
 
-test('a damaged bundle is made again with the signature it had; one from before the bundle goes when nothing runs from it', async t => {
+test('a damaged bundle is made again with the signature it had; one from before the bundle goes when nothing runs from it', { skip: macOnly('installs and signs an app with codesign') }, async t => {
   const root = place(t), home = join(root, 'home'), from = programs(root), core = join(home, 'bin', PROGRAM), bare = join(home, 'bin/herdr-core')
   copyFileSync('/usr/bin/true', from['herdr-core'])
   mkdirSync(join(home, 'bin'), { recursive: true }); program(bare, '')
@@ -110,7 +111,7 @@ test('a damaged bundle is made again with the signature it had; one from before 
   assert.equal(signature(), before)
 })
 
-test('a program that is missing on both sides is named; one that is installed is used', async t => {
+test('a program that is missing on both sides is named; one that is installed is used', { skip: macOnly('installs and signs an app with codesign') }, async t => {
   const root = place(t), home = join(root, 'home'), from = programs(root)
   rmSync(from['herdr-core'])
   await assert.rejects(installPrograms({ from, home }), error => error.program === 'herdr-core' && /herdr-core is not there/.test(error.message))
@@ -118,7 +119,7 @@ test('a program that is missing on both sides is named; one that is installed is
   assert.equal((await installPrograms({ from, home }))['herdr-core'], 'kept')
 })
 
-test('AC-1.8.3: each step that fails says which one it was, and nothing after it is tried', async t => {
+test('AC-1.8.3: each step that fails says which one it was, and nothing after it is tried', { skip: macOnly('installs and signs an app with codesign') }, async t => {
   const failing = async made => { try { await made.packed.start() } catch (error) { return error } assert.fail('it started') }
   const long = await failing(app(t, { env: { MURCOTT_HOME: '/' + 'a'.repeat(64) } }))
   assert.equal(long.step, 'home'); assert.match(long.message, /too long/)

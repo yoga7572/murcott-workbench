@@ -4,10 +4,11 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { open } from '../core/terminal/herdr.mjs'
 import { holdsWork, processes } from '../core/terminal/running.mjs'
 import { asked, personsOwn, without } from '../core/terminal/without.mjs'
+import { SHELL_HERE } from './platform.mjs'
 
 const NAMES = ['XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR']
 const BACKEND = Object.fromEntries(NAMES.map(name => [name, '/backend/' + name])) // what a terminal would inherit
@@ -35,17 +36,19 @@ test('what runs then is the program itself, in the same process, with exactly it
 
   const [first, ...more] = without(NAMES, ['/bin/sleep', '30']), child = spawn(first, more, { env: BACKEND, stdio: 'ignore' })
   t.after(() => child.kill('SIGKILL'))
+  // ps -o comm= gives the full path on macOS, but only the program name on Linux.
+  const sleepName = process.platform === 'darwin' ? '/bin/sleep' : 'sleep'
   let name = null
-  for (let i = 0; i < 100 && name !== '/bin/sleep'; i++) {
+  for (let i = 0; i < 100 && name !== sleepName; i++) {
     name = (await processes()).find(p => p.pid === child.pid)?.name
-    if (name !== '/bin/sleep') await new Promise(yes => setTimeout(yes, 20))
+    if (name !== sleepName) await new Promise(yes => setTimeout(yes, 20))
   }
-  assert.equal(name, '/bin/sleep')
+  assert.strictEqual(name, sleepName)
   assert.throws(() => without(NAMES, ['/not/there']), { code: 'ENOENT' })
 })
 
 test('the command is told as it was asked for, never as env', async () => {
-  const shell = ['/bin/zsh', '-l'], odd = ['/bin/a=b/zsh']
+  const shell = [SHELL_HERE, '-l'], odd = ['/bin/a=b/zsh'], name = basename(SHELL_HERE)
   for (const argv of [shell, ['/bin/sh', '-c', 'exec "$0" "$@"', '/bin/ls']]) {
     assert.deepEqual(asked(without(NAMES, argv)), argv); assert.equal(asked(argv), argv)
   }
@@ -55,8 +58,8 @@ test('the command is told as it was asked for, never as env', async () => {
   // A record of the backend's: at its prompt, then with a program in front, then in the moment before env has become the shell.
   const inspect = front => open({ core: { call: async () => ({ address: 't1', created_ms: 1, state: 'live', pid: 7, labels: { murcott_dispatch: 's' },
     argv: without(NAMES, shell), foreground: { pid: 7, cwd: '/', ...front } }) } }).inspect({ address: 't1', created: 1, label: 's' })
-  const rest = await inspect({ name: 'zsh', argv: ['-zsh'] }), work = await inspect({ pid: 9, name: 'node', argv: ['node'] })
+  const rest = await inspect({ name, argv: ['-' + name] }), work = await inspect({ pid: 9, name: 'node', argv: ['node'] })
   const early = await inspect({ name: 'env', argv: without(NAMES, shell) })
   assert.deepEqual([rest.argv, holdsWork(rest, null), holdsWork(work, null), holdsWork(early, null)], [shell, false, true, false])
-  assert.deepEqual([early.foreground.name, early.foreground.argv], ['zsh', shell])
+  assert.deepEqual([early.foreground.name, early.foreground.argv], [name, shell])
 })

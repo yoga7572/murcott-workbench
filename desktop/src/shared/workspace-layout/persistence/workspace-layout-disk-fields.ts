@@ -172,6 +172,8 @@ const GROUP = {
   worktreeId: WORKTREE,
   activeTabId: { from: 'viewGroup.activeTabId', via: ['group.tabOrder'] },
   tabOrder: TAB_ORDER,
+  // The window derives it into its own browser-storage session (window-editor-layout.ts); the layout never holds or saves it.
+  windowTerminalSlots: 'unwritten',
   recentTabIds: { from: 'viewGroup.recentTabIds', via: ['group.tabOrder'] }
 } as const satisfies Record<keyof TabGroup, DiskFieldWritten>
 

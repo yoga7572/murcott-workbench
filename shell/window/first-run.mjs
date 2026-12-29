@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const STAGE = 'murcott-first-run'
+const STAGE_LIFE_MS = 30_000
+const HOLD_CEILING_MS = 30_000
 
 /** The answer to the page's window.open: the overlay when it asks for that, nothing otherwise. */
 export function answerWindowOpen({ frameName, url }, owner, { screen, hidden, env = process.env }) {
@@ -32,7 +34,8 @@ export function answerWindowOpen({ frameName, url }, owner, { screen, hidden, en
   }
 }
 
-export function layStage(stage, owner, { screen, hidden }) {
+export function layStage(stage, owner, { screen, hidden, note, onClosed = () => {},
+  setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout }) {
   stage.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   stage.webContents.on('will-navigate', (event) => event.preventDefault())
   // Presses go through to what is under it; the cat still hears where the pointer is.
@@ -40,31 +43,59 @@ export function layStage(stage, owner, { screen, hidden }) {
   // Over every ordinary window and under the Dock, which the cat comes up behind.
   stage.setAlwaysOnTop(true, 'modal-panel')
   stage.setBounds(screen.getDisplayMatching(owner.getBounds()).bounds)
-  if (!hidden) stage.showInactive()
-  const close = () => {
-    if (!stage.isDestroyed()) stage.destroy()
+  const ownerContents = owner.webContents
+  const close = why => {
+    if (stage.isDestroyed()) return
+    stage.destroy()
+    if (why) note({ step: 'first-run', stage: 'closed', why })
   }
-  owner.once('closed', close)
-  stage.once('closed', () => owner.removeListener('closed', close))
+  const ownerClosed = () => close()
+  const ownerNavigated = (event, _url, isInPlace, isMainFrame) => {
+    if ((event?.isMainFrame ?? isMainFrame) && !(event?.isSameDocument ?? isInPlace)) {
+      close('owner-navigated')
+    }
+  }
+  const ownerGone = () => close('owner-gone')
+  const stageGone = () => close('stage-gone')
+  owner.once('closed', ownerClosed)
+  ownerContents.on('did-start-navigation', ownerNavigated)
+  ownerContents.on('render-process-gone', ownerGone)
+  stage.webContents.on('render-process-gone', stageGone)
+  const timer = later(() => close('stage-timeout'), STAGE_LIFE_MS)
+  stage.once('closed', () => {
+    cancel(timer)
+    owner.removeListener('closed', ownerClosed)
+    ownerContents.removeListener('did-start-navigation', ownerNavigated)
+    ownerContents.removeListener('render-process-gone', ownerGone)
+    onClosed()
+  })
+  if (!hidden) stage.showInactive()
 }
 
 /** One decision for this launch; the stage and renderer can only release its hold. */
 export function createFirstRun({ screen, file, hidden, env = process.env, window, note,
   setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout }) {
   const due = !existsSync(file) && (!hidden || env.MURCOTT_FIRST_RUN_STAGE === '1')
-  let held = due, claimed = false, gone = false, timer = null
+  let held = due, claimed = false, gone = false, timer = null, ceiling = null
   const clear = () => {
     if (timer !== null) cancel(timer)
     timer = null
+  }
+  const clearCeiling = () => {
+    if (ceiling !== null) cancel(ceiling)
+    ceiling = null
   }
   const release = reason => {
     if (!held || gone) return
     held = false
     clear()
+    clearCeiling()
     const owner = window()
     if (!hidden && owner && !owner.isDestroyed()) {
       owner.show()
       note({ step: 'first-run', shown: reason })
+    } else {
+      note({ step: 'first-run', released: reason })
     }
   }
   const arm = (ms, reason) => {
@@ -96,7 +127,8 @@ export function createFirstRun({ screen, file, hidden, env = process.env, window
     claim,
     cardShown: () => release('card-shown'),
     attach(owner) {
-      owner.once('closed', () => { gone = true; held = false; clear() })
+      if (held && !gone && ceiling === null) ceiling = later(() => release('ceiling'), HOLD_CEILING_MS)
+      owner.once('closed', () => { gone = true; held = false; clear(); clearCeiling() })
       owner.webContents.on('did-finish-load', () => {
         if (!claimed) arm(15_000, 'load-timeout')
       })
@@ -108,8 +140,8 @@ export function createFirstRun({ screen, file, hidden, env = process.env, window
     pageFailed: () => release('page-failed'),
     answerWindowOpen: (request, owner) => answerWindowOpen(request, owner, { screen, hidden, env }),
     layStage(stage, owner) {
-      layStage(stage, owner, { screen, hidden })
-      stage.once('closed', () => release('stage-closed'))
+      layStage(stage, owner, { screen, hidden, note, onClosed: () => release('stage-closed'),
+        setTimeout: later, clearTimeout: cancel })
     },
     toFront() {
       const owner = window()

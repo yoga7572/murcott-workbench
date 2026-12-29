@@ -134,7 +134,7 @@ test('closing the owner cancels all timers and destroys the stage', t => {
   const stage = new Window()
   run.layStage(stage, owner)
   owner.webContents.emit('did-finish-load')
-  assert.equal(timers.size, 1)
+  assert.equal(timers.size, 3)
   owner.destroy()
   assert.equal(timers.size, 0)
   assert.equal(stage.destroyed, true)

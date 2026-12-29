@@ -1,5 +1,7 @@
 import { useStructuredAgentSessionHostTypesAtRest } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
+import { isThisComputerEnvironment } from '@/lib/files/os-open/this-computer-host'
+import { invalidateHomeReport } from '@/lib/local-home-report'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   structuredAgentSteerInterrupts,
@@ -103,9 +105,16 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     isCurrentContext
   })
   const modelOption = optionSnapshot.find((row) => row.id === 'model')
+  const selectedModel =
+    modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined
+  useLayoutEffect(() => {
+    if (args.isVisible && isThisComputerEnvironment(environmentId)) {
+      invalidateHomeReport(sessionId)
+    }
+  }, [args.isVisible, environmentId, sessionId, selectedModel, fence])
   const hostCatalog = useHostModelCatalogUpgrade({
     agent,
-    selectedModel: modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined,
+    selectedModel,
     sessionId,
     target,
     optionCatalog,

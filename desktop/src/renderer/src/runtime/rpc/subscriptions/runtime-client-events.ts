@@ -15,6 +15,7 @@ import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-en
 import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
+import { emitTasksChangedWindowEvent } from '@/lib/tasks-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -113,6 +114,7 @@ function handleRuntimeClientEventResponse(
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
+    emitTasksChangedWindowEvent(hostId, null)
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
       if (state) {
@@ -198,6 +200,7 @@ function isRuntimeClientEvent(
     message.type === 'activityMarksChanged' ||
     message.type === 'peerMailReturned' ||
     message.type === 'mcpServersChanged' ||
+    (message.type === 'tasksChanged' && typeof message.project === 'string') ||
     message.type === 'workspaceCleanupRunFinished' ||
     // A host's agent finished or needs input: a hidden window resumes that host's parked mirror.
     (message.type === 'terminalAgentAttention' && typeof message.worktreeId === 'string') ||

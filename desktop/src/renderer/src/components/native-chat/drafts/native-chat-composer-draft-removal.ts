@@ -12,6 +12,7 @@ import {
 } from './native-chat-composer-draft-persistence'
 import { releaseNativeChatStagedFiles } from './native-chat-draft-attachment-staging'
 import { clearNativeChatReplyTargetsWhere } from '../composer/reply/native-chat-reply-target'
+import { localDraftHost, removeNativeChatRecoveries } from './native-chat-pty-recovery'
 import type {
   StoredNativeChatComposerDraft,
   NativeChatComposerDraftOwner
@@ -52,11 +53,13 @@ import {
 
 export function deleteNativeChatComposerDraft(scopeKey: string): void {
   scopeKey = currentDraftScope(scopeKey)
+  void removeNativeChatRecoveries({ paneKey: scopeKey }).catch(() => {})
   deleteNativeChatComposerDraftsWhere((key) => key === scopeKey)
 }
 
 /** Delete closed-tab pane drafts; conversation-scoped drafts outlive their tabs. */
 export function deleteNativeChatComposerDraftsForTab(tabId: string): void {
+  void removeNativeChatRecoveries({ tabId }).catch(() => {})
   deleteNativeChatComposerDraftsWhere(
     (scopeKey) =>
       !scopeKey.startsWith(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX) &&
@@ -66,6 +69,9 @@ export function deleteNativeChatComposerDraftsForTab(tabId: string): void {
 
 /** Drops every draft written in a workspace the user removed, open and closed chats alike. */
 export function deleteNativeChatComposerDraftsOwnedBy(owner: NativeChatComposerDraftOwner): void {
+  if (localDraftHost(owner.executionHostId)) {
+    void removeNativeChatRecoveries({ workspaceId: owner.workspaceId }).catch(() => {})
+  }
   deleteNativeChatComposerDraftsWhere(
     (_scopeKey, draft) =>
       draft?.owner?.workspaceId === owner.workspaceId &&

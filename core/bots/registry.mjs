@@ -2,6 +2,7 @@ import { RpcError } from '../rpc/host.mjs'
 import { openStore } from './store.mjs'
 import { homeCatalog } from './homes.mjs'
 import { launchOptions } from '../agent/options.mjs'
+import { roleText, saveRole } from './role.mjs'
 
 const agents = new Set(('claude codex antigravity grok opencode omp pi cursor hermes copilot ' +
   'opencode2 kimi kiro aug goose kilo mimo-code gemini droid qwen-code cline devin codebuddy dsh qoder-cn').split(' '))
@@ -48,6 +49,26 @@ function launchFormat(l) {
   }
 }
 
+// A settings edit only changes the next launch. Leave the seat and what its CLI reported alone.
+function setLaunchModel(bot, edit) {
+  fields(edit, ['model'], 'setupEdit')
+  if (bot.agent !== 'claude') throw new RpcError('not_supported', 'Only Claude Code supports a model change here.')
+  const { model } = edit, options = bot.launch?.options
+  if (model !== null && !['fable', 'opus', 'sonnet', 'haiku'].includes(model)) invalid('setupEdit.model')
+  if (model && ((model === 'haiku' && options?.effort) || (model !== 'opus' && options?.fastMode === 'true')))
+    throw new RpcError('invalid_argument', 'Choose a model that supports the saved effort and fast mode.')
+  if (model === null && !options) delete bot.launch
+  else bot.launch = { ...(model && { model }), ...(options && { options }) }
+  launchOptions('claude', bot)
+}
+
+// Check the same constraints without writing a settings edit.
+export function withHomeModel(bot, model) {
+  const copy = { ...bot }
+  setLaunchModel(copy, { model })
+  return copy.launch
+}
+
 export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids, inUse = () => false, log = () => {} }) {
   if (typeof db !== 'string' || ![emit, clock, ids, inUse].every(fn => typeof fn === 'function'))
     throw new TypeError('Provide db, homesRoot, emit, clock and ids.')
@@ -79,7 +100,8 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
   const reposChanged = () => emit({ type: 'reposChanged' })
   const botChanged = () => emit({ type: 'botsChanged', kinds: ['bot'] })
   function create(p) {
-    fields(p, ['name','agent','launch','permissionMode','avatar','avatarColor','avatarOutfit'], 'creation')
+    fields(p, ['name','agent','launch','permissionMode','avatar','avatarColor','avatarOutfit','roleSummary'], 'creation')
+    const role = 'roleSummary' in p ? roleText(p.roleSummary, p.agent ?? 'claude') : ''
     const requested = checkName(p.name, true)
     if ('agent' in p && !agents.has(p.agent)) invalid('agent')
     if ('permissionMode' in p && !modes.has(p.permissionMode)) invalid('permissionMode')
@@ -90,9 +112,12 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
     const bot = store.write(undo => {
       const name = newName(requested), agent = p.agent ?? 'claude', id = nextId(), at = clock()
       const home = catalog.allocate({ kind: 'bot', ownerId: id, name, agent, at }, undo)
+      if (role) saveRole(catalog, home, role, undo)
       const b = { ...p, name, agent, id, hostId: 'local', ...home, avatar: p.avatar ?? null, paused: false,
         notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
         members: [], slack: null, linear: null, github: null, chatSessionId: null, createdAt: at, updatedAt: at }
+      if (role) b.roleSummary = role
+      else delete b.roleSummary
       store.exec('INSERT INTO bot_registry VALUES (?,?,?,?)', id, name.toLowerCase(), home.folderWorkspaceId, JSON.stringify(b))
       return b
     })
@@ -102,16 +127,27 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
   function update(p) {
     fields(p, ['botId','updates'], 'update')
     const id = idOf(p), changes = p.updates
-    fields(changes, ['name','paused','avatar','avatarColor','avatarOutfit','sidebarOrder'], 'edit')
+    fields(changes, ['name','paused','avatar','avatarColor','avatarOutfit','sidebarOrder','roleSummary','setupEdit'], 'edit')
     look(changes, false)
     if ('paused' in changes && typeof changes.paused !== 'boolean') invalid('paused')
     // Its place in the side list, as the page counts it.
     if ('sidebarOrder' in changes && !(Number.isSafeInteger(changes.sidebarOrder) && changes.sidebarOrder >= 0)) invalid('sidebarOrder')
     const name = 'name' in changes ? checkName(changes.name, false) : undefined
-    const { b, renamed } = store.write(() => {
+    const { b, renamed } = store.write(undo => {
       const old = requireBot(id)
       if (name !== undefined) available(name, id)
       const b = { ...old, ...changes, name: name ?? old.name, updatedAt: clock() }
+      if ('setupEdit' in changes) {
+        setLaunchModel(b, changes.setupEdit)
+        // A newer settings choice applies on the next launch, leaving the current one alone.
+        store.exec("UPDATE bot_chats SET homeLaunch=json_remove(homeLaunch,'$.provider') WHERE botId=?", id)
+        delete b.setupEdit
+      }
+      if ('roleSummary' in changes) {
+        b.roleSummary = roleText(changes.roleSummary, old.agent)
+        if (b.roleSummary !== (old.roleSummary ?? '')) saveRole(catalog, old, b.roleSummary, undo)
+        else if (old.roleSummary === undefined) delete b.roleSummary
+      }
       const renamed = b.name !== old.name
       if (renamed) catalog.rename(b.folderWorkspaceId, b.name, b.updatedAt)
       store.exec('UPDATE bot_registry SET record=?,nameKey=? WHERE id=?', JSON.stringify(b), b.name.toLowerCase(), id)
@@ -146,10 +182,11 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
         return { sessionId, seatId }
       })
     },
-    bind(botId, seatId) {
+    bind(botId, seatId, launch = null, change = null) {
       const first = store.write(() => {
         const b = requireBot(botId)
-        store.exec('UPDATE bot_chats SET seatId=?,renew=0 WHERE botId=?', seatId, botId)
+        store.exec('UPDATE bot_chats SET seatId=?,renew=0,homeLaunch=?,modelChange=? WHERE botId=?',
+          seatId, launch && JSON.stringify(launch), change && JSON.stringify(change), botId)
         const { sessionId } = store.one('SELECT sessionId FROM bot_chats WHERE botId=?', botId)
         if (b.chatSessionId === sessionId) return false
         // The page knows a bot's Home by this field, so it is only filled in once the chat is there.
@@ -158,6 +195,17 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
         return true
       })
       if (first) botChanged()
+    },
+    models(botId) {
+      const row = store.one('SELECT homeLaunch,modelChange FROM bot_chats WHERE botId=?', botId)
+      return { active: JSON.parse(row?.homeLaunch ?? 'null'), change: JSON.parse(row?.modelChange ?? 'null') }
+    },
+    changing: () => store.many("SELECT botId,seatId FROM bot_chats WHERE modelChange IS NOT NULL AND json_extract(modelChange,'$.state')!='failed'"),
+    request(botId, change) {
+      store.exec('UPDATE bot_chats SET modelChange=? WHERE botId=?', change && JSON.stringify(change), botId)
+    },
+    confirmed(botId, seatId, launch) {
+      store.exec('UPDATE bot_chats SET modelChange=NULL,homeLaunch=? WHERE botId=? AND seatId=?', JSON.stringify(launch), botId, seatId)
     },
     // The permission mode its CLI is started with from now on; null goes back to the person's own settings.
     // `renew`: does its CLI still have to be started again for it.

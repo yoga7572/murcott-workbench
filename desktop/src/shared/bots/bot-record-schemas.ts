@@ -154,6 +154,7 @@ export const BotSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
     name: BotNameSchema,
+    roleSummary: z.string().max(600).optional(),
     /** v1 bots live on this computer; SSH and WSL hosts come later. */
     hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
     /** The home's name in ~/.murcott-shell/bots, reserved at create; never a path, so it cannot point outside. */

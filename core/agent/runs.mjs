@@ -14,9 +14,13 @@ export function runsAfter(was, e) {
   // A helper may run another model than the one who sent it.
   if (!p || p.agent_id || STRANGE.has(e.disposition)) return was
   const model = text(p.model), effort = text(p.effort?.level), now = { ...was }
-  // A CLI that begins anew begins with what it was started with. One that goes on with a conversation
-  // does not say its model at first; until it does, the last one it told of stands.
-  if (e.disposition === 'session_start' && p.source === 'startup') delete now.effort
+  // A new conversation can start without naming a model. A previous
+  // conversation's report does not describe it. Resume keeps its last report.
+  if (e.disposition === 'session_start' && p.source === 'startup') {
+    delete now.model
+    delete now.effort
+  }
+  if (model && model !== now.model) delete now.effort
   if (model) now.model = model
   if (effort) now.effort = effort
   else if (model && now.effort && SAYS_EFFORT.has(e.name)) now.effort = null
@@ -35,10 +39,8 @@ export function runsSince(eventsAfter, { last = 0, runs = {} } = {}, until = Inf
   }
 }
 
-// What the page may say of it. Nothing without a model the CLI named; and the effort it was started with
-// only as long as the CLI has never said one itself.
-export function saidRuns(runs, launch) {
+// Launch choices belong beside the last observed values, never inside them.
+export function saidRuns(runs) {
   if (!runs?.model) return null
-  const effort = runs.effort === undefined ? launch?.options?.effort : runs.effort
-  return { model: runs.model, ...(effort ? { effort } : {}) }
+  return { model: runs.model, ...(runs.effort ? { effort: runs.effort } : {}) }
 }

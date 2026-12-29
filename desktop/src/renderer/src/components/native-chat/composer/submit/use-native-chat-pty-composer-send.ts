@@ -19,6 +19,11 @@ import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatLaunchDraft } from '@/components/native-chat/drafts/native-chat-launch-prompt'
 import { translate } from '@/i18n/i18n'
+import { structuredAgentSessionTerminalCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-typed-line'
+import { STRUCTURED_COMPOSER_FAILURE_COPY } from '../../../../../../shared/agent-session/failures/structured-agent-session-composer-failure'
+import { isThisComputerEnvironment } from '@/lib/files/os-open/this-computer-host'
+import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import { captureRemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import { useAppStore } from '../../../../store/index'
 import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import {
@@ -91,6 +96,20 @@ export function useNativeChatPtyComposerSend(args: {
       if (!target) {
         return false
       }
+      // Match the member chat. A project chat writes directly to a PTY, so the
+      // session host's refusal would never run here. Keep both text and attachments.
+      const localClaude =
+        args.agent === 'claude' &&
+        isThisComputerEnvironment(getRemoteRuntimePtyEnvironmentId(target.ptyId))
+      if (localClaude && structuredAgentSessionTerminalCommand(text) !== null) {
+        args.setNotice(
+          translate(
+            'components.native-chat.composerErrors.commandBelongsInTerminal',
+            STRUCTURED_COMPOSER_FAILURE_COPY.commandBelongsInTerminal
+          )
+        )
+        return false
+      }
       const classification = retry ? 'chat' : args.classifySend(text)
       if (classification === 'command' && answerNativeChatCommandInComposer(args)) {
         return false
@@ -118,18 +137,25 @@ export function useNativeChatPtyComposerSend(args: {
         agent: args.agent,
         readInputLine: () => args.readTerminalDraft?.()
       })
-      if (launchSendOptions.clearInput === null) {
+      const guarded = localClaude && route === 'message'
+      const owner = guarded ? captureRemotePtyOwner(target.ptyId) : undefined
+      if (launchSendOptions.clearInput === null || (guarded && !owner?.isCurrent())) {
         args.setNotice(translate('components.native-chat.messageNotSent', 'Message not sent'))
         return false
       }
       let pendingId: string | undefined
       const sendOptions =
-        args.agent === 'claude' && classification === 'chat'
+        (args.agent === 'claude' && classification === 'chat') || guarded
           ? {
               ...launchSendOptions,
+              ...(owner ? { owner, requireAgentStatus: 'sendable' as const } : {}),
               onWriteRejected: () => {
                 if (pendingId) {
                   args.optimisticSendOutcome?.reject(pendingId)
+                } else if (guarded) {
+                  args.setNotice(
+                    translate('components.native-chat.messageNotSent', 'Message not sent')
+                  )
                 }
               },
               onWriteUnconfirmed: () => {
@@ -173,6 +199,24 @@ export function useNativeChatPtyComposerSend(args: {
       } else {
         pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
         if (pendingHandle) {
+          if (
+            guarded &&
+            pendingId &&
+            !retry &&
+            !reply &&
+            !args.launchDraft &&
+            !imagePaths.length &&
+            pendingHandle.outcome &&
+            text === args.draft
+          ) {
+            args.optimisticSendOutcome?.retain?.(
+              pendingId,
+              args.draftScopeKey,
+              target.ptyId,
+              text,
+              pendingHandle.outcome
+            )
+          }
           args.trackPendingSend(pendingHandle, pendingId)
           if (retry && pendingId) {
             const id = pendingId

@@ -9,6 +9,8 @@ export const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
 
 export type NativeChatSendOptions = {
   owner?: RemotePtyOwner
+  /** Ordinary chat owns the line only while the agent is not asking for an answer. */
+  requireAgentStatus?: 'sendable'
   /** Begin observing replies when Enter is admitted, after any paste or compatibility wait. */
   onSubmit?: () => void
   /** The host refused a write; nothing after it was sent. */
@@ -25,7 +27,8 @@ export type NativeChatSendOptions = {
 
 /** Clear a cancelled send's own body; the pre-send clear is sized for the old line, not the body. */
 export function clearUnsubmittedAgentInput(ptyId: string, options?: NativeChatSendOptions): void {
-  if (options?.clearInput === '' || options?.clearInput === null) {
+  // On cancellation the pane or its dialog may already belong to someone else.
+  if (options?.requireAgentStatus || options?.clearInput === '' || options?.clearInput === null) {
     return
   }
   sendRuntimePtyInput(ptyId, AGENT_TUI_CLEAR_INPUT_MAX, 'driving', options?.owner)
@@ -59,11 +62,12 @@ export function clearThenWrite(
   const clearAlone = (bytes: string, then: () => void): void => {
     void sendRuntimePtyInputVerified(ptyId, bytes, 'driving', {
       owner: options?.owner,
+      requireAgentStatus: options?.requireAgentStatus,
       isCancelled
     }).then(
       // Through delay so a send cancelled meanwhile stays silent.
       (accepted) => delay(accepted ? NATIVE_CHAT_CLEAR_CONFIRM_MS : 0, accepted ? then : refuse),
-      () => delay(NATIVE_CHAT_CLEAR_CONFIRM_MS, then)
+      () => delay(NATIVE_CHAT_CLEAR_CONFIRM_MS, options?.requireAgentStatus ? refuse : then)
     )
   }
   clearAlone(options?.clearInput ?? AGENT_TUI_CLEAR_INPUT_MAX, () => {

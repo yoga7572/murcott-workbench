@@ -140,6 +140,16 @@ export function useOnboardingAndFeatureTips() {
     if (persistedUIReady && settings?.experimentalAppRail === true) {
       appRailIntroDecidedRef.current = true
     }
+    // On a local first launch, the welcome card is the only introduction.
+    // Suppress for this launch without marking a tip the user never saw as seen.
+    if (
+      persistedUIReady &&
+      window.location.pathname.endsWith('/local-index.html') &&
+      useAppStore.getState().repos.length === 0
+    ) {
+      suppressedByOnboardingThisSessionRef.current = true
+      return
+    }
     const featureTipsDecision = getFeatureTipsAppOpenDecision({
       activeModal,
       cliInstalled: featureTipCliInstalled,

@@ -380,6 +380,11 @@
   container-type: inline-size;
 }
 
+/* Chat scrolls underneath this header. Terminal panes keep their own backdrop. */
+.pane-title-bar[data-pane-title-surface]:not([data-chromeless]) {
+  background-color: var(--murcott-pane-title-bg, var(--chat-canvas));
+}
+
 .pane-title-bar[data-pane-header] {
   --murcott-pane-title-button-fg: var(--murcott-pane-title-fg);
 }

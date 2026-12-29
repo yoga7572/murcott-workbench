@@ -17,6 +17,8 @@ import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
+import { RoomReceipt } from './RoomReceipt'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
@@ -248,13 +250,16 @@ export function BotGroupMessageList({
                 }
               >
                 {message.detached ? null : ownerRows.has(message.id) ? (
-                  <MessageRow
-                    message={ownerRows.get(message.id)!}
-                    expandSignal={false}
-                    structuredAttachments
-                    runtimeContext={roomContext?.runtimeContext ?? null}
-                    onScrollMessageToTop={scrollMessageToTop}
-                  />
+                  <div>
+                    <MessageRow
+                      message={ownerRows.get(message.id)!}
+                      expandSignal={false}
+                      structuredAttachments
+                      runtimeContext={roomContext?.runtimeContext ?? null}
+                      onScrollMessageToTop={scrollMessageToTop}
+                    />
+                    {isThisComputerHost(hostId) && <RoomReceipt message={message} />}
+                  </div>
                 ) : message.fromItems && message.turns.length === 1 ? null : (
                   <BotGroupPeerRequestLine message={message} />
                 )}

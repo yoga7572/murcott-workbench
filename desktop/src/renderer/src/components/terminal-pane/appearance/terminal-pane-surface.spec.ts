@@ -37,6 +37,8 @@ describe('terminalPaneSurfaceScheme', () => {
     expect(terminalPaneSurfaceScheme('rgba(30, 30, 30, 1)')).toBe('dark')
     expect(terminalPaneSurfaceScheme('rgb(0, 0, 0)')).toBe('dark')
     expect(terminalPaneSurfaceScheme('#ffffff')).toBe('light')
+    expect(terminalPaneSurfaceScheme('#e1e1de')).toBe('light') // Kanagawa Paper Canvas
+    expect(terminalPaneSurfaceScheme('#cccccc')).toBeNull()
     expect(terminalPaneSurfaceScheme('#fff')).toBe('light')
     expect(terminalPaneSurfaceScheme('rgba(255, 255, 255, 1.0)')).toBe('light')
   })

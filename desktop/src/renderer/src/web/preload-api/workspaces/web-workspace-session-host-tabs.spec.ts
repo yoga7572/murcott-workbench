@@ -8,9 +8,10 @@ import { buildMirroredTerminalTabs } from '../../../runtime/web-session-tabs-syn
 import { flushHostCopy, installHostCopy, uninstallHostCopyForTests } from '../preferences/host-copy'
 import { SESSION_STORAGE_KEY } from '../web-storage'
 import { createWebWorkspaceSessionApi } from './web-workspace-session-api'
+import { restoreLocalTerminalSlots } from '../../../lib/workspace/persistence/window-editor-layout'
 
 // The host's tab book says what a tab is called, its colour, its pin and its split. The page sends its
-// own workspace session to the host as well (host-copy.ts), so that one must never bring tabs back.
+// own workspace session to the host as well (host-copy.ts), so that one must never bring terminals back.
 
 // happy-dom hands its storage methods another `this` than a browser does.
 class BrowserStorage {
@@ -138,6 +139,77 @@ test('a window opened again draws its tabs from the host, whatever the page had 
     first: leaf('one'),
     second: leaf('two')
   })
+})
+
+test('a local file split survives a layout patch without persisting terminal handles or drafts', async () => {
+  const { api } = await openPage({})
+  const host = 'runtime:murcott-local'
+  const files = ['a.md', 'b.png'].map((relativePath) => ({
+    worktreeId: WORKSPACE,
+    runtimeEnvironmentId: 'murcott-local',
+    language: 'plaintext',
+    relativePath,
+    filePath: `/w/${relativePath}`
+  }))
+  const tabs = files.map(({ filePath }, i) => ({
+    id: `t${i}`,
+    entityId: filePath,
+    worktreeId: WORKSPACE,
+    groupId: `g${i}`,
+    contentType: 'editor' as const,
+    label: filePath,
+    customLabel: null,
+    color: null,
+    sortOrder: i,
+    createdAt: 1
+  }))
+  const initial: WorkspaceSessionState = {
+    ...(await api.get(host)),
+    ...STALE,
+    openFilesByWorktree: {
+      [WORKSPACE]: [
+        ...files,
+        { ...files[0]!, filePath: '/w/draft', dirtyDraftContent: 'private draft' },
+        { ...files[0]!, filePath: '/w/preview', isPreview: true },
+        { ...files[0]!, filePath: '/w/other', runtimeEnvironmentId: 'other' }
+      ]
+    },
+    unifiedTabs: {
+      [WORKSPACE]: [{ ...tabs[0]!, id: ID, entityId: ID, contentType: 'terminal' }, ...tabs]
+    },
+    tabGroups: {
+      [WORKSPACE]: tabs.map(({ id, groupId }, i) => ({
+        id: groupId,
+        worktreeId: WORKSPACE,
+        activeTabId: id,
+        tabOrder: i ? [id] : [ID, id]
+      }))
+    }
+  }
+  await api.set(initial, host)
+  const layout = {
+    type: 'split',
+    direction: 'horizontal',
+    first: { type: 'leaf', groupId: 'g0' },
+    second: { type: 'leaf', groupId: 'g1' }
+  } as const
+  await api.patch({ tabGroupLayouts: { [WORKSPACE]: layout } }, host)
+  const read = await api.get(host)
+  expect(read.openFilesByWorktree?.[WORKSPACE]).toEqual(files)
+  expect(read.unifiedTabs?.[WORKSPACE]).toEqual(tabs)
+  expect(read.tabGroups?.[WORKSPACE]?.map((g) => g.tabOrder)).toEqual([['t0'], ['t1']])
+  expect(read.tabGroups?.[WORKSPACE]?.[0]?.windowTerminalSlots).toEqual([0])
+  const live = { ...tabs[0]!, id: 'new', entityId: 'new', contentType: 'terminal' as const }
+  const group = { ...read.tabGroups![WORKSPACE]![0]!, tabOrder: ['t0', live.id] }
+  const restored = restoreLocalTerminalSlots([group], 'murcott-local', [live])
+  expect(restored?.[0]?.tabOrder).toEqual(['new', 't0'])
+  expect(restored?.[0]?.windowTerminalSlots).toBeUndefined()
+  expect(read.tabGroupLayouts?.[WORKSPACE]).toEqual(layout)
+  expect(read.tabsByWorktree).toEqual({})
+  await api.set(initial, 'runtime:other')
+  expect((await api.get('runtime:other')).openFilesByWorktree).toEqual({})
+  await api.patch({ openFilesByWorktree: {} }, host)
+  expect((await api.get(host)).unifiedTabs?.[WORKSPACE] ?? []).toEqual([])
 })
 
 test('what the page sends of its session names the workspace and no tabs', async () => {

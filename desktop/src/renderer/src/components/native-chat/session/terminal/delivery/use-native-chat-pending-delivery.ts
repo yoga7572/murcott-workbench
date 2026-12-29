@@ -4,6 +4,7 @@ import { returnMessageToComposer } from '../../structured/delivery/structured-ag
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
 import {
   pendingSendsAsMessages,
@@ -19,6 +20,8 @@ import {
 } from './native-chat-pending'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 import type { ReadState } from '../read/native-chat-live-session-contract'
+import { nativeChatRecoveryScope } from '../../../drafts/native-chat-pty-recovery'
+import { useNativeChatRecovery } from './use-native-chat-recovery'
 
 /** Wait for transcript evidence after lost write acknowledgment; mobile uses the same hold. */
 export const NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS = 20_000
@@ -29,6 +32,8 @@ const NO_NOTICES: ReadonlyMap<string, NativeChatDeliveryNotice> = new Map()
 
 /** Keep optimistic PTY echoes and definite transport outcomes until reconciliation. */
 export function useNativeChatPendingDelivery(args: {
+  workspaceId?: string
+  ptyId?: string | null
   paneKey: string
   agent: AgentType
   composerRef?: { current: NativeChatComposerHandle | null }
@@ -48,17 +53,33 @@ export function useNativeChatPendingDelivery(args: {
   // Without a sessionId, ready is an unread placeholder.
   const readEmptySessionId =
     args.session.readPhase === 'ready' && messages.length === 0 ? sessionId : null
-  const scope = useMemo(() => ({ paneKey, agent }), [paneKey, agent])
-  const [cachedPending, setPending] = useState(() => readPendingSendCache(scope))
-  const pending = useMemo(
-    () => releaseEmptyTranscriptClaims(cachedPending, sessionId),
-    [cachedPending, sessionId]
+  const recoveryScope = useMemo(
+    () => nativeChatRecoveryScope(agent, paneKey, args.workspaceId, sessionId, args.ptyId),
+    [agent, paneKey, args.workspaceId, sessionId, args.ptyId]
   )
-  const [prevScope, setPrevScope] = useState(scope)
-  if (prevScope !== scope) {
-    setPrevScope(scope)
-    setPending(readPendingSendCache(scope))
+  const scope = useMemo(
+    () => ({
+      paneKey,
+      agent,
+      conversation: recoveryScope ? JSON.stringify(recoveryScope) : undefined
+    }),
+    [paneKey, agent, recoveryScope]
+  )
+  const [cache, setCache] = useState(() => ({ scope, entries: readPendingSendCache(scope) }))
+  if (cache.scope !== scope) {
+    setCache({ scope, entries: readPendingSendCache(scope) })
   }
+  // A late receipt still updates its own cache, never the next terminal's visible rows.
+  const setPending = useCallback(
+    (entries: NativeChatPendingSend[]) => {
+      setCache((current) => (current.scope === scope ? { scope, entries } : current))
+    },
+    [scope]
+  )
+  const live = useMemo(
+    () => releaseEmptyTranscriptClaims(cache.entries, sessionId),
+    [cache.entries, sessionId]
+  )
   const save = useCallback(
     (update: (entries: NativeChatPendingSend[]) => NativeChatPendingSend[]) => {
       const current = readPendingSendCache(scope)
@@ -68,7 +89,7 @@ export function useNativeChatPendingDelivery(args: {
         setPending(writePendingSendCache(scope, next))
       }
     },
-    [scope]
+    [scope, setPending]
   )
   useEffect(() => {
     save((entries) => prunePendingSends(releaseEmptyTranscriptClaims(entries, sessionId), messages))
@@ -78,7 +99,7 @@ export function useNativeChatPendingDelivery(args: {
       const sentAt = Date.now()
       const boundary = messages.at(-1)
       const entry: NativeChatPendingSend = {
-        id: nextNativeChatPendingSendId(sentAt),
+        id: recoveryScope ? createNonSecureContextUuid() : nextNativeChatPendingSendId(sentAt),
         text,
         ...(recovery ? { recovery: true } : {}),
         sentAt,
@@ -91,12 +112,20 @@ export function useNativeChatPendingDelivery(args: {
       setPending(appendPendingSendCache(scope, entry))
       return entry.id
     },
-    [messages, readEmptySessionId, scope, workingEpoch]
+    [messages, readEmptySessionId, scope, workingEpoch, recoveryScope, setPending]
   )
   const cancel = useCallback(
     (id: string, discard = false) =>
       save((entries) => entries.filter((entry) => entry.id !== id || (entry.recovery && !discard))),
     [save]
+  )
+  const recovery = useNativeChatRecovery(recoveryScope, cancel)
+  const pending = useMemo(
+    () =>
+      recovery.rows.length
+        ? live.filter((entry) => !recovery.notices.has(`pending:${entry.id}`))
+        : live,
+    [live, recovery.rows, recovery.notices]
   )
   const reject = useCallback(
     (id: string) =>
@@ -176,10 +205,10 @@ export function useNativeChatPendingDelivery(args: {
   }, [nextHoldDeadline, messages, save, sessionId])
 
   const notices = useMemo(() => {
-    if (!pending.some((entry) => entry.delivery !== 'unconfirmed')) {
+    if (!recovery.notices.size && !pending.some((entry) => entry.delivery !== 'unconfirmed')) {
       return NO_NOTICES
     }
-    const result = new Map<string, NativeChatDeliveryNotice>()
+    const result = new Map(recovery.notices)
     for (const entry of pending) {
       // In flight: the transcript works the chat from Send, as for structured chats.
       if (
@@ -218,8 +247,18 @@ export function useNativeChatPendingDelivery(args: {
     }
     return result
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-  }, [pending, cancel, paneKey, composerRef, languageRevision, t])
-  return { pending, record, cancel, reject, holdUnconfirmed, clear, notices }
+  }, [pending, cancel, paneKey, composerRef, languageRevision, t, recovery.notices])
+  return {
+    pending,
+    recovered: recovery.rows,
+    retain: recovery.retain,
+    record,
+    cancel,
+    reject,
+    holdUnconfirmed,
+    clear,
+    notices
+  }
 }
 
 export function useNativeChatOptimisticSend(

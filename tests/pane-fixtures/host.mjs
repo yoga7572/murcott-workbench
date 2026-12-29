@@ -1,7 +1,7 @@
 import { registerPaneRpc } from '../../core/pane/rpc.mjs'
-export function mount(tabs, terminals) {
+export function mount(tabs, terminals, processes) {
   const methods = new Map(), streams = new Map()
-  registerPaneRpc({method:(k,v) => methods.set(k,v),stream:(k,v) => streams.set(k,v)}, {tabs,terminals})
+  registerPaneRpc({method:(k,v) => methods.set(k,v),stream:(k,v) => streams.set(k,v)}, {tabs,terminals,processes})
   return {
     methods, streams,
     call(name, params) { return methods.get(name)(params, {}) },

@@ -117,6 +117,7 @@ export function BotGroupPanelHeader({
   members,
   needsYou,
   working,
+  quietLabel,
   next,
   now,
   filter
@@ -126,6 +127,7 @@ export function BotGroupPanelHeader({
   /** Every member's whole Needs you, as each one's own tab counts it. */
   needsYou: number
   working: number
+  quietLabel?: string
   /** The members' soonest run, said while nothing waits or works. */
   next: { bot: Bot; at: number } | null
   now: number
@@ -154,10 +156,9 @@ export function BotGroupPanelHeader({
     count: working,
     defaultValue_one: '{{count}} working'
   })
-  const idle = botQuietLine(
-    { running: null, next: next ? { name: next.bot.name, at: next.at } : null },
-    now
-  )
+  const idle = quietLabel
+    ? { short: null, text: quietLabel }
+    : botQuietLine({ running: null, next: next ? { name: next.bot.name, at: next.at } : null }, now)
   const line = (compact: boolean): React.ReactNode =>
     needsYou > 0 || working > 0 ? (
       <>

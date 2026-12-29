@@ -21,6 +21,16 @@ function runningWork(agent, fact) {
   return basename(own) === basename(now).replace(/^-/, '') ? 'no-children' : 'children'
 }
 
+// A permission hook can already be running as sh before its first instruction leaves a marker.
+// The launch shell itself stays in the PTY group with Claude. A second shell is inconclusive.
+const ASK_SHELLS = new Set(['sh', 'bash', 'seat-ask.sh'])
+function noExtraHookShell(pid, list) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false
+  const group = list?.find(p => p.pid === pid)?.pgid
+  return Number.isSafeInteger(group) && group > 0 &&
+    !list.some(p => p.pgid === group && p.pid !== pid && ASK_SHELLS.has(basename(p.name)))
+}
+
 // Everything a program may have left switched on, off again: held-back drawing, keyboard protocols, the
 // other screen (the cursor is saved first, or leaving it would move the cursor), mouse and focus reports,
 // a hidden or reshaped cursor, colours. What the shell itself switches on at each prompt is left alone.
@@ -30,11 +40,16 @@ const GROUND = '\x1b[?2026l\x1b[<99u\x1b[=0u\x1b7\x1b[?1049l\x1b[?9l\x1b[?1000l\
 // Each registered host owns its connection registry; streamId is never
 // used across connections. Unary calls use the public handle + viewer id.
 // `processes`: every process of this Mac, or null (core/terminal/running.mjs).
-export function registerPaneRpc(host, { tabs, terminals, processes, ensure = null }) {
+export function registerPaneRpc(host, { tabs, terminals, processes, ensure = null, projectTerminal = null, createAgent = null }) {
   const connections = new Set(), authorityGeneration = 'murcott:' + randomUUID()
   let observations = 0
   const method = (name, fn) => host.method(name, (p = {}, ctx) => fn(p, ctx))
-  for (const [name, op] of [['list','list'], ['listAll','listAll'], ['createTerminal','createTerminal'], ['activate','activate'],
+  method('session.tabs.createTerminal', p => {
+    if (!Object.hasOwn(p, 'projectTerminal')) return tabs.createTerminal(p)
+    if (!projectTerminal) throw fault('unsupported_terminal_launch')
+    return projectTerminal(p)
+  })
+  for (const [name, op] of [['list','list'], ['listAll','listAll'], ['activate','activate'],
     ['updatePaneLayout','updatePaneLayout'], ['close','closeTab'], ['closeLifecycle','settleEnded'], ['move','move'],
     ['movePaneToNewTab','movePane'], ['setTabProps','setProps'], ['reopenClosed','reopen']]) {
     method('session.tabs.' + name, p => tabs[op](p))
@@ -156,17 +171,17 @@ export function registerPaneRpc(host, { tabs, terminals, processes, ensure = nul
     await terminals.print(r.handle, GROUND)
     return { reset: { handle: p.terminal, reset: true } }
   })
-  registerUnbuiltTerminal(method, ensure)
-  async function type(r, terminal, bytes, client, viewport) {
+  registerUnbuiltTerminal(method, ensure, createAgent)
+  async function type(r, terminal, bytes, client, viewport, guard) {
     const c = [...connections].find(c => c.has(terminal, client))
-    if (c) return c.write(terminal, bytes, client)
+    if (c) return c.write(terminal, bytes, client, guard)
     // Fallback when the screen has no active multiplex subscription. Attach
     // without history, drain only this attachment and always release it.
     const io = await terminals.attach(r.handle, { ...(viewportOK(viewport) ? viewport : { cols:80, rows:24 }), history:false })
     try {
       io.onData(b => io.consumed(b.byteLength))
-      await io.write(bytes)
-      return true
+      const write = async () => { await io.write(bytes); return true }
+      return await (guard ? guard(r, write) : write())
     } finally { await io.detach() }
   }
   const matching = p => [...connections].filter(c => c.has(p.terminal, p.client?.id))
@@ -175,8 +190,40 @@ export function registerPaneRpc(host, { tabs, terminals, processes, ensure = nul
     if ((p.text != null && typeof p.text !== 'string') || (!p.text && p.enter !== true) ||
         (p.inputKind && p.inputKind !== 'driving')) throw fault('unsupported_terminal_input')
     const bytes = Buffer.from((p.text ?? '') + (p.enter === true ? '\r' : ''))
-    const accepted = await type(r, p.terminal, bytes, p.client?.id, p.viewport)
-    return { send: { handle: p.terminal, accepted, bytesWritten: accepted ? bytes.length : 0 } }
+    // A delayed chat submission may have become an answer while waiting for attach or the stream queue.
+    let refusedReason
+    const guard = async (attached, write) => {
+      const same = pane => pane.terminal === r.terminal && pane.handle === r.handle &&
+        pane.ptyId === r.ptyId && pane.incarnationId === r.incarnationId && pane.worktree === r.worktree &&
+        pane.parent === r.parent && pane.leaf === r.leaf && pane.agent === r.agent
+      const ready = live => {
+        if (live?.alive !== true || !same(tabs.lookup(p.terminal))) {
+          if (live?.alive === false) refusedReason = 'no-agent'
+          return false
+        }
+        const state = tabs.agentState(r, { refresh: true })
+        if (state === 'waiting' || state === 'blocked' || live.status === 'blocked') {
+          refusedReason = 'permission'
+          return false
+        }
+        return true
+      }
+      try {
+        if (!r.agent || !same(attached)) { refusedReason = 'no-agent'; return false }
+        const live = await terminals.inspect(r.handle)
+        if (!ready(live)) return false
+        if (r.agent === 'claude' && bytes.length === 1 && bytes[0] === 13) {
+          const list = await processes?.()
+          // A hook, a blocked terminal or a replacement may have arrived during the scan.
+          const current = await terminals.inspect(r.handle)
+          if (!ready(current) || current.pid !== live.pid || current.foreground?.pid !== live.foreground?.pid ||
+              !noExtraHookShell(current.pid, list)) return false
+        }
+      } catch { return false } // A retired pane or failed check cannot authorize input or close a live stream.
+      return write()
+    }
+    const accepted = await type(r, p.terminal, bytes, p.client?.id, p.viewport, p.requireAgentStatus === 'sendable' ? guard : null)
+    return { send: { handle: p.terminal, accepted, bytesWritten: accepted ? bytes.length : 0, ...(refusedReason ? { refusedReason } : {}) } }
   })
   method('terminal.updateViewport', async p => {
     tabs.lookup(p.terminal)
@@ -203,6 +250,7 @@ export function registerPaneRpc(host, { tabs, terminals, processes, ensure = nul
   host.stream('session.tabs.subscribeAll', (_p, ctx, emit) => scoped(ctx, () => tabs.subscribeAll(e => emit.result(e))))
   host.stream('terminal.multiplex', (_p, ctx, emit) => scoped(ctx, () => {
     const c = createPaneStreams({ terminals, folderAsks: tabs.folderAsks, resolve: handle => tabs.lookup(handle),
+      projectExited: tabs.projectExited,
       send: { text: e => emit.result(e), binary: b => emit.binary(b) } })
     const off = ctx.onBinary(b => c.receive(b))
     connections.add(c)

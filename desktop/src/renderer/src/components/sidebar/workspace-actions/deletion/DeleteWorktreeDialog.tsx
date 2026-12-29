@@ -92,7 +92,9 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     typeof modalData.onDeleted === 'function'
       ? (modalData.onDeleted as (targets: WorktreeRemovalTarget[]) => void)
       : null
-  const forceOnConfirm = modalData.forceOnConfirm !== false
+  // An agent can write after the preview. Keep the host's dirty check and Git's
+  // own refusal unless the caller explicitly requested force.
+  const forceOnConfirm = modalData.forceOnConfirm === true
   const { worktree, worktrees } = useDeleteWorktreeDialogTargets({
     allWorktrees,
     worktreeDeleteIdentities,
@@ -261,7 +263,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           confirmedDiscards
         })
       } else {
-        // This modal already confirms destructive removal; dirty files must not require a second Force Delete confirmation.
         const deletePromise = runWorktreeDeletesInParallel(currentWorktrees, {
           force: forceOnConfirm,
           onForceDeleted: handleForceDeletedFromToast,

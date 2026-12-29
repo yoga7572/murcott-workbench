@@ -48,9 +48,10 @@ export function applyWebSessionTabsSnapshotWithContext(
     : {}
   const worktreeId = rawSnapshot.worktree
   // Every mirror write (single, batch, operations) passes here.
+  const replacedClaudeSurfaces = new Set<string>()
   const previousSnapshotTabIds =
     options?.contentScope !== 'agent-session'
-      ? indexMirroredTerminalSurfaces(environmentId, rawSnapshot)
+      ? indexMirroredTerminalSurfaces(environmentId, rawSnapshot, replacedClaudeSurfaces)
       : null
   const frameDrawnPreviousTabIds =
     previousSnapshotTabIds && isFrameDrawnServerWorkspace(environmentId, worktreeId)
@@ -78,7 +79,8 @@ export function applyWebSessionTabsSnapshotWithContext(
     worktreeId,
     now,
     batchContext,
-    options
+    options,
+    replacedClaudeSurfaces
   )
   const browser = prepareWebSessionTabsSnapshotBrowser(base)
   const unified = prepareWebSessionTabsSnapshotUnified(browser)
@@ -105,9 +107,10 @@ export function syncDrawnWebSessionTabsSnapshotLedgers(
     return
   }
   const worktreeId = rawSnapshot.worktree
+  const replacedClaudeSurfaces = new Set<string>()
   const previousSnapshotTabIds =
     options?.contentScope !== 'agent-session'
-      ? indexMirroredTerminalSurfaces(environmentId, rawSnapshot)
+      ? indexMirroredTerminalSurfaces(environmentId, rawSnapshot, replacedClaudeSurfaces)
       : null
   if (previousSnapshotTabIds && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
     return
@@ -119,7 +122,8 @@ export function syncDrawnWebSessionTabsSnapshotLedgers(
     worktreeId,
     now,
     undefined,
-    options
+    options,
+    replacedClaudeSurfaces
   )
   const browser = prepareWebSessionTabsSnapshotBrowser(base)
   prepareWebSessionTabsSnapshotUnified(browser)

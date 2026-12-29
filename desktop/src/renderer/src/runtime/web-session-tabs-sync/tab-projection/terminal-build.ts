@@ -70,7 +70,8 @@ export function buildMirroredTerminalTabs(
   sortOffset: number,
   now: number,
   focusTarget?: { parentTabId: string; leafId: string },
-  terminalPtyMode: 'local' | 'remote' = 'remote'
+  terminalPtyMode: 'local' | 'remote' = 'remote',
+  replacedClaudeSurfaces?: ReadonlySet<string>
 ): MirroredTerminalTab[] {
   const groups = new Map<string, RuntimeMobileSessionTerminalClientTab[]>()
   for (const tab of snapshot.tabs.filter(isTerminalSurfaceTab)) {
@@ -171,6 +172,35 @@ export function buildMirroredTerminalTabs(
       surfaces
         .map((surface) => existingById.get(toWebTerminalSurfaceTabId(surface.id)))
         .find((tab): tab is TerminalTab => Boolean(tab))
+    // A project Claude can finish and leave a different shell at the same leaf.
+    // Remount its transport once, only with proof that the exact old handle retired.
+    // Otherwise a mounted terminal keeps the exit notice and cannot type into the shell.
+    const shellReplacedClaude =
+      existing?.launchAgent === 'claude' &&
+      !launchAgent &&
+      !snapshot.worktree.startsWith('folder:') &&
+      surfaces.some((surface) => {
+        const from = surface.projectShellFrom
+        if (!from || surface.status !== 'ready' || surface.terminal === from) {
+          return false
+        }
+        const previous = ptyIdForSurface(from)
+        const bound = existingLayout?.ptyIdsByLeafId?.[surface.leafId]
+        if (bound) {
+          return bound === previous
+        }
+        if (surfaces.length === 1 && existing.ptyId) {
+          return existing.ptyId === previous
+        }
+        // No live binding remains for this leaf. A host-proven replacement can still
+        // wake the exited view, but a missing binding on its own must never do so.
+        return (
+          existing.worktreeId === snapshot.worktree &&
+          existing.id === localTabId &&
+          replacedClaudeSurfaces?.has(surface.id) === true
+        )
+      })
+    const generation = (existing?.generation ?? 0) + (shellReplacedClaude ? 1 : 0)
     // A host window that resolves the session name is its only writer (null clears); a headless or older host's name is a saved cache, so the client resolves its own.
     const hostResolvesSessionTitle = activeSurface.resolvesSessionTitle === true
     const sessionTitle = hostResolvesSessionTitle
@@ -222,7 +252,7 @@ export function buildMirroredTerminalTabs(
         // Host omits client recovery ledger; preserve it or every snapshot rearms remount allowance (b5cfc6ca).
         ...(existing?.recovery ? { recovery: existing.recovery } : {}),
         // Host omits the client remount counter; dropping it remounts the pane and loses its held keys.
-        ...(existing?.generation ? { generation: existing.generation } : {}),
+        ...(generation ? { generation } : {}),
         ...(quickCommandLabel ? { quickCommandLabel } : {}),
         ...(startupCwd ? { startupCwd } : {}),
         // Host manual names outrank client saved-session titles for CLI/phone parity; older hosts omit them, so retain local names (#29975).

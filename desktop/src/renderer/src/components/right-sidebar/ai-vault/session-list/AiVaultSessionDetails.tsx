@@ -18,14 +18,14 @@ import {
   type AiVaultScope,
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { translate } from '@/i18n/i18n'
+import { conversationRoleLabel } from './ai-vault-session-row-display'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS
 } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { FirstPromptCard } from './ai-vault-first-prompt-card'
 import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
 import {
@@ -102,7 +102,7 @@ export function SessionInlineDetails({
   const resumeInWorktreeDisabled =
     resumeActions.worktree.disabled && (!session.structuredSession || resumeActions.newTab.disabled)
   const promptPreview = sessionPromptPreview(session)
-  const detailTurns = sessionDetailConversationTurns(session, 3)
+  const detailTurns = sessionDetailConversationTurns(session, session.readOnly ? 7 : 3)
   const accountLabel = useAiVaultSessionAccount(session)
   // Chat first where chat is the default for a chat that can take the row over; buttons keep their surface.
   const adopters = adoptsCliConversations(session.agent)
@@ -263,6 +263,7 @@ export function SessionInlineDetails({
                       key={`${turn.role}:${turn.timestamp ?? ''}:${turn.text}`}
                       role={turn.role}
                       text={turn.text}
+                      expanded={session.readOnly}
                     />
                   ))}
                 </div>
@@ -305,10 +306,12 @@ export function SessionInlineDetails({
 
 function ConversationTurnCard({
   role,
-  text
+  text,
+  expanded
 }: {
   role: AiVaultSession['previewMessages'][number]['role']
   text: string
+  expanded?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const isUserTurn = role === 'user'
@@ -325,7 +328,12 @@ function ConversationTurnCard({
       <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
         {conversationRoleLabel(role, t)}
       </div>
-      <p className="line-clamp-4 select-text text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
+      <p
+        className={cn(
+          'select-text text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]',
+          !expanded && 'line-clamp-4'
+        )}
+      >
         {text}
       </p>
     </div>
@@ -396,23 +404,4 @@ function SessionDetailEmptyState({ message }: { message: string }): React.JSX.El
       {message}
     </div>
   )
-}
-
-function conversationRoleLabel(
-  role: AiVaultSession['previewMessages'][number]['role'],
-  t: Translate = translate
-): string {
-  if (role === 'user') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.userRole', 'You')
-  }
-  if (role === 'assistant') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.agentRole', 'Agent')
-  }
-  if (role === 'tool') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.toolRole', 'Tool')
-  }
-  if (role === 'system') {
-    return t('auto.components.right.sidebar.AiVaultSessionDetails.systemRole', 'System')
-  }
-  return t('auto.components.right.sidebar.AiVaultSessionDetails.sessionRole', 'Session')
 }

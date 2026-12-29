@@ -15,6 +15,7 @@ import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'
 export function NativeChatToolRunMemberList({
   blocks,
   headerBlocks,
+  unconfirmed,
   previousTodoWrite,
   previousUpdatePlan,
   revealedDiff,
@@ -25,6 +26,7 @@ export function NativeChatToolRunMemberList({
   /** Every tool block of the run; `headerBlocks` is those minus its asks. */
   blocks: NativeChatBlock[]
   headerBlocks: NativeChatBlock[]
+  unconfirmed?: ReadonlySet<NativeChatBlock>
   /** Rows the transcript draws among the calls, such as the thoughts between them. */
   asides?: NativeChatToolRunAsides
   previousTodoWrite?: NativeChatToolCallBlock
@@ -83,6 +85,7 @@ export function NativeChatToolRunMemberList({
             <NativeChatToolLine
               block={row.block}
               result={row.result}
+              unconfirmed={unconfirmed?.has(row.block)}
               disclosureKey={
                 disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`
               }
@@ -90,7 +93,7 @@ export function NativeChatToolRunMemberList({
           )
       }
     },
-    [disclosureId, onRevealDiff, revealedDiff]
+    [disclosureId, onRevealDiff, revealedDiff, unconfirmed]
   )
 
   return (

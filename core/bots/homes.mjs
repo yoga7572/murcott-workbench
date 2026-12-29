@@ -129,7 +129,7 @@ export function homeCatalog(store, configured, ids, { wanted = null, log = () =>
     groups() {
       if (!store.one('SELECT 1 FROM bot_home_catalog LIMIT 1')) return []
       const g = group()
-      return [{ id: g.id, name: 'Bots', parentPath: root, parentGroupId: null, createdFrom: 'manual',
+      return [{ id: g.id, name: 'Bots', parentPath: root, parentGroupId: null, createdFrom: 'manual', botHomesOnly: true,
         tabOrder: 0, isCollapsed: true, color: null, createdAt: g.at, updatedAt: g.at }]
     }
   }

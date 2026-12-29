@@ -4,10 +4,10 @@ import { hexToRgb, luminance, type Rgba } from '../../../../../shared/color/rgba
 export const TERMINAL_PANE_SURFACE_TOKEN = '--terminal-pane-surface'
 export const TERMINAL_PANE_SCHEME_ATTRIBUTE = 'data-terminal-pane-scheme'
 
-// Why these bounds: tab labels keep the app's --foreground/--muted-foreground, which only clear AA over a surface
-// about as dark (or light) as the app's own background. Mid-tone terminals keep the strip on --background.
+// A light strip uses #505050 for its dimmest labels. At luminance .65 the ratio is above
+// 5:1. Translucent and mid-tone terminals keep the app's strip.
 const DARK_SURFACE_MAX_LUMINANCE = 0.04
-const LIGHT_SURFACE_MIN_LUMINANCE = 0.9
+const LIGHT_SURFACE_MIN_LUMINANCE = 0.65
 
 const OPAQUE_RGBA_RE =
   /^rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*([0-9]*\.?[0-9]+)\s*\)$/i
@@ -56,8 +56,7 @@ type SurfaceRoot = Pick<HTMLElement, 'getAttribute' | 'setAttribute' | 'removeAt
   style: Pick<CSSStyleDeclaration, 'getPropertyValue' | 'setProperty' | 'removeProperty'>
 }
 
-/** Lets a terminal's tab strip paint the pane's background (main.css); main.css applies it only when the scheme
- *  matches the app's, so a dark terminal in a light app keeps the app strip. */
+/** Publish just the terminal surface. The active terminal strip owns its label contrast. */
 export function publishTerminalPaneSurface(
   background: string,
   root: SurfaceRoot | null = typeof document === 'undefined' ? null : document.documentElement

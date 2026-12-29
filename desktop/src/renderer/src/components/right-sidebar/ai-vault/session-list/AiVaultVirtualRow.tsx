@@ -193,6 +193,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   const usesLegacyResumeCommand = row.type === 'session' && !row.session.structuredSession
   const canBuildResumeStartup =
     row.type === 'session' &&
+    !row.session.readOnly &&
     searchResumeAllowed &&
     usesLegacyResumeCommand &&
     (!isAntigravityReferenceSession(row.session) || !resumeGating.resumeDisabled)
@@ -230,7 +231,7 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
           session={row.session}
           searchHit={searchHit}
           sourceHostLabel={sourceHostLabel}
-          liveState={getSessionLiveState(row.session)}
+          liveState={row.session.readOnly ? null : getSessionLiveState(row.session)}
           resumeStartup={resumeStartup}
           realHomeResumeStartup={
             canBuildResumeStartup

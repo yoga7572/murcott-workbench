@@ -71,6 +71,15 @@ function seatStopLook(
         )
       }
     case 'unconfirmed':
+      if (!stop.held) {
+        return {
+          ...AT_TERMINAL,
+          text: t(
+            'components.native-chat.seatStop.unconfirmedHistory',
+            'Murcott could not confirm whether that message reached the CLI.'
+          )
+        }
+      }
       return {
         ...AT_TERMINAL,
         text: t(

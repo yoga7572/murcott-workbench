@@ -36,8 +36,8 @@ const schema = new Map(Object.entries({
   dispatch: ['rev line gen role job seat', 'target reuse checks'], // checks: commands the host may run
   candidate: ['rev gen job seat cand ref text'],
   receipt: ['rev gen job seat work text', 'cand'], // cand is absent only when BLOCKED before delivery
-  counter: ['cand ref text', 'rev gen job seat'], ask: ['ref text'],
-  judge: ['rev gen job seat cand receipt ref verdict text'], ...fields
+  counter: ['cand ref text', 'rev gen job seat format'], ask: ['ref text'],
+  judge: ['rev gen job seat cand receipt ref verdict text', 'check'], ...fields
 }));
 const TUPLE = ['rev', 'gen', 'job', 'seat'];
 function validate(actor, c) {
@@ -62,6 +62,7 @@ function validate(actor, c) {
   if (c.kind === 'say') need(['main', 'aside'].includes(c.scope), 'scope');
   if (c.kind === 'receipt') need(['DONE', 'BLOCKED'].includes(c.work), 'work');
   if (c.kind === 'judge') need(['PASS', 'FAIL'].includes(c.verdict), 'verdict');
+  if (c.kind === 'counter' && Object.hasOwn(c,'format')) need(c.format === 'plain', 'counterexample format');
   if (c.kind === 'dispatch') {
     need(['dev', 'review'].includes(c.role), 'role must be dev or review');
     if (c.role === 'review')
@@ -223,6 +224,11 @@ function machine(projectId,owner,verify) {
         need(j.role === 'dev' && j.proposal === c.cand, 'candidate mismatch');
         need(live(t, c.job), 'stale judgment');
         need(j.receipt === c.receipt, 'wrong receipt');
+        if (c.check) {
+          const evidence = ref(c.check);
+          need(evidence.kind === 'check' && evidence.job === c.job && evidence.cand === c.cand &&
+            evidence.results?.length, 'wrong check for judgment');
+        }
         need(!j.decision || follows(c.ref, j.decision), 'stale review reference');
         need(c.verdict !== 'PASS' || ref(c.receipt).work === 'DONE',
           'cannot pass blocked work');

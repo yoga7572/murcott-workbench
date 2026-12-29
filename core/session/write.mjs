@@ -30,9 +30,11 @@ export function createWrites({store,seatFor,chatOf,driver,sync,gone,attachments}
       return no('agent_session_operation_unknown','先前入列結果尚無憑據，沒有重送。')
     }
     const seat = seatFor(id), chat = chatOf(id), s = store.get(id)
+    // Between ending a terminal and matching the new CLI's session id, neither seat can safely
+    // accept a new delivery. Existing operations were replayed above.
     const absent = !seat || gone(seat) || !!chat && !chat.live()
     if (absent && (!chat || !s || reopened)) return no('agent_session_ownership_unknown',seat ? '席位已結束或終端已離開。' : '沒有這個會話的席位。','noLiveOwner')
-    if (fence !== s.fence && !reopened) return no('agent_session_checkpoint_stale','畫面上的席位已過期，請重新連線。','fenceStale')
+    if (chat?.modelRestart || fence !== s.fence && !reopened) return no('agent_session_checkpoint_stale','畫面上的席位已過期，請重新連線。','fenceStale')
     const pictures = p.body.blocks.filter(b => b.type === 'image-ref')
     if (p.body.skills || p.body.blocks.some(b => b.type !== 'text' && b.type !== 'image-ref') ||
         Object.keys(fields).some(k => k !== 'delivery' && k !== 'body'))

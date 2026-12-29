@@ -18,6 +18,7 @@ import {
   shouldHandleTextControlPaste
 } from '@/lib/text-input/paste/text-control-paste'
 import { useTranslate } from '@/i18n/use-translate'
+import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 import { PROPERTY_KEY_CLASS, PROPERTY_ROW_CLASS } from './composer-property-row'
@@ -191,9 +192,10 @@ export function NewWorkspaceComposerAdvancedSection({
     !canReuseSelectedBranch &&
     (!smartNameSelection || smartNameSelection.kind === 'branch')
   const showSetupRow = setupControlsEnabled && Boolean(setupConfig)
-  const showNestUnderRow = selectedRepoIsGit && branchesEnabled && Boolean(onParentWorktreeIdChange)
-  const showCheckoutRow = sparseControlsEnabled && selectedRepoIsGit
-  // Folder and group targets only have Note below the fold, so a toggle would just add a click.
+  const canNest = isBuilt('workspace.lineage') && Boolean(onParentWorktreeIdChange)
+  const showNestUnderRow = selectedRepoIsGit && branchesEnabled && canNest
+  const showCheckoutRow = isBuilt('workspace.sparse') && sparseControlsEnabled && selectedRepoIsGit
+  // If Note is the only field left, keep it visible without an extra click.
   const showMoreToggle =
     (Boolean(smartNameSelection) || showBranchRow || showSetupRow) &&
     (showNestUnderRow || showCheckoutRow)

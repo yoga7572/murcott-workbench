@@ -28,5 +28,12 @@ export function transcript(t,cli) {
     helper(id,meta) {
       const dir = join(root,cli,'subagents'); mkdirSync(dir,{recursive:true})
       writeFileSync(join(dir,`agent-${id}.meta.json`),JSON.stringify(meta))
+    },
+    helperRaw(id,raw) {
+      const dir = join(root,cli,'subagents'); mkdirSync(dir,{recursive:true})
+      appendFileSync(join(dir,`agent-${id}.jsonl`),raw)
+    },
+    helperSay(id,model) {
+      this.helperRaw(id,JSON.stringify({type:'assistant',message:{model,role:'assistant',content:[{type:'text',text:'done'}]}})+'\n')
     }}
 }

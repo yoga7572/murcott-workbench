@@ -64,7 +64,11 @@ export function botFailureOf(error: unknown): BotFailure | null {
 
 /** A bot failure the host sent by code, in this reader's language; null when it sent none. */
 export function botFailureMessage(error: unknown): string | null {
-  const failure = botFailureOf(error)
+  const failure =
+    botFailureOf(error) ??
+    (error instanceof RuntimeRpcCallError && /^room(Project|Rulings)/.test(error.code)
+      ? readBotFailure({ code: error.code })
+      : null)
   return failure ? botFailureText(failure, translate) : null
 }
 
@@ -118,6 +122,13 @@ export function botGroupRenameErrorMessage(error: unknown): string {
     : botErrorMessage(error)
 }
 
+export function isBotNameTaken(error: unknown): boolean {
+  return (
+    (error instanceof RuntimeRpcCallError && error.code === 'bot_name_taken') ||
+    (error instanceof Error && error.message === 'bot_name_taken')
+  )
+}
+
 export function botErrorMessage(error: unknown): string {
   const coded = botFailureMessage(error)
   if (coded) {
@@ -126,8 +137,7 @@ export function botErrorMessage(error: unknown): string {
   if (error instanceof GoogleAccountsNeedHostUpdate) {
     return error.message
   }
-  // Runtime errors carry the controller's code as their message.
-  if (error instanceof Error && error.message === 'bot_name_taken') {
+  if (isBotNameTaken(error)) {
     return translate('bots.errors.nameTaken', 'Another bot already has that name.')
   }
   if (error instanceof Error && error.message === 'bot_avatar_home_unreadable') {

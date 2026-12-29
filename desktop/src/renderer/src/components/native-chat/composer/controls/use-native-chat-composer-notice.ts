@@ -14,8 +14,7 @@ import { useNativeChatNotesNotice } from '../../media/notes/native-chat-notes-no
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import type { StructuredConversationCommandCauses } from '../../session/structured/writes/structured-conversation-command-send'
 
-type ComposerErrorLine = NativeChatComposerNoticeContent &
-  Pick<NativeChatComposerErrorDetail, 'refusedWhile'>
+type ComposerErrorLine = NativeChatComposerNoticeContent & NativeChatComposerErrorDetail
 
 /** Says what hidden characters left text added to this draft, until dismissed or the draft empties. */
 export function useNativeChatHiddenCharactersNotice(
@@ -120,7 +119,10 @@ export function useNativeChatComposerError(
   /** A live row's text: an error in its words adds no second line to outlive that row. */
   liveNoticeText?: string
 ): {
-  composerError: (NativeChatComposerNoticeContent & { onDismiss: () => void }) | null
+  composerError: (NativeChatComposerNoticeContent & {
+    terminalHint?: boolean
+    onDismiss: () => void
+  }) | null
   reportComposerError: NativeChatStructuredComposerTransport['onError']
 } {
   const [lineState, setLineState] = useState<{
@@ -144,6 +146,7 @@ export function useNativeChatComposerError(
               ? null
               : {
                   text,
+                  ...(detail?.terminalHint ? { terminalHint: true } : {}),
                   ...(detail?.errorText ? { errorText: detail.errorText } : {}),
                   ...(detail?.refusedWhile ? { refusedWhile: detail.refusedWhile } : {})
                 }
@@ -166,6 +169,7 @@ export function useNativeChatComposerError(
       shown
         ? {
             text: shown.text,
+            ...(shown.terminalHint ? { terminalHint: true } : {}),
             ...(shown.errorText ? { errorText: shown.errorText } : {}),
             onDismiss: () => setLineState({ sessionKey, line: null })
           }

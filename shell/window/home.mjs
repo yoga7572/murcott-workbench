@@ -19,12 +19,12 @@ function straight(dir) {
   try { return realpathSync(dir) } catch { return dirname(dir) === dir ? dir : join(straight(dirname(dir)), basename(dir)) }
 }
 
-export function homeOf(env = process.env) {
+export function homeOf(env = process.env, trial = false) {
   if (env.MURCOTT_HOME) {
     if (!isAbsolute(env.MURCOTT_HOME)) throw Error(`MURCOTT_HOME must be a full path, not ${env.MURCOTT_HOME}`)
     return straight(resolve(env.MURCOTT_HOME))
   }
-  return straight(join(env.HOME || homedir(), 'Library/Application Support/Murcott'))
+  return straight(join(env.HOME || homedir(), 'Library/Application Support', trial ? 'Murcott Trial' : 'Murcott'))
 }
 
 export function placesOf(home) {

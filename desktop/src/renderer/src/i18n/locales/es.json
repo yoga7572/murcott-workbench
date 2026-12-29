@@ -2312,7 +2312,7 @@
         "hooksDesc": "Scripts de configuración y archivado, murcott.yaml y limpieza del espacio de trabajo",
         "workspaceHostsGroup": "Espacio de trabajo y hosts",
         "workspaceHostsGroupDesc": "Checkouts específicos del host, valores predeterminados de worktrees y preferencias locales.",
-        "worktreesDesc": "Rutas compartidas, ajustes preestablecidos de sparse checkout y formateador",
+        "worktreesDesc": "Rutas compartidas y formateador",
         "hostsDesc": "Configuración de hosts y preferencias locales del entorno de ejecución",
         "agentsDesc": "Política de confianza de carpetas y perfil compartido del navegador",
         "sourceControlDesc": "Sincronización de forks, cuenta de GitHub y configuración de commits con IA",
@@ -5838,7 +5838,7 @@
             "capacityTitle": "Se alcanzó el límite de consolas de Git Bash",
             "capacityDetail": "Git Bash alcanzó su límite de 128 consolas. Cierra las terminales de Git Bash que no uses y reinicia esta terminal.",
             "failedTitle": "La terminal se cerró",
-            "endedDetail": "La terminal ya no se está ejecutando.",
+            "endedDetail": "La terminal se cerró. Para abrir un shell, elige + en la barra de pestañas y luego Nuevo terminal.",
             "close": "Cerrar",
             "restart": "Reiniciar"
           },
@@ -16180,6 +16180,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Mostrar archivos ignorados por Git",
+            "hiddenEntries": ".git y node_modules permanecen ocultos.",
             "compactFolders": "Vista compacta de carpetas",
             "78f133232c": "Mostrar dotfiles",
             "31b4c3195d": "Más acciones del explorador",
@@ -23736,7 +23737,7 @@
         "imageFallback": "Imagen"
       },
       "commandMarker": {
-        "ran": "Se ejecutó {{command}}"
+        "request": "Comando de terminal · {{command}}"
       },
       "runtime": {
         "readError": "No se pudo leer el chat del agente desde el tiempo de ejecución remoto.",

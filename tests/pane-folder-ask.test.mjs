@@ -49,10 +49,10 @@ test('a cancelled sequence does not swallow the prompt; a title does not look li
 })
 
 const notice = [
-  'macOS 正在問你要不要讓 Murcott 讀這個資料夾。',
-  '請在螢幕上的詢問按「允許」，終端會自己接著跑。沒看到詢問的話，是 shell 開得比較慢，等一下就好。',
-  'macOS is asking whether Murcott may read this folder.',
-  'Answer the question on your screen and the terminal goes on by itself. If you see no question, the shell is only slow to start.'
+  '終端還在啟動。若 macOS 詢問是否讓 Murcott 讀取這個資料夾，請核對位置後自行決定。',
+  '沒有看到詢問時，請稍候。',
+  'The terminal is still starting. If macOS asks for folder access, check the folder before you decide.',
+  'If there is no prompt, please wait.'
 ].join('\r\n')
 const reset = '\x1bc'
 const hinted = f => f.opcode === Op.SnapshotChunk && f.payload.includes(notice)

@@ -2968,7 +2968,7 @@
         "hooksDesc": "Scripts de configuration et d’archivage, murcott.yaml et nettoyage d’espace de travail",
         "workspaceHostsGroup": "Espace de travail et hôtes",
         "workspaceHostsGroupDesc": "Checkouts propres à l’hôte, paramètres par défaut des worktrees et préférences locales.",
-        "worktreesDesc": "Chemins partagés, préréglages de sparse checkout et formateur",
+        "worktreesDesc": "Chemins partagés et formateur",
         "hostsDesc": "Configurations d’hôtes et préférences locales de runtime",
         "agentsDesc": "Politique de confiance des dossiers et profil de navigateur partagé",
         "sourceControlDesc": "Synchronisation de fork, compte GitHub et paramètres de commit IA",
@@ -6494,7 +6494,7 @@
             "capacityTitle": "Limite de consoles Git Bash atteinte",
             "capacityDetail": "Git Bash a atteint sa limite de 128 consoles. Fermez les terminaux Git Bash inutilisés, puis redémarrez ce terminal.",
             "failedTitle": "Terminal terminé",
-            "endedDetail": "Le terminal ne s'exécute plus.",
+            "endedDetail": "Le terminal s’est arrêté. Pour ouvrir un shell, choisissez + dans la barre d’onglets puis Nouveau terminal.",
             "close": "Fermer",
             "restart": "Redémarrer"
           },
@@ -16836,6 +16836,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Afficher les fichiers ignorés par Git",
+            "hiddenEntries": ".git et node_modules restent masqués.",
             "compactFolders": "Affichage compact des dossiers",
             "78f133232c": "Afficher les dotfiles",
             "31b4c3195d": "Plus d'actions de l'explorateur",
@@ -24392,7 +24393,7 @@
         "imageFallback": "Image"
       },
       "commandMarker": {
-        "ran": "Commande exécutée : {{command}}"
+        "request": "Commande de terminal · {{command}}"
       },
       "runtime": {
         "readError": "Impossible de lire le chat de l'agent depuis le runtime distant.",

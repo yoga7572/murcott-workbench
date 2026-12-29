@@ -3339,7 +3339,7 @@
         "hooksDesc": "Kurulum ve arşivleme betikleri, murcott.yaml ve çalışma alanı temizleme",
         "workspaceHostsGroup": "Çalışma alanı ve ana makineler",
         "workspaceHostsGroupDesc": "Ana makineye özel checkout'lar, worktree varsayılanları ve yerel tercihler.",
-        "worktreesDesc": "Paylaşılan yollar, sparse checkout ön ayarları ve biçimlendirici",
+        "worktreesDesc": "Paylaşılan yollar ve biçimlendirici",
         "hostsDesc": "Ana makine kurulumları ve yerel çalışma zamanı tercihleri",
         "agentsDesc": "Klasör güven ilkesi ve paylaşılan tarayıcı profili",
         "sourceControlDesc": "Fork eşitleme, GitHub hesabı ve yapay zekâ ile commit ayarları"
@@ -6830,7 +6830,7 @@
             "capacityTitle": "Git Bash konsol sınırına ulaşıldı",
             "capacityDetail": "Git Bash 128 konsol sınırına ulaştı. Kullanılmayan Git Bash terminallerini kapatın, ardından bu terminali yeniden başlatın.",
             "failedTitle": "Terminal sonlandı",
-            "endedDetail": "Terminal artık çalışmıyor.",
+            "endedDetail": "Terminal durdu. Yeni bir kabuk açmak için sekme çubuğunda + simgesine tıklayıp Yeni Terminal’i seçin.",
             "close": "Kapat",
             "restart": "Yeniden Başlat"
           },
@@ -17016,6 +17016,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Git Tarafından Yok Sayılan Dosyaları Göster",
+            "hiddenEntries": ".git ve node_modules her zaman gizli kalır.",
             "compactFolders": "Klasörleri Sıkışık Göster",
             "78f133232c": "Nokta Dosyalarını Göster",
             "31b4c3195d": "Diğer Gezgin İşlemleri",
@@ -24598,7 +24599,7 @@
         "imageFallback": "Görsel"
       },
       "commandMarker": {
-        "ran": "{{command}} çalıştırıldı"
+        "request": "Terminal komutu · {{command}}"
       },
       "runtime": {
         "readError": "Ajan sohbeti uzak çalışma zamanından okunamadı.",

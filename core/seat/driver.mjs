@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { toolDisposition } from './tool-events.mjs'
 import { randomUUID } from 'node:crypto'
 import { replyText, sameCall, sessionRules } from './asks.mjs'
-import { ASK_LEAVES_MS, readSpool, writeAnswer } from './hooks.mjs'
+import { ASK_LEAVES_MS, asking, readSpool, writeAnswer } from './hooks.mjs'
 import { holdsCli } from '../terminal/running.mjs'
 import { turnEnd } from '../session/ending.mjs'
 import { typedLine } from '../session/lib/session-lib.generated.mjs'
@@ -47,13 +47,13 @@ const PAUSE = { missing_reply:'error', send_refused:'not_sent', panel_open:'term
   terminal_gone:'ended', session_ended:'ended' }
 const pauseFor = fault => PAUSE[fault] ?? 'unconfirmed'
 // A line that was typed and never reported. The CLI may still report it after the seat has stopped waiting.
-const DOUBT = new Set(['event_timeout','send_uncertain','ambiguous_ack','interrupted_send'])
+const DOUBT = new Set(['event_timeout','send_uncertain','delivery_interrupted','ambiguous_ack','interrupted_send'])
 // How often the terminal of a seat with waiting cards is looked at for whether its CLI is still there.
 const LOOK = 2000
 const LINE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u
 
 // `processes`: core/terminal/running.mjs; null from it means that nobody can tell what runs.
-export function createSeatDriver({ store, terminal, spool, processes = async () => null, clock = Date.now, limits = {} }) {
+export function createSeatDriver({ store, terminal, spool, processes = async () => null, clock = Date.now, limits = {}, roomReady }) {
   const timeout = limits.eventTimeoutMs ?? 5 * 60_000
   if (!Number.isSafeInteger(timeout) || timeout < 1) throw Error('invalid eventTimeoutMs')
   const sawPermissionBlock = new Set(), freshPermission = new Set()
@@ -398,11 +398,11 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       default: return 'observed'
     }
   }
-  function collect() {
+  function collect(onlySeat) {
     if (!spool) return []
     return readSpool(spool, (envelope, file) => change(notify => {
       if (!store.hasFile(file)) receive(notify, envelope, file)
-    })).warnings
+    }), onlySeat).warnings
   }
   async function advance(id, warnings) {
     const seat = store.seat(id)
@@ -495,6 +495,19 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       if (guard) store.unhold(id)
       const next = store.next(id)
       if (!next || s.pause || held(next)) return
+      if (s.hooks && asking(spool, id)) return
+      if (next.origin?.kind === 'room' && next.origin.projectKey) {
+        try {
+          // No paste while booting or closing. A changed project fails this
+          // message once and leaves the CLI and the other seats alone.
+          if (roomReady?.(next) !== true) return
+        } catch (error) {
+          const reason = error?.code === 'groupTurnInactive' ? 'This group request or member is no longer active.'
+            : 'roomProjectChanged'
+          editItem(notify, next, { status:'failed', reason })
+          return
+        }
+      }
       store.breakChain(id)
       editItem(notify, next, { status:'sending', sessionId:s.sessionId, sendAt:clock() })
       editSeat(notify, id, { state:'busy', ...(s.hooks ? { hookState:'pending' } : {}) })
@@ -507,6 +520,8 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
     try { ack = await terminal.send(seat.handle, row.body, { turnOver:true }) }
     catch (err) {
       change(notify => {
+        // A dialog opened after paste. Only a person can inspect the draft safely.
+        if (err?.kind === 'delivery_interrupted') return halt(notify, id, 'delivery_interrupted')
         const refused = err?.notSent === true
         halt(notify, id, refused ? 'send_refused' : 'send_uncertain', refused ? 'failed' : 'unknown')
         // A proven pre-paste refusal did not consume the last hook-idle receipt.
@@ -553,6 +568,13 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
   change(notify => { for (const { id } of store.seats()) keep(notify, id) })
   return {
     seat:id => store.seat(id),
+    // A delayed Enter must see published hooks before the next poll. Other launches may not have a seat yet.
+    collectSeatHooks(id) {
+      if (!store.seat(id)?.hooks) return false
+      const opening = asking(spool, id)
+      collect(id)
+      return opening || asking(spool, id)
+    },
     addSeat(spec) {
       return change(notify => {
         const known = store.seat(spec.id), s = store.addSeat(spec, clock())

@@ -2,7 +2,8 @@ import React, { useEffect, useId } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
+import { openBotHomeTab, openBotWorkspace, updateBot } from '@/lib/bot-catalog'
+import { takeRoomHome } from '@/lib/local-room-homes'
 import {
   focusWindowByKey,
   routeWorkspaceSelectionToOwner
@@ -254,7 +255,8 @@ export function BotRow({
 let rowOpenClick = 0
 
 function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
-  void openBotWorkspace(bot, current ? { current } : undefined)
+  const open = takeRoomHome(bot) ? openBotHomeTab : openBotWorkspace
+  void open(bot, current ? { current } : undefined)
     .then((opened) => {
       if (opened) {
         onOpened()

@@ -62,7 +62,8 @@ async function backend(t, { beginMs } = {}) {
   await until(() => { try { copyFileSync(built, bridge); return true } catch { return false } }, 'the bridge to be there')
   server('start')
   const script = (file, text) => { writeFileSync(join(root, file), '#!/bin/sh\n' + text); chmodSync(join(root, file), 0o755); return join(root, file) }
-  script('bin/claude', `exec '${process.execPath}' '${here('./agent-fixtures/fake-claude.mjs')}' "$@"\n`)
+  copyFileSync(here('./agent-fixtures/fake-claude.mjs'), join(root, 'bin/fixture.mjs'))
+  script('bin/claude', `exec '${process.execPath}' '${join(root, 'bin/fixture.mjs')}' "$@"\n`)
   // A real shell, in a home folder made here: `claude` is a function there, or an alias, as people have it.
   const zsh = existsSync('/bin/zsh')
   writeFileSync(join(root, 'home/.zshrc'), `echo welcome\nexport PATH="${root}/bin:$PATH"\nclaude() { FROM_PERSON=function command claude "$@"; }\n`)
@@ -83,7 +84,9 @@ test('real Core: a chat with a bot, across a host restart and a closed CLI tab',
   await until(() => c.frames.length > 0)
   assert.equal(c.frames[0], 'snapshot')
   assert.equal((await c.say('one', 'hello')).ok, true)
-  await until(() => c.said('assistant').length === 1, 'the reply')
+  // The transcript may show a reply before Stop arrives on the hook stream.
+  const answered = count => c.said('assistant').length === count && c.turns()[count - 1] === 'completed'
+  await until(() => answered(1), 'the reply and Stop')
   assert.deepEqual([c.said('user'), c.said('assistant'), c.turns(), c.receipts.get('one')], [['hello'], ['收到'], ['completed'], 'accepted'])
 
   await p.close(); p = await x.open()
@@ -103,7 +106,8 @@ test('real Core: a chat with a bot, across a host restart and a closed CLI tab',
   assert.deepEqual(both.map(r => r.ok), [true, true])
   const now = await terminals()
   assert.equal(now.length, 1); assert.notEqual(now[0], old)
-  await until(() => c.said('assistant').length === 2, 'the reply of the new CLI')
+  await until(() => answered(2), 'the reply and Stop of the new CLI')
+  assert.deepEqual(c.said('assistant'), ['收到', '收到'])
   assert.deepEqual([c.said('user'), c.turns(), c.receipts.get('two')], [['hello', 'still there?'], ['completed', 'completed'], 'accepted'])
   assert.deepEqual([c.frames.includes('end'), c.fence === before], [false, false], 'the same subscription all along')
   assert.deepEqual(p.parts.seats.outbox(now[0]).map(r => [r.body, r.status]), [['still there?', 'answered']])
@@ -123,7 +127,7 @@ test('real Core: a chat with a bot, across a host restart and a closed CLI tab',
     await p.call('session.tabs.close', { ...where, tabId: tab })
     await until(() => p.parts.seats.seats().length === 0, 'the seat of the closed tab to be settled')
     assert.equal((await c.say(trouble, words)).ok, true)
-    await until(() => c.said('assistant').length === 3 + n, 'the reply of a new conversation after ' + trouble)
+    await until(() => answered(3 + n), 'the reply and Stop of a new conversation after ' + trouble)
     const [tried, fresh] = starts().slice(-2)
     assert.deepEqual([tried.resume, fresh.resume, fresh.seat, fresh.session === known], [known, null, tried.seat, false])
     assert.deepEqual([c.said('user').at(-1), c.receipts.get(trouble)], [words, 'accepted'])
@@ -136,6 +140,8 @@ test('real Core: a member named in a room answers there, and its session can be 
   for (const name of ['Aster', 'Birch'])
     ids.push((await p.call('bots.create', { name, agent: 'claude', launch: { model: 'opus', options: { effort: 'high', fastMode: 'true' } }, permissionMode: 'ask' })).bot.id)
   const { group } = await p.call('bots.groups.create', { name: 'Reading', botIds: ids }), where = { groupId: group.id }
+  const members = async (extra = {}) => (await p.call('bots.groups.presence', { ...where, ...extra })).members
+  assert.deepEqual((await members()).map(m => m.state), ['unstarted', 'unstarted'])
   await p.call('bots.groups.send', { ...where, revision: group.revision, messageId: randomUUID(), text: '@Birch please read' })
   let messages
   const turn = () => messages[0].turns[0]
@@ -151,13 +157,24 @@ test('real Core: a member named in a room answers there, and its session can be 
   // Named again after its tab was closed, it goes on; what was picked for it is there both times.
   const here = { worktree: 'folder:' + group.folderWorkspaceId }
   const { tabs } = await p.call('session.tabs.list', here), revision = (await p.call('bots.groups.read', where)).group?.revision ?? group.revision
+  const firstPresence = await members()
+  assert.equal(firstPresence[0].state, 'unstarted')
+  const tab = tabs.find(t => t.type === 'terminal')
+  assert.deepEqual(firstPresence[1].target, { tabId: tab.parentTabId, leafId: tab.leafId, worktreeId: here.worktree })
+  assert.equal(firstPresence[1].sessionId, group.members[1].sessionId)
   await p.call('session.tabs.close', { ...here, tabId: tabs.find(tab => tab.type === 'terminal').parentTabId })
   await until(() => p.parts.seats.seats().length === 0, 'the seat of the closed tab to be settled')
+  assert.equal((await members())[1].target, undefined)
   await p.call('bots.groups.send', { ...where, revision, messageId: randomUUID(), text: '@Birch once more' })
   await until(async () => {
     ({ messages } = await p.call('bots.groups.read', where))
     return messages.length > 1 && messages.every(m => m.turns.every(x => x.outcome))
   }, 'the second turn to end')
+  const replacement = (await members())[1]
+  assert.ok(replacement.target && replacement.target.tabId !== firstPresence[1].target.tabId)
+  const { threadId } = await p.call('bots.groups.newThread', where)
+  assert.deepEqual((await members({threadId})).map(m => m.state), ['unstarted', 'unstarted'])
+  assert.deepEqual((await members())[1].target, replacement.target)
   const [folder] = readdirSync(join(x.root, 'mine/bots')).filter(name => name.startsWith('group-'))
   const starts = readFileSync(join(x.root, 'mine/bots', folder, 'starts.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
   assert.deepEqual(starts.map(s => s.resume), [null, starts[0].session])
@@ -177,3 +194,118 @@ test('without a terminal backend a bot can be made and not opened, and chatting 
   await assert.rejects(p.call('bots.chat.open', { botId: bot.id }), { code: 'invalid_argument', message: /no terminal backend/ })
   assert.deepEqual(await p.call('agentSession.restartResumable'), { sessions: [], failed: [] })
 })
+
+// Append to tests/rpc-chat.test.mjs. Interrupt only enumeration of pending turns,
+// after committing the original message. Run the next host with the real store.
+async function projectRecoveryCase(t, moved) {
+  const { DatabaseSync } = await import('node:sqlite')
+  const { renameSync } = await import('node:fs')
+  const { store: { BotGroupStore } } = await import('../core/rooms/lib/rooms-lib.generated.mjs')
+  const x = await backend(t)
+  let p = await x.open()
+  const project = join(x.root, "Owner's new project")
+  mkdirSync(project)
+  await p.call('repo.add', { path: project, kind: 'folder' })
+  const ids = []
+  for (const name of ['Aster', 'Birch'])
+    ids.push((await p.call('bots.create', { name, agent: 'claude', permissionMode: 'ask' })).bot.id)
+  const { group } = await p.call('bots.groups.create', { name: 'Reading', botIds: ids })
+  const where = { groupId: group.id }
+  const { choices } = await p.call('bots.groups.project', { ...where, choices: true })
+  const key = choices.find(c => c.path === project).key
+  const { revision } = await p.call('bots.groups.setProject', { ...where, revision: group.revision, key, rulings: true })
+  const send = { ...where, revision, messageId: randomUUID(), text: '@Aster @Birch recover once' }
+  const read = async () => (await p.call('bots.groups.read', where)).messages
+  const rows = (file, sql) => {
+    const db = new DatabaseSync(join(x.root, 'host', file), { readOnly: true })
+    try { return db.prepare(sql).all() } finally { db.close() }
+  }
+  const pending = () => rows('rooms.sqlite', 'SELECT operation_id,context FROM bot_group_pending')
+  const receipts = () => rows('room-seats.sqlite', 'SELECT * FROM room_submissions')
+  const original = BotGroupStore.prototype.pending
+  let deferred = 0
+  try {
+    BotGroupStore.prototype.pending = function() {
+      const list = original.call(this)
+      deferred += list.length
+      return []
+    }
+    await p.call('bots.groups.send', send)
+    await p.close()
+    x.page = null
+  } finally {
+    BotGroupStore.prototype.pending = original
+  }
+  const due = pending()
+  assert.equal(deferred, 2)
+  assert.equal(due.length, 2)
+  assert.deepEqual(receipts(), [])
+  assert.ok(due.every(r => r.context.includes(JSON.stringify({ project, currentRulings: [] }))))
+  t.diagnostic(JSON.stringify({ moved, priorHostPending: due.length, received: 0, projectSnapshot: true }))
+  if (moved) {
+    renameSync(project, project + ' before')
+    mkdirSync(project)
+  }
+  p = await x.open()
+  let turns
+  await until(async () => {
+    turns = (await read())[0].turns
+    return turns.every(t => t.outcome || t.error)
+  }, 'the two recovered turns to settle')
+  const state = () => turns.map(t => t.failure?.code ?? t.outcome ?? t.error)
+  t.diagnostic(JSON.stringify({ moved, afterRestart: state(), pending: pending().length, receipts: receipts().length }))
+  assert.deepEqual(pending(), [])
+  assert.deepEqual(state(), Array(2).fill(moved ? 'roomProjectChanged' : 'success'))
+  if (moved) {
+    assert.deepEqual(receipts(), [])
+    assert.deepEqual(p.parts.seats.seats(), [])
+    assert.equal((await p.call('bots.groups.project', { ...where, choices: false })).linked.available, false)
+    return
+  }
+  assert.deepEqual(turns.map(t => t.reply), ['收到', '收到'])
+  const inspect = async () => {
+    assert.equal((await read()).length, 1)
+    const admitted = receipts()
+    assert.equal(admitted.length, 2)
+    assert.equal(new Set(admitted.map(r => r.seatId)).size, 2)
+    for (const { operation_id, context } of due) {
+      const receipt = admitted.find(r => r.dedupeKey === operation_id)
+      const out = p.parts.seats.outbox(receipt.seatId)
+      assert.equal(out.length, 1)
+      assert.equal(String(out[0].id), receipt.outboxId)
+      assert.equal(out[0].status, 'answered')
+      assert.ok(out[0].body.includes(context))
+    }
+    const mine = join(x.root, 'mine/bots')
+    const folder = join(mine, readdirSync(mine).find(f => f.startsWith('group-')))
+    const records = file => readFileSync(join(folder, file), 'utf8').trim().split('\n').map(JSON.parse)
+    const starts = records('starts.jsonl')
+    assert.equal(starts.length, 2)
+    assert.equal(new Set(starts.map(r => r.session)).size, 2)
+    const prompts = starts.map(({ args, session }) => {
+      assert.ok(args.includes('--add-dir'))
+      assert.equal(args[args.indexOf('--add-dir') + 1], project)
+      const prompts = records(session + '.jsonl').filter(row => row.type === 'user')
+      assert.equal(prompts.length, 1)
+      return prompts[0].message.content
+    })
+    assert.equal(prompts[0], prompts[1])
+    assert.ok(prompts[0].includes(due[0].context))
+    assert.ok(prompts[0].endsWith(send.text))
+    return admitted.map(row => row.outboxId).sort()
+  }
+  const first = await inspect()
+  await p.close()
+  x.page = null
+  p = await x.open()
+  await p.call('bots.groups.send', send)
+  assert.deepEqual(await inspect(), first)
+  assert.deepEqual(pending(), [])
+  t.diagnostic(JSON.stringify({ secondRestart: true, sameMessageRetry: true, sameReceipts: true, activeSessions: 2,
+    cliPromptsPerSession: 1, identicalSnapshot: true, addDirMatches: true }))
+}
+
+test('shared project recovery: two admissions after a host restart, no duplicate on retry',
+  { skip: !core, timeout: STUCK }, t => projectRecoveryCase(t, false))
+test('shared project recovery: a replaced folder prevents both admissions after a restart',
+  { skip: !core, timeout: STUCK }, t => projectRecoveryCase(t, true))

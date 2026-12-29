@@ -153,6 +153,7 @@ export async function openBotGroupRoom(
   // Group homes are not sidebar rows, so there is nothing to reveal.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
     executionHostId: group.hostId,
+    providesInitialSurface: true,
     revealInSidebar: false
   })
   if ('refused' in outcome) {

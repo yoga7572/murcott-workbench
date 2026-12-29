@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('murcottWindow', {
   languages,
   // Where a file the person dragged in is on this computer; '' for one that is on no disk.
   pathOf: file => webUtils.getPathForFile(file),
+  projectPages: call('projectPages'),
+  pickLocalProject: call('pickLocalProject'),
   openExternal: call('openExternal'),
   inFront: call('inFront'),
   notify: call('notify'),

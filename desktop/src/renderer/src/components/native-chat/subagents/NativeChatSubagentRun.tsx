@@ -1,5 +1,6 @@
 import { Bot } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
 import { useNow } from '@/lib/window-activity/use-now'
 import { nativeChatSubagentGroupHeader } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -20,7 +21,8 @@ import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
 import { NativeChatEventOpenButton } from '../messages/events/NativeChatEventOpenButton'
 import {
   sayNativeChatSubagentGroupTranslated as say,
-  sayNativeChatSubagentGroupWith
+  sayNativeChatSubagentGroupWith,
+  sayNativeChatSubagentStateHeading
 } from './native-chat-subagent-group-words-text'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
 
@@ -73,13 +75,15 @@ function NativeChatSubagentRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = normalizeSubagentState(agent.state)
+  const status = recomputeOn([t], () => sayNativeChatSubagentStateHeading(state))
   const details = subagentDetails(agent, t)
   return (
     <NativeChatEventRow
       icon={<Bot aria-hidden className="size-3.5" />}
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
       staticWorkingBadge
-      label={agent.label}
+      // Running and failed badges already add their state to the row button's accessible name.
+      label={state === 'working' || state === 'failed' ? agent.label : `${agent.label}, ${status}`}
       action={
         onOpen ? (
           <NativeChatEventOpenButton
@@ -112,6 +116,7 @@ function NativeChatSubagentRow({
       }
     >
       <span className="text-chat-foreground">{agent.label}</span>
+      <span className="shrink-0 text-xs text-chat-foreground-faint">{status}</span>
     </NativeChatEventRow>
   )
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from 'react'
+import { useChatPaneTransport } from './use-chat-pane-transport'
 import {
   nativeChatLaunchAgentForLeaf,
   nativeChatLeafOwnsTabWideEvidence,
@@ -100,9 +101,7 @@ export function useTerminalPaneChatProjection({
     isChatViewMode && chatLeafId
       ? (managedPanes.find((pane) => pane.leafId === chatLeafId) ?? null)
       : null
-  const chatPanePtyId = chatPane
-    ? (paneTransportsRef.current.get(chatPane.id)?.getPtyId() ?? null)
-    : null
+  const chatPanePtyId = useChatPaneTransport(chatPane, paneTransportsRef)
   const chatPaneResolvedAgent = chatPane ? resolveTitleAgentForLeaf(chatPane.leafId) : null
   const chatPaneLaunchAgent = nativeChatLaunchAgentForLeaf({
     launchAgent: terminalTab?.launchAgent,

@@ -10,7 +10,26 @@ function listing(params, read, key) {
 
 // Install on the private owner host, not a connection shared with agents.
 // `chats` (chats.mjs) opens one-to-one chats; without it that method is not registered.
-export function registerBotsRpc(host, bots, { chats = null } = {}) {
+export function registerBotsRpc(host, bots, { chats = null, presence = null } = {}) {
+  for (const action of ['modelStatus','switchModel']) if (chats?.[action]) host.method('bots.chat.'+action, (p,ctx) => {
+    if (ctx && 'caller' in ctx && ctx.caller?.kind !== 'desktop')
+      throw new RpcError('forbidden', 'Use the local desktop.')
+    return chats[action](p)
+  })
+  if (chats?.view) host.method('bots.chat.view', (p, ctx) => {
+    if (ctx && 'caller' in ctx && ctx.caller?.kind !== 'desktop')
+      throw new RpcError('forbidden', 'Use the local desktop.')
+    if (typeof p?.botId !== 'string' || !p.botId.trim() || Object.keys(p).length !== 1)
+      throw new RpcError('invalid_params', 'Only a bot id is accepted.')
+    return chats.view(p)
+  })
+  if (presence) host.method('bots.chat.presence', (p, ctx) => {
+    if (ctx && 'caller' in ctx && ctx.caller?.kind !== 'desktop')
+      throw new RpcError('forbidden', 'Use the local desktop.')
+    if (typeof p?.botId !== 'string' || !p.botId.trim() || Object.keys(p).length !== 1)
+      throw new RpcError('invalid_params', 'Only a bot id is accepted.')
+    return presence(p.botId)
+  })
   const endpoints = {
     'bots.list': p => listing(p, bots.list, 'bots'),
     'bots.create': p => ({ bot: bots.create(p) }),

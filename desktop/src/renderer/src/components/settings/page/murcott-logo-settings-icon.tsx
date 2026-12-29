@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import type { LucideProps } from 'lucide-react'
-import logo from '../../../../../../resources/logo.svg'
+import logo from '../../../../../../../web/icon.svg'
 import { cn } from '@/lib/class-names'
 
 export function MurcottLogoSettingsIcon({ className }: LucideProps): React.JSX.Element {
@@ -8,6 +8,6 @@ export function MurcottLogoSettingsIcon({ className }: LucideProps): React.JSX.E
     src: logo,
     alt: '',
     'aria-hidden': true,
-    className: cn('object-contain invert dark:invert-0', className)
+    className: cn('object-contain', className)
   })
 }

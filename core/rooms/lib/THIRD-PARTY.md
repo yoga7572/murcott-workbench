@@ -1,5 +1,16 @@
 # Third-party code inside rooms-lib.generated.mjs
 
+## The code from desktop/src
+
+`rooms-lib.generated.mjs` is built from files under `desktop/src`. Most of those files come from
+another project, some with changes, and some were written for Murcott:
+
+MIT License, Copyright (c) 2026 Lovecast Inc.
+
+The full licence text is in `desktop/LICENSE`. The project and the commit are named in `THIRD_PARTY.md`.
+
+## Packages
+
 - zod 4.6.7, MIT License. Licence text follows.
 
 MIT License

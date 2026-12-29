@@ -16,6 +16,10 @@ const { hooks } = JSON.parse(readFileSync(args[args.indexOf('--settings') + 1], 
 writeFileSync('argv-' + process.env.MURCOTT_SEAT + '.json', JSON.stringify(args))
 const says = state => process.stdout.write(`\x1b]7501;state=${state}\x1b\\`)
 const transcript = process.cwd() + '/' + session + '.jsonl'
+function record(type, message, extra = {}) {
+  appendFileSync(transcript, JSON.stringify({ type, uuid: randomUUID(), isSidechain: false, sessionId: session,
+    timestamp: new Date().toISOString(), message: { role: type, ...message }, ...extra }) + '\n')
+}
 function fire(name, fields) {
   const event = { session_id: session, transcript_path: transcript, cwd: process.cwd(), hook_event_name: name, ...fields }
   for (const { hooks: list } of hooks[name] ?? []) for (const { command } of list) {
@@ -25,9 +29,10 @@ function fire(name, fields) {
 function turn(prompt) {
   const prompt_id = randomUUID()
   says('working')
-  appendFileSync(transcript, '{}\n')
+  record('user', { content: prompt }, { promptId: prompt_id })
   fire('UserPromptSubmit', { prompt_id, prompt })
   setTimeout(() => {
+    record('assistant', { model: 'fixture-only', content: [{ type: 'text', text: '收到' }] })
     says('done')
     fire('Stop', { prompt_id, stop_hook_active: false, last_assistant_message: '收到' })
     console.log('answered: ' + prompt)

@@ -102,6 +102,7 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
       source: AiVaultSearchSourceSchema,
       evidence: AiVaultSearchEvidenceSchema.nullable(),
       resumeCommand: z.string().optional(),
+      readOnly: z.literal(true).optional(),
       /** The native chat owning this transcript, from the indexing host; older hosts omit it. */
       structuredSession: z
         .object({ sessionId: z.string().min(1).max(512), workspaceId: z.string().min(1).max(512) })

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assemble } from '../core/rpc/assemble.mjs'
@@ -42,7 +42,8 @@ test('real Core: split right and below, ask what runs, restart the host, close o
   server('start')
   process.env.SHELL = '/bin/sh' // the shell plain terminals get
   const script = (file, text) => { writeFileSync(join(root, file), '#!/bin/sh\n' + text); chmodSync(join(root, file), 0o755); return join(root, file) }
-  script('bin/claude', `exec '${process.execPath}' '${here('./agent-fixtures/fake-claude.mjs')}' "$@"\n`)
+  copyFileSync(here('./agent-fixtures/fake-claude.mjs'), join(root, 'bin/fixture.mjs'))
+  script('bin/claude', `exec '${process.execPath}' '${join(root, 'bin/fixture.mjs')}' "$@"\n`)
   const shell = script('shell', `PATH="${root}/bin:$PATH"; export PATH; line=$2; [ $# -lt 4 ] || shift 3; eval "$line"\n`)
   const env = { PATH: coreEnv.PATH, SHELL: shell, MURCOTT_CORE_SOCKET: join(root, 'run/herdr-core/p.sock'), MURCOTT_TERM: bridge }
   const w = { worktree: 'id:r::' + root + '/work' }

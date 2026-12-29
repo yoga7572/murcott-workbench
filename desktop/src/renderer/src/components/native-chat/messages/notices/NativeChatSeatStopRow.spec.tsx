@@ -81,6 +81,17 @@ it('sends the person to the terminal where no turn failed, and gives the CLI no 
   }
 })
 
+it('keeps an unconfirmed delivery in history without asking to take messages again', () => {
+  show({ kind: 'unconfirmed', held: true })
+  expect(button()).not.toBeNull()
+  expect(document.body.textContent).toMatch(/then take messages again/)
+  show({ kind: 'unconfirmed' })
+  expect(button()).toBeNull()
+  expect(document.body.textContent).toBe(
+    'Murcott could not confirm whether that message reached the CLI.'
+  )
+})
+
 it('says why the old terminal tab was left open', () => {
   show({ kind: 'error', oldTabKept: true })
   expect(document.body.textContent).toMatch(/still running in the old terminal tab/)

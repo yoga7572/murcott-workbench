@@ -3339,7 +3339,7 @@
         "hooksDesc": "Setup- und Archivierungsskripte, murcott.yaml und Arbeitsbereich-Bereinigung",
         "workspaceHostsGroup": "Arbeitsbereich & Hosts",
         "workspaceHostsGroupDesc": "Host-spezifische Checkouts, Worktree-Standards und lokale Einstellungen.",
-        "worktreesDesc": "Gemeinsame Pfade, Sparse-Checkout-Vorlagen und Formatierer",
+        "worktreesDesc": "Gemeinsame Pfade und Formatierer",
         "hostsDesc": "Host-Einrichtungen und lokale Laufzeiteinstellungen",
         "agentsDesc": "Ordner-Vertrauensrichtlinie und gemeinsames Browser-Profil",
         "sourceControlDesc": "Fork-Synchronisierung, GitHub-Konto und KI-Commit-Einstellungen"
@@ -6830,7 +6830,7 @@
             "capacityTitle": "Konsolenlimit von Git Bash erreicht",
             "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
             "failedTitle": "Terminal beendet",
-            "endedDetail": "Das Terminal läuft nicht mehr.",
+            "endedDetail": "Das Terminal wurde beendet. Wähle in der Tableiste + und dann „Neues Terminal öffnen“, um eine Shell zu öffnen.",
             "close": "Schließen",
             "restart": "Neu starten"
           },
@@ -17013,6 +17013,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Von Git ignorierte Dateien anzeigen",
+            "hiddenEntries": ".git und node_modules bleiben ausgeblendet.",
             "compactFolders": "Ordner komprimiert anzeigen",
             "78f133232c": "Dateien mit Punktpräfix anzeigen",
             "31b4c3195d": "Weitere Explorer-Aktionen",
@@ -24538,7 +24539,7 @@
         "imageFallback": "Bild"
       },
       "commandMarker": {
-        "ran": "{{command}} ausgeführt"
+        "request": "Terminalbefehl · {{command}}"
       },
       "runtime": {
         "readError": "Der Agentenchat konnte nicht aus der entfernten Laufzeitumgebung gelesen werden.",

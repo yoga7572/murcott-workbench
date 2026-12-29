@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises'
 import { RpcError } from '../rpc/host.mjs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize } from 'node:path'
+import { codexSources } from './earlier-codex.mjs'
 
 export const sessionId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const sliceBytes = 64 * 1024, openingBytes = 16 * 1024 * 1024
@@ -115,8 +116,19 @@ function metadata(rows, id, full, exact) {
     messageCount: exact ? count : 0, totalTokens: exact && exactUsage && Number.isSafeInteger(total) ? total : 0 }
 }
 
-export function openEarlier({ places, held = () => new Set(), env = process.env, io = fs, interrupted = () => false, sampleBudget = Infinity }) {
-  const config = env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), '.claude')
+export function openEarlier({ places, held = () => new Set(), env = process.env, io = fs, interrupted = () => false,
+  sampleBudget = Infinity, selectedHome = '' }) {
+  const home = env.HOME || env.USERPROFILE || (env === process.env ? homedir() : null)
+  const config = env.CLAUDE_CONFIG_DIR || (home && join(home, '.claude'))
+  const standard = env.CODEX_HOME || (home && join(home, '.codex'))
+  let revision = 0, codexHome, selected
+  function selectCodexHome(value) {
+    selected = Boolean(value)
+    codexHome = !selected ? standard : typeof value !== 'string' ? '' :
+      value.startsWith('~/') && home ? join(home, value.slice(2)) : value
+    revision++
+  }
+  selectCodexHome(selectedHome)
   const cache = new Map(), openings = new Map(), flights = new Map()
   const samples = new WeakMap(), charges = new Map()
   let sampleBytes = 0
@@ -186,20 +198,31 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
       return value
     } finally { await fd.close() }
   }
-  async function discover(scopes) {
+  async function discover(scopes, agents, search, since, version) {
     stop()
     const here = places(), found = [], issues = []
     if (!here.length) return { found, issues }
-    const issue = (path, err) => issues.push({ agent: 'claude', executionHostId: 'local', kind: 'scope', path,
-      message: 'Could not read session directory: ' + (err.code || 'unavailable') })
+    const issue = (path, err, agent = 'claude') => {
+      const reason = { ENOENT: 'Registered project folder is missing.', ENOTDIR: 'Expected a folder.',
+        EACCES: 'Permission denied reading history.', EPERM: 'Permission denied reading history.',
+        SOURCE_MISSING: 'The selected Codex folder or its sessions folder is missing.',
+        EINVAL: 'Choose an absolute history folder path.',
+        ELOOP: 'History folder is a link.', LIMIT: 'Only part of the Codex history could be scanned.',
+        PARTIAL: 'Some Codex history records could not be read.' }[err.code]
+      issues.push({agent, executionHostId: 'local', kind: 'scope', path,
+        message: reason || 'Could not read history (' + (err.code || 'invalid path') + ').'})
+    }
     const scoped = scopes && await Promise.all(scopes.map(async s => [s, await real(s)]))
     const byDir = new Map()
     for (const place of here) {
       stop()
-      const root = await real(place.root)
+      let root, error
+      try {
+        if (typeof place.root === 'string' && isAbsolute(place.root)) root = await io.realpath(place.root)
+      } catch (err) { error = err }
       if (scoped && !scoped.some(([s, r]) => s === place.root || (r && r === root))) continue
-      if (!root || !(await io.stat(root).catch(() => null))?.isDirectory()) {
-        issue(place.root, {})
+      if (!root || !(await io.stat(root).catch(err => { error = err }))?.isDirectory()) {
+        issue(place.root, error ?? {code:'ENOTDIR'}, agents[0])
         continue
       }
       const aliases = new Set([root, place.root, ...(scoped ?? []).filter(([, r]) => r === root).map(([s]) => s)])
@@ -214,14 +237,28 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
       }
     }
     if (!byDir.size) return { found, issues }
-    const base = await real(config)
-    if (!base) { issue(config, {}); return { found, issues } }
+    if (agents.includes('codex') && (codexHome || selected)) {
+      const checkSource=()=>{ stop(); if (revision!==version) throw Error('Source changed') }
+      checkSource()
+      await codexSources({ home:codexHome, selected, owners:byDir, io, stop:checkSource, search, since, found,
+        warn:err => issue('',err,'codex') })
+    }
+    if (!agents.includes('claude') || !config) return { found, issues }
+    let base
+    try {
+      if (!isAbsolute(config)) throw Object.assign(Error(), {code:'EINVAL'})
+      base = await io.realpath(config)
+    } catch (err) {
+      // Providers create their history lazily. A missing provider is normal on a fresh machine.
+      if (err.code !== 'ENOENT') issue(config, err)
+      return { found, issues }
+    }
     for (const [name, allowed] of byDir) {
       stop()
       const dir = join(base, 'projects', name)
       let entries
       try {
-        if (await io.realpath(dir) !== dir) throw Error('linked directory')
+        if (await io.realpath(dir) !== dir) throw Object.assign(Error(), {code:'ELOOP'})
         entries = await io.readdir(dir, { withFileTypes: true })
       } catch (err) { if (err.code !== 'ENOENT') issue(dir, err); continue }
       for (let i = 0; i < entries.length; i += 12) {
@@ -245,25 +282,32 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
     stop()
     return { found, issues }
   }
-  async function scan(scopes) {
+  async function scan(scopes, agents = ['claude', 'codex'], search = false, since = -Infinity) {
     stop()
-    const key = JSON.stringify(scopes), active = flights.get(key)
+    const version = revision
+    const key = JSON.stringify([version, scopes, agents, search, since]), active = flights.get(key)
     if (active) return active
-    const task = discover(scopes).finally(() => flights.delete(key))
+    const empty=()=>({found:[],issues:[]})
+    const task = discover(scopes, agents, search, since, version)
+      .then(result=>version===revision ? result : empty(),err=>{ if (version!==revision) return empty(); throw err })
+      .finally(() => flights.delete(key))
     flights.set(key, task)
     return task
   }
   async function listed(args = {}) {
-    const unscoped = args.scopePaths == null || (Array.isArray(args.scopePaths) && !args.scopePaths.length && args.scopeOnly !== true)
+    const unscoped = args.scopeOnly !== true && (args.scopePaths == null || (Array.isArray(args.scopePaths) && !args.scopePaths.length))
     const scopes = unscoped ? null : Array.isArray(args.scopePaths)
       ? [...new Set(args.scopePaths.filter(p => typeof p === 'string' && isAbsolute(p)).slice(0, 64))].sort() : []
-    const { found, issues } = await scan(scopes)
+    const version=revision
+    const result = await scan(scopes)
+    const { found, issues } = version===revision ? result : {found:[],issues:[]}
     stop()
     const current = places(), skip = held(), rows = new Map()
     for (const { owner, row } of found) {
-      if (!current.some(p => p.id === owner.id && p.root === owner.given) || skip.has(row.sessionId.toLowerCase())) continue
+      if (!current.some(p => p.id === owner.id && p.root === owner.given) ||
+          (row.agent === 'claude' && skip.has(row.sessionId.toLowerCase()))) continue
       const old = rows.get(row.id)
-      if (!old || old.modifiedAt < row.modifiedAt) rows.set(row.id, row)
+      if (!old || old.modifiedAt < row.modifiedAt) rows.set(row.id, row.readOnly ? {...row, filePath:''} : row)
     }
     let sessions = [...rows.values()].sort((a,b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.id.localeCompare(b.id))
     if (!args.unlimited && Number.isSafeInteger(args.limit) && args.limit >= 0) sessions = sessions.slice(0,args.limit)
@@ -279,17 +323,18 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
   async function match(key, id) {
     const p = place(key)
     if (!p) return null
-    const { found } = await scan([p.root])
+    const { found } = await scan([p.root], ['claude'])
     if (place(key)?.root !== p.root) return null
     return found.find(f => f.owner.id === key && f.row.sessionId.toLowerCase() === id)?.row ?? null
   }
-  return { list: listed, searchSources: scan, config, place, match,
+  return { list: listed, searchSources: scan, config, get codexHome(){return codexHome},
+    get codexSelected(){return selected}, selectCodexHome, place, match,
     // Only where the person has set it: told its own usual folder this way, the CLI looks elsewhere for
     // its sign-in and its settings, and takes the person for a new one.
     env: env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: config } : {},
     async prepare(p = {}) {
       if (!p.fork && !p.sourceChat && p.agent === 'claude' && typeof p.sessionId === 'string' && sessionId.test(p.sessionId)) {
-        const { found } = await scan(null)
+        const { found } = await scan(null, ['claude'])
         if (found.some(f => place(f.owner.id)?.root === f.owner.given && f.row.sessionId === p.sessionId && f.row.filePath === p.filePath))
           return { useRealCodexHome: false }
       }

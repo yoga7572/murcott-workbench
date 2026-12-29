@@ -53,7 +53,8 @@ export function initProject(root,id,owner) {
 }
 // ownerFiles:false keeps the owner out of the bearer table and off the disk. The
 // embedding process then acts as the owner through engine.local only.
-export function openStore(root,{ownerFiles=true}={}) {
+// empty:true starts with no project; add(id,owner) takes one in, now or while the host runs.
+export function openStore(root,{ownerFiles=true,empty=false}={}) {
   const l=lease(root), projects=new Map(), owners=new Map(), files=[]
   let db
   function close() {
@@ -81,9 +82,7 @@ export function openStore(root,{ownerFiles=true}={}) {
       CREATE INDEX IF NOT EXISTS assigned_speech_task ON assigned_speech(p,task);`)
     // 'sending' survives a crash as uncertain. Never re-send it automatically.
     db.exec("UPDATE wakes SET status='unknown' WHERE status='sending'")
-    for(const entry of readdirSync(l.projects,{withFileTypes:true})) {
-      const id=entry.name
-      check(entry.isDirectory() && keyOK(id),500,'invalid project directory')
+    const load=id=>{
       const dir=join(l.projects,id)
       const f=join(dir,'ledger.sqlite')
       check(lstatSync(f).isFile(),500,'ledger must be a regular file')
@@ -97,14 +96,24 @@ export function openStore(root,{ownerFiles=true}={}) {
       const api=ledgerFor(id,verifyDevice), p={id,dir,owner:meta.owner,api,tasks:new Set(tasks),cache:new Map()}
       api.show(dir,tasks[0]??'bootstrap',p.owner) // validate actual N2 file before publishing a session
       projects.set(id,p)
-      if(!ownerFiles) continue
+      if(!ownerFiles) return
       const token=secret(), path=join(l.host,'owner-'+id+'.token'), tmp=path+'.'+secret()
       writeFileSync(tmp,token+'\n',{mode:0o600,flag:'wx'})
       renameSync(tmp,path); files.push(path)
       owners.set(hash(token),{k:'owner',p:id,actor:p.owner})
     }
-    check(projects.size>0,500,'initialize a project first')
+    if(!empty) for(const entry of readdirSync(l.projects,{withFileTypes:true})) {
+      check(entry.isDirectory() && keyOK(entry.name),500,'invalid project directory')
+      load(entry.name)
+    }
+    const add=(id,owner)=>{
+      check(keyOK(id) && ident(owner))
+      if(projects.has(id)) return
+      if(!lstatSync(join(l.projects,id),{throwIfNoEntry:false})) init(join(l.projects,id),id,owner)
+      load(id)
+    }
+    check(empty || projects.size>0,500,'initialize a project first')
     for(const name of ['n3.sqlite','lease.sqlite']) chmodSync(join(l.host,name),0o600)
-    return {...l,db,projects,owners,close}
+    return {...l,db,projects,owners,add,close}
   } catch(e) { close(); throw e }
 }

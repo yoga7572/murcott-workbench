@@ -4,6 +4,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { I18nProvider } from '../i18n/I18nProvider'
+import { LocalRoomReturn } from './local-room-return'
 
 // Loaded once the preload API stands and this browser's storage holds the host's copy: the app store
 // and the panels read both while they are being imported.
@@ -24,8 +25,9 @@ function LocalRoot({ connected }: { connected: boolean }): React.JSX.Element {
         'Retry the web client or reconnect to the paired runtime.'
       )}
     >
-      <Suspense fallback={<div className="min-h-dvh bg-background" />}>
+      <Suspense fallback={<div data-local-waking="" className="min-h-dvh bg-background" />}>
         <App />
+        <LocalRoomReturn />
       </Suspense>
     </RecoverableRenderErrorBoundary>
   )

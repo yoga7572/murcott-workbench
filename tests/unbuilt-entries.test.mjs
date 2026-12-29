@@ -13,6 +13,7 @@ const settings = ['settings.get', 'settings.update', 'preferences.load', 'prefer
 // What stands behind each entry that can be seen, read off the page's own requests in the real window.
 // An entry that becomes visible needs a line here.
 const BEHIND = {
+  'page.tasks': ['tasks.state', 'tasks.settings', 'tasks.get', 'tasks.start', 'tasks.judge', 'tasks.candidateDiff', 'tasks.terminal'],
   'settings.general': [...settings, 'worktree.list'], 'settings.advanced': settings, 'settings.dev': settings,
   'settings.agents': [...settings, 'settings.getAgentLaunch', 'settings.mutateAgentLaunch', 'preflight.detectAgents', 'agentHooks.getClaudeSideloadPolicy'],
   'settings.bots': [...settings, 'bots.list', 'google.status', 'bots.composio.key'], 'settings.chat': settings, 'settings.orchestration': settings,
@@ -67,7 +68,8 @@ test('each entry that is not built is asked for where it would be drawn', () => 
     'agent.handOff': ['right-sidebar/ai-vault/session-list/AiVaultVirtualRow.tsx', 'terminal-pane/session-continuation/terminal-agent-session-continuation.ts', 'native-chat/pane/actions/use-native-chat-hand-off.tsx', 'native-chat/usage/NativeChatUsageLimitActions.tsx'],
     'agent.fork': ['terminal-pane/context-menu/TerminalContextMenu.tsx'],
     'workspace.sources': ['new-workspace/source-search/use-smart-workspace-field-availability.ts', 'new-workspace/source-search/use-work-item-source-search.ts', 'new-workspace/source-search/use-work-item-source-foundation.ts', 'new-workspace/name-field/smart-workspace-name-field-copy.ts'],
-    'workspace.lineage': ['sidebar/worktree-list/drag/worktree-lineage-drag-drop.ts', 'sidebar/workspace-actions/context-menu/WorktreeContextMenuSubMenus.tsx', 'settings/shortcuts/shortcut-groups.ts'],
+    'workspace.lineage': ['sidebar/worktree-list/drag/worktree-lineage-drag-drop.ts', 'sidebar/workspace-actions/context-menu/WorktreeContextMenuSubMenus.tsx', 'settings/shortcuts/shortcut-groups.ts', 'new-workspace/composer/NewWorkspaceComposerAdvancedSection.tsx'],
+    'workspace.sparse': ['new-workspace/composer/NewWorkspaceComposerAdvancedSection.tsx', 'settings/repository/worktrees/SparsePresetSettingsSection.tsx', 'settings/repository/worktrees/repository-git-worktree-search-entries.ts'],
     'workspace.links': ['sidebar/worktree-list/controls/SidebarGroupByToggle.tsx', 'sidebar/workspace-card/surface/worktree-card-display-menu.tsx', 'sidebar/workspace-card/surface/worktree-card-option-items.tsx', 'sidebar/workspace-card/template/WorktreeCardDisplayTiles.tsx', 'sidebar/workspace-card/metadata/WorktreeMetaDialogDraft.tsx', 'sidebar/workspace-card/review/WorktreeCardLinkedItemsSection.tsx', 'sidebar/workspace-card/details/WorktreeCardMeta.tsx'],
     'project.issueCommand': ['settings/repository/hooks/RepositoryHooksSection.tsx', 'settings/repository/hooks/repository-git-hooks-search-entries.ts'],
     'workspace.sleep': ['sidebar/workspace-actions/sleep/WorkspaceSleepMenuItems.tsx'],

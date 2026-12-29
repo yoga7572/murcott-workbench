@@ -99,7 +99,9 @@ export async function searchPass({req,places,earlier,cache,pages,catalog,history
   const start=performance.now(), since=validate(req), f=req.filters??{}, chosen=scope(places,req.within)
   const quick=result=>({result,status:{phase:'idle',filesDue:0}})
   if(req.within!==undefined && !chosen.length) return quick(unavailable('scope-unknown'))
-  if(f.agents?.length && !f.agents.includes('claude') || req.supportedAgents !== undefined && !req.supportedAgents.includes('claude')) return quick(unavailable('unsupported-agent'))
+  const agents=(earlier.codexHome ? ['claude','codex'] : ['claude']).filter(agent =>
+    (!f.agents?.length || f.agents.includes(agent)) && (!req.supportedAgents || req.supportedAgents.includes(agent)))
+  if(!agents.length) return quick(unavailable('unsupported-agent'))
   const {cursor,...withoutCursor}=req
   if(cursor!==undefined && !/^[a-f0-9-]{36}$/.test(cursor)) return quick({kind:'malformed-cursor'})
   const truncatedQuery=req.query.length>8192, {terms,repo,path}=split(truncatedQuery?'':req.query)
@@ -113,7 +115,8 @@ export async function searchPass({req,places,earlier,cache,pages,catalog,history
   if(cursor!==undefined && previous && previous.queryKey!==queryKey) return quick({kind:'malformed-cursor'})
   const explicit=f.scopePaths?.length ? f.scopePaths.filter(isAbsolute) : null
   const roots=req.within!==undefined ? chosen.map(p=>p.root) : explicit
-  const {found,issues}=await earlier.searchSources(roots)
+  const cutoff=historyDays ? Date.now()-historyDays*86400000 : -Infinity
+  const {found,issues}=await earlier.searchSources(roots,agents,true,Math.max(cutoff,since??-Infinity))
   stop()
   const byId=new Map(), paths=new Set(), fingerprints=[]
   let partial=issues.length>0, filesFailed=0, filesIndexed=0, messagesIndexed=0
@@ -134,8 +137,8 @@ export async function searchPass({req,places,earlier,cache,pages,catalog,history
   const done=result=>({result,status:{phase:partial?'degraded':'current',filesDue:0,filesIndexed,filesFailed,messagesIndexed,
     degradedRoots:issues.map(i=>({reason:i.message})),lastSweepCompletedAt:Date.now(),generation}})
   if(cursor!==undefined && (!previous || previous.generation!==generation)) return quick({kind:'stale-cursor',generation,...(previous?{expectedGeneration:previous.generation}:{})})
-  const named=new Map((req.namedSessions??[]).filter(x=>x.agent==='claude').map(x=>[x.sessionId,x.fit??1]))
-  const hits=[], cutoff=historyDays ? Date.now()-historyDays*86400000 : -Infinity
+  const named=new Map((req.namedSessions??[]).map(x=>[x.agent+':'+x.sessionId,x.fit??1]))
+  const hits=[]
   progress({filesDue:byId.size,generation})
   for(const source of byId.values()){
     stop()
@@ -143,17 +146,23 @@ export async function searchPass({req,places,earlier,cache,pages,catalog,history
     if(modified < cutoff || since!==null && modified < since) continue
     if(!repo.every(w=>fold(owner.repoName??'').includes(w)) || !path.every(w=>[row.cwd,...row.cwdAliases].some(p=>fold(p).includes(w)))) continue
     let entry
-    try {entry=await cache.read(source,stop)} catch {stop();partial=true;filesFailed++;continue}
+    if (row.agent==='codex') {
+      entry={messages:source.turns.map(({role,timestamp,text})=>({role,timestamp,parts:[{text,folded:fold(text)}]}))}
+    } else {
+      try {entry=await cache.read(source,stop)} catch {stop();partial=true;filesFailed++;continue}
+    }
     if(entry.partial || entry.pending){partial=true;filesFailed++}
     if(entry.excluded) continue
-    filesIndexed++; messagesIndexed+=entry.messages.size
+    filesIndexed++; messagesIndexed+=entry.messages.size ?? entry.messages.length
     const matched=terms.length?evidence(entry,terms,stop):null
-    const title=terms.length && ((req.titles!==false && titleFit(row.title,terms)) || named.get(row.sessionId)>0)
+    const title=terms.length && ((req.titles!==false && titleFit(row.title,terms)) || named.get(row.agent+':'+row.sessionId)>0)
     if(terms.length && !matched && !title) continue
     const score=Math.max(matched?.rank??0,title?2:0)
-    hits.push({modified,hit:{agent:'claude',sessionId:row.sessionId,title:row.title,cwd:row.cwd,branch:row.branch,
+    hits.push({modified,hit:{agent:row.agent,sessionId:row.sessionId,title:row.title,cwd:row.cwd,branch:row.branch,
       updatedAt:row.updatedAt ?? row.modifiedAt,messageCount:row.messageCount,score,executionHostId:row.executionHostId,
-      source:{presence:'present',filePath:row.filePath},resumeCommand:row.resumeCommand,evidence:matched?.evidence??null}})
+      ...(row.readOnly ? {readOnly:true,source:{presence:'present'}} :
+        {source:{presence:'present',filePath:row.filePath},resumeCommand:row.resumeCommand}),
+      evidence:matched?.evidence??null}})
   }
   for(const source of byId.values()) {
     stop()

@@ -1,6 +1,6 @@
 // The conversation file the CLI writes for itself, read and never written. Which file is told by the hook
-// events of a seat this host started; no folder is listed and no other conversation is opened.
-import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+// events of a seat this host started; only its own workflow runs folder may be listed. No other conversation is opened.
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs'
 import { stripVTControlCharacters } from 'node:util'
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
 
@@ -128,4 +128,62 @@ export function helperNote(path,id) {
     const m = JSON.parse(readFileSync(file,'utf8')), text = v => typeof v === 'string' && v ? v : undefined
     return obj(m) ? { label: text(m.description), agentType: text(m.agentType), call: text(m.toolUseId) } : null
   } catch { return null }
+}
+
+// Workflow transcripts are nested one level deeper. Resolve the parent of the conversation first
+// (temporary folders may themselves be symlinks), but do not follow redirects within its folder.
+function workflowFile(path,id,prior) {
+  const root = join(dirname(path),basename(path,'.jsonl'),'subagents','workflows')
+  const canonicalRoot = join(realpathSync(dirname(path)),basename(path,'.jsonl'),'subagents','workflows')
+  if (realpathSync(root) !== canonicalRoot) return null
+  const name = 'agent-' + id + '.jsonl', validRun = run => /^wf_[0-9a-f]+-[0-9a-f]+$/.test(run)
+  const checked = run => {
+    if (!validRun(run)) return null
+    const file = join(root,run,name)
+    try {
+      return realpathSync(file) === join(canonicalRoot,run,name) && sizeOf(file) ? file : null
+    } catch { return null }
+  }
+  // Once located, keep using this file without listing runs again.
+  if (prior?.file && dirname(dirname(prior.file)) === root && basename(prior.file) === name) {
+    const file = checked(basename(dirname(prior.file)))
+    if (file) return file
+  }
+  for (const run of readdirSync(root,{withFileTypes:true})) {
+    if (!run.isDirectory()) continue
+    const file = checked(run.name)
+    if (file) return file
+  }
+  return null
+}
+
+// Read only newly completed lines. The cursor belongs to this helper, not to the main transcript.
+export function helperModel(path,id,prior) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !path) return prior
+  try {
+    const flat = join(dirname(path),basename(path,'.jsonl'),'subagents','agent-' + id + '.jsonl')
+    const file = sizeOf(flat) ? flat : workflowFile(path,id,prior)
+    if (!file) return prior
+    const info = sizeOf(file)
+    if (!info) return prior
+    let seen = prior?.file === file && prior.ino === info.ino && info.size >= prior.size
+      ? prior : { file, ino: info.ino, next: 0, size: -1 }
+    if (seen.size === info.size) return seen
+    seen = { ...seen }
+    while (seen.next < info.size) {
+      const { lines,next } = linesFrom(file,seen.next)
+      for (const line of lines) {
+        if (line.long) continue
+        try {
+          const r = JSON.parse(line.text), model = r?.message?.model
+          if (r?.type === 'assistant' && typeof model === 'string' && model.trim() && model !== '<synthetic>') seen.model = model
+        } catch { /* A broken line is not model evidence. */ }
+      }
+      if (next <= seen.next) break
+      seen.next = next
+    }
+    // Retain an incomplete line's offset; try it again when the file grows.
+    seen.size = info.size
+    return seen
+  } catch { return prior }
 }

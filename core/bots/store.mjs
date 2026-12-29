@@ -24,8 +24,12 @@ export function openStore(path) {
         botId TEXT PRIMARY KEY, sessionId TEXT UNIQUE NOT NULL, seatId TEXT UNIQUE
       ) STRICT;`)
     // Set while a running CLI still has to be started again with what the person picked since.
-    if (!db.prepare('PRAGMA table_info(bot_chats)').all().some(c => c.name === 'renew'))
-      db.exec('ALTER TABLE bot_chats ADD COLUMN renew INTEGER NOT NULL DEFAULT 0')
+    const columns = db.prepare('PRAGMA table_info(bot_chats)').all().map(c => c.name)
+    if (!columns.includes('renew')) db.exec('ALTER TABLE bot_chats ADD COLUMN renew INTEGER NOT NULL DEFAULT 0')
+    // The Home's launch choice and any outstanding request. Neither belongs in the bot's
+    // settings, which also supply the other conversations that it takes part in.
+    if (!columns.includes('homeLaunch')) db.exec('ALTER TABLE bot_chats ADD COLUMN homeLaunch TEXT')
+    if (!columns.includes('modelChange')) db.exec('ALTER TABLE bot_chats ADD COLUMN modelChange TEXT')
   } catch (e) { db.close(); throw e }
   const one = (sql, ...args) => db.prepare(sql).get(...args)
   const many = (sql, ...args) => db.prepare(sql).all(...args)

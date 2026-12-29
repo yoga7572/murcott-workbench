@@ -18,6 +18,7 @@ import { pruneTabGroupLayout } from '../placement/tab-group-layout-tree'
 import type { WebSessionTabsSyncState } from '../state'
 import { isSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
 import { prepareMergedBrowserGroupUpdates } from '../tab-projection/mirrored-browser-tab-dedupe'
+import { restoreLocalTerminalSlots } from '../../../lib/workspace/persistence/window-editor-layout'
 
 export function prepareWebSessionTabsSnapshotGroups(
   base: ReturnType<typeof prepareWebSessionTabsSnapshotUnified>
@@ -152,7 +153,7 @@ export function prepareWebSessionTabsSnapshotGroups(
         isWebSessionBrowserPlacementGroupReserved({ worktreeId, groupId })
     })
   })()
-  const nextGroups = (() => {
+  const placedGroups = (() => {
     if (clientOwnedPlacement) {
       return clientOwnedPlacement.groups
     }
@@ -230,6 +231,8 @@ export function prepareWebSessionTabsSnapshotGroups(
         })
     )
   })()
+
+  const nextGroups = restoreLocalTerminalSlots(placedGroups, environmentId, mirroredUnifiedTabs)
 
   const nextTabBarOrder = (() => {
     const current = state.tabBarOrderByWorktree[worktreeId] ?? []

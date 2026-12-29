@@ -4,9 +4,9 @@ import { Worker } from 'node:worker_threads'
 import { RpcError } from '../rpc/host.mjs'
 
 const unavailable = reason => ({ kind:'unavailable', reason })
-export function openSaid({ places, config, policy = () => ({enabled:true, historyDays:null}) }) {
+export function openSaid({ places, config, codexHome, codexSelected = false, policy = () => ({enabled:true, historyDays:null}) }) {
   let worker, active, lastCatalog, closed = false, seq = 0
-  const initial = () => ({ supportedAgents:['claude'], enabled:!closed && policy().enabled === true,
+  const initial = () => ({ supportedAgents:codexHome ? ['claude','codex'] : ['claude'], enabled:!closed && policy().enabled === true,
     phase:closed ? 'closed' : 'idle', filesIndexed:0, filesDue:0, filesFailed:0, degradedRoots:[],
     lastReconcileAt:null, lastSweepCompletedAt:null, generation:0 })
   let status = initial()
@@ -33,7 +33,7 @@ export function openSaid({ places, config, policy = () => ({enabled:true, histor
   }
   function start() {
     if (worker) return
-    const w = new Worker(new URL('./said-worker.mjs', import.meta.url), {workerData:{config}, execArgv:[]})
+    const w = new Worker(new URL('./said-worker.mjs', import.meta.url), {workerData:{config,codexHome,codexSelected}, execArgv:[]})
     worker = w
     w.on('message', msg => {
       if (w !== worker || !active || msg.id !== active.id) return
@@ -76,6 +76,11 @@ export function openSaid({ places, config, policy = () => ({enabled:true, histor
       return promise.finally(() => { if (!active) worker?.unref() })
     },
     status:() => ({...status, enabled:!closed && policy().enabled === true}),
+    selectCodexHome(home,selected) {
+      codexHome = home
+      codexSelected = selected
+      reset()
+    },
     reset,
     async close() { closed = true; reset(); await retiring }
   }

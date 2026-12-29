@@ -6,6 +6,10 @@ import {
   applyHostSleptTerminals,
   resetHostSleptTerminalsForTests
 } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
+import {
+  indexMirroredTerminalSurfaces,
+  resetMirroredTerminalHandlesForTests
+} from '../terminal-handles/mirrored-terminal-handle-index'
 import { buildMirroredTerminalTabs } from './terminal-build'
 
 const pendingSurface = (parentTabId: string, leafId: string, agentSlept = false) => ({
@@ -36,9 +40,94 @@ const makeSnapshot = (tabs: ReturnType<typeof pendingSurface>[]): RuntimeMobileS
 
 afterEach(() => {
   resetHostSleptTerminalsForTests()
+  resetMirroredTerminalHandlesForTests()
 })
 
 describe('buildMirroredTerminalTabs', () => {
+  it('reattaches the exact project shell when exit cleared the pane before the next snapshot', () => {
+    const surface = {
+      type: 'terminal' as const,
+      id: 'tab::leaf',
+      parentTabId: 'tab',
+      leafId: 'leaf',
+      title: 'Project',
+      isActive: true,
+      status: 'ready' as const
+    }
+    const before = makeSnapshot([])
+    before.tabs = [{ ...surface, terminal: 'old', launchAgent: 'claude' }]
+    const [original] = buildMirroredTerminalTabs(before, 'host', new Map(), {}, {}, 0, 0)
+    const exited = { ...original.tab, ptyId: null }
+    const after = makeSnapshot([])
+    const shell = { ...surface, terminal: 'shell', projectShellFrom: 'old' }
+    after.tabs = [shell]
+    const previous = new Set<string>()
+    const project = (tab = original.tab, replaced = previous) =>
+      buildMirroredTerminalTabs(
+        after,
+        'host',
+        new Map([[tab.id, tab]]),
+        {},
+        {},
+        0,
+        0,
+        undefined,
+        'remote',
+        replaced
+      )[0].tab
+    expect(project(exited).generation).toBeUndefined()
+    indexMirroredTerminalSurfaces('host', before)
+    const other = new Set<string>()
+    indexMirroredTerminalSurfaces('other', after, other)
+    expect(project(exited, other).generation).toBeUndefined()
+    indexMirroredTerminalSurfaces('host', after, previous)
+    const fresh = project(exited)
+    expect(fresh.generation).toBe(1)
+    expect(fresh.ptyId).toBe(toRemoteRuntimePtyId('shell', 'host'))
+    expect(project({ ...exited, ptyId: 'conflict' }).generation).toBeUndefined()
+    expect(project({ ...exited, worktreeId: 'other' }).generation).toBeUndefined()
+    expect(project(fresh).generation).toBe(1)
+    const repeated = new Set<string>()
+    indexMirroredTerminalSurfaces('host', after, repeated)
+    expect(repeated.size).toBe(0)
+    expect(project(exited, repeated).generation).toBeUndefined()
+  })
+
+  it('remounts once when a project shell replaces the exact retired Claude handle at the same leaf', () => {
+    const surface = {
+      type: 'terminal' as const,
+      id: 'tab::leaf',
+      parentTabId: 'tab',
+      leafId: 'leaf',
+      title: 'Project',
+      isActive: true,
+      status: 'ready' as const
+    }
+    const before = makeSnapshot([])
+    before.tabs = [{ ...surface, terminal: 'term-before', launchAgent: 'claude' }]
+    const [old] = buildMirroredTerminalTabs(before, 'env', new Map(), {}, {}, 0, 0)
+    const after = makeSnapshot([])
+    const shell = { ...surface, terminal: 'term-shell', projectShellFrom: 'term-before' }
+    after.tabs = [shell]
+    const next = (prev = old) =>
+      buildMirroredTerminalTabs(
+        after,
+        'env',
+        new Map([[prev.tab.id, prev.tab]]),
+        { [prev.tab.id]: prev.layout },
+        {},
+        0,
+        0
+      )[0]
+    after.tabs = [{ ...shell, projectShellFrom: 'another-terminal' }]
+    expect(next().tab.generation).toBeUndefined()
+    after.tabs = [shell]
+    const fresh = next()
+    expect(fresh.tab.generation).toBe(1)
+    expect(fresh.tab.ptyId).toBe(toRemoteRuntimePtyId('term-shell', 'env'))
+    expect(next(fresh).tab.generation).toBe(1)
+  })
+
   it('drops host-slept agent and plain-shell panes from live activity while keeping briefly pending panes live', () => {
     const agentTab = toWebTerminalSurfaceTabId('agent')
     const shellTab = toWebTerminalSurfaceTabId('shell')

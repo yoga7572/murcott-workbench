@@ -2,6 +2,8 @@ import type { RepoHookSettings } from '../../workspace-setup/murcott-yaml-hook-t
 export type ProjectGroupCreatedFrom = 'manual' | 'folder-scan' | 'migration' | 'thread-home'
 
 export type ProjectGroup = {
+  /** Virtual container for the local host's bot and group home folders. */
+  botHomesOnly?: boolean
   id: string
   name: string
   parentPath: string | null

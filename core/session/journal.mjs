@@ -43,7 +43,7 @@ const HALTED = {screen:'這個指令在終端分頁開了一個畫面。看完�
   look:'席位停下來了。先到終端分頁看一眼，再按「重新收話」。'}
 const SILENT = 'CLI 重開了一陣子，還沒說它準備好。到終端分頁看一眼它停在哪裡；準備好之後，排著的話會照順序送出。'
 const HALT = {panel_open:'screen',event_timeout:'unconfirmed',send_uncertain:'unconfirmed',ambiguous_ack:'unconfirmed',
-  interrupted_send:'unconfirmed',session_replaced:'replaced'}
+  delivery_interrupted:'unconfirmed',interrupted_send:'unconfirmed',session_replaced:'replaced'}
 // Told elsewhere: by the failed turn's own row, by the message that was not sent, by the CLI's end. The
 // next thing the person says is taken then. Lines of a room behind them have no card to tell of them.
 const TOLD = new Set(['stop_failure','missing_reply','send_refused'])
@@ -110,7 +110,8 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
         // The CLI does not know what was said above; one that went on with it reports another source.
         if (['startup','clear'].includes(p.source) &&
             store.rows(s).findLast(r => r.body.kind === 'turn' || r.body.text === FRESH)?.body.kind === 'turn')
-          store.set(s,key('fresh'),{kind:'status',text:FRESH},at)
+          store.set(s,key('fresh'),{kind:'status',text:FRESH,
+            ...(p.source === 'clear' ? {presentation:'context-cleared'} : {})},at)
         break
       case 'outbox_submit': case 'owner_turn': {
         // An intervening submit is not a receipt for the previous turn.
@@ -245,7 +246,18 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
   // The conversation as it can be read now. One whose CLI is gone, and can be started again, is at rest.
   function readable(id) {
     if (seatFor(id)) return store.get(id)
-    if (!chatOf(id) || !store.get(id)) return null
+    const home = chatOf(id)
+    if (!home) return null
+    const saved = store.get(id)
+    // Seed a readable, empty transcript only for a known personal Home.
+    // A missing old seat must never become a new empty conversation.
+    if (home.unstarted && !saved?.seat) {
+      if (saved?.host === host) return saved
+      const ready = { ...(saved ?? blank(id)), host, fence: nextFence(), working: false }
+      store.save(ready)
+      return ready
+    }
+    if (!saved?.seat) return null
     return store.tx(() => {
       const s = store.get(id), at = clock(), {head} = s
       lost(s,at,GONE); helpersChanged(s,settleHelpers(s.helpers ??= {},at))
@@ -284,6 +296,8 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       const initial = s.head
       if (s.host !== host || s.seat !== seat.id) {
         if (s.seat !== seat.id) {
+          // No report from the CLI with the newly requested model yet.
+          if (chatOf(id)?.modelRestart) s.runs = {}
           if (s.seat) {
             const old = driver.outbox(s.seat)
             drain(s,s.seat,old,true) // nobody comes back to what still waited there
@@ -389,14 +403,17 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
       try { fn() } catch { listeners.delete(fn) }
     }
   }
-  // Another permission mode took another CLI. Said once for each seat, or the change would show nowhere.
-  function renewed({sessionId,seatId,mode}) {
+  // Only the options actually changed. A null model or mode requests the CLI's own defaults.
+  function renewed({sessionId,seatId,mode,model}) {
     sync()
     store.tx(() => {
       const s = store.get(sessionId)
       if (s?.seat !== seatId) return
       const goesOn = store.rows(s).some(r => r.body.kind === 'turn')
-      store.set(s,keyOf(seatId,0,'mode'),{kind:'status',text:'許可模式改成 '+modeName(mode)+'，Claude Code 已用新模式'+(goesOn ? '接續' : '')+'重開。'},clock())
+      if (mode !== undefined)
+        store.set(s,keyOf(seatId,0,'mode'),{kind:'status',text:'許可模式改成 '+modeName(mode)+'，Claude Code 已用新模式'+(goesOn ? '接續' : '')+'重開。'},clock())
+      if (model !== undefined)
+        store.set(s,keyOf(seatId,0,'model'),{kind:'status',text:'已用'+(model ? '模型 '+model+' ' : '預設模型')+'接續重開 Claude Code。'},clock())
       store.save(s)
     })
     sync()
@@ -414,7 +431,7 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
     if (!seat && !readable(sessionId)) throw unavailable()
     const picked = permissionOf(sessionId), mode = picked && seat?.permissionMode ? pickOf(seat.permissionMode) : null
     return {models:[],modelsKnown:false,acceptsImages:!!attachments,current:{acceptedInputSources:{},...(seat?.model ? {reportedModel:seat.model} : {}),
-      runs:saidRuns(store.get(sessionId)?.runs,describeSession?.(sessionId)?.launch) ?? {},
+      runs:saidRuns(store.get(sessionId)?.runs) ?? {},
       // Picked while the CLI was at work: it still runs in the old mode, and is started again when its turn ends.
       ...(picked?.waits && mode ? {runningPermissionMode:mode,permissionModeWaits:true,...(picked.behind ? {permissionModeWaitsBehind:true} : {})} : {}),
       // Nothing picked means the person's own settings decide; then what the CLI reports is what it says.
@@ -424,7 +441,8 @@ export function createSessions({db,driver,seatOf,sessionOf,describeSession,chatO
   // while the CLI is not running; a session it does not know is refused.
   function handoffStatus({sessionId}) {
     available()
-    if (!store.get(sessionId)) throw Object.assign(Error('agent_session_identity_required'),{code:'agent_session_identity_required'})
+    if (!store.get(sessionId) && !(chatOf(sessionId)?.unstarted && readable(sessionId)))
+      throw Object.assign(Error('agent_session_identity_required'),{code:'agent_session_identity_required'})
     return {owner:'native',direction:null,phase:'idle',stage:null,operationId:null}
   }
   // One row whole: where the list shows only the beginning of an input or an output.

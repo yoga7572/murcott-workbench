@@ -32,6 +32,26 @@ export function createIndexedDbNativeChatComposerDraftStorage(
     await done
   }
 
+  const update = async (key: IDBValidKey, apply: (stored: unknown) => unknown): Promise<void> => {
+    const transaction = (await database()).transaction(DRAFTS, 'readwrite')
+    const done = committedTransaction(transaction)
+    const drafts = transaction.objectStore(DRAFTS)
+    const read = drafts.get(key)
+    // Read and replace in the same transaction, including when two windows are closing.
+    read.onsuccess = () => {
+      const next = apply(read.result)
+      if (typeof key === 'string' || next !== read.result) {
+        if (next) {
+          drafts.put(next, key)
+        } else {
+          drafts.delete(key)
+        }
+      }
+      transaction.commit?.()
+    }
+    await done
+  }
+
   return {
     loadAll: async () => {
       const drafts = (await database()).transaction(DRAFTS, 'readonly').objectStore(DRAFTS)
@@ -61,22 +81,8 @@ export function createIndexedDbNativeChatComposerDraftStorage(
           drafts.delete(scopeKey)
         }
       }),
-    update: async (scopeKey, apply) => {
-      const transaction = (await database()).transaction(DRAFTS, 'readwrite')
-      const done = committedTransaction(transaction)
-      const drafts = transaction.objectStore(DRAFTS)
-      const read = drafts.get(scopeKey)
-      // Why inside the read's callback: the write must land in the same transaction as the read.
-      read.onsuccess = () => {
-        const next = apply(read.result)
-        if (next) {
-          drafts.put(next, scopeKey)
-        } else {
-          drafts.delete(scopeKey)
-        }
-        transaction.commit?.()
-      }
-      await done
-    }
+    update,
+    // Composer hydration and older builds only load string keys. Recovery can never be a draft.
+    updateDelivery: (apply) => update(['pty-delivery-v1'], apply)
   }
 }

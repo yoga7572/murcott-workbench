@@ -118,6 +118,8 @@ export function NativeChatResolvedView({
     [paneKey, agent, sessionId]
   )
   const delivery = useNativeChatPendingDelivery({
+    workspaceId: fileLinkContext?.worktreeId,
+    ptyId: targetPtyId,
     paneKey,
     agent,
     session,
@@ -149,16 +151,14 @@ export function NativeChatResolvedView({
     [commandMarkerScope]
   )
 
-  const { launchPromptMessage, sessionAfterCommandBoundaries } = useNativeChatDeliveryProjection(
+  const { launchPromptMessage, sessionWithLaunchPrompt } = useNativeChatDeliveryProjection(
     paneLaunchPrompt,
-    session,
-    commandMarkers
+    session
   )
-  // Why: answer from the conversation the pane shows, so a `/clear` sent here reads as reset.
-  const answerLocally = useNativeChatLocalCommandAnswer(agent, sessionAfterCommandBoundaries)
+  const answerLocally = useNativeChatLocalCommandAnswer(agent, sessionWithLaunchPrompt)
   const launchPromptDeliveryNotices = useNativeChatLaunchPromptDeliveryNotice(
     paneLaunchPrompt?.failed ? launchPromptMessage?.id : null,
-    sessionAfterCommandBoundaries.messages
+    sessionWithLaunchPrompt.messages
   )
   // Why memoized: a fresh map each render would re-render every memoized transcript row.
   const deliveryNotices = useMemo(
@@ -179,7 +179,7 @@ export function NativeChatResolvedView({
     agent,
     sessionId,
     transcriptPath: transcriptPath ?? null,
-    messages: sessionAfterCommandBoundaries.messages,
+    messages: sessionWithLaunchPrompt.messages,
     transcriptSettled: session.readPhase === 'ready',
     canSend
   })
@@ -187,15 +187,15 @@ export function NativeChatResolvedView({
   const mountedPromptCard = shownPromptCard ?? collapsedCard
   const composerReady = shownPromptCard === null && targetPtyId !== null && canSend
   const pendingMessages = useMemo(
-    () => pendingSendsAsMessages(pending, sessionAfterCommandBoundaries.messages, sendWorkingEpoch),
-    [pending, sessionAfterCommandBoundaries.messages, sendWorkingEpoch]
+    () => pendingSendsAsMessages(pending, sessionWithLaunchPrompt.messages, sendWorkingEpoch),
+    [pending, sessionWithLaunchPrompt.messages, sendWorkingEpoch]
   )
   const messagesWithPending = useMemo(
     () =>
       pendingMessages.length === 0
-        ? sessionAfterCommandBoundaries.messages
-        : [...sessionAfterCommandBoundaries.messages, ...pendingMessages],
-    [sessionAfterCommandBoundaries.messages, pendingMessages]
+        ? sessionWithLaunchPrompt.messages
+        : [...sessionWithLaunchPrompt.messages, ...pendingMessages],
+    [sessionWithLaunchPrompt.messages, pendingMessages]
   )
   const streamingText = useMemo(() => {
     return deriveNativeChatStreamingText({
@@ -207,20 +207,35 @@ export function NativeChatResolvedView({
   }, [messagesWithPending, hookPreview, liveWorking, hookPreviewIsToolOutput])
   const sessionWithPending = useMemo<typeof session>(() => {
     if (pending.length === 0 && commandMarkers.length === 0 && !streamingText) {
-      return sessionAfterCommandBoundaries
+      return sessionWithLaunchPrompt
     }
     return {
-      ...sessionAfterCommandBoundaries,
+      ...sessionWithLaunchPrompt,
       messages: [
-        ...sessionAfterCommandBoundaries.messages,
+        ...sessionWithLaunchPrompt.messages,
         ...commandMarkersAsMessages(commandMarkers),
         ...(streamingText ? [nativeChatStreamingMessage(streamingText)] : []),
         ...pendingMessages
       ]
     }
-  }, [sessionAfterCommandBoundaries, pending, pendingMessages, commandMarkers, streamingText])
+  }, [sessionWithLaunchPrompt, pending, pendingMessages, commandMarkers, streamingText])
+  // Only the view sees these. They have no turn, transcript match, queue position or recall entry.
+  const displayedSession = useMemo<typeof session>(() => {
+    if (!delivery.recovered.length) {
+      return sessionWithPending
+    }
+    const recovered = delivery.recovered.map((entry) => ({
+      id: `pending:${entry.id}`,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: entry.text }],
+      timestamp: entry.sentAt,
+      source: 'scrape' as const,
+      unsent: true as const
+    }))
+    return { ...sessionWithPending, messages: [...sessionWithPending.messages, ...recovered] }
+  }, [delivery.recovered, sessionWithPending])
   // Include pending sends when selecting view state so the first echo leaves the empty screen immediately.
-  const viewState = selectNativeChatViewState(sessionWithPending)
+  const viewState = selectNativeChatViewState(displayedSession)
 
   const isConversation = viewState.kind === 'ready'
   useEffect(() => {
@@ -303,7 +318,7 @@ export function NativeChatResolvedView({
               find={surface.find}
               paneKey={paneKey}
               ref={messageListRef}
-              session={sessionWithPending}
+              session={displayedSession}
               isVisible={isVisible}
               isWorking={turnActive}
               expandSignal={false}

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
+import { isThisComputerEnvironment } from '@/lib/files/os-open/this-computer-host'
 import { useTranslate } from '@/i18n/use-translate'
 
 type AddRepoServerPathStartStepProps = {
@@ -18,7 +19,8 @@ type AddRepoServerPathStartStepProps = {
   initialBrowsing?: boolean
   directEntry?: boolean
   onServerPathChange: (path: string) => void
-  onAddServerPath: (kind: 'git' | 'folder') => void
+  onCancelProjectPick?: () => void
+  onAddServerPath: (kind: 'git' | 'folder', selection?: string) => void
   onOpenCloneStep: () => void
   onOpenCreateStep: () => void
 }
@@ -34,10 +36,15 @@ export function AddRepoServerPathStartStep({
   directEntry = false,
   onServerPathChange,
   onAddServerPath,
+  onCancelProjectPick,
   onOpenCloneStep,
   onOpenCreateStep
 }: AddRepoServerPathStartStepProps): React.JSX.Element {
   const t = useTranslate()
+  const local = isThisComputerEnvironment(runtimeEnvironmentId)
+  const browseTitle = local
+    ? t('auto.components.sidebar.localProject.browse', 'Open a folder on this Mac')
+    : t('auto.components.sidebar.AddRepoServerStartStep.ac66a3ed2d', 'Browse host filesystem')
   const [browsing, setBrowsing] = useState(initialBrowsing)
   // Windows picks/Explorer drops arrive prefilled; expose their path immediately.
   const [pathEntryOpen, setPathEntryOpen] = useState(initialBrowsing || serverPath.trim() !== '')
@@ -54,28 +61,41 @@ export function AddRepoServerPathStartStep({
     return (
       <>
         <DialogHeader>
-          <DialogTitle>
-            {t(
-              'auto.components.sidebar.AddRepoServerStartStep.ac66a3ed2d',
-              'Browse host filesystem'
-            )}
-          </DialogTitle>
+          <DialogTitle>{browseTitle}</DialogTitle>
           <DialogDescription>
-            {t(
-              'auto.components.sidebar.AddRepoServerStartStep.0f8aba944c',
-              'Navigate to a directory and click Select to choose it.'
-            )}
+            {local
+              ? t(
+                  'auto.components.sidebar.localProject.hint',
+                  'Choose the project folder or paste its full path.'
+                )
+              : t(
+                  'auto.components.sidebar.AddRepoServerStartStep.0f8aba944c',
+                  'Navigate to a directory and click Select to choose it.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <RemoteFileBrowser
           runtimeEnvironmentId={runtimeEnvironmentId}
+          localProject={
+            local
+              ? {
+                  busy: isAddingServerPath,
+                  busyLabel: addProjectBusyLabel,
+                  open: (kind, selection) => onAddServerPath(kind, selection)
+                }
+              : undefined
+          }
           initialPath={serverPath || '~'}
           onSelect={(path) => {
             onServerPathChange(path)
             setBrowsing(false)
             setPathEntryOpen(true)
           }}
-          onCancel={() => setBrowsing(false)}
+          onCancel={() => {
+            if (local && initialBrowsing && !serverPath && onCancelProjectPick)
+              onCancelProjectPick()
+            else setBrowsing(false)
+          }}
         />
       </>
     )
@@ -91,10 +111,12 @@ export function AddRepoServerPathStartStep({
             {t('auto.components.sidebar.AddRepoServerStartStep.39bd249b3a', 'Add a project')}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'auto.components.sidebar.AddRepoServerStartStep.8efa930eb5',
-              'Add another project from the selected host.'
-            )}
+            {local
+              ? t('auto.components.sidebar.localProject.start', 'Add a project on this Mac.')
+              : t(
+                  'auto.components.sidebar.AddRepoServerStartStep.8efa930eb5',
+                  'Add another project from the selected host.'
+                )}
           </DialogDescription>
         </DialogHeader>
 
@@ -104,7 +126,11 @@ export function AddRepoServerPathStartStep({
           <div className="grid grid-cols-3 gap-2">
             <AddRepoServerStartAction
               icon={FolderOpen}
-              title={t('auto.components.sidebar.AddRepoServerStartStep.0adf083af7', 'Browse host')}
+              title={
+                local
+                  ? t('auto.components.sidebar.localProject.pick', 'Browse this Mac')
+                  : t('auto.components.sidebar.AddRepoServerStartStep.0adf083af7', 'Browse host')
+              }
               description={t(
                 'auto.components.sidebar.AddRepoServerStartStep.516187414c',
                 'Existing project or folder'
@@ -127,10 +153,11 @@ export function AddRepoServerPathStartStep({
             />
             <AddRepoServerStartAction
               icon={Server}
-              title={t(
-                'auto.components.sidebar.AddRepoServerStartStep.a81ffa0a99',
-                'Create on host'
-              )}
+              title={
+                local
+                  ? t('auto.components.sidebar.localProject.create', 'Create on this Mac')
+                  : t('auto.components.sidebar.AddRepoServerStartStep.a81ffa0a99', 'Create on host')
+              }
               description={t(
                 'auto.components.sidebar.AddRepoServerStartStep.d40d751517',
                 'New repo or folder'
@@ -158,7 +185,9 @@ export function AddRepoServerPathStartStep({
             disabled={disabled}
             className="mx-auto block rounded px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-40"
           >
-            {t('auto.components.sidebar.AddRepoServerStartStep.438493f214', 'Enter host path')}
+            {local
+              ? t('auto.components.sidebar.localProject.enter', 'Enter a folder path')
+              : t('auto.components.sidebar.AddRepoServerStartStep.438493f214', 'Enter host path')}
           </button>
         </div>
       </>
@@ -169,25 +198,34 @@ export function AddRepoServerPathStartStep({
     <>
       <DialogHeader>
         <DialogTitle>
-          {t('auto.components.sidebar.AddRepoServerStartStep.3d0c035483', 'Open host project')}
+          {local
+            ? t('auto.components.sidebar.localProject.title', 'Open a project on this Mac')
+            : t('auto.components.sidebar.AddRepoServerStartStep.3d0c035483', 'Open host project')}
         </DialogTitle>
         <DialogDescription>
-          {t(
-            'auto.components.sidebar.AddRepoServerStartStep.423b5d3d31',
-            'Add a Git repository or folder that already exists on the selected host.'
-          )}
+          {local
+            ? t(
+                'auto.components.sidebar.localProject.how',
+                'For a repository, choose Add Git Project. For other folders, choose Open as Folder.'
+              )
+            : t(
+                'auto.components.sidebar.AddRepoServerStartStep.423b5d3d31',
+                'Add a Git repository or folder that already exists on the selected host.'
+              )}
         </DialogDescription>
       </DialogHeader>
 
       <div className="space-y-3 pt-2">
-        {hostSelector}
+        {local && directEntry ? null : hostSelector}
         {notice}
         <div className="space-y-1">
           <label
             htmlFor="server-project-path"
             className="block text-[11px] font-medium text-muted-foreground"
           >
-            {t('auto.components.sidebar.AddRepoServerStartStep.867692f505', 'Host path')}
+            {local
+              ? t('auto.components.sidebar.localProject.path', 'Folder path')
+              : t('auto.components.sidebar.AddRepoServerStartStep.867692f505', 'Host path')}
           </label>
           <div className="flex gap-2">
             <Input
@@ -195,10 +233,14 @@ export function AddRepoServerPathStartStep({
               {...pathError.props}
               value={serverPath}
               onChange={(event) => onServerPathChange(event.target.value)}
-              placeholder={t(
-                'auto.components.sidebar.AddRepoServerStartStep.92d25420a0',
-                '/home/user/project'
-              )}
+              placeholder={
+                local
+                  ? '/Users/me/project'
+                  : t(
+                      'auto.components.sidebar.AddRepoServerStartStep.92d25420a0',
+                      '/home/user/project'
+                    )
+              }
               className="h-11 min-w-0 flex-1 font-mono text-sm"
               disabled={isAddingServerPath}
               autoFocus
@@ -213,19 +255,13 @@ export function AddRepoServerPathStartStep({
                   className="h-11 w-11 shrink-0"
                   onClick={() => setBrowsing(true)}
                   disabled={isAddingServerPath || !runtimeEnvironmentId}
-                  aria-label={t(
-                    'auto.components.sidebar.AddRepoServerStartStep.ac66a3ed2d',
-                    'Browse host filesystem'
-                  )}
+                  aria-label={browseTitle}
                 >
                   <FolderOpen className="size-4" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
-                {t(
-                  'auto.components.sidebar.AddRepoServerStartStep.ac66a3ed2d',
-                  'Browse host filesystem'
-                )}
+                {browseTitle}
               </TooltipContent>
             </Tooltip>
           </div>

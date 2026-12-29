@@ -29,6 +29,16 @@ export async function buildPlainCreateTerminalParams(
   environmentId: string,
   args: CreateWebRuntimeSessionTerminalArgs
 ): Promise<Record<string, unknown>> {
+  if (args.projectTerminal === 'codex') {
+    return {
+      worktree: toRuntimeWorktreeSelector(args.worktreeId),
+      projectTerminal: 'codex',
+      targetGroupId: args.targetGroupId,
+      select: true,
+      activate: false,
+      navigation: 'caller'
+    }
+  }
   return {
     worktree: toRuntimeWorktreeSelector(args.worktreeId),
     afterTabId: args.afterTabId ? toHostSessionTabId(args.afterTabId) : undefined,

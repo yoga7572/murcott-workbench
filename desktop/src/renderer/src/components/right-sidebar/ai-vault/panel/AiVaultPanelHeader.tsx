@@ -10,6 +10,7 @@ import type {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
 import { VaultHostScopeMenu, VaultScopeSwitch, VaultViewMenu } from './AiVaultPanelControls'
+import { CodexHistoryFolder } from './CodexHistoryFolder'
 import type { AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
 
@@ -147,6 +148,7 @@ export function AiVaultPanelHeader({
         </div>
       </div>
 
+      <CodexHistoryFolder />
       <div className="mt-2">
         <VaultScopeSwitch
           scope={scope}

@@ -1,5 +1,7 @@
 // The room owns data, not processes. Its four ports are supplied by the owner host.
 import { publicTurn, seatDelivery } from './delivery.mjs'
+import { quotedHistory } from './quoted-history.mjs'
+import { roomProjects } from './project.mjs'
 import { RpcError } from '../rpc/host.mjs'
 
 export function roomError(code, message) { return new RpcError(code, message) }
@@ -19,7 +21,7 @@ function roomQueue() {
   }
 }
 
-export function createRoomService({ lib, db, roster, seats, homes, emit, clock, ids }) {
+export function createRoomService({ lib, db, roster, seats, homes, emit, clock, ids, projectSource }) {
   const connection = new lib.Database(db)
   const store = new lib.store.BotGroupStore(connection)
   const queue = roomQueue()
@@ -54,7 +56,9 @@ export function createRoomService({ lib, db, roster, seats, homes, emit, clock, 
       throw roomError('thread_not_found', 'This thread is no longer in the group.')
     return lib.group.botGroupRoom(group, threadId)
   }
-  const delivery = seatDelivery({ lib, store, seats, get, room, select, run, changed, clock, newId })
+  const history = quotedHistory(connection, store, lib.group.fitBotGroupContext)
+  const projects = roomProjects(connection, store, projectSource)
+  const delivery = seatDelivery({ lib, store, history, projects, seats, get, room, select, run, changed, clock, newId })
   const unsubscribe = seats.subscribe(event => {
     if (!closed) return delivery.receive(event)
   })
@@ -90,6 +94,33 @@ export function createRoomService({ lib, db, roster, seats, homes, emit, clock, 
   }
   const api = {
     list() { assertOpen(); return store.listing() },
+    // A member may be waiting for a long time after admission to its outbox.
+    // Recheck authority immediately before typing, without updating the snapshot.
+    beforePaste(row) {
+      if (closed) return false
+      const { groupId, messageId, botId, threadId } = row.origin
+      const message = store.message(messageId)
+      const turn = message?.turns.find(t => t.operationId === row.dedupeKey && t.botId === botId)
+      if (!turn || message.groupId !== groupId || message.threadId !== threadId ||
+          turn.revoked || seats.sessionOf(row.seatId) !== turn.sessionId ||
+          lib.stoppedTurn.isGroupTurnStopped({ store }, message, turn))
+        throw roomError('groupTurnInactive', 'This request or member is no longer active.')
+      projects.beforePaste(row.origin)
+      return true
+    },
+    ...(projects.enabled && { project(input, change = false) {
+      return run(input.groupId, async () => {
+        const group = get(input.groupId)
+        const bots = await select(group.members.map(m => m.botId))
+        if (change) {
+          projects.change(group, bots, input)
+          changed(group.id)
+        }
+        return projects.describe(get(group.id), bots, input.choices)
+      })
+    } }),
+    // Read the actual thread roster. Do not accept session ids or paths from the page.
+    rosterOf({ groupId, threadId }) { assertOpen(); return room(groupId, threadId) },
     create(input) {
       const id = newId()
       return run(id, async () => {
@@ -111,6 +142,7 @@ export function createRoomService({ lib, db, roster, seats, homes, emit, clock, 
         if (before.revision !== input.revision) throw roomError('groupChanged', 'The group changed. Reopen this dialog and try again.')
         localOnly(input)
         const members = input.botIds ?? before.members.map(m => m.botId)
+        projects.beforeUpdate(before, members, seats)
         await select(members)
         let mode = input.replyMode ?? before.replyMode
         if (mode.kind === 'bot' && !members.includes(mode.botId)) {
@@ -173,7 +205,7 @@ export function createRoomService({ lib, db, roster, seats, homes, emit, clock, 
     },
     delete(groupId) {
       return run(groupId, async () => {
-        get(groupId)
+        projects.beforeUpdate(get(groupId), [], seats)
         for (const post of store.messages(groupId, Number.MAX_SAFE_INTEGER))
           for (const turn of post.turns) await delivery.cancelQueued(turn)
         store.deleteGroup(groupId); changed()

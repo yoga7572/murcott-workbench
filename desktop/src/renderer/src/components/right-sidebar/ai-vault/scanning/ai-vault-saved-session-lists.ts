@@ -171,7 +171,7 @@ export async function saveAiVaultSessionList(
     return
   }
   // Host lists are newest first, so the cut keeps the rows the panel opens on.
-  const rows = result.sessions.slice(0, MAX_SAVED_ROWS)
+  const rows = result.sessions.slice(0, MAX_SAVED_ROWS).filter((session) => !session.readOnly)
   // A cut list covers no deeper than its rows.
   const savedLimit =
     result.sessions.length > MAX_SAVED_ROWS && (limit === 'unlimited' || limit > MAX_SAVED_ROWS)

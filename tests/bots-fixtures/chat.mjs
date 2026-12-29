@@ -38,7 +38,8 @@ export async function chatWorld(t) {
       }
       x.book = await openTabBook({ path: join(f.dir, 'pane.db'), terminals, agents: x.agents, processes: async () => x.processes, resolveCwd: async key => path(key), nameOf: name })
       x.chats = createBotChats({ bots: x.bots, book: x.book, driver: x.agents.seats, rescan: () => x.agents.refresh(),
-        renewed: e => x.renewed.push(e) })
+        modelResume: x.agents.modelResume,
+        renewed: e => { x.renewed.push(e); x.notice?.(e) } })
     },
     stop() { x.book.close(); x.agents.close(); f.close() },
     async restart() { x.stop(); await x.start() },

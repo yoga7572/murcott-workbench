@@ -29,6 +29,9 @@ import { botErrorMessage } from './bot-presentation'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotPictureButton } from './BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
+import { LocalHomeTerminal } from './LocalHomeTerminal'
+import { HomeModelSwitch } from './HomeModelSwitch'
 import { botLastTurnFailed, BotRowLineText, useBotRowLine } from './BotRowActivityLine'
 import { BotShareFlow } from './sharing/BotShareFlow'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
@@ -105,7 +108,9 @@ function BotNowLine({
   offline: boolean
 }): React.JSX.Element {
   // Paused and an asking chat's words still come first; its count is the Items tab's.
-  const rowLine = useBotRowLine(bot, home, needsYou)
+  // A completed reply belongs in the sidebar. Here it would displace the link
+  // to the running CLI just when the owner wants to inspect its result.
+  const rowLine = useBotRowLine(bot, home, needsYou, { terminalHeader: true })
   const { line, now, status } = rowLine
   // A running automation is live work: its line beats another session's stop, as its mark does.
   const limit = quiet.running === null ? rowLine.limit : null
@@ -117,6 +122,9 @@ function BotNowLine({
         {() => <BotRowLineText line={line} limit={limit} failed={failed} now={now} />}
       </BotPanelHostLine>
     )
+  }
+  if (!offline && !quiet.running && !quiet.next && isThisComputerHost(bot.hostId)) {
+    return <LocalHomeTerminal key={bot.id} bot={bot} />
   }
   const { text, short } = botQuietLine(quiet, now)
   // A server's name leaves room for only the short form; hovering shows the whole line.
@@ -221,7 +229,20 @@ export function BotPanelHeader({
         </BotPictureButton>
       </fieldset>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold leading-5">{bot.name}</div>
+        <div className="flex items-center gap-1">
+          <span className="truncate text-sm font-semibold leading-5">{bot.name}</span>
+          {/* AC-4.9.7 keeps running sessions read-only in the 0.1 build. */}
+          {import.meta.env.MODE === 'preview-0.2' &&
+          home &&
+          !offline &&
+          !readOnly &&
+          !bot.paused &&
+          isThisComputerHost(bot.hostId) &&
+          bot.agent === 'claude' &&
+          bot.chatSessionId ? (
+            <HomeModelSwitch key={bot.chatSessionId} bot={bot} sessionId={bot.chatSessionId} />
+          ) : null}
+        </div>
         {home ? (
           <BotNowLine
             bot={bot}

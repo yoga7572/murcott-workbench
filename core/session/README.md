@@ -13,7 +13,7 @@
 | PreToolUse | `tool-call` 列，`running`，輸入為截過的結構。 |
 | PostToolUse | 同列 `completed`；Bash 依序呈現 stdout、stderr（需要時以換行分隔），Read 取 file.content，其他或格式不符則顯示 JSON。沒有結果欄就不造輸出。 |
 | PostToolUseFailure | 同列 `failed`，有 error 才顯示；明確中斷才加 `endedAs:interrupted`。 |
-| SubagentStart／SubagentStop 與子代理自己的工具 | 一列子代理：名稱、類型、狀態、最後一次工具、結束時的回報（`helpers.mjs`）。 |
+| SubagentStart／SubagentStop 與子代理自己的工具 | 一列子代理：名稱、類型、狀態、最後一次工具、結束時的回報（`helpers.mjs`）；實際模型取子代理自己的對話檔（平層子代理，或本會話 subagents/workflows 下的工作流代理）最後一個非合成的 assistant 模型，隨事件補上或更新，未知則不帶此欄位（不使用派工要求或主會話的模型）。 |
 | 一般通知、無匹配／重複 hook | 不造工具、回覆或回合；只呈現驅動器的現況。working 僅 busy、permission 為真。 |
 
 **工具列。** 同一席位及非空白 tool_use_id 決定 itemId；原 ID 不改寫、原樣放入 callId。提示先配同席／CLI／prompt_id 的回合，否則用進行中的回合，最後才用整串。agent_id 放在列的 agentId，不假造父代理。只有結束也能獨立成列；缺合法識別改用該事件編號、不放 callId，不猜兩個檔是否同一次呼叫。相符結束修訂原列，sequence 不變；重送不加版。回合結束、終端消失或換席仍無結果時，列改為 `failed + endedAs:unverifiable`，不宣稱工具真的失敗或成功；若補到有編號的真正結果，可再修訂。舊讀者可能只顯示「失敗」。

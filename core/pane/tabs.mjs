@@ -31,10 +31,14 @@ const STRAY = 'stray:'
 const given = title => typeof title === 'string' && title.replace(/\p{Cc}+/gu, ' ').trim().slice(0, 512) || null
 
 export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids = randomUUID, clock = Date.now, agents = null,
-  folderAsks = createFolderAsks({ clock }), processes = async () => null, nameOf = () => null, launchDefaults = null, shell = () => null }) {
+  folderAsks = createFolderAsks({ clock }), processes = async () => null, nameOf = () => null, launchDefaults = null, shell = () => null,
+  projectRoot = () => null }) {
   const db = new DatabaseSync(path)
+  let stopped = false
   const watchers = new Set()
   const opening = new Map()
+  const previews = new Map()
+  const previewIn = cwd => books().find(b => b.panes.some(p => p.preview && p.cwd === cwd))
   // Panes whose program is being ended. The page takes a pane away as it asks for this and saves its
   // layout at once; if the answer to that still named the pane, the page would draw it again, dead.
   const closing = new Set()
@@ -76,6 +80,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     const tabs = [...chats, ...b.panes.map(p => ({ type: 'terminal', id: p.parent + '::' + p.leaf, parentTabId: p.parent, leafId: p.leaf,
       title: p.custom || name || p.title, customTitle: p.custom, ptyId: p.pty, incarnationId: p.inc, ...looks(b, p.parent),
       parentLayout: structuredClone(p.layout), isActive: p.parent === b.active && p.leaf === p.layout.activeLeafId, status: 'ready', terminal: p.public,
+      ...(p.projectShellFrom ? { projectShellFrom: p.projectShellFrom } : {}),
       ...(p.agent ? { launchAgent: p.agent, ...working(b, p) } : {}) }))]
     const selected = tabs.find(t => t.isActive), { groups, tree, group } = grouped(b)
     const out = { worktree: b.key, publicationEpoch: b.epoch, snapshotVersion: b.version,
@@ -162,7 +167,8 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     for (const b of books()) {
       const p = b.panes.find(p => p.public === terminal)
       if (p) return { handle: p.handle, terminal: p.public, cwd: p.cwd, worktree: b.key, parent: p.parent,
-        leaf: p.leaf, ptyId: p.pty, incarnationId: p.inc, agent: p.agent ?? null }
+        leaf: p.leaf, ptyId: p.pty, incarnationId: p.inc, agent: p.agent ?? null,
+        ...(p.projectClaude ? { projectClaude: true } : {}) }
     }
     throw fault('terminal_handle_stale')
   }
@@ -232,6 +238,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
   }
   // What it takes to open a closed tab again. A bot's or a member's seat is not kept: its chat starts it.
   async function remember(key, b, p) {
+    if (p.dispatch || p.preview) return
     if (p.agent && key.startsWith('folder:')) return
     const here = p.agent ? null : (await Promise.resolve(terminals.inspect?.(p.handle)).catch(() => null))?.foreground?.cwd
     const { groups } = grouped(b), group = groups.find(g => g.tabs.includes(p.parent))
@@ -240,6 +247,8 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
   }
   async function closeShown(key, panes) {
     const now = load(key), whole = panes.length === now.panes.filter(p => p.parent === panes[0].parent).length
+    // An explicit close wins even while remember() is determining the last directory.
+    for (const p of panes) if (p.projectClaude) closing.add(p.public)
     const kept = whole ? await remember(key, now, panes.find(p => p.agent) ?? panes.find(p => p.leaf === p.layout.activeLeafId) ?? panes[0]) : null
     return closePanes(key, panes, b => { if (kept) b.closed = [...(b.closed ?? []), kept].slice(-REMEMBERED) })
   }
@@ -382,7 +391,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     if (typeof handle !== 'string' || !handle) throw fault('invalid_terminal_handle')
     return { pty: key + '@@' + ids(), inc: ids(), handle, public: 'term_' + ids(), cwd }
   }
-  async function createOne(params, { chat, start, run, cwd: at, then, styled, earlier, guard } = {}) {
+  async function createOne(params, { chat, start, run, existing, preview, cwd: at, then, styled, earlier, guard, projectClaude } = {}) {
     const key = worktreeId(params.worktree)
     // A wish, not an address. Before the page has the host's group it makes one of its own, keeps it, and
     // names it here; it then puts the new tab there itself. As in the original host, a group this book does
@@ -401,11 +410,11 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     const create = createAt(key, parent, leaf, cwd)
     // Opened by the person without picking anything: the settings say how. Whoever gives `start` picks for itself.
     const picked = start ?? (agent ? launchDefaults?.(agent) : null)
-    const { handle } = await (agent ? agents.launch({ ...picked, earlier, worktree: key, cwd, id: parent, agent, prompt: params.agentPrompt }, spec => { guard?.(); return create(spec) })
+    const { handle } = existing ? { handle: existing } : await (agent ? agents.launch({ ...picked, earlier, worktree: key, cwd, id: parent, agent, prompt: params.agentPrompt }, spec => { guard?.(); return create(spec) })
       : run ? create(run) : plainShell(create))
     const fresh = surface(key, handle, cwd)
-    const p = { parent, leaf, ...fresh, ...(agent ? { agent } : {}),
-      title: plainTitle(key), custom: given(styled?.custom ?? params.title),
+    const p = { parent, leaf, ...fresh, ...(agent ? { agent } : {}), ...(existing ? { dispatch: true } : {}), ...(preview ? { preview: true } : {}),
+      ...(projectClaude ? { projectClaude } : {}), title: plainTitle(key), custom: given(styled?.custom ?? params.title),
       layout: { root: { type: 'leaf', leafId: leaf }, activeLeafId: leaf, expandedLeafId: null, ptyIdsByLeafId: { [leaf]: fresh.pty } } }
     const b = change(key, b => {
       b.group ??= ids()
@@ -427,6 +436,68 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     })
     return { tab: project(b).tabs.find(t => t.parentTabId === parent),
       publicationEpoch: b.epoch, snapshotVersion: b.version, frameSeq: b.version }
+  }
+  // Only the + menu creates these panes. A clean end from the exact attached process
+  // can leave a shell in its place. Never reuse the agent PTY, hooks or queued input.
+  async function projectExited(meta, event) {
+    if (!meta.projectClaude || event.reason !== 'ended' || event.signal != null ||
+        !Number.isSafeInteger(event.exitCode) || event.exitCode < 0) return
+    const { worktree: key, parent, leaf, terminal, handle, cwd } = meta
+    const matches = b => b.panes.find(p => p.projectClaude && p.agent === 'claude' && !p.dispatch && !p.preview &&
+      p.parent === parent && p.leaf === leaf && p.public === terminal && p.handle === handle && p.cwd === cwd &&
+      p.pty === meta.ptyId && p.inc === meta.incarnationId)
+    const eligible = () => !stopped && !closing.has(terminal) && !leaving.has(key) && projectRoot(key) === cwd
+    if (replacing.has(terminal) || !eligible()) return
+    const old = matches(load(key))
+    if (!old) return
+    const task = begun(key, async () => {
+      const dir = await stat(cwd).catch(() => null)
+      if (!dir?.isDirectory() || dir.dev !== old.projectClaude.dev || dir.ino !== old.projectClaude.ino) return
+      const fact = await terminals.inspect(handle)
+      // The backend may have retired the exact handle already. Unknown is not an exit.
+      if (fact?.alive !== false || (fact.exit != null && fact.exit !== event.exitCode) || !eligible() || !matches(load(key))) return
+      if (event.exitCode > 0) {
+        // Keep this exact surface and its exit notice. The failed CLI no longer
+        // occupies a seat, and no program is launched in its place.
+        change(key, b => {
+          const pane = matches(b)
+          if (!pane) return false
+          delete pane.agent
+          delete pane.projectClaude
+          return true
+        })
+        await agents?.left(parent)
+        return
+      }
+      const { handle: fresh } = await plainShell(createAt(key, parent, leaf, cwd))
+      if (!fresh || fresh === handle) return
+      let kept = false
+      try {
+        if (!eligible()) return
+        change(key, b => {
+          const pane = matches(b)
+          if (!pane) return false
+          retire(b, [pane])
+          // Retirement deltas can be dropped before the terminal view sees the new
+          // tab. Keep the old public handle on this shell only, for an exact rebind.
+          pane.projectShellFrom = pane.public
+          Object.assign(pane, surface(key, fresh, cwd))
+          delete pane.agent
+          delete pane.projectClaude
+          arrange(b, parent)
+          return true
+        })
+        kept = load(key).panes.some(p => p.handle === fresh)
+      } finally {
+        if (!kept) {
+          folderAsks.ended(fresh)
+          await terminals.kill(fresh)
+        }
+      }
+      if (kept) await agents?.left(parent)
+    })
+    replacing.set(terminal, task)
+    try { await task } finally { replacing.delete(terminal) }
   }
   // One more terminal in the tab of `params.terminal`, always a plain shell: splitting an agent's tab
   // does not start a second agent.
@@ -552,7 +623,8 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
     try {
       const save = db.prepare('UPDATE pane_books SET state=? WHERE worktree=?')
       for (const b of all) if (b.panes.some(p => !p.restore)) {
-        for (const p of b.panes) p.restore ??= ids()
+        // Only the dispatch can establish its terminal. Never resurrect it as an unrelated shell.
+        for (const p of b.panes) if (!p.dispatch && !p.preview) p.restore ??= ids()
         save.run(JSON.stringify(b), b.key)
       }
       db.exec('COMMIT')
@@ -585,7 +657,7 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
           if (!found) return remove(current, x => x === old)
           retire(current, [old])
           Object.assign(old, surface(b.key, found.handle, cwd))
-          delete old.restore; delete old.agent
+          delete old.restore; delete old.agent; delete old.projectClaude; delete old.projectShellFrom
           arrange(current, old.parent)
           return true
         })
@@ -605,8 +677,27 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
   } catch (e) { db.close(); throw e }
 
   return {
-    lookup, clock, folderAsks,
-    agentState: r => agents?.status(r.parent, { tabId: r.parent, leafId: r.leaf, terminal: r.terminal, worktreeId: r.worktree })?.state ?? null,
+    lookup, clock, folderAsks, projectExited,
+    // A room session owns a single CLI pane. A recycled terminal address, a second
+    // leaf of the same tab, or a page moved to another workspace must not match.
+    async memberPane(worktree, seat) {
+      const { id, handle } = seat
+      if (handle?.label !== id || !handle.address || !Number.isSafeInteger(handle.created)) return null
+      const matches = () => load(worktree).panes.filter(p =>
+        p.agent && p.parent === id && p.handle === handle.address + '@' + handle.created && !closing.has(p.public))
+      const candidates = matches()
+      if (candidates.length !== 1) return null
+      const [p] = candidates
+      const now = await terminals.inspect(p.handle)
+      if (now?.alive !== true || !matches().some(current => current.inc === p.inc && current.leaf === p.leaf)) return null
+      const status = working({ key: worktree }, p).agentStatus
+      const model = status?.model, effort = status?.providerSession?.effort
+      return { worktreeId: worktree, tabId: id, leafId: p.leaf, ...(model && { model }), ...(effort && { effort }) }
+    },
+    agentState(r, { refresh = false } = {}) {
+      if (refresh && r.agent && agents?.seats?.collectSeatHooks(r.parent)) return 'waiting'
+      return agents?.status(r.parent, { tabId: r.parent, leafId: r.leaf, terminal: r.terminal, worktreeId: r.worktree })?.state ?? null
+    },
     list: ({ worktree }) => project(load(worktreeId(worktree))),
     subscribe: ({ worktree }, fn) => watch(worktreeId(worktree), fn),
     subscribeAll: fn => watch(undefined, fn),
@@ -642,6 +733,33 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       if (!first) return begun(key, () => createOne(params, extra))
       if (!opening.has(key)) opening.set(key, begun(key, () => createOne(params, extra)).finally(() => opening.delete(key)))
       return opening.get(key)
+    },
+    hasPreview: cwd => previews.has(cwd) || !!previewIn(cwd),
+    // A manual shell for the owner in a verified candidate checkout. Do not run a command for them.
+    async openPreview({ worktree, cwd, title }) {
+      const key = worktreeId(worktree)
+      if (!cwd || !isAbsolute(cwd)) throw fault('invalid_worktree')
+      if (previews.has(cwd)) return previews.get(cwd)
+      const book = previewIn(cwd), old = book?.panes.find(p => p.preview && p.cwd === cwd)
+      if (old) return { worktree: book.key, tabId: old.parent, leafId: old.leaf }
+      const opened = begun(key, async () => {
+        const { tab } = await createOne({ worktree: key, title }, { cwd, preview: true })
+        return { worktree: key, tabId: tab.parentTabId, leafId: tab.leafId }
+      }).finally(() => previews.delete(cwd))
+      previews.set(cwd, opened)
+      return opened
+    },
+    // Host-only: no request parameter can pick an existing terminal by its private handle.
+    // createOne has no await before insertion on this path, so two clicks always share one tab.
+    async openDispatch({ worktree, handle, cwd, title }) {
+      const key = worktreeId(worktree)
+      if (!handle || !cwd || !isAbsolute(cwd)) throw fault('invalid_terminal_handle')
+      return begun(key, async () => {
+        const open = load(key).panes.find(p => p.handle === handle)
+        if (open) return { worktree: key, tabId: open.parent, leafId: open.leaf }
+        const { tab } = await createOne({ worktree: key, title }, { existing: handle, cwd })
+        return { worktree: key, tabId: tab.parentTabId, leafId: tab.leafId }
+      })
     },
     showChat: ({ worktree, ...chat }) => { change(worktreeId(worktree), b => putChat(b, chat)) },
     hideChat: ({ worktree, sessionId }) => { dropChat(worktreeId(worktree), chatTab(sessionId)) },
@@ -710,6 +828,6 @@ export async function openTabBook({ path, terminals, resolveCwd = localCwd, ids 
       await closeShown(worktree, load(worktree).panes.filter(p => p.public === terminal))
       return { close: { handle: terminal, tabId: parent, closed: true, ptyKilled: true } }
     },
-    close() { folderAsks.close(); watchers.clear(); db.close() }
+    close() { stopped = true; folderAsks.close(); watchers.clear(); db.close() }
   }
 }

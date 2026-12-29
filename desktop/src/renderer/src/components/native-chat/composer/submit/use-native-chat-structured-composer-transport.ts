@@ -1,5 +1,6 @@
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
+import { useLocalHomeStarting } from '@/lib/local-home-start'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
@@ -115,8 +116,14 @@ export function useNativeChatStructuredComposerTransport(args: {
   const { revealLatest: onSubmitted, captureRevealLatest: captureAdmittedReveal } = args.reveal
   const { transportEnabled } = args
   const t = useTranslate()
+  const startingHome = useLocalHomeStarting(props.sessionId)
+  const draftHoldNotice =
+    startingHome && args.sendBlockedReason == null && !controller.sendsHeld
+      ? t('roomPresence.draftHold', 'CLI is starting. Keep writing and send when ready.')
+      : undefined
   const sendBlockedReason =
     args.sendBlockedReason ??
+    draftHoldNotice ??
     (controller.sendsHeld
       ? t('components.native-chat.composer.clearingHold', 'Clearing this chat…')
       : null)
@@ -238,6 +245,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       sendFollowUp: controller.sendFollowUp,
       steerInterrupts: controller.queuedMessages.steerInterrupts === true,
       ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
+      ...(draftHoldNotice ? { draftHoldNotice } : {}),
       optionsSurface: controller.optionSurface,
       conversationCommands: controller.conversationCommands,
       compactInstructions: controller.compactInstructions,
@@ -270,6 +278,7 @@ export function useNativeChatStructuredComposerTransport(args: {
   }, [
     acceptsImages,
     controller,
+    draftHoldNotice,
     managesMcp,
     mcpTray,
     fork,

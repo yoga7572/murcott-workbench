@@ -81,9 +81,11 @@ export function listProjectNames(): string[] {
 export const hasProjectNamed = (names: readonly string[], name: string): boolean =>
   names.some((known) => comparable(known) === comparable(name))
 
-/** Goes to the workspace of this project the person was in last, else its first. */
-export function openSwitcherProject({ key, workspaces }: SwitcherProject): void {
-  const visits = useAppStore.getState().lastVisitedAtByWorktreeId
+/** Show the same destination the terminal area will actually open. */
+export function switcherTarget(
+  { workspaces }: SwitcherProject,
+  visits: Readonly<Record<string, number>> | undefined
+): Worktree | undefined {
   let target: Worktree | undefined
   for (const workspace of workspaces) {
     const visitedAt = getWorktreeVisitTimestamp(visits, workspace) ?? 0
@@ -91,6 +93,11 @@ export function openSwitcherProject({ key, workspaces }: SwitcherProject): void 
       target = workspace
     }
   }
+  return target
+}
+
+export function openSwitcherProject(project: SwitcherProject): void {
+  const target = switcherTarget(project, useAppStore.getState().lastVisitedAtByWorktreeId)
   if (target) {
     jumpToWorktreeFromSidebar(
       target.id,
@@ -99,5 +106,5 @@ export function openSwitcherProject({ key, workspaces }: SwitcherProject): void 
     return
   }
   appStoreActions.setSidebarOpen(true)
-  appStoreActions.revealSidebarRow(key)
+  appStoreActions.revealSidebarRow(project.key)
 }

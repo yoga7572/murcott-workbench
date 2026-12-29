@@ -47,14 +47,27 @@ export function mayDrawHostSections(args: {
 export function filterProjectGroupsForVisibleHosts(
   projectGroups: readonly ProjectGroup[],
   visibleHostIdSet: ReadonlySet<ExecutionHostId> | null,
-  defaultHostId: ExecutionHostId
+  defaultHostId: ExecutionHostId,
+  visibleFolders?: readonly FolderWorkspace[]
 ): readonly ProjectGroup[] {
-  if (!visibleHostIdSet) {
+  if (!visibleHostIdSet && !visibleFolders) {
     return projectGroups
   }
-  return projectGroups.filter((group) =>
-    visibleHostIdSet.has(getProjectGroupExecutionHostIdForRows(group, defaultHostId))
-  )
+  return projectGroups.filter((group) => {
+    const owner = getProjectGroupExecutionHostIdForRows(group, defaultHostId)
+    if (visibleHostIdSet && !visibleHostIdSet.has(owner)) {
+      return false
+    }
+    // Keep user-created empty groups, including any that happen to be called “Bots”.
+    return (
+      !group.botHomesOnly ||
+      !visibleFolders ||
+      visibleFolders.some(
+        (folder) =>
+          folder.projectGroupId === group.id && (folder.executionHostId ?? owner) === owner
+      )
+    )
+  })
 }
 
 export function filterReposForVisibleHosts(

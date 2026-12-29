@@ -7,8 +7,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, Menu, Notification, app, dialog, ipcMain, powerSaveBlocker, session, shell } from 'electron'
+import { BrowserWindow, Menu, Notification, app, dialog, ipcMain, nativeTheme, powerSaveBlocker, session, shell } from 'electron'
 import { createDesk } from './desk.mjs'
+import { windowPages } from '../../core/project-links/window-pages.mjs'
 import { homeOf, placesOf } from './home.mjs'
 import { createPacked, menuTemplate, stopAll, writable } from './packed.mjs'
 import { trouble, troublePage } from './trouble.mjs'
@@ -22,6 +23,11 @@ const hidden = env.MURCOTT_WINDOW_HIDDEN === '1'
 let stateError = null
 // Murcott.app: nobody reads what is printed, so whatever goes wrong is said in a window.
 const inApp = app.isPackaged === true
+// A trial is an opt-in package, not a setting inherited by other apps or the CLI.
+// The default separates both the Electron profile and the backend socket, while
+// an explicit test home still wins.
+const trial = inApp && JSON.parse(readFileSync(path.join(repo, 'package.json'), 'utf8')).murcottTrial === true
+if (trial && !env.MURCOTT_HOME) env.MURCOTT_HOME = homeOf(env, true)
 const stateDir = findStateDir()
 function findStateDir() {
   try {
@@ -41,7 +47,7 @@ const note = row => {
 }
 const packed = inApp ? createPacked({ repo, resources: process.resourcesPath, program: process.execPath, env, note }) : null
 
-app.setName('Murcott')
+app.setName(trial ? 'Murcott Trial' : 'Murcott')
 app.setPath('userData', path.join(stateDir, 'profile'))
 app.commandLine.appendSwitch('disable-background-networking')
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND , EXCLUDE 127.0.0.1')
@@ -62,7 +68,7 @@ function startHost(token) {
   if (env.MURCOTT_DEMO === '1') args.push('--demo')
   const child = spawn(env.MURCOTT_NODE ?? 'node', [...packed?.hostArguments ?? [], script, ...args], {
     env: { ...env, MURCOTT_HOST_TOKEN: token },
-    stdio: ['pipe', 'pipe', packed ? 'pipe' : 'inherit']
+    stdio: ['pipe', 'pipe', packed ? 'pipe' : 'inherit', 'ipc']
   })
   let said = '' // the end of what it wrote about itself
   child.stderr?.setEncoding('utf8').on('data', text => { process.stderr.write(text); said = (said + text).slice(-4000) })
@@ -156,7 +162,18 @@ async function open() {
   const desk = createDesk({ electron: { Notification, shell, app, powerSaveBlocker }, window: () => window,
     origin: () => origin, hidden, note })
   app.on('will-quit', desk.close)
-  for (const [name, call] of Object.entries(desk.calls)) {
+  const projectPages = windowPages(host.child, async name => {
+    const result = await dialog.showOpenDialog(window, {
+      properties: ['openDirectory'], message: wordsFor(languages).projectPages(name)
+    })
+    return result.canceled ? null : result.filePaths[0]
+  })
+  // The renderer cannot supply a path or options. Return only the directory chosen by the user.
+  const pickLocalProject = async () => {
+    const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] })
+    return result.canceled ? null : result.filePaths[0] ?? null
+  }
+  for (const [name, call] of Object.entries({ ...desk.calls, projectPages, pickLocalProject })) {
     ipcMain.handle('murcott-window:' + name, (event, ...args) => {
       if (event.senderFrame !== window?.webContents.mainFrame || !event.senderFrame.url.startsWith(`${origin}/`)) throw Error('not for this page')
       return call(...args)
@@ -170,8 +187,11 @@ async function open() {
     height: 900,
     title: 'Murcott',
     icon,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1d' : '#fffcf7',
     show: !hidden,
-    webPreferences: { backgroundThrottling: !hidden, spellcheck: false, preload: path.join(here, 'preload.cjs'),
+    // The renderer dispatches pending questions and releases the wake lock. If Cmd+H
+    // suspends it, both actions wait for the user to bring the window back.
+    webPreferences: { backgroundThrottling: false, spellcheck: false, preload: path.join(here, 'preload.cjs'),
       additionalArguments: ['--murcott-languages=' + languages.join(',')] }
   })
   // A link leaves for the system browser; the window itself never goes anywhere but its own page.

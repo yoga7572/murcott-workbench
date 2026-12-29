@@ -1,17 +1,20 @@
 import { group } from './lib/rooms-lib.generated.mjs'
 import { RpcError } from '../rpc/host.mjs'
+import { registerRoomProjects } from './project.mjs'
 
 // The baseline host is the private owner UI. If a host supplies caller identity,
 // honor it; never derive a principal from request parameters.
-export function registerRoomRpc(host, service) {
+export function registerRoomRpc(host, service, presence) {
+  if (service.project) registerRoomProjects(host, service)
   const methods = {
     list: [null, async () => ({ groups: await service.list() })],
     create: [group.BotGroupCreate, async p => ({ group: await service.create(p) })],
     update: [group.BotGroupUpdate, async p => ({ group: await service.update(p) })],
     reorder: [group.BotGroupReorder, async p => { await service.reorder(p); return { ok: true } }],
     read: [group.BotGroupRead, p => service.read(p)],
+    ...(presence && { presence: [group.BotGroupRead, p => presence(() => service.rosterOf(p))] }),
     turnRows: [group.BotGroupTurnRows, async p => ({ items: await service.turnRows(p) })],
-    send: [group.BotGroupSend, async p => ({ message: await service.send(p) })],
+    send: [group.BotGroupSend, async (p, ctx) => ({ message: await service.send(p, ctx?.caller?.kind !== 'paired-device') })],
     stop: [group.BotGroupStop, async p => ({ results: await service.stop(p.groupId, p.botId, p.threadId) })],
     newThread: [group.BotGroupNewThread, p => service.newThread(p.groupId)],
     renameThread: [group.BotGroupRenameThread, async p => ({ group: await service.renameThread(p) })],
@@ -21,6 +24,8 @@ export function registerRoomRpc(host, service) {
     host.method('bots.groups.' + name, async (params, ctx) => {
       if (name !== 'list' && ctx && 'caller' in ctx && !['desktop', 'paired-device'].includes(ctx.caller?.kind))
         throw new RpcError('forbidden', 'Use the group chat as its human owner.')
+      if (name === 'presence' && ctx?.caller?.kind === 'paired-device')
+        throw new RpcError('forbidden', 'Room terminals are available on the host window.')
       let input
       if (!schema) {
         if (params != null && (typeof params !== 'object' || Array.isArray(params) || Object.keys(params).length))
@@ -33,7 +38,7 @@ export function registerRoomRpc(host, service) {
       }
       if (input?.remoteBots !== undefined && ctx?.caller?.kind === 'paired-device')
         throw new RpcError('forbidden', 'Change remote membership from the host window.')
-      try { return await handler(input) } catch (e) {
+      try { return await handler(input, ctx) } catch (e) {
         // Surface only the known audience errors; arbitrary adapter/database errors
         // remain sanitized by the host.
         const key = e?.data?.botFailure?.code

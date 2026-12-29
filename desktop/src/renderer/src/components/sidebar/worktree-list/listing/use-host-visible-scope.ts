@@ -91,10 +91,6 @@ export function useSidebarHostVisibleScope(args: {
     thisWindowKey,
     visibleHostIdSet
   ])
-  const visibleProjectGroupsForRows = useMemo(
-    () => filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
-    [defaultHostId, projectGroups, visibleHostIdSet]
-  )
   const visibleFolderWorkspacesForRows = useMemo(() => {
     return withoutPoppedOutFolderWorkspaces(
       visibleSidebarFolders(
@@ -122,5 +118,15 @@ export function useSidebarHostVisibleScope(args: {
     visibleHostIdSet
   ])
 
+  const visibleProjectGroupsForRows = useMemo(
+    () =>
+      filterProjectGroupsForVisibleHosts(
+        projectGroups,
+        visibleHostIdSet,
+        defaultHostId,
+        visibleFolderWorkspacesForRows
+      ),
+    [defaultHostId, projectGroups, visibleHostIdSet, visibleFolderWorkspacesForRows]
+  )
   return { visibleReposForRows, visibleProjectGroupsForRows, visibleFolderWorkspacesForRows }
 }

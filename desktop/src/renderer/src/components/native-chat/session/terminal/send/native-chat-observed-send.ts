@@ -23,6 +23,7 @@ export function sendNativeChatObservedWrites(
   // Dismiss answer cards only after provider acknowledgment.
   const writeOptions = {
     owner: options.owner,
+    requireAgentStatus: options.requireAgentStatus,
     requireWriteSettlement: options.onDeliverySettled ? (true as const) : undefined
   }
   return enqueueNativeChatPtySend(
@@ -78,12 +79,15 @@ export function sendNativeChatObservedWrites(
               if (!accepted) {
                 options.onWriteRejected?.()
                 options.onDeliverySettled?.(false)
-                markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
+                // The guarded sequence has only one submit, at the end. An earlier paste is still editable.
+                markSubmitted(
+                  index === 0 || options.requireAgentStatus ? 'not-submitted' : 'uncertain'
+                )
                 return
               }
               writeAt(index + 1)
             })
-            // Lost acknowledgments must not replay bytes; submit the possibly delivered body as on the unobserved path.
+            // Never follow an unconfirmed guarded paste with an Enter that could answer a dialog.
             .catch(() => {
               if (isCancelled()) {
                 return
@@ -93,7 +97,7 @@ export function sendNativeChatObservedWrites(
                 reportedUnconfirmed = true
                 options.onWriteUnconfirmed?.()
               }
-              if (options.stopOnUnconfirmed) {
+              if (options.stopOnUnconfirmed || options.requireAgentStatus) {
                 options.onDeliverySettled?.(false)
                 markSubmitted('uncertain')
                 return

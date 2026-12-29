@@ -44,7 +44,8 @@ export function prepareWebSessionTabsSnapshotBase(
   worktreeId: string,
   now: number,
   batchContext: WebSessionTabsBatchContext | undefined,
-  options: WebSessionTabsSnapshotApplyOptions | undefined
+  options: WebSessionTabsSnapshotApplyOptions | undefined,
+  replacedClaudeSurfaces?: ReadonlySet<string>
 ) {
   const snapshotHostTabId = (tab: RuntimeMobileSessionTabsResult['tabs'][number]): string =>
     tab.type === 'terminal' ? tab.parentTabId : tab.id
@@ -185,7 +186,8 @@ export function prepareWebSessionTabsSnapshotBase(
           leafId: callerFocusIntentTab.leafId
         }
       : undefined,
-    options?.terminalPtyMode
+    options?.terminalPtyMode,
+    replacedClaudeSurfaces
   )
   const mirroredTerminalTabEntries = mirroredTerminalTabs.map((entry) => entry.tab)
   const retainedTerminalIds = new Set(retainedTerminalTabs.map((tab) => tab.id))

@@ -6,6 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredPromptCard } from './NativeChatStructuredPromptCard'
 
+const jump = vi.hoisted(() => vi.fn())
+vi.mock('./use-open-prompt-terminal', () => ({
+  useOpenPromptTerminal: (id?: string) => (id === 'original-tab' ? jump : undefined)
+}))
+
 const approval: StructuredPromptItem = {
   itemId: 'approval-1',
   sequence: 2,
@@ -37,6 +42,48 @@ describe('NativeChatStructuredPromptCard during current-requests retention', () 
   afterEach(() => {
     act(() => root.unmount())
     container.remove()
+  })
+
+  it('offers the original terminal after a hook expires, without sending an answer', () => {
+    if (approval.body.kind !== 'approval') {
+      throw new Error('expected approval')
+    }
+    const expired = {
+      ...approval,
+      body: {
+        ...approval.body,
+        options: [],
+        terminalTabId: 'original-tab',
+        description: 'Shell check\n請在這位成員的終端分頁回答。'
+      }
+    }
+    const respond = vi.fn(async () => null)
+    const cancel = vi.fn()
+    const paint = (awaitingAuthority: boolean) =>
+      act(() =>
+        root.render(
+          <NativeChatStructuredPromptCard
+            prompt={expired}
+            promptResponse={{ respond, holds: () => false }}
+            awaitingAuthority={awaitingAuthority}
+            onCancel={cancel}
+            shouldFocus={false}
+            answerInputRef={createRef<HTMLTextAreaElement>()}
+          />
+        )
+      )
+    const button = () =>
+      [...container.querySelectorAll('button')].find((b) => b.textContent === 'Answer in terminal')
+    paint(true)
+    expect(button()).toBeUndefined()
+    expect(container.textContent).toContain('終端分頁')
+    paint(false)
+    expect(container.textContent).toContain('Shell check')
+    expect(container.textContent).not.toContain('終端分頁')
+    act(() => button()?.click())
+    expect(jump).toHaveBeenCalledTimes(1)
+    expect(respond).not.toHaveBeenCalled()
+    expect(cancel).not.toHaveBeenCalled()
   })
 
   it('keeps the card visible while disabling Approve, Deny, and Cancel until authority settles', () => {

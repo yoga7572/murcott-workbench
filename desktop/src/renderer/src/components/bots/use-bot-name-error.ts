@@ -3,7 +3,7 @@ import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { FIELD_ERROR } from './new-bot-bare-fields'
-import { botErrorMessage } from './bot-presentation'
+import { botErrorMessage, isBotNameTaken } from './bot-presentation'
 
 export function useBotNameError(hostId: string, name: string, submitted: boolean) {
   const t = useTranslate()
@@ -12,7 +12,7 @@ export function useBotNameError(hostId: string, name: string, submitted: boolean
     setTaken(null)
   }
   const showNameError = (error: unknown): boolean => {
-    if (!(error instanceof Error) || error.message !== 'bot_name_taken') {
+    if (!isBotNameTaken(error)) {
       return false
     }
     setTaken({ hostId, name, message: botErrorMessage(error) })

@@ -4,6 +4,9 @@
 import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { Dialog } from '@/components/ui/dialog'
+import { AddRepoDialogStepContent } from './sidebar/project-admission/dialog/AddRepoDialogStepContent'
+import { THIS_COMPUTER_ENVIRONMENT_ID } from '@/lib/files/os-open/this-computer-host'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,6 +70,35 @@ afterEach(cleanup)
 // What a part is given only to pass on.
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case hands over the fields the part reads.
 const as = <T,>(value: unknown): T => value as T
+
+it('shows SSH guidance only for another server, even when this Mac has a runtime id', () => {
+  const onBrowse = vi.fn()
+  const start = (activeRuntimeEnvironmentId: string) => (
+    <Dialog open>
+      <AddRepoDialogStepContent
+        {...as<Parameters<typeof AddRepoDialogStepContent>[0]>({
+          step: 'add',
+          isRuntimeEnvironmentActive: true,
+          activeRuntimeEnvironmentId,
+          browseHostKind: 'runtime',
+          repoCount: 0,
+          isAdding: false,
+          nestedScanInProgress: false,
+          onBrowse
+        })}
+      />
+    </Dialog>
+  )
+  const view = render(start('paired-server'))
+  expect(screen.getByText(/Project on this server's SSH host/)).toBeTruthy()
+  view.rerender(start(THIS_COMPUTER_ENVIRONMENT_ID))
+  expect(screen.queryByText(/SSH host|another server/)).toBeNull()
+  expect(screen.getByText(/Local project, Git repo/)).toBeTruthy()
+  fireEvent.click(screen.getByText('Browse folder'))
+  expect(onBrowse).toHaveBeenCalledTimes(1)
+  view.rerender(start('paired-server'))
+  expect(screen.getByText(/Project on this server's SSH host/)).toBeTruthy()
+})
 
 it('offers no search in GitHub, GitLab, Linear or Jira for a new workspace, even when they look connected', () => {
   const refreshPreflightStatus = vi.fn(async () => {})
@@ -287,7 +319,6 @@ it('has no switch for a button of a page that is not there, on the page or in th
   expect(screen.getAllByText('Keep pinned worktrees in their lists').length).toBeGreaterThan(0)
   expect(found).toContain('Keep pinned worktrees in their lists')
   for (const text of [
-    'Show Tasks button',
     'Show Automations button',
     'Show Murcott Mobile button',
     'Ports',
@@ -333,7 +364,6 @@ it('lists no shortcut to a page or a panel that is not there', () => {
   const ids = definitions.map((definition) => definition.id)
   expect(ids).toEqual(expect.arrayContaining(['sidebar.explorer.toggle', 'workspace.create']))
   for (const id of [
-    'view.tasks',
     'view.plugins',
     'sidebar.checks.toggle',
     'sidebar.ports.toggle',
@@ -353,7 +383,6 @@ it('lists no shortcut to a page or a panel that is not there', () => {
   expect(open).not.toHaveBeenCalled()
   const found = titles(getShortcutsPaneSearchEntries())
   expect(found).toContain('Toggle right sidebar')
-  expect(found).not.toContain('Open tasks')
   expect(found).not.toContain('Open plugins')
   expect(found).not.toContain('Reload Browser Page')
   expect(found).not.toContain('Next item')

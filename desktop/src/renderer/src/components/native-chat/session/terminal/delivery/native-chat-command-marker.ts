@@ -1,4 +1,4 @@
-// Slash-command feedback and transcript boundaries stay separate from optimistic user-send pruning.
+// A local slash-command marker records intent. It cannot attest to CLI execution or clear history.
 
 import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
 import { setBoundedScopeCacheEntry } from '../../../../../../../shared/native-chat/input/composer/native-chat-scope-cache'
@@ -57,33 +57,7 @@ export function appendCommandMarkerCache(
   return [...next]
 }
 
-function isClearCommand(command: string): boolean {
-  return command.trim().toLowerCase().split(/\s+/)[0] === '/clear'
-}
-
-function latestClearSentAt(markers: readonly NativeChatCommandMarker[]): number | null {
-  let latest: number | null = null
-  for (const marker of markers) {
-    if (isClearCommand(marker.command) && (latest === null || marker.sentAt > latest)) {
-      latest = marker.sentAt
-    }
-  }
-  return latest
-}
-
-export function applyCommandMarkerBoundaries(
-  messages: readonly NativeChatMessage[],
-  markers: readonly NativeChatCommandMarker[]
-): NativeChatMessage[] {
-  const clearSentAt = latestClearSentAt(markers)
-  if (clearSentAt === null) {
-    return messages as NativeChatMessage[]
-  }
-  // Hide pre-clear history immediately while the TUI asynchronously replaces or truncates its transcript.
-  return messages.filter((message) => message.timestamp !== null && message.timestamp > clearSentAt)
-}
-
-/** Use system asides without harness-noise prefixes; host-answered commands show their answer instead of Ran. */
+/** Host answers can be shown verbatim. A PTY request has no command result here. */
 export function commandMarkersAsMessages(
   markers: readonly NativeChatCommandMarker[],
   t: Translate = translate
@@ -97,7 +71,7 @@ export function commandMarkersAsMessages(
         type: 'text' as const,
         text:
           marker.output ??
-          t('components.native-chat.commandMarker.ran', 'Ran {{command}}', {
+          t('components.native-chat.commandMarker.request', 'Terminal command · {{command}}', {
             command: marker.command
           })
       }

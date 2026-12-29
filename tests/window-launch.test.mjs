@@ -15,6 +15,19 @@ import { STUCK } from './patience.mjs'
 
 const here = path => fileURLToPath(new URL(path, import.meta.url))
 const REAL = process.env.MURCOTT_HERDR_CORE
+test('a trial package defaults to a separate profile, backend, member folders and workspaces', () => {
+  const env = { HOME: '/Users/tester' }
+  const main = homeOf(env), trial = homeOf(env, true)
+  assert.equal(main, '/Users/tester/Library/Application Support/Murcott')
+  assert.equal(trial, main + ' Trial')
+  const a = placesOf(main), b = placesOf(trial)
+  for (const name of ['window', 'state', 'config', 'bots', 'run', 'bin']) {
+    assert.ok(b[name].startsWith(trial + '/'))
+    assert.notEqual(b[name], a[name])
+  }
+  assert.notEqual(workspacesOf(trial,env), workspacesOf(main,env))
+  assert.equal(homeOf({ MURCOTT_HOME: '/isolated' }, true), '/isolated')
+})
 const run = (script, env, args = []) => new Promise((yes, no) => {
   const child = spawn('/bin/bash', [here('../shell/window/' + script), ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   let stdout = '', stderr = ''

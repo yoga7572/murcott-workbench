@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n/i18n'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
 import { AgentJournalItemBodySchema } from '../../../../../../shared/agent-session/journal/agent-session-journal-schemas'
@@ -32,13 +34,14 @@ const show = (terminalTabId?: string): void => {
   })
 }
 /** The same line as the chat draws it: from the journal's item, through the transcript's own row. */
-const showInChat = (more: { presentation?: string } = {}): void => {
+const showInChat = (more: { presentation?: string } | { text: string } = {}): void => {
   cleanup()
   const body = AgentJournalItemBodySchema.parse({
     kind: 'status',
-    text: 'In the words of the host',
-    terminalTabId: 'seat-1',
-    ...more
+    // Mode receipts have neither a presentation nor a terminal tab. Both affect notice routing.
+    ...('text' in more
+      ? more
+      : { text: 'In the words of the host', terminalTabId: 'seat-1', ...more })
   }) as AgentJournalStatusItem
   const item: AgentJournalRenderItem = {
     itemId: 'row',
@@ -67,6 +70,52 @@ beforeEach(() => {
   } as never)
 })
 afterEach(cleanup)
+
+it.each([
+  [
+    'en',
+    'Permissions changed to “Accept edits”. Claude Code restarted to continue this conversation.'
+  ],
+  ['zh', '权限模式已改为「接受编辑」。Claude Code 已重启，以接续本次对话。'],
+  ['zh-Hant', '許可模式已改為「接受編輯」。Claude Code 已重新啟動，以接續這段對話。']
+])('renders a saved permission restart note in %s', async (language, words) => {
+  if (language !== 'en') {
+    const catalog = readFileSync(`src/renderer/src/i18n/locales/${language}.json`, 'utf8')
+    i18n.addResourceBundle(language, 'translation', JSON.parse(catalog))
+  }
+  try {
+    await i18n.changeLanguage(language)
+    showInChat({ text: '許可模式改成 Accept edits，Claude Code 已用新模式接續重開。' })
+    expect(button()).toBeNull()
+    expect(document.body.textContent).toContain(words)
+    expect(calls).toEqual([])
+  } finally {
+    cleanup()
+    await i18n.changeLanguage('en')
+  }
+})
+
+it('distinguishes a fresh restart and preserves unrecognized host text', () => {
+  for (const [recorded, shown] of [
+    ['Ask for approval', 'Ask for approval'],
+    ['Approve for me', 'Approve for me'],
+    ['Full access', 'Full access'],
+    ['你自己的設定', 'Claude Code settings']
+  ]) {
+    showInChat({ text: `許可模式改成 ${recorded}，Claude Code 已用新模式重開。` })
+    expect(document.body.textContent).toContain(
+      `Permissions changed to “${shown}”. Claude Code restarted.`
+    )
+    expect(document.body.textContent).not.toContain('continue this conversation')
+  }
+  for (const original of [
+    '許可模式改成 Unknown，Claude Code 已用新模式重開。',
+    '許可模式改成 Ask for approval，Claude Code 已用新模式接續重開。附註'
+  ]) {
+    showInChat({ text: original })
+    expect(document.body.textContent).toContain(original)
+  }
+})
 
 it('leads from the line that says the CLI waits in its terminal to that tab, and sends nothing', () => {
   show('seat-1')

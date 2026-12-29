@@ -51,6 +51,7 @@ export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
 
 /** Resolve writes/removals only after commit; reject refused persistence. */
 export type NativeChatComposerDraftStorage = {
+  updateDelivery?(apply: (stored: unknown) => unknown): Promise<void>
   loadAll(): Promise<ReadonlyMap<string, unknown>>
   read(scopeKey: string): Promise<unknown>
   write(scopeKey: string, draft: StoredNativeChatComposerDraft): Promise<void>
@@ -63,14 +64,21 @@ export type NativeChatComposerDraftStorage = {
 }
 
 /** Use run-local storage without IndexedDB and as the controllable test backend. */
-export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposerDraftStorage & {
+export function createMemoryNativeChatComposerDraftStorage(): Required<NativeChatComposerDraftStorage> & {
   readonly drafts: Map<string, StoredNativeChatComposerDraft>
   refuseWrites: boolean
 } {
   const drafts = new Map<string, StoredNativeChatComposerDraft>()
+  let delivery: unknown
   const storage = {
     drafts,
     refuseWrites: false,
+    updateDelivery: async (apply: (stored: unknown) => unknown) => {
+      if (storage.refuseWrites) {
+        throw new DOMException('refused', 'QuotaExceededError')
+      }
+      delivery = apply(delivery)
+    },
     loadAll: async () => new Map(drafts),
     read: async (scopeKey: string) => drafts.get(scopeKey),
     write: (scopeKey: string, draft: StoredNativeChatComposerDraft) => {

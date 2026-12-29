@@ -28,7 +28,7 @@ export function TerminalProcessExitOverlay({
       )
     : t(
         'auto.components.terminal.pane.TerminalProcessExitOverlay.endedDetail',
-        'The terminal is no longer running.'
+        'The terminal is no longer running. Choose + in the tab bar, then New Terminal to open a shell.'
       )
 
   return (

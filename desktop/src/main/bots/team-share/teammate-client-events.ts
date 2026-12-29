@@ -90,6 +90,7 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   // The host's own: its navigation, settings, SSH, Relay, automations, CLI updates, MCP servers,
   // browser profiles, cleanup runs, peer mail, sidebar feed, notifications and chat drafts.
   activateWorktree: 'drop',
+  tasksChanged: 'drop',
   sshStateChanged: 'drop',
   relayHostsChanged: 'drop',
   relayHostRowsChanged: 'drop',

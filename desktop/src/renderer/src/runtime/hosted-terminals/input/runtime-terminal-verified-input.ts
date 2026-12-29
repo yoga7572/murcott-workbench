@@ -28,6 +28,7 @@ export async function sendRuntimePtyInputVerified(
   options?: {
     requireWriteSettlement?: true
     requireStartupDialog?: string
+    requireAgentStatus?: 'sendable'
     owner?: RemotePtyOwner
     isCancelled?: () => boolean
     onAdmitted?: () => void
@@ -46,6 +47,10 @@ export async function sendRuntimePtyInputVerified(
   }
   const owner = options?.owner ?? getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
+    // Local writes, including the fire-and-forget fallback, cannot enforce a host agent guard.
+    if (options?.requireAgentStatus) {
+      return false
+    }
     let accepted: boolean
     if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
       options?.onAdmitted?.()
@@ -82,6 +87,7 @@ export async function sendRuntimePtyInputVerified(
   }
 
   const { target, terminal } = owner
+  let admitted = false
   try {
     const result = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
       target,
@@ -91,6 +97,7 @@ export async function sendRuntimePtyInputVerified(
         text: data,
         client: DESKTOP_RUNTIME_CLIENT,
         ...(options?.requireWriteSettlement ? { requireWriteSettlement: true } : {}),
+        ...(options?.requireAgentStatus ? { requireAgentStatus: options.requireAgentStatus } : {}),
         ...(options?.requireStartupDialog !== undefined
           ? { requireStartupDialog: options.requireStartupDialog }
           : {})
@@ -98,9 +105,10 @@ export async function sendRuntimePtyInputVerified(
       {
         timeoutMs: 15_000,
         beforeSend: () => {
-          if (options?.isCancelled?.()) {
+          if (options?.isCancelled?.() || (options?.owner && !options.owner.isCurrent())) {
             throw new DOMException('Terminal input canceled', 'AbortError')
           }
+          admitted = true
           options?.onAdmitted?.()
         }
       }
@@ -114,6 +122,9 @@ export async function sendRuntimePtyInputVerified(
     }
     return acknowledgment === 'accepted'
   } catch (error) {
+    if (options?.requireAgentStatus && !admitted) {
+      return false
+    }
     if (classifyTerminalProcessInspectionFailure(error) === 'terminal_gone') {
       return false
     }

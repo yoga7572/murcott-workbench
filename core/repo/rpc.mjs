@@ -310,7 +310,19 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     return { repo: wireRepo(repo) }
   })
 
-  both('files.browseServerDir', p => browseDirectory(p?.path, home, { markGitRepos: p?.markGitRepos === true }))
+  both('files.browseServerDir', async p => {
+    const listing = await browseDirectory(p?.path, home, { markGitRepos: p?.markGitRepos === true })
+    if (p?.checkProject !== true) return listing
+    // Inspect just the selected folder. Never probe its children (Desktop and
+    // Documents can trigger macOS permission dialogs). Follow directory aliases.
+    const dir = await realpath(listing.resolvedPath)
+    if (dir === path.parse(dir).root) return { ...listing, projectKind: 'root' }
+    if (dir === await realpath(home)) return { ...listing, projectKind: 'home' }
+    if (!listing.entries.some(item => item.name === '.git')) return { ...listing, projectKind: 'folder' }
+    // A linked worktree uses a file. Conversely an empty .git directory proves nothing.
+    const info = await inspect(dir).catch(() => null)
+    return { ...listing, projectKind: info?.root === dir ? 'git' : 'unconfirmed' }
+  })
   both('projectGroup.scanNested', async p => {
     const selectedPath = text(p?.path, 'Missing folder path'), startedAt = performance.now()
     const isRepo = await inspect(selectedPath).then(() => true, error => {
@@ -648,6 +660,11 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       ...store.managedPlaces().map(r => ({ id: worktreeId(r.repoId, r.path), root: r.path }))
     ],
     get watching() { return watches.size },
+    project(id) {
+      const repo = store.repo(id)
+      return repo && { ...wireRepo(repo), workspaces: path.resolve(repo.path,
+        repo.settings.worktreeBasePath || workspaces().workspaceDir || path.join(home, 'murcott/workspaces')) }
+    },
     /** What a workspace's id stands for: { name, repoId, repoName }, or null when it is of no project here. */
     placeOf(id) {
       const cut = id.indexOf('::'), repo = cut > 0 ? store.repo(id.slice(0, cut)) : null

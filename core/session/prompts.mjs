@@ -48,7 +48,7 @@ function approval(ask) {
   const description = [more,said].filter(Boolean).join('\n')
   return {kind:'approval',title:!ask.tool ? '許可請求' : ask.waiting === null ? ask.tool : 'Allow '+ask.tool+'?',
     ...(ask.tool ? {toolName:ask.tool} : {}),detail,...(preview ? {preview} : {}),...(description ? {description} : {}),
-    ...(waits ? {declineFeedback:true} : {}),
+    ...(waits ? {declineFeedback:true} : {terminalTabId:ask.seatId}),
     options:waits ? [ALLOW,...(ask.rules.length ? [SESSION] : []),DENY,TERMINAL].map(o => ({...o})) : [],resolution:{...PENDING}}
 }
 function question(ask) {

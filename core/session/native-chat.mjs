@@ -12,7 +12,7 @@ const token = v => typeof v === 'string' && v.length > 0 && v.length <= 1024
 const over = seat => seat.state === 'ended' || seat.hookState === 'ended' || seat.fault === 'terminal_gone'
 
 export function createNativeChat({driver,attachments = null,every = LOOK}) {
-  const helpers = new Map(), open = new Set(), named = new Map()
+  const receipts = new Map(), open = new Set(), named = new Map()
 
   function check(p) {
     if (p === null || typeof p !== 'object' || !token(p.agent) || !token(p.sessionId) ||
@@ -25,18 +25,29 @@ export function createNativeChat({driver,attachments = null,every = LOOK}) {
     return {id:seat.id,cli:seat.sessionId,path:seat.transcriptPath,limit:Math.min(p.limit ?? DEFAULT,MOST)}
   }
 
-  // The helpers of a seat's present conversation, as its events tell.
-  function helpersOf({id,cli,path}) {
-    let h = helpers.get(id)
-    if (h?.cli !== cli) helpers.set(id,h = {cli,last:0,all:{}})
+  // The accepted start of this session, not a typed command, tells us about a clear.
+  // As in the journal, a boundary separates prior turns. SessionEnd can arrive late.
+  function factsOf({id,cli,path}) {
+    let h = receipts.get(id)
+    if (h?.cli !== cli) receipts.set(id,h = {cli,last:0,all:{},spoken:false})
     for (;;) {
       const events = driver.eventsAfter(id,h.last,256)
-      for (const e of events) { h.last = e.id; if (e.sessionId === cli) helperEvent(h.all,e,path) }
+      for (const e of events) {
+        h.last = e.id
+        if (e.disposition === 'owner_turn' || e.disposition === 'outbox_submit') h.spoken = true
+        if (e.disposition === 'session_start' && e.name === 'SessionStart') {
+          const {source,transcript_path} = e.payload
+          h.clear = h.spoken && e.sessionId === cli && source === 'clear'
+            ? {id:e.id,at:e.at,path:transcript_path} : null
+          if (source === 'clear' || source === 'startup') h.spoken = false
+        }
+        if (e.sessionId === cli) helperEvent(h.all,e,path)
+      }
       if (events.length < 256) break
     }
     const seat = driver.seats().find(s => s.id === id)
     if (seat && over(seat)) settleHelpers(h.all,seat.updatedAt)
-    return Object.values(h.all)
+    return {helpers:Object.values(h.all),clear:h.clear?.path === path ? h.clear : null}
   }
   const helperRow = (h,order) => ({id:'subagent:'+h.id,role:'system',blocks:helperBlocks(h,'terminal'),timestamp:h.startedAt,source:'transcript',transcriptOrder:order})
 
@@ -61,9 +72,9 @@ export function createNativeChat({driver,attachments = null,every = LOOK}) {
       })}
     }
     // Rows that are not lines: each helper beside the call that started it, and what could not be read.
-    function extras(end,{page = false} = {}) {
+    function extras(end,{page = false,facts = factsOf(source)} = {}) {
       const rows = []
-      for (const h of helpersOf(source)) {
+      for (const h of facts.helpers) {
         // An older page holds only the helpers it has the call of.
         if (!placed.has(h.id)) { if (calls.has(h.call)) placed.set(h.id,calls.get(h.call)+1); else if (!page && h.state === 'working') placed.set(h.id,end+1); else continue }
         rows.push(helperRow(h,placed.get(h.id)))
@@ -89,7 +100,17 @@ export function createNativeChat({driver,attachments = null,every = LOOK}) {
       })
       messages.reverse()
       const beforeOffset = messages[0]?.transcriptOrder ?? 0
-      const all = [...messages,...extras(end,{page:older})].sort((a,b) => a.transcriptOrder-b.transcriptOrder)
+      const facts = factsOf(source), {clear} = facts
+      const all = [...messages,...extras(end,{page:older,facts})].sort((a,b) => a.transcriptOrder-b.transcriptOrder)
+      if (clear && !hasMore && (!older || messages.length > 0)) {
+        // A display row before byte zero, never a file cursor. Keep it with the first
+        // record when the renderer trims a window of exactly 300 transcript lines.
+        const row = {id:'murcott-clear:'+clear.id,role:'system',
+          blocks:[{type:'text',text:'上下文已清除',presentation:'context-cleared'}],
+          timestamp:clear.at,source:'transcript',transcriptOrder:-1,transcriptOffset:beforeOffset}
+        if (messages.length && all[0] === messages[0]) messages[0].transcriptOffset = beforeOffset
+        all.unshift(row)
+      }
       return {end,page:{messages:all,hasMore,beforeOffset,...(lifecycle ? {lifecycle} : {}),
         ...(!messages.length && seen.bad && !seen.talk ? {error:unreadWords(seen.bad,seen.version)} : {})}}
     }

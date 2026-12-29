@@ -366,7 +366,8 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         onOpenRemoteStep={handleOpenRemoteStep}
         onStopNestedScan={handleStopNestedScan}
         onServerPathChange={setServerPath}
-        onAddServerPath={(kind) => void handleAddServerPath(kind)}
+        onCancelProjectPick={closeModal}
+        onAddServerPath={(kind, selection) => void handleAddServerPath(kind, selection)}
         onSelectTarget={(id) => {
           setSelectedTargetId(id)
           setRemoteError(null)

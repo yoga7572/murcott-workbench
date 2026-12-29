@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { appendFileSync,mkdirSync,readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createRpcHost } from '../core/rpc/host.mjs'
 import { registerAbilities } from '../core/session/abilities.mjs'
 import { createNativeChat } from '../core/session/native-chat.mjs'
@@ -92,4 +93,33 @@ test('主機沒有的聊天能力一項也不宣稱；沒做的訂閱明確拒�
   for (const name of ['subscribeAvailability','subscribeTurnCompletions']) {
     const a = await call(name,{},true); assert.equal(a.ok,false); assert.equal(a.error.code,'method_not_found'); assert.match(a.error.message,/does not report/)
   }
+})
+
+test('原生聊天的子代理同一列補上實際模型，結束時更新為最後的模型',async t => {
+  const {f,chat,ask,hook} = await setup(t), frames = []
+  f.user(1,'p','go'); f.call(2,'c1','Agent',{description:'count files'}); f.say(3,'waiting',{model:'main-model'})
+  f.helper('h1',{agentType:'Explore',description:'count files',toolUseId:'c1',model:'requested-alias'})
+  await hook('SubagentStart',{agent_id:'h1'})
+  chat.subscribe(ask(),e => frames.push(e))
+  const id = 'subagent:h1', row = frame => frame.messages.find(m => m.id === id)
+  assert.equal(Object.hasOwn(row(frames[0]).blocks[1],'model'),false)
+  f.helperSay('h1','helper-model')
+  await hook('PreToolUse',{agent_id:'h1',tool_use_id:'x',tool_name:'Bash'})
+  await until(() => frames.some(frame => row(frame)?.blocks[1].operation?.toolName === 'Bash'))
+  assert.equal(row(frames.at(-1)).blocks[1].model,'helper-model')
+  f.helperSay('h1','last-model')
+  await hook('SubagentStop',{agent_id:'h1'})
+  await until(() => frames.some(frame => row(frame)?.blocks[1].state === 'completed'))
+  assert.equal(row(frames.at(-1)).blocks[1].model,'last-model')
+  assert.equal(row(chat.readSession(ask())).blocks[1].model,'last-model')
+})
+
+test('原生聊天也帶出工作流代理的實際模型',async t => {
+  const {f,chat,ask,hook} = await setup(t), frames = []
+  f.user(1,'p','go'); f.say(3,'waiting',{model:'main-model'})
+  const dir = join(f.root,CLI,'subagents','workflows','wf_0a1b2c3d-4e5'); mkdirSync(dir,{recursive:true})
+  appendFileSync(join(dir,'agent-w1.jsonl'),JSON.stringify({type:'assistant',message:{model:'workflow-model',role:'assistant',content:[{type:'text',text:'done'}]}})+'\n')
+  await hook('SubagentStart',{agent_id:'w1',agent_type:'workflow-subagent'})
+  chat.subscribe(ask(),e => frames.push(e))
+  assert.equal(frames[0].messages.find(m => m.id === 'subagent:w1').blocks[1].model,'workflow-model')
 })

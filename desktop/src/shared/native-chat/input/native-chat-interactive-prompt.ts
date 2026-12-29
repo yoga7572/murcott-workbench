@@ -78,6 +78,7 @@ export const NATIVE_CHAT_APPROVAL_COPY = {
   title: 'Allow {{value0}}?',
   allow: 'Allow',
   deny: 'Deny',
+  answerInTerminal: 'Answer in terminal',
   allowForSession: 'Allow for this session',
   stop: 'Stop',
   yes: 'Yes',

@@ -28,6 +28,7 @@ import {
   listProjectNames,
   listSwitcherProjects,
   openSwitcherProject,
+  switcherTarget,
   type SwitcherProject
 } from './switcher-projects'
 
@@ -69,6 +70,7 @@ function ProjectSwitcherList({
   const [query, setQuery] = useState('')
   const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
+  const visits = useAppStoreKey('lastVisitedAtByWorktreeId')
   // Read again when the catalog changes, not on every status: rows must not move under the pointer.
   const projects = useMemo(
     () => (repos && worktreesByRepo ? listSwitcherProjects() : []),
@@ -107,23 +109,34 @@ function ProjectSwitcherList({
       <CommandList label={t('dashboard.sidebar.projects', 'Projects')} className="max-h-80">
         {shown.length > 0 ? (
           <CommandGroup>
-            {shown.map((project) => (
-              <CommandItem
-                key={project.key}
-                value={project.key}
-                onSelect={() => {
-                  onLeave()
-                  openSwitcherProject(project)
-                }}
-              >
-                <RepoMark repo={project.repo} size="sm" />
-                <span className="min-w-0 truncate">{project.name}</span>
-                <ProjectAttentionDot project={project} />
-                {project.key === currentKey ? (
-                  <Check className="ml-auto size-3.5 text-foreground" />
-                ) : null}
-              </CommandItem>
-            ))}
+            {shown.map((project) => {
+              const target = switcherTarget(project, visits)
+              const destination = target?.displayName
+              return (
+                <CommandItem
+                  key={project.key}
+                  value={project.key}
+                  onSelect={() => {
+                    onLeave()
+                    openSwitcherProject(project)
+                  }}
+                >
+                  <RepoMark repo={project.repo} size="sm" />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate">{project.name}</span>
+                    {destination && destination !== project.name ? (
+                      <span className="truncate text-xs text-muted-foreground" title={destination}>
+                        {destination}
+                      </span>
+                    ) : null}
+                  </span>
+                  <ProjectAttentionDot project={project} />
+                  {project.key === currentKey ? (
+                    <Check className="ml-auto size-3.5 text-foreground" />
+                  ) : null}
+                </CommandItem>
+              )
+            })}
           </CommandGroup>
         ) : null}
         {newName ? (

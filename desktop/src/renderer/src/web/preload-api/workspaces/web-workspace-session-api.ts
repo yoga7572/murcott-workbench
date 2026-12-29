@@ -42,7 +42,8 @@ export function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSess
   const resolvedHostId = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   if (resolvedHostId !== LOCAL_EXECUTION_HOST_ID) {
     return sanitizeWebRuntimeWorkspaceSession(
-      readJson(sessionStorageKeyForHost(resolvedHostId), getDefaultWorkspaceSession())
+      readJson(sessionStorageKeyForHost(resolvedHostId), getDefaultWorkspaceSession()),
+      resolvedHostId
     )
   }
   const localSession = sanitizeWebRuntimeWorkspaceSession(
@@ -69,15 +70,21 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
       get: (hostId) => Promise.resolve(getStoredWorkspaceSession(hostId)),
       listHostIds: () => Promise.resolve(listStoredWorkspaceSessionHostIds()),
       set: async (session, hostId) => {
-        writeJson(sessionStorageKeyForHost(hostId), sanitizeWebRuntimeWorkspaceSession(session))
+        writeJson(
+          sessionStorageKeyForHost(hostId),
+          sanitizeWebRuntimeWorkspaceSession(session, hostId)
+        )
       },
       patch: async (patch: WorkspaceSessionPatch, hostId) => {
         writeJson(
           sessionStorageKeyForHost(hostId),
-          sanitizeWebRuntimeWorkspaceSession({
-            ...getStoredWorkspaceSession(hostId),
-            ...patch
-          })
+          sanitizeWebRuntimeWorkspaceSession(
+            {
+              ...getStoredWorkspaceSession(hostId),
+              ...patch
+            },
+            hostId
+          )
         )
       },
       // Explicit undefined prevents the web fallback proxy from standing in for desktop-only session IPCs.

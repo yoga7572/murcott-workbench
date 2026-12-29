@@ -145,6 +145,17 @@ export function structuredAgentSessionDeliveryNotices(args: {
         id,
         targetAgent ? { sending: true, targetAgent } : STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
       )
+    } else if (
+      submission.dispatchState === 'unknown' &&
+      submission.reason === 'delivery_interrupted'
+    ) {
+      // The text may still be editable in the terminal. Never offer a blind replay.
+      notices.set(id, {
+        text: translate(
+          'components.native-chat.delivery.submitWithheld',
+          'Enter was withheld. Check the terminal for a draft before continuing.'
+        )
+      })
     } else if (submission.dispatchState === 'unknown' && sendAgain) {
       notices.set(
         id,

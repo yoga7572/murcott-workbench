@@ -105,11 +105,11 @@ export function useNativeChatStructuredComposerSend({
         return false
       }
       // Blocked hosts cannot take turns/conversation commands; option commands only configure later turns.
-      if (
-        structuredTransport.sendBlockedReason !== undefined &&
-        (!hostCommand || structuredAgentSessionCommandChangesConversation(text, agent))
-      ) {
-        structuredTransport.onError(structuredTransport.sendBlockedReason)
+      const changes = hostCommand && structuredAgentSessionCommandChangesConversation(text, agent)
+      if (structuredTransport.sendBlockedReason !== undefined && (!hostCommand || changes)) {
+        if (!structuredTransport.draftHoldNotice) {
+          structuredTransport.onError(structuredTransport.sendBlockedReason)
+        }
         return false
       }
       // A command picked while images await re-attaching would send them without a file.
@@ -128,7 +128,7 @@ export function useNativeChatStructuredComposerSend({
         return false
       }
       // A conversation command reveals at the press, not after its round trip; options move nothing.
-      if (hostCommand && structuredAgentSessionCommandChangesConversation(text, agent)) {
+      if (changes) {
         structuredTransport.onSubmitted?.()
       }
       const isCurrent = structuredTransport.capturePresentation()
@@ -266,9 +266,13 @@ export function useNativeChatStructuredComposerSend({
         },
         consume
       )
-        .then(({ accepted, error, refusedWhile, revealsTranscript }) => {
+        .then(({ accepted, error, errorCode, refusedWhile, revealsTranscript }) => {
           if (!hostCommand || isCurrent()) {
-            structuredTransport.onError(error, refusedWhile ? { refusedWhile } : undefined)
+            const detail = refusedWhile ? { refusedWhile } : undefined
+            structuredTransport.onError(
+              error,
+              errorCode === 'commandBelongsInTerminal' ? { ...detail, terminalHint: true } : detail
+            )
           }
           if (!accepted) {
             finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())

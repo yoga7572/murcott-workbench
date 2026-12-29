@@ -47,6 +47,8 @@ export function useTabGroupActivationCommands({
         void activateWebRuntimeSessionTab({
           worktreeId,
           tabId: terminalId,
+          // A late terminal snapshot must yield to a newer tab choice, including Home.
+          expectedCurrentLocalTabId: item.id,
           environmentId: runtimeEnvironmentId
         })
       }

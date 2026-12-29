@@ -44,7 +44,11 @@ import {
   refreshBots
 } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { THIS_COMPUTER_HOST_ID } from './files/os-open/this-computer-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
@@ -224,10 +228,15 @@ export async function createBot(
   params: BotCreateParams,
   options?: BotRpcOptions
 ): Promise<Bot> {
-  const target = botHostTarget(hostId)
+  // The web shell's “This computer” choice and the listed folder must use the same host key.
+  const owner =
+    hostId === LOCAL_EXECUTION_HOST_ID && readBotHostIds().includes(THIS_COMPUTER_HOST_ID)
+      ? THIS_COMPUTER_HOST_ID
+      : hostId
+  const target = botHostTarget(owner)
   const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
-  await refreshBotHost(hostId)
-  return stampBotHost(hostId, bot)
+  await refreshBotHost(owner)
+  return stampBotHost(owner, bot)
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */

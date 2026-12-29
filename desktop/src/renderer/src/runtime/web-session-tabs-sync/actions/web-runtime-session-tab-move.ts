@@ -4,10 +4,12 @@ import type {
   RuntimeMobileSessionTabMoveResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '../../../store/index'
+import { isThisComputerEnvironment } from '../../../lib/files/os-open/this-computer-host'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
 import { reportHostActionFailure } from '../../hosted-terminals/actions/host-action-failure'
+import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import {
   clearWebSessionReorderIntent,
   recordWebSessionReorderIntent
@@ -54,9 +56,23 @@ export async function moveWebRuntimeSessionTab(
       args.tabId,
       args.targetGroupId
     )
-    const toHostTabId = (tabId: string): string => resolveHostBackedTabId(tabId) ?? tabId
-    const movedHostTabId =
-      args.kind === 'reorder' ? resolveHostBackedTabId(args.tabId) : toHostTabId(args.tabId)
+    const mappedTabId = resolveHostBackedTabId(args.tabId)
+    if (!mappedTabId && args.kind !== 'reorder' && isThisComputerEnvironment(environmentId)) {
+      // A locally opened file can belong to a runtime workspace without having a session tab.
+      const state = useAppStore.getState()
+      const tab = state.unifiedTabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)
+      if (tab?.contentType === 'editor' || tab?.contentType === 'diff') {
+        const file = state.openFiles.find((file) => file.id === tab.entityId)
+        if (
+          file &&
+          !file.mirroredFromRuntimeSession &&
+          !isServerFrameDrawnWorkspace(environmentId, args.worktreeId)
+        ) {
+          return false
+        }
+      }
+    }
+    const movedHostTabId = mappedTabId ?? (args.kind === 'reorder' ? null : args.tabId)
     if (!movedHostTabId) {
       clearWebSessionReorderIntent(intentOwner, args.worktreeId, args.targetGroupId)
       return false

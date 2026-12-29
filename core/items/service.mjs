@@ -69,10 +69,10 @@ export function openItems({ path, bots, emit, clock = Date.now }) {
         store().viewRows(rows.map(row => row.uid), waiting, undefined, includeLinks),
         summary, summary && includeLinks)
     },
-    add(botId, { title, status = 'planned', description, doneMeans, links = [] }) {
+    add(botId, { title, status = 'planned', description, doneMeans, links = [], uid, startedIn }) {
       const s = store(), who = actor(botId)
       return written(s.add({ ownerBotId: botId, chatId: who.chatId, source: { kind: 'home', title: null },
-        title, status, description, doneMeans, links }, who, clock()), botId)
+        title, status, description, doneMeans, links, uid, startedIn }, who, clock()), botId)
     },
     set(uid, changes) {
       const s = store(), who = actorOf(uid)

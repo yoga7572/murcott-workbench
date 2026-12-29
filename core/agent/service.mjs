@@ -27,7 +27,7 @@ function seatHandle(handle, label) {
 // `dir`: a private folder for the hook files. `db`: the seats' database. `terminal`: core/terminal/herdr.mjs.
 // `processes`: what runs on this Mac (core/terminal/running.mjs).
 // `find`: () => { agentId: how to start it }, as cli.mjs gives it; it rejects when that cannot be told.
-export function openAgents({ dir, db, terminal, find, processes, roomReady, everyMs = 500, beginMs = 60_000, kill = process.kill, clock = Date.now, limits, after = wait,
+export function openAgents({ dir, db, terminal, find, processes, roomReady, memberEnv, everyMs = 500, beginMs = 60_000, kill = process.kill, clock = Date.now, limits, after = wait,
   log = text => console.error('murcott agents: ' + text) }) {
   // One settings file and one spool for all: neither names a seat. Which seat an event belongs to comes
   // from the environment of the terminal it was sent from.
@@ -206,10 +206,11 @@ export function openAgents({ dir, db, terminal, find, processes, roomReady, ever
         // A requested model change must never fall back to a new conversation. Pass --resume
         // directly as data, outside the ordinary resume-or-start-again shell branch and watchdog.
         const direct = requireResume ? ['--resume', requireResume] : []
+        const member = memberEnv?.(id, worktree)
         const made = create({
           // After "--" a prompt that begins with a dash is still a prompt.
-          argv: command(agent, how, { resume: requireResume ? null : resume?.id, args: [...direct, '--settings', settingsFor(settings, resume), ...args, ...more, ...(text ? ['--', text] : [])] }),
-          env: { ...own, ...reservation?.env, ...hooks.env, MURCOTT_SEAT: id, ...(resume ? { MURCOTT_BEGAN: join(began, id) } : {}) }, labels: { murcott_dispatch: id }
+          argv: command(agent, how, { member: !!member, resume: requireResume ? null : resume?.id, args: [...direct, '--settings', settingsFor(settings, resume), ...args, ...more, ...(text ? ['--', text] : [])] }),
+          env: { ...own, ...reservation?.env, ...hooks.env, ...member, MURCOTT_SEAT: id, ...(resume ? { MURCOTT_BEGAN: join(began, id) } : {}) }, labels: { murcott_dispatch: id }
         }).then(made => { sit(id, made.handle); if (resume && !requireResume) watch(id); return made })
         launches.add(made)
         try { return await made } finally { launches.delete(made) }

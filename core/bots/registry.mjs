@@ -220,6 +220,7 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
       botChanged()
     },
     renewing: () => store.many('SELECT botId,seatId FROM bot_chats WHERE renew=1'),
+    botOf: seatId => store.one('SELECT botId FROM bot_chats WHERE seatId=?', seatId)?.botId ?? null,
     seatOf: sessionId => store.one('SELECT seatId FROM bot_chats WHERE sessionId=?', sessionId)?.seatId ?? null,
     sessionOf: seatId => store.one('SELECT sessionId FROM bot_chats WHERE seatId=?', seatId)?.sessionId ?? null
   }

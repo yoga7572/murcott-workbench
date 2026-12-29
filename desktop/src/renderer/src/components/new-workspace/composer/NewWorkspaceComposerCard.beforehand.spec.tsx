@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -42,4 +42,15 @@ it('shows in the dialog what the new worktree goes without, and the settings the
   expect(screen.getByRole('textbox', { name: 'Setup script' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Add path' })).toBeTruthy()
   expect(screen.getByText(/^These are the project's settings/)).toBeTruthy()
+})
+
+it('keeps Note editable without offering unsupported nesting or sparse checkout', async () => {
+  render(<TooltipProvider>{advancedExpandedWide.render()}</TooltipProvider>)
+  await screen.findByRole('status')
+  expect(screen.queryByText('Nest under')).toBeNull()
+  expect(screen.queryByText('Checkout')).toBeNull()
+  expect(screen.queryByText('More options')).toBeNull()
+  const note = screen.getByRole('textbox', { name: 'Note' })
+  fireEvent.change(note, { target: { value: 'Review the changes before starting' } })
+  expect(screen.getByDisplayValue('Review the changes before starting')).toBe(note)
 })

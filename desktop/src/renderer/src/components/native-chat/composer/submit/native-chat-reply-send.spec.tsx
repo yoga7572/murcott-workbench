@@ -120,6 +120,21 @@ describe('replying to a message from a structured chat', () => {
     clearNativeChatComposerDraftsForTests()
   })
 
+  it('keeps terminal-only commands out of chat and gives directions without a failure alert', async () => {
+    const { transport, send } = fixture(true)
+    vi.mocked(transport.dispatchCommand).mockResolvedValueOnce({
+      handled: true,
+      accepted: false,
+      error: 'Use the terminal',
+      errorCode: 'commandBelongsInTerminal'
+    })
+    await act(async () => {
+      expect(await send('/compact')).toBe(false)
+    })
+    expect(transport.send).not.toHaveBeenCalled()
+    expect(transport.onError).toHaveBeenCalledWith('Use the terminal', { terminalHint: true })
+  })
+
   it('sends the quote once before the text and clears the reply when accepted', async () => {
     setNativeChatReplyTarget(scope, target)
     const { transport, send } = fixture(true)

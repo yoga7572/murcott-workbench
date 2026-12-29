@@ -1,5 +1,7 @@
 // The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
+import { LocalBotRoleSettings } from '../LocalBotRole'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
 import {
   Activity,
   BookOpen,
@@ -53,6 +55,7 @@ import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { BotSetupRows } from './BotSetupRows'
+import { LocalBotModelRow } from './LocalBotModelRow'
 import { appStoreActions } from '@/store/actions'
 import { isBuilt } from '../../../../../shared/murcott/unbuilt-entries'
 
@@ -345,8 +348,20 @@ export function BotSettingsRoot({
           </div>
         </div>
       </div>
+      {isThisComputerHost(bot.hostId) && bot.agent === 'claude' ? (
+        <LocalBotRoleSettings
+          key={bot.id}
+          bot={bot}
+          update={update}
+          disabled={Boolean(controlsOff)}
+        />
+      ) : null}
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
-        {isBuilt('bots.setup') ? <BotSetupRows bot={bot} computer={computer} open={open} /> : null}
+        {isBuilt('bots.setup') ? (
+          <BotSetupRows bot={bot} computer={computer} open={open} />
+        ) : isThisComputerHost(bot.hostId) && bot.agent === 'claude' ? (
+          <LocalBotModelRow key={bot.id} bot={bot} update={update} disabled={controlsOff} />
+        ) : null}
         <SettingsInsetRow
           icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
           title={t('bots.settingsView.computer', 'Computer')}

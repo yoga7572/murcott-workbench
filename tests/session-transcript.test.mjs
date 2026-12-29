@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { appendFileSync,mkdirSync,readFileSync,writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { journalSchemas } from '../core/session/lib/session-lib.generated.mjs'
 import { linesBack,linesFrom,isTranscript } from '../core/session/transcript.mjs'
 import { samples } from './seat-fixtures/driver.mjs'
@@ -153,4 +154,122 @@ test('檔案只讀不寫；一行沒寫完先不看；往回讀與往前讀認�
   assert.deepEqual(few,[lines[2].at,lines[1].at])
   const parts = []; for (let at = 0; at < whole;) { const got = linesFrom(f.path,at,1); parts.push(...got.lines); at = got.next }
   assert.deepEqual(parts,lines); assert.deepEqual(readFileSync(f.path),raw)
+})
+
+test('子代理的實際模型來自自己的完整回答，不是主會話或要求的模型',async t => {
+  const {f,hook,rows} = await setup(t)
+  f.say(2000,'waiting',{model:'main-model'})
+  f.helper('h1',{model:'requested-alias',toolUseId:'c1'})
+  f.helperRaw('h1',JSON.stringify({type:'attachment',text:'x'.repeat(240000)})+'\n')
+  f.helperSay('h1','actual-model')
+  await hook('SubagentStart',2100,{agent_id:'h1'})
+  const row = rows().find(r => r.body.blocks?.[1]?.type === 'subagent')
+  assert.equal(row.body.blocks[1].model,'actual-model')
+  assert.equal(journalSchemas.AgentJournalRenderItemSchema.parse(row).body.blocks[1].model,'actual-model')
+})
+
+test('模型晚到，下一個事件補上；半行不先取，壞行略過',async t => {
+  const {f,hook,rows} = await setup(t)
+  const block = () => rows().find(r => r.body.blocks?.[1]?.type === 'subagent').body.blocks[1]
+  f.helper('h1',{model:'alias',toolUseId:'c1'})
+  f.helperRaw('h1','{"type":"user"}\n')
+  await hook('SubagentStart',2100,{agent_id:'h1'})
+  assert.equal(Object.hasOwn(block(),'model'),false)
+  f.helperRaw('h1','{bad}\n{"type":"assistant","message":{"model":"late-model"}}')
+  await hook('PreToolUse',2200,{agent_id:'h1',tool_use_id:'x1',tool_name:'Bash'})
+  assert.equal(Object.hasOwn(block(),'model'),false)
+  f.helperRaw('h1','\n')
+  await hook('PostToolUse',2300,{agent_id:'h1',tool_use_id:'x1',tool_name:'Bash'})
+  assert.equal(block().model,'late-model')
+})
+
+test('沒有實際回答模型時不放 model 鍵',async t => {
+  const {f,hook,rows} = await setup(t)
+  f.helper('meta',{model:'requested-alias'})
+  f.helper('synthetic',{model:'requested-alias'})
+  f.helperSay('synthetic','<synthetic>')
+  f.helperRaw('nonanswer','{"type":"user","message":{"model":"not-actual"}}\n')
+  for (const id of ['missing','meta','synthetic','nonanswer']) {
+    await hook('SubagentStart',2100,{agent_id:id})
+    await hook('SubagentStop',2200,{agent_id:id})
+    const block = rows().find(r => r.body.blocks?.[1]?.id === id).body.blocks[1]
+    assert.equal(Object.hasOwn(block,'model'),false)
+  }
+})
+
+test('子代理最後一次實際模型勝出，合成錯誤不蓋掉它',async t => {
+  const {f,hook,rows} = await setup(t)
+  const block = () => rows().find(r => r.body.blocks?.[1]?.type === 'subagent').body.blocks[1]
+  f.helper('h1',{model:'alias',toolUseId:'c1'})
+  f.helperSay('h1','first-model')
+  await hook('SubagentStart',2100,{agent_id:'h1'})
+  assert.equal(block().model,'first-model')
+  f.helperRaw('h1','x'.repeat(33*1024*1024)+'\n')
+  f.helperSay('h1','last-model')
+  f.helperSay('h1','<synthetic>')
+  await hook('SubagentStop',2200,{agent_id:'h1'})
+  assert.equal(block().model,'last-model')
+})
+
+// What the CLI writes for an agent a workflow started: one folder per run, beside the flat helpers.
+function workflowSay(f,run,id,model) {
+  const dir = join(f.root,CLI,'subagents','workflows',run); mkdirSync(dir,{recursive:true})
+  writeFileSync(join(dir,`agent-${id}.meta.json`),JSON.stringify({agentType:'workflow-subagent',model:'requested-alias'}))
+  appendFileSync(join(dir,`agent-${id}.jsonl`),JSON.stringify({type:'assistant',message:{model,role:'assistant',content:[{type:'text',text:'done'}]}})+'\n')
+}
+
+test('工作流派出的代理，列上帶它自己紀錄檔的實際模型',async t => {
+  const {f,hook,rows} = await setup(t)
+  f.say(2000,'waiting',{model:'main-model'})
+  workflowSay(f,'wf_0a1b2c3d-4e5','w1','workflow-model')
+  await hook('SubagentStart',2100,{agent_id:'w1',agent_type:'workflow-subagent'})
+  const block = rows().find(r => r.body.blocks?.[1]?.type === 'subagent').body.blocks[1]
+  assert.equal(block.model,'workflow-model')
+})
+
+test('工作流代理晚到的完整回答隨事件補上，最後的實際模型勝出',async t => {
+  const {f,hook,rows} = await setup(t)
+  const run = 'wf_a1-b2', block = () => rows().find(r => r.body.blocks?.[1]?.id === 'late').body.blocks[1]
+  f.say(2000,'waiting',{model:'main-model'})
+  await hook('SubagentStart',2100,{agent_id:'late'})
+  assert.equal(Object.hasOwn(block(),'model'),false)
+  workflowSay(f,run,'late','<synthetic>')
+  await hook('PreToolUse',2200,{agent_id:'late',tool_use_id:'x',tool_name:'Bash'})
+  assert.equal(Object.hasOwn(block(),'model'),false)
+  workflowSay(f,run,'late','first-model')
+  await hook('PostToolUse',2300,{agent_id:'late',tool_use_id:'x',tool_name:'Bash'})
+  assert.equal(block().model,'first-model')
+  appendFileSync(join(f.root,CLI,'subagents','workflows',run,'agent-late.jsonl'),'{"type":"assistant","message":{"model":"last-model"}}')
+  await hook('PreToolUse',2400,{agent_id:'late',tool_use_id:'y',tool_name:'Bash'})
+  assert.equal(block().model,'first-model')
+  appendFileSync(join(f.root,CLI,'subagents','workflows',run,'agent-late.jsonl'),'\n')
+  workflowSay(f,run,'late','<synthetic>')
+  await hook('SubagentStop',2500,{agent_id:'late'})
+  assert.equal(block().model,'last-model')
+})
+
+test('工作流的要求模型、合成回答與不存在的紀錄都不放 model 鍵',async t => {
+  const {f,hook,rows} = await setup(t), run = 'wf_a1-b2'
+  const dir = join(f.root,CLI,'subagents','workflows',run); mkdirSync(dir,{recursive:true})
+  writeFileSync(join(dir,'agent-meta.meta.json'),JSON.stringify({model:'requested-alias'}))
+  workflowSay(f,run,'synthetic','<synthetic>')
+  appendFileSync(join(dir,'agent-nonanswer.jsonl'),'{"type":"user","message":{"model":"not-actual"}}\n')
+  for (const id of ['meta','synthetic','missing','nonanswer']) {
+    await hook('SubagentStart',2100,{agent_id:id})
+    await hook('SubagentStop',2200,{agent_id:id})
+    assert.equal(Object.hasOwn(rows().find(r => r.body.blocks?.[1]?.id === id).body.blocks[1],'model'),false)
+  }
+})
+
+test('只從本會話的正確工作流讀取指定代理',async t => {
+  const {f,hook,rows} = await setup(t)
+  const other = transcript(t,CLI)
+  workflowSay(other,'wf_00-00','target','other-model')
+  workflowSay(other,'wf_00-00','foreign','private-model')
+  workflowSay(f,'wf_aa-bb','different','wrong-model')
+  workflowSay(f,'wf_cc-dd','target','right-model')
+  for (const id of ['target','foreign']) await hook('SubagentStart',2100,{agent_id:id})
+  const block = id => rows().find(r => r.body.blocks?.[1]?.id === id).body.blocks[1]
+  assert.equal(block('target').model,'right-model')
+  assert.equal(Object.hasOwn(block('foreign'),'model'),false)
 })

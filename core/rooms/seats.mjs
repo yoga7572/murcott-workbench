@@ -22,12 +22,16 @@ export function createRoomSeats({ db, driver, roster, placeOf, openSeat, clock }
   const bySession = sql.prepare('SELECT seatId FROM room_seats WHERE sessionId=? LIMIT 2')
   const bySeat = sql.prepare('SELECT sessionId FROM room_seats WHERE seatId=?')
   const seatOf = sessionId => only(bySession.all(sessionId))?.seatId ?? null
+  function anyLive(sessionIds) {
+    const ids = new Set(sessionIds.map(seatOf).filter(Boolean))
+    return driver.seats().some(s => ids.has(s.id) && present(s))
+  }
   const sessionOf = seatId => bySeat.get(seatId)?.sessionId ?? null
   const opening = new Map()
   let closing
   function checkOpen() { if (closing) throw new Error('Room seats are closed.') }
 
-  async function resolve({ groupId, sessionId, botId }) {
+  async function resolve({ groupId, sessionId, botId, project }) {
     const workspace = await placeOf(groupId)
     if (typeof workspace !== 'string' || !workspace.trim())
       throw failure('room_workspace_missing', 'This member has no room workspace available.')
@@ -37,7 +41,8 @@ export function createRoomSeats({ db, driver, roster, placeOf, openSeat, clock }
     const bot = (await roster.list()).find(b => b.id === botId)
     if (!bot) throw failure('groupBotGone', 'The room member is no longer on the roster.')
     let id
-    try { id = await openSeat({ workspace, agent: bot.agent, title: bot.name, botId, after: saved?.seatId ?? null }) }
+    try { id = await openSeat({ workspace, agent: bot.agent, title: bot.name, botId, after: saved?.seatId ?? null,
+      ...(project && { project }) }) }
     catch (e) {
       if (!e?.code) throw e
       const why = e.code === 'agent_not_installed' ? 'CLI is not installed' :
@@ -101,5 +106,5 @@ export function createRoomSeats({ db, driver, roster, placeOf, openSeat, clock }
     closing ??= Promise.allSettled([...opening.values(), replies.stop()]).then(() => sql.close())
     return closing
   }
-  return { ensure, enqueue, cancel, interrupt, subscribe:replies.subscribe, replay:replies.replay, close, seatOf, sessionOf }
+  return { ensure, enqueue, cancel, interrupt, subscribe:replies.subscribe, replay:replies.replay, close, seatOf, sessionOf, anyLive }
 }

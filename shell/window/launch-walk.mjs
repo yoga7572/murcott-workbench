@@ -15,7 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findCore } from '../../core/terminal/core-process.mjs'
 import { coreSocket } from '../../core/terminal/herdr.mjs'
 import { BUNDLE, PROGRAM, isBundleOf } from './bundle.mjs'
-import { SESSION, coreEnv, homeOf } from './home.mjs'
+import { SESSION, coreEnv, homeOf, findCoreProgram, findTermProgram } from './home.mjs'
+import { fingerprint, samePrint, programHash } from '../../tools/fingerprint.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url)), repo = path.resolve(here, '../..')
 const { _electron } = createRequire(path.join(repo, 'desktop/package.json'))('playwright')
@@ -26,9 +27,29 @@ if (existsSync(state)) throw Error('this state was used before: ' + state)
 mkdirSync(out, { recursive: true })
 const packed = process.env.WALK_APP ? path.resolve(process.env.WALK_APP) : null
 const opener = packed ? path.join(packed, 'Contents/MacOS/Murcott') : path.join(here, 'start.sh'), opens = packed ? 'the app' : 'start.sh'
-const env = { ...process.env, MURCOTT_WINDOW_HIDDEN: '1', MURCOTT_LANGUAGES: 'en' }, SLOW = 180_000, t0 = Date.now(), log = [], failed = []
+const env = { ...process.env, MURCOTT_BACKGROUND_LAUNCH: '1', MURCOTT_WINDOW_HIDDEN: '1', MURCOTT_LANGUAGES: 'en' }, SLOW = 180_000, t0 = Date.now(), log = [], failed = []
 const say = (...a) => { const s = String(Date.now() - t0).padStart(7) + ' ' + a.join(' '); log.push(s); console.log(s) }
-const check = (name, ok, more = '') => { say(ok ? 'ok  ' : 'FAIL', name, more); if (!ok) failed.push(name) }
+async function walkPrint() {
+  try {
+    const print = fingerprint({ repo, app: packed })
+    if (!packed) {
+      if (!await isBundleOf(path.join(home, 'bin', BUNDLE), print['herdr-core'])) throw Error('Installed backend differs from the product')
+      if (programHash(path.join(home, 'bin/murcott-term')) !== print['murcott-term']) throw Error('Installed terminal differs from the product')
+      const actualCore = findCoreProgram({ home }), actualTerm = findTermProgram({ home, repo })
+      if (actualCore !== path.join(home, 'bin', PROGRAM) && programHash(actualCore) !== print['herdr-core']) throw Error('Selected backend differs from the product')
+      if (programHash(actualTerm) !== print['murcott-term']) throw Error('Selected terminal differs from the product')
+    }
+    return print
+  } catch (error) { say('No product fingerprint:', error.message); return null }
+}
+const initialPrint = await walkPrint()
+const items = [], shots = []
+// `ac`: the acceptance items this check speaks for. They go to results.json, one row for each check.
+// A failure goes there also when it speaks for none.
+const check = (name, ok, more = '', ac = []) => { say(ok ? 'ok  ' : 'FAIL', name, more); if (!ok) failed.push(name)
+  if (ac.length || !ok) items.push({ ac, item: name, result: ok ? '過' : '不過', saw: more, screens: shots.slice(-1) }) }
+// What the walk is to answer. One that was never reached is written down as not seen, not left out.
+const ASKED = ['AC-1.1.1', 'AC-1.5.1', 'AC-1.5.3']
 const pause = ms => new Promise(r => setTimeout(r, ms))
 const until = async (what, f, ms = 60_000) => { for (const end = Date.now() + ms; Date.now() < end; await pause(300)) if (await f()) return true; say('waited in vain for', what); return false }
 const backend = () => findCore({ session: SESSION, env: coreEnv(process.env, home) })
@@ -42,12 +63,26 @@ const screen = address => spawnSync(process.env.MURCOTT_CORE ?? path.join(home, 
 async function open() {
   // Made-up devices: the page is to be refused the microphone without the real one being looked for.
   const app = await _electron.launch({ executablePath: opener, args: packed ? ['--use-fake-device-for-media-stream'] : [], env, timeout: SLOW })
-  const page = await app.firstWindow({ timeout: SLOW })
-  await page.getByRole('button', { name: 'Add project' }).first().waitFor({ timeout: SLOW })
-  // A tip opens by itself a moment after the first start, over everything else.
-  const tip = page.getByRole('button', { name: 'Got it' })
-  if (await tip.waitFor({ timeout: 5000 }).then(() => true, () => false)) { await tip.click(); await tip.waitFor({ state: 'hidden' }); say('a tip was put away') }
-  return { app, page, shot: async name => { await page.screenshot({ path: path.join(out, name + '.png') }); say('shot', name) } }
+  let page
+  try {
+    page = await app.firstWindow({ timeout: SLOW })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    // The first-run tip can already be modal when Playwright attaches.
+    // Until then Add project is visible but absent from the accessibility tree.
+    const add = page.getByRole('button', { name: 'Add project', exact: true }).first()
+    const tip = page.getByRole('button', { name: 'Got it', exact: true }).first()
+    await add.or(tip).first().waitFor({ timeout: SLOW })
+    if (await tip.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+      await tip.click(); await tip.waitFor({ state: 'hidden' }); say('a tip was put away')
+    }
+    await add.waitFor({ timeout: SLOW })
+    return { app, page, shot: async name => { await page.screenshot({ path: path.join(out, name + '.png') }); shots.push(name + '.png'); say('shot', name) } }
+  } catch (error) {
+    // The caller only acquires this app on a successful return.
+    await page?.screenshot({ path: path.join(out, 'open-error.png'), timeout: 5000 }).catch(() => {})
+    await app.close().catch(() => {})
+    throw error
+  }
 }
 
 let at = null, written = null
@@ -56,7 +91,7 @@ try {
   at = await open()
   const first = await backend()
   if (packed) written = statSync(path.join(home, 'bin', PROGRAM)).ino
-  check(`a. ${opens} opened a window on a backend`, Boolean(first), 'backend process ' + first?.pid)
+  check(`a. ${opens} opened a window on a backend`, Boolean(first), 'backend process ' + first?.pid, ['AC-1.1.1'])
   // Whom macOS asks for: the program that runs, in a bundle that is called Murcott.
   if (!process.env.MURCOTT_CORE || packed) {
     const running = execFileSync('/bin/ps', ['-p', String(first?.pid), '-o', 'comm='], { encoding: 'utf8' }).trim(), app = path.join(home, 'bin', BUNDLE)
@@ -78,22 +113,34 @@ try {
   const term = () => at.page.locator('.xterm:visible').first()
   if (!await term().count()) await at.page.getByText(process.env.WALK_WORKSPACE ?? 'master', { exact: true }).first().click()
   await term().waitFor({ timeout: 60_000 }); await pause(3000); await term().click()
-  await at.page.keyboard.type(`echo MARK-1; ls; (sleep 8; echo MARK-WHILE-CLOSED) & sleep ${seconds}`, { delay: 15 }); await at.page.keyboard.press('Enter')
+  await at.page.keyboard.type(`echo MARK-1; (for n in {1..12}; do sleep 1; echo MARK-CLOSED-$n; done) & sleep ${seconds}`, { delay: 15 }); await at.page.keyboard.press('Enter')
   check('a. the command runs in the tab', await until('the sleep', () => sleeper().length === 1), sleeper().join())
   await pause(1000); await at.shot('a2-mark')
 
+  const live = async () => (await coreSocket(first.socket).call('terminal.list', { all: false })).terminals.filter(t => t.state === 'live')
+  const was = (await live()).map(t => t.address).join()
   await at.app.close(); at = null
   check('b. the window is closed', processes(packed ? opener : path.join(here, 'main.mjs')).length === 0)
-  await pause(10_000)
+  await pause(15_000)
   check('c. the backend goes on', alive(first.pid)); check('c. the sleep goes on', sleeper().length === 1, sleeper().join())
 
   at = await open()
   check('d. the same backend, not a second one', (await backend())?.pid === first.pid)
-  if (!await until('the tab', () => term().count(), 20_000)) await at.page.getByText(process.env.WALK_WORKSPACE ?? 'master', { exact: true }).first().click()
+  const back = await until('the tab', () => term().count(), 20_000)
+  if (!back) await at.page.getByText(process.env.WALK_WORKSPACE ?? 'master', { exact: true }).first().click()
   await term().waitFor({ timeout: 60_000 }); await pause(4000); await at.shot('d-back')
-  const { terminals } = await coreSocket(first.socket).call('terminal.list', { all: false })
-  const said = terminals.filter(t => t.state === 'live').map(t => screen(t.address)).join('\n')
-  check('d. the terminal has MARK-1 and what came while closed', /^MARK-1$/m.test(said) && /^MARK-WHILE-CLOSED$/m.test(said))
+  // A new terminal in an old tab looks the same on the page: the backend says which one it is.
+  const terminals = await live(), are = terminals.map(t => t.address).join()
+  check('d. the tab is there again, on the same terminal', back && are === was, `on the page: ${back}; terminals before: ${was}, now: ${are}`, ['AC-1.5.1'])
+  const said = terminals.map(t => screen(t.address)).join('\n')
+  const displayed = await term().evaluate(x => [...x.querySelectorAll('.xterm-rows > div, .xterm-accessibility-tree > div')]
+    .map(line => line.innerText.trim()).join('\n'))
+  const complete = text => /^MARK-1$/m.test(text) && /^MARK-CLOSED-12$/m.test(text)
+  const detail = 'backend: ' + complete(said) + ', visible pane: ' + complete(displayed)
+  if (!displayed && complete(said)) {
+    say('Review the canvas in d-back.png', detail)
+    items.push({ ac: ['AC-1.5.3'], item: 'visible terminal output', result: '沒驗到', saw: detail, screens: ['d-back.png'] })
+  } else check('d. the terminal shows output from before and during close', complete(said) && complete(displayed), detail, ['AC-1.5.3'])
   const windows = () => at.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)
 
   const again = spawnSync(packed ? opener : '/bin/bash', packed ? [] : [opener], { env, encoding: 'utf8', timeout: SLOW })
@@ -168,6 +215,13 @@ async function walkApp(first) {
 }
 await at?.app.close().catch(() => {})
 if (failed.length) spawnSync('/bin/bash', [path.join(here, 'stop.sh')], { env })
+for (const ac of ASKED) if (!items.some(row => row.ac.includes(ac))) items.push({ ac: [ac], item: 'not reached', result: '沒驗到', saw: failed.at(-1) ?? '', screens: shots.slice(-1) })
+const commit = packed ? JSON.parse(readFileSync(path.join(packed, 'Contents/Resources/app/package.json'), 'utf8')).commit
+  : execFileSync('git', ['-C', repo, 'describe', '--always', '--abbrev=40', '--dirty=+'], { encoding: 'utf8' }).trim()
+const finalPrint = await walkPrint()
+const print = samePrint(initialPrint, finalPrint) ? finalPrint : null
+if (!print) say('Walk evidence is not tied to a product: fingerprint unavailable or changed')
 writeFileSync(path.join(out, 'walk.log'), log.join('\n') + '\n')
+writeFileSync(path.join(out, 'results.json'), JSON.stringify(items.map(row => ({ ...row, commit, print, judge: '程式' })), null, 1) + '\n')
 say(failed.length ? 'FAILED ' + failed.length : 'all passed')
 process.exitCode = failed.length ? 1 : 0

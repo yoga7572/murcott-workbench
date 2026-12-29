@@ -77,6 +77,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     stateDir: values.state ?? process.env.MURCOTT_HOST_STATE
   })
   for (const warning of started.host.warnings) console.error('murcott host: ' + JSON.stringify(warning))
+  if (process.send && started.parts?.pages) {
+    const { serveProjectPages } = await import('../project-links/window-pages.mjs')
+    serveProjectPages(process, started.parts.pages)
+  }
   let leaving = false
   const leave = () => {
     if (leaving) return

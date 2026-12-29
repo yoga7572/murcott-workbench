@@ -92,6 +92,8 @@ export type RuntimeClientEvent =
   | { type: 'peerMailReturned' }
   /** This host's MCP server list changed; clients showing it re-read. Old clients drop it. */
   | { type: 'mcpServersChanged' }
+  /** A project's task line changed; the page showing it re-reads. Old clients drop it. */
+  | { type: 'tasksChanged'; project: string }
   // Old clients drop the unknown type; the report RPC has the same run.
   | WorkspaceCleanupRunFinishedEvent
   | {

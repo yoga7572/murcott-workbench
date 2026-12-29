@@ -216,10 +216,7 @@ export function ProjectSettingsHub({
         <SettingsNavigationRow
           icon={<GitFork className="size-4" />}
           title={t('settings.project.hub.worktrees', 'Worktrees & files')}
-          description={t(
-            'settings.project.hub.worktreesDesc',
-            'Shared paths, sparse checkout presets, and formatter'
-          )}
+          description={t('settings.project.hub.worktreesDesc', 'Shared paths and formatter')}
           onClick={() => onOpenSubpage('worktrees')}
         />
         {isLocalWindowsProject ? (

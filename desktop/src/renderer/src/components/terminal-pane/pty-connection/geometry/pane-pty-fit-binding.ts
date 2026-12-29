@@ -5,6 +5,7 @@ import {
   getFitOverrideForPty
 } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
+import { notifyPaneTransport } from '../lifecycle/pane-transport-changes'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function bindPanePtyFit(session: ConnectPanePtySession): void {
@@ -13,6 +14,7 @@ export function bindPanePtyFit(session: ConnectPanePtySession): void {
   session.setPanePtyFitBinding = (ptyId: string): void => {
     bindPanePtyId(session.pane.id, ptyId, session.deps.tabId)
     session.pane.container.dataset.ptyId = ptyId
+    notifyPaneTransport(session.pane.container)
     if (
       session.deps.isVisibleRef.current &&
       isRemoteRuntimePtyId(ptyId) &&
@@ -50,6 +52,7 @@ export function bindPanePtyFitRelease(session: ConnectPanePtySession): void {
     session.activePanePtyBinding = null
     session.activePanePtyBindingBoundAt = null
     delete session.pane.container.dataset.ptyId
+    notifyPaneTransport(session.pane.container)
     delete session.pane.container.dataset.ptyRecoveryState
   }
 }

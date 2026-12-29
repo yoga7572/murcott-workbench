@@ -40,6 +40,8 @@ export type NativeChatStructuredComposerTransport = {
   sendOut?: boolean
   /** Send is held for this reason, which the disabled button says. */
   sendBlockedReason?: string
+  /** A temporary hold already explained beside the editable draft. */
+  draftHoldNotice?: string
   /** What a plain send does now, and whether Cmd/Ctrl+Enter would send it the other way. */
   sendFollowUp?: NativeChatSendFollowUp
   /** Sending into the running turn cancels it first: mid-turn steer controls read Interrupt & send. */

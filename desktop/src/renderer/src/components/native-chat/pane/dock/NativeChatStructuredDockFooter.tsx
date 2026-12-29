@@ -61,7 +61,19 @@ export function NativeChatStructuredDockFooter({
           unavailableHint={install.unavailableHint}
           steerHead={steerHead}
           structuredTransport={transport}
-          notices={notices}
+          notices={
+            transport?.draftHoldNotice
+              ? [
+                  ...(notices ?? []),
+                  {
+                    key: 'home-launch',
+                    kind: 'host',
+                    tone: 'muted',
+                    text: transport.draftHoldNotice
+                  }
+                ]
+              : notices
+          }
           recallSource={{ messages, withoutImageMarkers: true }}
         />
       ) : null}

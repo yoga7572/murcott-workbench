@@ -12,6 +12,8 @@ import {
   useListedBotItemsNeedingOwner
 } from '@/lib/bot-catalog'
 import { usePublishedBotNeedsYou } from './bot-needs-you-published'
+import { useLocalHomeLine } from './use-local-room-sessions'
+import { homeRowLine } from './local-home-lines'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
@@ -53,7 +55,7 @@ export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
   needsYou?: number,
-  options?: { readonly skipHostReads?: boolean }
+  options?: { readonly skipHostReads?: boolean; readonly terminalHeader?: boolean }
 ): {
   line: BotRowLine | null
   limit: BotRowLimit | null
@@ -173,7 +175,7 @@ export function useBotRowLine(
         )),
     [bot.paused, pairedServerAsk, rows, workers.permission]
   )
-  const line = selectBotRowLine(
+  const fallback = selectBotRowLine(
     {
       paused: bot.paused,
       pairedServerAsk,
@@ -191,6 +193,8 @@ export function useBotRowLine(
     },
     t
   )
+  const local = useLocalHomeLine(bot, skipHostReads)
+  const line = homeRowLine(local, fallback, busy, options?.terminalHeader)
   const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
   // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
   const status =

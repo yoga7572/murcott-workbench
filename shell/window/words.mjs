@@ -2,18 +2,21 @@
 // question before everything is ended. The page has its own words and its own setting.
 const WORDS = {
   en: {
+    projectPages: name => `Choose the folder linked by .meta in ${name}. Project pages open read-only.`,
     quit: 'Quit Murcott', stopAll: 'Stop All Terminals and Quit…',
     question: 'Stop all terminals and quit Murcott?', yes: 'Stop All and Quit', no: 'Cancel',
     running: n => n === 1 ? '1 terminal still running:' : `${n} terminals still running:`, none: 'No terminal is running.',
     more: n => `and ${n} more`, ends: 'What runs in them is ended.', failed: 'The terminals could not be stopped.', ok: 'OK'
   },
   'zh-Hant': {
+    projectPages: name => `選擇「${name}」的 .meta 指向的資料夾。專案頁面只供閱讀。`,
     quit: '結束 Murcott', stopAll: '停掉全部終端並結束…',
     question: '要停掉全部終端並結束 Murcott 嗎？', yes: '全部停掉並結束', no: '取消',
     running: n => `還有 ${n} 個終端在跑：`, none: '沒有終端在跑。',
     more: n => `還有 ${n} 個`, ends: '在裡面跑的東西會一起結束。', failed: '終端停不下來。', ok: '好'
   },
   'zh-Hans': {
+    projectPages: name => `选择“${name}”的 .meta 指向的文件夹。项目页面只供阅读。`,
     quit: '退出 Murcott', stopAll: '停止全部终端并退出…',
     question: '要停止全部终端并退出 Murcott 吗？', yes: '全部停止并退出', no: '取消',
     running: n => `还有 ${n} 个终端在运行：`, none: '没有终端在运行。',

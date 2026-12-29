@@ -1,7 +1,12 @@
 import type { HttpLinkSourceOwner, HttpLinkStoreState } from './http-link-routing'
 import {
+  isThisComputerHost,
+  THIS_COMPUTER_ENVIRONMENT_ID
+} from '@/lib/files/os-open/this-computer-host'
+import {
   serverForwardsWorkspacePorts,
-  sshForwardsPorts
+  sshForwardsPorts,
+  workspaceRunsOnServer
 } from '@/lib/workspace-ports/server-port-forward-support'
 import { isLoopbackBrowserUrl } from '../../../../../shared/browser/navigation/loopback-browser-url'
 import {
@@ -26,6 +31,19 @@ export type LocalhostLinkWorktree = {
   projectId?: string
 }
 
+// The window talks to the local process through the same API as a paired machine. Check the
+// workspace too: a nested SSH target or WSL distro still has its own loopback interface.
+function runsHere(
+  owner: Extract<HttpLinkSourceOwner, { kind: 'runtime' }>,
+  worktreeId: string | null | undefined
+): boolean {
+  return (
+    owner.runtimeEnvironmentId === THIS_COMPUTER_ENVIRONMENT_ID &&
+    (owner.executionHostId === undefined || isThisComputerHost(owner.executionHostId)) &&
+    workspaceRunsOnServer(owner.runtimeEnvironmentId, worktreeId, owner.executionHostId)
+  )
+}
+
 // Why: a remote process's loopback URL names its own host; only that host's Murcott browser reaches it,
 // unless its SSH host or paired server forwards its ports here, where the system browser opens the forward.
 export function isRemoteLoopbackHttpLink(
@@ -36,6 +54,7 @@ export function isRemoteLoopbackHttpLink(
   return (
     ((sourceOwner?.kind === 'ssh' && !sshForwardsPorts(sourceOwner.connectionId)) ||
       (sourceOwner?.kind === 'runtime' &&
+        !runsHere(sourceOwner, worktreeId) &&
         !serverForwardsWorkspacePorts(
           sourceOwner.runtimeEnvironmentId,
           worktreeId,
@@ -56,7 +75,8 @@ export function openOwnedSystemHttpLink(
 ): void {
   if (
     (sourceOwner?.kind !== 'runtime' && sourceOwner?.kind !== 'ssh') ||
-    !isLoopbackBrowserUrl(url)
+    !isLoopbackBrowserUrl(url) ||
+    (sourceOwner.kind === 'runtime' && runsHere(sourceOwner, worktreeId))
   ) {
     void openSystem(url)
     return

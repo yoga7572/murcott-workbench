@@ -7,6 +7,9 @@ import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-m
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
+import { roomActivity } from './local-room-activity'
+import { useLocalRoomSessions } from './use-local-room-sessions'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup } from '@/lib/bot-group-catalog'
@@ -75,7 +78,10 @@ export function BotGroupRow({
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
-  const status = useAppStore((state) => selectGroupStatus(state, group))
+  const fallback = useAppStore((state) => selectGroupStatus(state, group))
+  const local = useLocalRoomSessions(isThisComputerHost(group.hostId))
+  const first = roomActivity(group, local)[0]
+  const status = first ? (first.state === 'working' ? 'working' : 'permission') : fallback
   const line: BotRowLine = {
     kind: 'activity',
     place: null,

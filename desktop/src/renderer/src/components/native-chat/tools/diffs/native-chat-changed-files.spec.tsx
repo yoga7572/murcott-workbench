@@ -3,7 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { decodeClaudeTranscriptLine } from '../../../../../../main/native-chat/transcript-decoding/transcript-line-decoders-claude'
+import {
+  fileEdits,
+  rewrittenFile
+} from '../../../../../../shared/native-chat/tools/chat-edits.test-fixtures'
 import { editFilesFromToolPair } from '../../../../../../shared/native-chat/tools/native-chat-edit-normalize'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { projectStructuredItemsToNativeChat } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -210,83 +213,14 @@ describe("a member's chat", () => {
 })
 
 it('lists the files in the chat of a terminal tab, read from the same file of the CLI', () => {
-  const line = (type: string, id: string, content: unknown, more: object = {}) =>
-    decodeClaudeTranscriptLine(
-      JSON.stringify({
-        type,
-        uuid: id,
-        timestamp: '2026-01-01T00:00:00Z',
-        message: { role: type, content },
-        ...more
-      }),
-      id
-    )
-  const use = (id: string, name: string, input: object) =>
-    line('assistant', `use-${id}`, [{ type: 'tool_use', id, name, input }])
-  const answer = (id: string, content: string, toolUseResult: unknown, isError = false) =>
-    line(
-      'user',
-      `result-${id}`,
-      [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }],
-      {
-        toolUseResult
-      }
-    )
-  const messages = [
-    line('user', 'ask', 'go'),
-    use('1', 'Write', { file_path: '/w/new.ts', content: 'x\n' }),
-    answer('1', 'File created successfully at: /w/new.ts', { type: 'create', structuredPatch: [] }),
-    use('2', 'Edit', { file_path: '/w/a.ts', old_string: '1', new_string: '2' }),
-    answer('2', 'updated', {
-      filePath: '/w/a.ts',
-      structuredPatch: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-1', '+2'] }]
-    }),
-    use('3', 'Edit', { file_path: '/w/no.ts', old_string: '1', new_string: '2' }),
-    answer('3', "The user doesn't want to proceed", 'User rejected tool use', true),
-    line('assistant', 'answer', [{ type: 'text', text: 'All set' }])
-  ].flatMap((message, index) => (message ? [{ ...message, transcriptOrder: index }] : []))
-  chat(messages, {})
+  chat(fileEdits(), {})
   expect(rows()).toEqual(['new.ts/w/New', 'a.ts/w/Modified'])
 })
 
 it.each([500, 3000])(
   'shows old and new of a file rewritten whole, with true counts: %i lines',
   (n) => {
-    const many = (sign: string) => Array.from({ length: n }, (_, index) => `${sign}${index}`)
-    const result = (id: string) =>
-      decodeClaudeTranscriptLine(
-        JSON.stringify({
-          type: 'user',
-          uuid: id,
-          timestamp: '2026-01-01T00:00:00Z',
-          message: {
-            role: 'user',
-            content: [{ type: 'tool_result', tool_use_id: 'w', content: 'updated' }]
-          },
-          toolUseResult: {
-            type: 'update',
-            filePath: '/w/a.ts',
-            structuredPatch: [
-              {
-                oldStart: 1,
-                oldLines: n,
-                newStart: 1,
-                newLines: n,
-                lines: [...many('-'), ...many('+')]
-              }
-            ]
-          }
-        }),
-        id
-      )
-    const block = result('r')?.blocks[0]
-    const patch = block?.type === 'tool-result' ? block.editPatch : undefined
-    const whole = {
-      filePath: '/w/a.ts',
-      hunks: [
-        { oldStart: 1, oldLines: n, newStart: 1, newLines: n, lines: [...many('-'), ...many('+')] }
-      ]
-    }
+    const { whole, patch } = rewrittenFile(n)
     // As the terminal's reader cuts it, and as a host that sends all of it leaves it to the card.
     for (const editPatch of n > 1000 ? [patch, whole] : [patch]) {
       const [file] =

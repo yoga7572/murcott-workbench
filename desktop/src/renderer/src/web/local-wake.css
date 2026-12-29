@@ -1,0 +1,61 @@
+/* First paint, also used while restoring a working session. */
+#orchard-wake {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  pointer-events: none;
+  background: #faf9f8;
+}
+#orchard-wake span,
+[data-orchard-glow] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 105%, #ffa86488, transparent 47%),
+    radial-gradient(ellipse at 68% 108%, #ffd4a983, transparent 49%),
+    radial-gradient(ellipse at 35% 105%, #af9ff77a, transparent 51%);
+}
+[data-orchard-glow] {
+  opacity: 0;
+}
+[data-orchard-welcome] {
+  overflow-x: clip;
+  isolation: isolate;
+  background-image:
+    radial-gradient(ellipse at 50% 48%, #ffc98135, transparent 50%),
+    radial-gradient(ellipse at 54% 78%, #afa2fc1c, transparent 67%);
+}
+[data-orchard-card] {
+  transform-origin: center 15%;
+}
+#root:not(:empty):not(:has([data-local-waking])) + #orchard-wake {
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-color-scheme: dark) {
+  #orchard-wake {
+    background: #1a191d;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #orchard-wake {
+    transition:
+      opacity 145ms ease-out,
+      visibility 145ms;
+  }
+  #orchard-wake span {
+    animation: orchard-light 1s cubic-bezier(0.22, 0.83, 0.2, 1) both;
+  }
+}
+@keyframes orchard-light {
+  from {
+    transform: translateY(32%);
+    opacity: 0.28;
+  }
+  to {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}

@@ -28,6 +28,8 @@ const AGENTS = new Set(['claude'])
 // Checks beside the page's own schema, for what the host itself reads.
 const isAgentName = v => typeof v === 'string' && /^[\w-]{1,60}$/.test(v)
 const CHECKS = {
+  aiVaultCodexHome: v => typeof v==='string' && v.length<=4096 && !/[\u0000-\u001f]/.test(v) &&
+    (v==='' || (path.isAbsolute(v) || v.startsWith('~/')) && !v.split(/[\\/]/).includes('..')),
   aiVaultSearch: v => isObject(v) && typeof v.enabled === 'boolean' && (v.historyDays === null ||
     Number.isInteger(v.historyDays) && v.historyDays >= 1 && v.historyDays <= 3650),
   workspaceDir: v => typeof v === 'string' && !v.includes('\0'),
@@ -142,6 +144,13 @@ export function openSettings({ path: file, home = homedir(), platform = process.
 
   return {
     get, update,
+    // Kept outside both public settings and UI preferences. Only the desktop window's
+    // local directory picker can pair a project with its knowledge folder.
+    projectPages: {
+      get: id => rows('project-pages')[id] ?? null,
+      remember: (id, identity) => write('project-pages', id, identity),
+      forget: id => drop.run('project-pages', id)
+    },
     /** What a page may read: everything but the values of environment variables. */
     wire() {
       const { agentDefaultEnv, ...rest } = { ...get(), ...NOT_HERE }

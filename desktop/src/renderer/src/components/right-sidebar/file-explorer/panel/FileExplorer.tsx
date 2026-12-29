@@ -11,8 +11,7 @@ import {
   getExplorerDisplayRootOptions,
   resolveExplorerDisplayRootChoice,
   getExplorerDisplayRootPath,
-  getExplorerDisplayDepth,
-  getExplorerEffectiveExpanded
+  getExplorerDisplayDepth
 } from '../navigation/file-explorer-display-root'
 import { FileExplorerScopeNotice } from './FileExplorerScopeNotice'
 import { useFileExplorerRootNavigation } from '../navigation/use-file-explorer-root-navigation'
@@ -24,7 +23,7 @@ import {
   getVisibleFileExplorerWorktreePath
 } from '../navigation/file-explorer-reset'
 import { FileExplorerBackgroundMenu } from './FileExplorerBackgroundMenu'
-import { FileExplorerFilesTreePane } from '../tree/FileExplorerFilesTreePane'
+import { ProjectFilesTreePane } from './ProjectPages'
 import { FileExplorerToolbar } from './FileExplorerToolbar'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
 import {
@@ -35,7 +34,7 @@ import { useNameMatchRowActions } from '../combined-search/use-name-match-row-ac
 import { useCompactFolders } from '../tree/use-compact-folders'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
 import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
-import { useFileExplorerTree } from '../tree/useFileExplorerTree'
+import { useProjectFiles } from './use-project-files'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
@@ -48,11 +47,6 @@ import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-
 import { EmptyFileExplorer } from './EmptyFileExplorer'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
-
-/** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
-function useExpandedDirectories(expanded: Set<string>, root: string | null): Set<string> {
-  return useMemo(() => getExplorerEffectiveExpanded(expanded, root), [expanded, root])
-}
 
 function FileExplorerFiles(): React.JSX.Element {
   useUiLanguageRevision()
@@ -153,10 +147,14 @@ function FileExplorerFiles(): React.JSX.Element {
 
   const expanded = useMemo(() => activeExpandedDirs ?? new Set<string>(), [activeExpandedDirs])
 
-  const expandedRoot =
-    visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
-  const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
-  const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
+  const { tree, effectiveExpanded } = useProjectFiles(
+    activeWorktreeId,
+    worktreePath,
+    expanded,
+    visibleFilesWorktreePath ? displayRootPath : null,
+    showDotfiles && !readOnly ? activeRepo : null,
+    runtimeEnvironmentId
+  )
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
   const refreshSearch = useCallback(() => searchControlRef.current?.refresh(), [])
@@ -199,7 +197,7 @@ function FileExplorerFiles(): React.JSX.Element {
     useFileExplorerVisibleRowProjection(
       activeWorktreeId,
       visibleFilesWorktreePath,
-      tree.dirCache,
+      tree.visibleCache,
       expanded,
       activeRepoSupportsGit,
       showDotfiles,
@@ -369,7 +367,7 @@ function FileExplorerFiles(): React.JSX.Element {
           rowActions={nameRowActions}
           tree={
             // Kept mounted under results so clearing the query restores its scroll and caches.
-            <FileExplorerFilesTreePane
+            <ProjectFilesTreePane
               displayRootPath={displayRootPath}
               activeRepo={activeRepo}
               worktreePath={worktreePath}

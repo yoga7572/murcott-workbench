@@ -8,6 +8,7 @@ import {
   toComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
+import { INBOX_FAULT_STATUSES } from './activity-inbox'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 
@@ -62,7 +63,7 @@ export function matchesActivityInboxStatusFilter(
     case 'done':
       return !entry.todo && !entry.ask && status === 'done'
     case 'failed':
-      return status === 'failed'
+      return INBOX_FAULT_STATUSES.has(status)
   }
 }
 

@@ -1,7 +1,7 @@
 // What the host is made of besides recorded answers. A part is either real or absent: when one is
 // not configured its methods stay with the stand-in layers, and the page shows its Demo data label.
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { CHAT_CAPABILITIES } from '../session/capabilities.mjs'
@@ -21,12 +21,15 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   events.register(host)
 
   // What the person set. Other parts read it from `settings`, a page through its methods.
-  let settings = null, settingsCapabilities = [], said = null
+  let settings = null, settingsCapabilities = [], said = null, earlier = null
   if (!demo) {
     const { openSettings } = await import('../settings/store.mjs')
     const { registerSettingsRpc, SETTINGS_CAPABILITIES } = await import('../settings/rpc.mjs')
     settings = openSettings({ path: file('settings.sqlite'), env, emit: event => {
-      if (event.keys?.includes('aiVaultSearch')) said?.reset()
+      if (earlier && event.keys?.includes('aiVaultCodexHome')) {
+        earlier.selectCodexHome(settings.get().aiVaultCodexHome)
+        said?.selectCodexHome(earlier.codexHome,earlier.codexSelected)
+      } else if (event.keys?.includes('aiVaultSearch')) said?.reset()
       events.emit(event)
     } })
     registerSettingsRpc(host, settings)
@@ -61,6 +64,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
         const key = row.folderWorkspaceId, root = key && bots?.homes.pathOf(key)
         return root ? [{ id: HOME + key, root }] : []
       }),
+      otherGroups: () => bots?.groups() ?? [],
       // The terminals come further down; without a backend nothing runs that would have to end.
       vacate: async of => tabs ? tabs.vacate(of) : { release() {}, forget() {} },
       programs: async id => tabs ? tabs.programs({ worktree: id }) : { names: [], complete: true } })
@@ -78,7 +82,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
 
   // Terminals: MURCOTT_TERMINALS=echo is the in-process stand-in for looking at the panes;
   // MURCOTT_TERM (the murcott-term executable) with MURCOTT_CORE_SOCKET is the real backend.
-  let terminals = null, agents = null, unavailable = null, resume = null
+  let terminals = null, agents = null, unavailable = null, resume = null, coreSocket = null
   if (env.MURCOTT_TERMINALS === 'echo') {
     terminals = (await import('../pane/echo-terminals.mjs')).createEchoTerminals()
   } else if (env.MURCOTT_TERM && (env.MURCOTT_CORE_SOCKET || env.MURCOTT_CORE_BIN)) {
@@ -92,10 +96,12 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       catch (error) { unavailable = { kind: error.kind ?? 'core_failed', message: String(error.message ?? error) }; console.error('murcott terminals: ' + unavailable.message) }
     }
     if (socket) {
+      coreSocket = socket
       const { openTerminals } = await import('../terminal/attach.mjs')
       const { personsOwn } = await import('../terminal/without.mjs')
       terminals = openTerminals({ socket, bridge: env.MURCOTT_TERM, ...personsOwn(env) })
-      agents = await realAgents(host, { stateDir, db: file('seat.sqlite'), env: { ...env, MURCOTT_CORE_SOCKET: socket }, closing, beginMs })
+      agents = await realAgents(host, { stateDir, db: file('seat.sqlite'), env: { ...env, MURCOTT_CORE_SOCKET: socket }, closing, beginMs,
+        roomReady: row => rooms?.beforePaste(row) })
     }
   }
   if (terminals && env.MURCOTT_TRACE) terminals = traced(terminals, env.MURCOTT_TRACE)
@@ -104,9 +110,17 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const { registerPaneRpc } = await import('../pane/rpc.mjs')
     const { processes } = await import('../terminal/running.mjs')
     tabs = await openTabBook({ path: file('pane.sqlite'), terminals, agents, processes, resolveCwd, launchDefaults: settings?.launchDefaults, shell: settings?.shell,
+      projectRoot: key => projects?.registeredPlaces().find(place => place.id === key)?.root,
       nameOf: key => key.startsWith(HOME) ? bots?.homes.nameOf(key.slice(HOME.length)) ?? null : null })
     if (env.MURCOTT_TRACE) tabs = { ...tabs, ...traced({ createTerminal: tabs.createTerminal }, env.MURCOTT_TRACE) }
-    registerPaneRpc(host, { tabs, terminals, processes, ensure: agents && projects ? p => resume.ensure(p) : null })
+    const { projectCodexLauncher, projectCodexCapability } = await import('../pane/project-codex.mjs')
+    const projectTerminal = coreSocket && projects
+      ? projectCodexLauncher({ env, tabs, places: projects.registeredPlaces }) : null
+    if (projectTerminal) fileCapabilities.push(projectCodexCapability)
+    const { projectClaudeLauncher } = await import('../pane/project-claude.mjs')
+    const createAgent = coreSocket && agents && projects
+      ? projectClaudeLauncher({ tabs, places: projects.registeredPlaces }) : null
+    registerPaneRpc(host, { tabs, terminals, processes, projectTerminal, createAgent, ensure: agents && projects ? p => resume.ensure(p) : null })
     closing.push(() => tabs.close())
     const book = tabs
     // A new workspace opens its first terminals itself: the agent or a shell, and the setup script.
@@ -122,12 +136,13 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // A CLI is started in a terminal of the real backend only: without one, none can be used here.
   if (!demo && !agents) (await import('../agent/rpc.mjs')).registerAgentRpc(host, { installed: () => [], refresh: async () => [] })
 
-  let earlier = null
   if (projects) {
     const { openEarlier } = await import('../agent/earlier.mjs')
-    earlier = openEarlier({ places: projects.registeredPlaces, held: () => agents?.heldSessions() ?? new Set(), env })
+    earlier = openEarlier({ places: projects.registeredPlaces, held: () => agents?.heldSessions() ?? new Set(),
+      env, selectedHome:settings.get().aiVaultCodexHome })
     const { openSaid } = await import('../agent/said-host.mjs')
-    said = openSaid({ config:earlier.config, places:() => projects.registeredPlaces().map(p => ({ ...p, ...projects.placeOf(p.id) })),
+    said = openSaid({ config:earlier.config, codexHome:earlier.codexHome, codexSelected:earlier.codexSelected,
+      places:() => projects.registeredPlaces().map(p => ({ ...p, ...projects.placeOf(p.id) })),
       policy:() => {
         const saved = settings.get().aiVaultSearch
         return {enabled:saved?.enabled === true, historyDays:saved?.historyDays ?? null}
@@ -146,8 +161,8 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // Pictures and files put into a chat, and a CLI tab read as a chat from the file its CLI writes.
   const attachments = !demo && stateDir ? (await import('../session/attachments.mjs')).openAttachments(stateDir) : null
   if (attachments) { attachments.register(host); closing.push(() => attachments.close()) }
-  if (agents) {
-    const nativeChat = (await import('../session/native-chat.mjs')).createNativeChat({ driver: agents.seats, attachments })
+  if (agents || earlier) {
+    const nativeChat = (await import('../session/native-chat.mjs')).createNativeChat({ driver: agents?.seats ?? {seats:() => []}, attachments, codex:earlier?.codexConversation })
     nativeChat.register(host)
     closing.push(() => nativeChat.close())
   }
@@ -167,28 +182,40 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // A room member is a tab in the room's folder running that member's CLI, the person's own. What is
   // said to it in the room is typed into that terminal; what the CLI says at the end of its turn goes
   // back to the room. Without a real terminal backend nobody can be started, and the room says so.
+  let tasks = null, taskCapabilities = []
   if (bots) {
     const { registerBotsRpc } = await import('../bots/rpc.mjs')
     const { createRoomService } = await import('../rooms/service.mjs')
     const { registerRoomRpc } = await import('../rooms/rpc.mjs')
     const lib = await import('../rooms/lib/rooms-lib.generated.mjs')
+    let made
     let seats = noSeats
     if (agents && tabs) {
       const { createRoomSeats } = await import('../rooms/seats.mjs')
       const book = tabs
       seats = createRoomSeats({ db: file('room-seats.sqlite'), driver: agents.seats, roster: bots.roster, clock: Date.now,
         placeOf: id => {
-          const home = rooms?.list().find(room => room.id === id)?.folderWorkspaceId
+          const home = made?.list().find(room => room.id === id)?.folderWorkspaceId
           return home && bots.homes.pathOf(home) ? HOME + home : null
         },
         // As in the bot's own chat: what was picked for it, and the conversation this member had here.
-        openSeat: async ({ workspace, agent, title, botId, after }) => {
+        openSeat: async ({ workspace, agent, title, botId, after, project }) => {
           const { launch, permissionMode } = bots.list().find(b => b.id === botId) ?? {}
+          const shared = project && { args: ['--add-dir', project.root] }
           return (await book.createTerminal({ worktree: workspace, agent, title, select: false },
-            { start: { after, launch, permissionMode } })).tab.parentTabId
+            { start: { after, launch, permissionMode, ...shared }, guard: project?.guard })).tab.parentTabId
         } })
     }
-    const made = createRoomService({ lib, db: file('rooms.sqlite'), roster: bots.roster, homes: bots.homes, seats,
+    const projectSource = coreSocket && agents && projects && stateDir && !demo ? {
+      home: env.HOME || homedir(),
+      places: () => projects.registeredPlaces().map(p => {
+        const place = projects.placeOf(p.id)
+        return { ...p, repoId: place.repoId, name: place.repoName || place.name }
+      }),
+      rulings: id => tasks.roomRulings(id)
+    } : null
+    made = createRoomService({ lib, db: file('rooms.sqlite'), roster: bots.roster, homes: bots.homes, seats,
+      projectSource,
       emit: event => events.emit(event), clock: Date.now, ids: randomUUID })
     await made.ready
     // What a CLI said while the host was away, or said before the room had written it down.
@@ -207,6 +234,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const { createBotChats } = await import('../bots/chats.mjs')
     let sessions = null
     const chats = createBotChats({ bots, book: tabs, driver: agents?.seats ?? null, rescan: () => agents?.refresh(),
+      modelResume: agents?.modelResume,
       renewed: e => sessions?.renewed(e) })
     const all = bots
     if (agents) {
@@ -216,7 +244,8 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       const { registerSessionRpc } = await import('../session/rpc.mjs')
       const memberOf = id => {
         for (const room of made.list()) {
-          const member = room.members.find(m => m.sessionId === id)
+          const member = [room, ...(room.threads ?? [])]
+            .flatMap(r => r.members).find(m => m.sessionId === id)
           const bot = member && all.list().find(b => b.id === member.botId)
           if (member) return { workspaceId: HOME + room.folderWorkspaceId, agent: bot?.agent, launch: bot?.launch, permissionMode: bot?.permissionMode ?? null }
         }
@@ -254,33 +283,48 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       if (seats !== noSeats) seats.ensure = told(seats.ensure)
       sessions.sync()
     }
-    registerBotsRpc(host, bots, { chats })
-    registerRoomRpc(host, rooms)
+    const { roomPresence, homePresence } = await import('../rooms/presence.mjs')
+    const presence = { driver: agents?.seats, tabs, workspace: id => HOME + id }
+    registerBotsRpc(host, bots, { chats, groups: projects?.groups ?? bots.groups, presence: homePresence({ bots, seats: chats, ...presence }) })
+    registerRoomRpc(host, rooms, roomPresence({ seats, ...presence }))
     // In this order, and before the tabs and the seats they stand on (the closers run last to first).
     closing.push(async () => {
       try { sessions?.close(); await made.close(); await seats.close?.() } finally { all.close() }
     })
+  }
+  if (projects && stateDir) {
+    const { openTasks } = await import('../tasks/engine.mjs')
+    const { registerTasksRpc, TASK_CAPABILITIES } = await import('../tasks/rpc.mjs')
+    const { findPrograms } = await import('../agent/cli.mjs')
+    tasks = await openTasks({ dir: path.resolve(stateDir, 'tasks'), project: projects.project,
+      programs: () => findPrograms({ env }), socket: coreSocket, hasPreview: tabs?.hasPreview,
+      backend: coreSocket && (await import('../terminal/herdr.mjs')).open({ socket: coreSocket }),
+      emit: event => events.emit(event) })
+    registerTasksRpc(host, tasks, { tabs })
+    taskCapabilities = TASK_CAPABILITIES
   }
   // The page asks a host what it can do before it offers some things (a bot can only be made on a
   // host that says it keeps bots). Only what is really here is named. A bot can be chatted with only
   // where its CLI can be started and what that CLI reports can be read back, so the two the page asks
   // for before it offers an agent for a new bot, and lists bots at the side, come with the terminal backend.
   const capabilities = [...(resume ? ['agent-session.host-authority.v1'] : []), ...(earlier ? ['aiVault.v1'] : []), ...settingsCapabilities, ...fileCapabilities, ...(tabs ? ['session-tabs.move-pane-to-new-tab.v1'] : []),
-    ...(projects ? ['worktree.archive-failure-blocking.v1',
+    ...(projects ? ['projectGroup.root-project-order.v1', 'worktree.archive-failure-blocking.v1',
     ...(tabs ? ['worktree.run-approved-setup.v1'] : []),
     // An agent is started together with its workspace, by what was picked and never by a command line.
     ...(agents ? ['worktree.create-agent-options.v1', 'agent.launch.v2'] : [])] : []),
-    ...(bots ? ['bots.create.v1', 'bots.groups.v1',
+    ...taskCapabilities, ...(bots ? ['bots.create.v1', 'bots.groups.v1',
     ...(chatting ? CHAT_CAPABILITIES : [])] : [])]
   // First of all: nothing the person asked git for may land after the window has gone.
-  const stopGit = async () => { await projects?.stopGit() }
+  const stopGit = async () => { await Promise.all([tasks?.close(), projects?.stopGit()]) }
   closing.push(stopGit)
   if (!demo) {
     const { registerOwn, saysNothing } = await import('./absent.mjs')
     registerOwn(host, { capabilities })
     host.empty(saysNothing)
   }
-  return { events, terminals, terminalsUnavailable: unavailable, seats: agents?.seats ?? null, capabilities, stopGit, async close() {
+  const pages = projects && settings && stateDir && !demo
+    ? (await import('../project-links/window-pages.mjs')).projectPages({ project:projects.project, settings }) : null
+  return { pages, events, terminals, terminalsUnavailable: unavailable, seats: agents?.seats ?? null, capabilities, stopGit, async close() {
     await said?.close()
     earlier?.close()
     for (const f of closing.reverse()) {
@@ -290,7 +334,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
 }
 
 // Agents in panes need a real program in a real terminal, so they come with that backend only.
-async function realAgents(host, { stateDir, db, env, closing, beginMs }) {
+async function realAgents(host, { stateDir, db, env, closing, beginMs, roomReady }) {
   const { openAgents } = await import('../agent/service.mjs')
   const { findAgents } = await import('../agent/cli.mjs')
   const { registerAgentRpc } = await import('../agent/rpc.mjs')
@@ -304,7 +348,7 @@ async function realAgents(host, { stateDir, db, env, closing, beginMs }) {
     process.once('exit', clean)
     closing.push(() => { process.off('exit', clean); clean() })
   }
-  const agents = openAgents({ dir, db, beginMs, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes })
+  const agents = openAgents({ dir, db, beginMs, roomReady, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes })
   closing.push(() => agents.close())
   registerAgentRpc(host, agents)
   return agents

@@ -12372,6 +12372,12 @@ var BOT_FAILURE_COPY = {
   groupChangedBeforeSend: "The group changed. Review the current members before sending.",
   groupEmptyBeforeSend: "Every bot has left this group. Add a bot before sending.",
   groupRequestUnverifiable: "The original queued group request cannot be verified.",
+  roomProjectChanged: "Project access changed. No message was sent. Check the folder or use a new group.",
+  roomProjectMembers: "To share with additional members, start a new group.",
+  roomProjectLocked: "Link a project before the first message or discussion.",
+  roomProjectActive: "Close the affected member terminals in this group and its discussions first. They still have project access.",
+  roomRulingsTooLarge: "The rulings are too long to send together. Share the folder alone in a new group.",
+  roomRulingsUnavailable: "Could not read current rulings. Open the project\u2019s Tasks page and check the record before sending.",
   groupTurnInactive: "This group request or member is no longer active.",
   groupBotUnavailable: "This bot is paused or unavailable. No other bot was substituted.",
   groupBotTwice: "Choose each bot once.",
@@ -16707,6 +16713,7 @@ var BotSchema = lazyZodSchema(
   () => object({
     id: string2().min(1),
     name: BotNameSchema,
+    roleSummary: string2().max(600).optional(),
     /** v1 bots live on this computer; SSH and WSL hosts come later. */
     hostId: literal(LOCAL_EXECUTION_HOST_ID),
     /** The home's name in ~/.murcott-shell/bots, reserved at create; never a path, so it cannot point outside. */

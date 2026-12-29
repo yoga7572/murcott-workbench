@@ -8,9 +8,10 @@ const need = name => process.env[name] || (() => { throw Error(name + ' is not s
 const rg = path.join(modules, '@vscode/ripgrep-universal')
 // The same words as the backend's own bundle, which is the one macOS asks for.
 const { FOLDER_REASONS, FOLDER_STRINGS } = require('../bundle.mjs')
+const trial = process.env.MURCOTT_PACK_TRIAL === '1'
 
 module.exports = {
-  appId: 'app.murcott.desktop',
+  appId: trial ? 'app.murcott.desktop.trial' : 'app.murcott.desktop',
   productName: 'Murcott',
   directories: { app: __dirname, output: need('MURCOTT_PACK_OUT') },
   electronVersion: require(path.join(modules, 'electron/package.json')).version,
@@ -18,7 +19,7 @@ module.exports = {
   electronLanguages: ['en', 'zh_CN', 'zh_TW'],
   // Files, not an archive: the app's own program runs them as Node, some in threads and child processes.
   asar: false,
-  extraMetadata: { commit: need('MURCOTT_PACK_COMMIT') },
+  extraMetadata: { commit: need('MURCOTT_PACK_COMMIT'), ...(trial ? { murcottTrial: true } : {}) },
   // There are no dependencies. This also keeps every package manager out of it.
   beforeBuild: async () => false,
   // The Chinese words. Electron brings empty folders of the older names, which macOS may take first: they get the words too.
@@ -38,11 +39,13 @@ module.exports = {
       'shell/window/{main,desk,home,packed,install,trouble,backend,as-node,bundle,words}.mjs', 'shell/window/preload.cjs',
       'core/**/*', '!core/rpc/tape/record{,/**/*}', '!core/**/build-lib.mjs', '!core/**/README.md',
       'mods/workbench/{product,locale}.mjs', 'plugins/wasm-host.mjs', 'plugins/manual/**/*', 'sources/common.mjs',
-      'desktop/out/window/**/*', 'themes/**/*', 'web/icon-512.png', 'LICENSE', 'THIRD_PARTY.md'
+      'desktop/out/window/**/*', 'themes/**/*', 'web/icon-512.png', 'LICENSE', 'THIRD_PARTY.md',
+      'desktop/LICENSE', 'desktop/resources/licenses/**/*'
     ] }
   ],
   extraResources: [
     { from: need('MURCOTT_CORE'), to: 'bin/herdr-core' },
+    { from: path.join(__dirname, 'herdr-core.LICENSE'), to: 'bin/herdr-core.LICENSE' },
     { from: need('MURCOTT_TERM'), to: 'bin/murcott-term' },
     { from: path.join(rg, 'bin/darwin-arm64/rg'), to: 'bin/rg' },
     { from: path.join(rg, 'LICENSE'), to: 'bin/rg.LICENSE' }

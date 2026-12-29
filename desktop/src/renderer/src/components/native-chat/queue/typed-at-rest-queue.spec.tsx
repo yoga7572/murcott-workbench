@@ -244,6 +244,15 @@ const noticesOf = (
   return (id: string) => notices.get(agentJournalSubmissionKey(id))
 }
 
+it('keeps a partially pasted draft out of the retry action', () => {
+  const notice = noticesOf(
+    [submission('pasted', 'unknown', { reason: 'delivery_interrupted' })],
+    vi.fn()
+  )('pasted')
+  expect(notice?.text).toContain('Check the terminal for a draft')
+  expect(notice?.onSendAgain).toBeUndefined()
+})
+
 it('tells typed, received, unconfirmed and not sent apart, and sends again only when pressed', () => {
   const sendAgain = vi.fn()
   const notice = noticesOf(

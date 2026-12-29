@@ -12,6 +12,7 @@ export type NativeChatApprovalJournalSay = (
     | 'title'
     | 'allow'
     | 'deny'
+    | 'answerInTerminal'
     | 'allowForSession'
     | 'stop'
     | 'approvePlan'
@@ -37,6 +38,7 @@ const OPTION_COPY = new Map<string, JournalCopyId>([
   [optionKey('allow', 'allow_once', 'Allow'), 'allow'],
   [optionKey('allowForSession', 'allow_always', 'Allow for this session'), 'allowForSession'],
   [optionKey('deny', 'reject_once', 'Deny'), 'deny'],
+  [optionKey('terminal', undefined, '改到終端回答'), 'answerInTerminal'],
   [optionKey('allow', 'allow_once', 'Approve plan'), 'approvePlan'],
   [optionKey('deny', 'reject_once', 'Keep planning'), 'keepPlanning'],
   [optionKey('accept', 'allow_once', 'Allow'), 'allow'],

@@ -1,10 +1,14 @@
 import { useCallback, useRef, type RefObject } from 'react'
-import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
+import {
+  browseRuntimeServerDirectory,
+  type RuntimeServerDirectoryListing
+} from '@/runtime/files/reads/runtime-server-directory-browser'
 import { browseRuntimeSshDirectory } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 import type { DirEntry } from './remote-file-browser-entry-actions'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
 
 export type BrowseResult = {
+  projectKind?: RuntimeServerDirectoryListing['projectKind']
   resolvedPath: string
   entries: DirEntry[]
   pathFlavor: FilesystemPathFlavor
@@ -19,7 +23,8 @@ export type RemoteFileBrowserListing = {
 
 export function useRemoteFileBrowserListing(
   targetId: string | undefined,
-  runtimeEnvironmentId: string | undefined
+  runtimeEnvironmentId: string | undefined,
+  checkProject = false
 ): RemoteFileBrowserListing {
   // Cache listings per picker so repeated segment resolution can reuse successful remote reads.
   const listingCacheRef = useRef<Map<string, BrowseResult>>(new Map())
@@ -29,7 +34,7 @@ export function useRemoteFileBrowserListing(
   const fetchListing = useCallback(
     async (dirPath: string): Promise<BrowseResult> => {
       const cached = listingCacheRef.current.get(dirPath)
-      if (cached) {
+      if (cached && !checkProject) {
         return cached
       }
       // Why: with both set, the target is the server's own SSH host and only the server dials it.
@@ -43,7 +48,7 @@ export function useRemoteFileBrowserListing(
                 dirPath,
                 // Why: every listing here follows the user opening, navigating or typing in the
                 // picker, often for a host that owns no focused workspace (#63243). It never polls.
-                { wake: true }
+                checkProject ? { wake: true, checkProject: true } : { wake: true }
               )
       listingCacheRef.current.set(result.resolvedPath, result)
       // Cache requested aliases too so repeated home/relative requests reuse the resolved listing.
@@ -52,7 +57,7 @@ export function useRemoteFileBrowserListing(
       }
       return result
     },
-    [runtimeEnvironmentId, targetId]
+    [runtimeEnvironmentId, targetId, checkProject]
   )
 
   return { fetchListing, homePathRef }

@@ -140,7 +140,8 @@ export function VaultSessionRow({
           'The transcript source is unavailable.'
         )
   const requestDelete = (): void => onRequestDelete?.(session)
-  const draggable = !resumeDisabled && !onPick
+  const actionsHidden = Boolean(onPick || session.readOnly)
+  const draggable = !resumeDisabled && !actionsHidden
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
     : t('auto.components.right.sidebar.AiVaultSessionRow.showDetails', 'Show Details')
@@ -228,7 +229,7 @@ export function VaultSessionRow({
           detailsExpanded={detailsExpanded}
           detailsId={detailsId}
           detailsTooltip={detailsTooltip}
-          resumeDisabled={resumeDisabled}
+          resumeDisabled={resumeDisabled || Boolean(session.readOnly)}
           resumeHidden={resumeHidden}
           resumeLabel={resumeLabel}
           worktreeInfo={worktreeInfo}
@@ -249,9 +250,14 @@ export function VaultSessionRow({
           onRevealArtifacts={onRevealArtifacts}
           deleteBlockedReason={deleteBlockedReason}
           onRequestDelete={requestDelete}
-          actionsHidden={Boolean(onPick)}
+          actionsHidden={actionsHidden}
         />
       </div>
+      {session.readOnly ? (
+        <div className="text-xs text-muted-foreground">
+          {t('aiVault.readOnlyPreview', 'Read-only preview')}
+        </div>
+      ) : null}
       {searchHit ? <AiVaultSearchEvidence hit={searchHit} /> : null}
       {!detailsExpanded && !searchHit ? (
         <div className="mt-0.5 min-w-0 line-clamp-2 text-[12px] leading-4 text-muted-foreground">
@@ -287,18 +293,18 @@ export function VaultSessionRow({
           resumeActions={resumeActions}
           onResumeInWorktree={onResumeInWorktree}
           onResumeInNewTab={onResumeInNewTab}
-          subagentResume={onPick ? null : subagentResume}
+          subagentResume={actionsHidden ? null : subagentResume}
           onContinueInNewSession={onContinueInNewSession}
           onResumeInNewChat={onResumeInNewChat}
           onResumeInNewCli={onResumeInNewCli}
           // The unsaved notice's "open the log" hint needs the button the picker hides.
-          onOpenLog={onPick ? undefined : onOpenLog}
-          actionsHidden={Boolean(onPick)}
+          onOpenLog={actionsHidden ? undefined : onOpenLog}
+          actionsHidden={actionsHidden}
         />
       ) : null}
     </div>
   )
-  if (onPick) {
+  if (actionsHidden) {
     return body
   }
   return (

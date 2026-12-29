@@ -86,7 +86,7 @@ export function useAddRepoServerPathFlow({
   isAddingServerPath: boolean
   setServerPath: Dispatch<SetStateAction<string>>
   resetServerPathFlow: () => void
-  handleAddServerPath: (kind: 'git' | 'folder') => Promise<void>
+  handleAddServerPath: (kind: 'git' | 'folder', selection?: string) => Promise<void>
 } {
   const [serverPath, setServerPath] = useState('')
   const [isAddingServerPath, setIsAddingServerPath] = useState(false)
@@ -99,8 +99,9 @@ export function useAddRepoServerPathFlow({
   }, [])
 
   const handleAddServerPath = useCallback(
-    async (kind: 'git' | 'folder'): Promise<void> => {
-      const path = serverPath.trim()
+    async (kind: 'git' | 'folder', selection?: string): Promise<void> => {
+      // A direct pick must use the displayed path, not the previous render's text field.
+      const path = selection ?? serverPath.trim()
       if (!path) {
         return
       }

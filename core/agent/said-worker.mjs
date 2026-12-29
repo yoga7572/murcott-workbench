@@ -6,7 +6,9 @@ import { searchPass } from './said-query.mjs'
 
 let places = [], signal = null, queue = Promise.resolve()
 const interrupted = () => signal && Atomics.load(signal, 0) !== 0
-const earlier = openEarlier({places:() => places, env:{CLAUDE_CONFIG_DIR:workerData.config}, sampleBudget:8*1024*1024, interrupted})
+const earlier = openEarlier({places:() => places, env:{CLAUDE_CONFIG_DIR:workerData.config, CODEX_HOME:workerData.codexHome},
+  selectedHome:workerData.codexSelected ? workerData.codexHome : '',
+  sampleBudget:8*1024*1024, interrupted})
 const cache = textCache(), pages = new Map(), catalog = {signature:'',generation:0}
 parentPort.on('message', job => {
   queue = queue.then(async () => {

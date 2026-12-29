@@ -6,6 +6,7 @@ import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/dr
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen, watchChatOpenIntent } from './agent-session/open/chat-open-intent'
@@ -41,7 +42,7 @@ import {
 export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']): Promise<string> {
   const { sessionId } = await callBotRpc<{ sessionId: string }>(
     bot,
-    'bots.chat.open',
+    isThisComputerHost(bot.hostId) ? 'bots.chat.view' : 'bots.chat.open',
     { botId: bot.id },
     rpc
   )
@@ -187,11 +188,37 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   // so a slow or offline paired host never stalls the click or flashes a stale thread tab.
   let homeOpened = false
   let activatedSessionId: string | null = null
-  if (callerCurrent() && useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
+  // A local first open publishes two tabs together. Prepare both before selecting
+  // the workspace so its initial terminal is not mistaken for a user's tab pick.
+  let prepared: string | null | undefined
+  if (isThisComputerHost(bot.hostId) && !bot.chatSessionId) {
+    try {
+      if (!useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
+        await useAppStore.getState().fetchFolderWorkspaces({
+          runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
+        })
+      }
+      if (callerCurrent() && !intent.moved()) {
+        prepared = await readChatSessionId()
+      }
+    } catch (error) {
+      intent.stop()
+      throw error
+    }
+    if (!callerCurrent() || intent.moved()) {
+      intent.stop()
+      return false
+    }
+  }
+  if (
+    callerCurrent() &&
+    (isThisComputerHost(bot.hostId) ||
+      useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId))
+  ) {
     homeOpened = openHomeNow()
     const current = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
-    const knownSessionId = (current && current.updatedAt > bot.updatedAt ? current : bot)
-      .chatSessionId
+    const knownSessionId =
+      prepared ?? (current && current.updatedAt > bot.updatedAt ? current : bot).chatSessionId
     if (
       homeOpened &&
       !shared &&
@@ -209,7 +236,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
   try {
-    const chatSessionId = await readChatSessionId()
+    const chatSessionId = prepared === undefined ? await readChatSessionId() : prepared
     pickFence.setSessionId(chatSessionId)
     if (!stillWanted(chatSessionId)) {
       return false

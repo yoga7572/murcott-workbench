@@ -10,6 +10,7 @@ Murcott converts HEIC/HEIF photos attached to a chat into JPEG with `heic-to` (1
 - The LGPL incorporates the GNU General Public License v3.0 (`GPL-3.0.txt`).
 
 The library ships unmodified as its own lazily loaded renderer chunk (the `heic-to`
-chunk under `out/renderer/assets/`), loaded only when a HEIC image is attached. You
+chunk under `out/renderer/assets/`, in Murcott.app under
+`Contents/Resources/app/desktop/out/window/assets/`), loaded only when a HEIC image is attached. You
 may replace that chunk with a modified build of heic-to that keeps the same exports.
 Source for every version is available at the repositories above.

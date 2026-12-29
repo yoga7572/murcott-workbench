@@ -12,6 +12,7 @@ import {
   type TabBarStaticCreateMenuActions
 } from './tab-bar-static-create-menu'
 import { NewTabMenuContent } from '../menu-fit/NewTabMenuContent'
+import { ProjectCodexTerminal } from './ProjectCodexTerminal'
 import { botHomeOffers, type BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
 import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { BotNewChatMenuItems } from '../../bots/BotNewChatMenuItems'
@@ -228,6 +229,18 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           queueNewActiveTerminalFocusAfterNewTabMenuClose={
             queueNewActiveTerminalFocusAfterNewTabMenuClose
           }
+        />
+      ) : null}
+      {showStaticCreateMenuItems &&
+      !bot &&
+      !sharedBot &&
+      !botGroup &&
+      worktreeId.includes('::') &&
+      !isFloatingWorkspaceId(worktreeId) ? (
+        <ProjectCodexTerminal
+          worktreeId={worktreeId}
+          targetGroupId={resolvedGroupId}
+          onOpening={queueNewActiveTerminalFocusAfterNewTabMenuClose}
         />
       ) : null}
       {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup && workspaceTabs === 'all' ? (

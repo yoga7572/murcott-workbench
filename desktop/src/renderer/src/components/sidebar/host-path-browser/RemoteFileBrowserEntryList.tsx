@@ -10,6 +10,7 @@ import type { PreviewState } from './remote-file-browser-path-preview-resolver'
 import { useTranslate } from '@/i18n/use-translate'
 
 type RemoteFileBrowserEntryListProps = {
+  foldersOnly?: boolean
   loading: boolean
   error: string | null
   entries: DirEntry[]
@@ -25,6 +26,7 @@ type RemoteFileBrowserEntryListProps = {
 }
 
 export function RemoteFileBrowserEntryList({
+  foldersOnly = false,
   loading,
   error,
   entries,
@@ -76,6 +78,16 @@ export function RemoteFileBrowserEntryList({
         ) : error ? (
           <div className="flex items-center-safe justify-center h-full px-4">
             <p className="text-xs text-destructive text-center wrap-anywhere">{error}</p>
+          </div>
+        ) : foldersOnly &&
+          !preview?.error &&
+          !preview?.loading &&
+          !noMatchesFilter.trim() &&
+          displayEntries.length === 0 ? (
+          <div className="flex items-center justify-center h-full px-4 text-center">
+            <p className="text-xs text-muted-foreground">
+              {t('auto.components.sidebar.localProject.leaf', 'No subfolders to show')}
+            </p>
           </div>
         ) : isPreviewActive &&
           preview!.entries.length === 0 &&

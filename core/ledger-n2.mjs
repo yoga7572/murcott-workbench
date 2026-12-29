@@ -3,7 +3,7 @@ import { ident, proofOK, publicKeyOK, tier3, signingDigest } from './ledger-auth
 export const fields = {
   comment:['ref repo commit path lineNo text', 'rev gen job seat'],
   mandate:['ref trigger actions lines seats maxSeconds maxRounds maxUnits stop expiresAt'],
-  revoke:['ref'], device:['op deviceId','publicKey'], flag:['ref status'],
+  revoke:['ref'], device:['op deviceId','publicKey'], flag:['ref status','cand text'],
   grant:['ref grantee'], ungrant:['ref grantee'],
   check:['rev gen job seat cand ref start','results reason']
 };
@@ -105,7 +105,14 @@ export function applyPolicy(t,c,actor,owner,ref) {
       need(parent.kind === 'mandate' && t.mandates.get(c.ref) === true,'no active mandate');
       t.mandates.set(c.ref,false); break;
     case 'flag':
-      need(c.status === 'open' ? t.flags.get(c.ref) !== 'open' : t.flags.get(c.ref) === 'open','not a flag transition');
+      // A task counterexample is open at birth. Its resolution is one owner event,
+      // including the reason and the candidate examined, never a pair of writes.
+      if (c.cand !== undefined || c.text !== undefined) {
+        need(parent.kind === 'counter' && c.status === 'done' && t.flags.get(c.ref) !== 'done' &&
+          t.candidates.has(c.cand) && nonempty(c.text), 'invalid counterexample resolution');
+      } else {
+        need(c.status === 'open' ? t.flags.get(c.ref) !== 'open' : t.flags.get(c.ref) === 'open','not a flag transition');
+      }
       t.flags.set(c.ref,c.status); break;
     case 'grant': case 'ungrant': {
       need(original(parent) && c.grantee !== owner,'expected an original and a non-owner reader');

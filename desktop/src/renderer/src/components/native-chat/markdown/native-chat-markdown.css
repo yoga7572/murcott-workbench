@@ -28,6 +28,31 @@
   font-size: 0.9285714286em;
 }
 
+/* In a narrow split the avatar and its gutter cost almost a sixth of a
+   message. Keep them on the name line, then use both columns for the reply. */
+[data-native-chat-member-speech] {
+  container: member-speech / inline-size;
+}
+
+@container member-speech (max-width: 29rem) {
+  [data-native-chat-member-name] {
+    min-height: 1.5rem;
+    line-height: 1.5rem;
+  }
+
+  [data-native-chat-member-bubble] {
+    margin-inline-start: -2rem;
+    max-width: calc(100% + 2rem);
+    padding-inline: 0.625rem;
+  }
+
+  /* Overflow stays inside the existing table viewport. Avoid breaking an
+     identifier into one or two characters per line to force all columns in. */
+  [data-native-chat-member-bubble] .native-chat-markdown :is(th, td) {
+    min-inline-size: 8em;
+  }
+}
+
 .native-chat-markdown a {
   word-break: normal;
   overflow-wrap: anywhere;

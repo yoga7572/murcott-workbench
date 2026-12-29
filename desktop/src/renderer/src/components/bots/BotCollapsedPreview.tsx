@@ -1,10 +1,12 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
+import { agentStateLabel } from '@/components/agent/status/AgentStateDot'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { openBotWorkspace } from '@/lib/bot-catalog'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
 import { readBotHostDown, type BotHostDown } from '@/lib/bot-host-views'
 import {
   readBotHostState,
@@ -101,14 +103,19 @@ function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
     ? botHostDownText(t, fact.hostDown)
     : botPreviewSignal(fact) === 'attention'
       ? t('sidebar.cardSlot.needsYou', 'Needs you')
-      : fact.status === 'working' || fact.status === 'monitoring'
-        ? t('sidebar.cardSlot.working', 'Working')
-        : fact.paused
-          ? t('bots.row.paused', 'Paused')
-          : t('bots.row.idle', 'Idle')
+      : fact.issue
+        ? agentStateLabel(fact.issue, t)
+        : fact.status === 'working' || fact.status === 'monitoring'
+          ? t('sidebar.cardSlot.working', 'Working')
+          : fact.paused
+            ? t('bots.row.paused', 'Paused')
+            : isThisComputerHost(fact.bot.hostId)
+              ? t('roomPresence.quiet', 'No activity')
+              : t('bots.row.idle', 'Idle')
   return [
     fact.bot.name,
     status,
+    ...(fact.attention && fact.issue && !fact.hostDown ? [agentStateLabel(fact.issue, t)] : []),
     ...(fact.unread && !fact.hostDown ? [t('bots.chats.unread', 'Unread')] : [])
   ].join(' · ')
 }
@@ -118,12 +125,13 @@ function botPreviewFaceClassName(
   signal: BotPreviewSignal,
   isCurrent: boolean
 ): string {
+  const warning = signal === 'attention' || fact.issue !== undefined
   return cn(
     FACE_CLASS_NAME,
     fact.hostDown ? 'opacity-60' : null,
-    signal === 'attention' || signal === 'working'
+    warning || signal === 'working'
       ? cn(
-          signal === 'attention' ? ATTENTION_RING_CLASS_NAME : RING_GAP_CLASS_NAME,
+          warning ? ATTENTION_RING_CLASS_NAME : RING_GAP_CLASS_NAME,
           isCurrent
             ? 'after:[--gap:var(--color-sidebar-foreground)]'
             : 'after:[--gap:var(--color-worktree-sidebar)]'

@@ -5,6 +5,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger
@@ -82,6 +83,8 @@ export function FileExplorerToolbar({
   onToggleSearch
 }: FileExplorerToolbarProps): React.JSX.Element {
   const t = useTranslate()
+  const hiddenEntriesId = React.useId()
+  const explainIgnoredFiles = !hostOnly && !connectionId
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
   const panelSearchShortcut = useOptionalShortcutLabel('page.search')
   const globalSearchShortcut = useOptionalShortcutLabel('sidebar.search.toggle')
@@ -221,15 +224,26 @@ export function FileExplorerToolbar({
             ) : null}
           </DropdownMenuCheckboxItem>
           {showGitIgnoredFilesToggle ? (
-            <DropdownMenuCheckboxItem
-              checked={showGitIgnoredFiles}
-              onCheckedChange={onToggleGitIgnoredFiles}
-            >
-              {t(
-                'auto.components.right.sidebar.FileExplorerToolbar.d238264654',
-                'Show Git Ignored Files'
-              )}
-            </DropdownMenuCheckboxItem>
+            <>
+              <DropdownMenuCheckboxItem
+                checked={showGitIgnoredFiles}
+                onCheckedChange={onToggleGitIgnoredFiles}
+                aria-describedby={explainIgnoredFiles ? hiddenEntriesId : undefined}
+              >
+                {t(
+                  'auto.components.right.sidebar.FileExplorerToolbar.d238264654',
+                  'Show Git Ignored Files'
+                )}
+              </DropdownMenuCheckboxItem>
+              {explainIgnoredFiles ? (
+                <DropdownMenuLabel id={hiddenEntriesId} inset className="pt-0 font-normal">
+                  {t(
+                    'auto.components.right.sidebar.FileExplorerToolbar.hiddenEntries',
+                    '.git and node_modules stay hidden.'
+                  )}
+                </DropdownMenuLabel>
+              ) : null}
+            </>
           ) : null}
           {hostOnly ? null : (
             <>

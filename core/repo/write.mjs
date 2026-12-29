@@ -1,7 +1,7 @@
 // Saving a file and making a new one. The bytes go to a file of our own beside it first and take its
 // name in one step, so nobody ever reads half a save. Nothing outside the worktree or inside .git.
 import { isUtf8 } from 'node:buffer'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { access, constants, link, lstat, mkdir, open, realpath, rename, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { RpcError } from '../rpc/host.mjs'
@@ -26,7 +26,7 @@ export function meantForHere({ expectedExecutionHostId: host, expectedSshTargetI
 }
 
 /** The bits of the page's contract for files that hold here (desktop/src/shared/file-access/files-runtime-capabilities.ts). */
-export const FILE_CAPABILITIES = ['files.mutation-ownership.v1', 'files.write.disk-precondition.v1', 'files.write.identical-noop.v1']
+export const FILE_CAPABILITIES = ['files.mutation-ownership.v1', 'files.write.disk-precondition.v1', 'files.write.identical-noop.v1', 'files.pathsExist', 'files.write.staged.v1', 'files.replace-with-upload.v1']
 
 /** A path that may be written: relative, and no part of it is git's own folder, however it is spelled. */
 export function writablePath(value) {
@@ -59,7 +59,7 @@ const peek = (real, relative) => lstat(real).catch(error => {
 })
 
 /** Where a save of `relative` lands: { real, info }, info null when there is no such file yet. */
-async function target(root, relative) {
+export async function target(root, relative) {
   const parent = await confine(root, path.dirname(relative) === '.' ? '' : path.dirname(relative))
   let real = path.join(parent, path.basename(relative)), info = await peek(real, relative)
   if (info?.isSymbolicLink()) {
@@ -76,9 +76,15 @@ async function target(root, relative) {
 async function replace(real, info, bytes, relative, mode) {
   const folder = path.dirname(real), draft = path.join(folder, SAVE_PREFIX + randomUUID())
   // A rename would also replace a file that is marked read-only; a save must not.
-  if (info) await access(real, constants.W_OK).catch(() => { throw denied(relative) })
   let made = false
   try {
+    if (await realpath(folder) !== folder) return false
+    const before = await peek(real, relative)
+    if (info ? !before || !same(before, info) : before) return false
+    if (info) {
+      try { await access(real, constants.W_OK) }
+      catch (error) { if (isMissing(error)) return false; throw denied(relative) }
+    }
     const handle = await open(draft, 'wx', info ? 0o600 : mode ?? 0o666)
     made = true
     try {
@@ -133,11 +139,16 @@ function contentOf(p) {
 
 /** Saves whatever is there now. */
 export async function writeFile(root, p) {
-  const bytes = contentOf(p), relative = writablePath(p.relativePath)
+  return writeBytes(root, p, contentOf(p))
+}
+
+export async function writeBytes(root, p, bytes) {
+  const relative = writablePath(p.relativePath)
   const { real } = await target(root, relative)
   return oneAtATime(real, async () => {
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (await replace(real, (await target(root, relative)).info, bytes, relative)) return { ok: true }
+      const current = await target(root, relative)
+      if (current.real === real && await replace(real, current.info, bytes, relative)) return { ok: true }
     }
     throw new RpcError('file_write_refused', `${relative} keeps being changed by another program, so it was not saved.`)
   })
@@ -145,10 +156,15 @@ export async function writeFile(root, p) {
 
 /** Saves only over the text the page last read; otherwise it answers why not and leaves the file alone. */
 export async function writeIfUnchanged(root, p) {
-  const bytes = contentOf(p), relative = writablePath(p.relativePath), expected = preconditionOf(p.diskPrecondition)
+  return writeBytesIfUnchanged(root, p, contentOf(p))
+}
+
+export async function writeBytesIfUnchanged(root, p, bytes) {
+  const relative = writablePath(p.relativePath), expected = preconditionOf(p.diskPrecondition)
   const { real } = await target(root, relative)
   return oneAtATime(real, async () => {
-    const { info } = await target(root, relative)
+    const current = await target(root, relative), { info } = current
+    if (current.real !== real) return conflict('changed')
     if (!info) {
       if (!expected.allowMissing) return conflict('missing')
       return await replace(real, null, bytes, relative, expected.createMode) ? { ok: true } : conflict('changed')
@@ -162,6 +178,35 @@ export async function writeIfUnchanged(root, p) {
     if (textSignature(found.bytes.toString('utf8')) !== expected.expectedSignature) return conflict('changed')
     // Saving would turn bytes that are not text into replacement characters.
     if (expected.lossless && (!isUtf8(found.bytes) || looksBinary(found.bytes))) return conflict('not-utf8')
+    return await replace(real, info, bytes, relative) ? { ok: true } : conflict('changed')
+  })
+}
+
+/** Replaces bytes only over the binary file the page last read, unless Overwrite was selected. */
+export async function replaceBytes(root, p, bytes) {
+  const relative = writablePath(p.finalRelativePath), expected = p.bytesPrecondition
+  if (!expected || typeof expected !== 'object' || Array.isArray(expected) ||
+      (expected.expectedSha256 !== undefined && (typeof expected.expectedSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(expected.expectedSha256))) ||
+      (expected.allowMissing !== undefined && typeof expected.allowMissing !== 'boolean')) throw invalid('Invalid bytes precondition')
+  if (expected.expectedSha256 === undefined) return writeBytes(root, { relativePath: relative }, bytes)
+  const { real } = await target(root, relative)
+  return oneAtATime(real, async () => {
+    const current = await target(root, relative), { info } = current
+    if (current.real !== real) return conflict('changed')
+    if (!info && !expected.allowMissing) return conflict('missing')
+    if (info) {
+      let handle
+      try {
+        handle = await open(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+        if (!same(info, await handle.stat())) return conflict('changed')
+        const hash = createHash('sha256')
+        for await (const chunk of handle.createReadStream({ autoClose: false })) hash.update(chunk)
+        if (hash.digest('hex') !== expected.expectedSha256) return conflict('changed')
+      } catch (error) {
+        if (isMissing(error) || error.code === 'ELOOP') return conflict('changed')
+        throw new RpcError('path_unavailable', `${relative} cannot be read.`)
+      } finally { await handle?.close() }
+    }
     return await replace(real, info, bytes, relative) ? { ok: true } : conflict('changed')
   })
 }

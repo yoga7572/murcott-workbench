@@ -1,11 +1,17 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
 import DeleteWorktreeDialog from './DeleteWorktreeDialog'
+import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
+import { toWorktreeDeleteIdentities } from './worktree-delete-request'
+
+vi.mock('./worktree-delete-execution', () => ({
+  runWorktreeDeletesInParallel: vi.fn(async () => [])
+}))
 
 const repo: Repo = { id: 'shop', path: '/p/shop', displayName: 'shop', badgeColor: '', addedAt: 1 }
 const makeWorktree = (name: string): Worktree => ({
@@ -47,6 +53,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.mocked(runWorktreeDeletesInParallel).mockClear()
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.unstubAllGlobals()
 })
@@ -58,15 +65,26 @@ function open(...names: string[]): void {
     worktreesByRepo: { [repo.id]: worktrees },
     gitStatusByWorktree: Object.fromEntries(worktrees.map((item) => [item.id, []])),
     activeModal: 'delete-worktree',
-    modalData:
-      names.length > 1
+    modalData: {
+      worktreeDeleteIdentities: toWorktreeDeleteIdentities(worktrees),
+      ...(names.length > 1
         ? { worktreeIds: worktrees.map((item) => item.id) }
-        : { worktreeId: worktrees[0].id }
+        : { worktreeId: worktrees[0].id })
+    }
   })
   render(<DeleteWorktreeDialog />)
 }
 const commits = (count: number) =>
   Array.from({ length: count }, (_, n) => ({ id: `abc000${n}`, subject: `change ${n}` }))
+
+it('keeps Git checks for files written after an ordinary deletion preview', async () => {
+  open('login')
+  const button = await screen.findByRole('button', { name: 'Delete' })
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(button)
+  await waitFor(() => expect(runWorktreeDeletesInParallel).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(runWorktreeDeletesInParallel).mock.calls[0][1]?.force).toBe(false)
+})
 
 it('lists the commits that were never pushed, by short id and subject, and counts the rest', async () => {
   answers.set('/w/login', { ...clean, unpushed: { count: 12, branch: true, commits: commits(10) } })

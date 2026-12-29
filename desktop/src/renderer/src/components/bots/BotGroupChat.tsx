@@ -33,6 +33,7 @@ import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscrip
 import { NativeChatDock, NativeChatDockTranscript } from '../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
+import { RoomMembers } from './RoomMembers'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
@@ -254,6 +255,9 @@ export function BotGroupChat({
           : null}
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
           <BotGroupChatHeader group={group} title={roomName} />
+        ) : null}
+        {isVisible && group && !surface.find.isOpen ? (
+          <RoomMembers group={group} threadId={threadId} key={roomId} used={messages.length > 0} />
         ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>

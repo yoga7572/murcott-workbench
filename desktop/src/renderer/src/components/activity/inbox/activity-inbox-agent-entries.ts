@@ -5,7 +5,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
+import { activityInboxKind, INBOX_FAULT_STATUSES, isActivityInboxToDo } from './activity-inbox'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
@@ -22,11 +22,10 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
   }
   const state = useAppStore.getState()
   const bot = botOfWorkspace(state, bots, thread.worktree)
-  // A bot's finished turns are its own work, not news to you; what it needs from you, and a failure only you
-  // can fix, are. Matches the rail dot's id-based fallback when the workspace is unknown to the store.
+  // Keep a bot's asks and confirmed faults. Match the rail dot's fallback for unknown workspaces.
   if (
     kind === 'outcome' &&
-    activityThreadStatusId(thread) !== 'failed' &&
+    !INBOX_FAULT_STATUSES.has(activityThreadStatusId(thread)) &&
     (bot !== null ||
       (bots.length > 0 &&
         findBotByWorkspace(bots, thread.worktree.id) !== null &&

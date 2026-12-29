@@ -64,14 +64,17 @@ async function lookup(name, path) {
   return null
 }
 
+// A dispatch launches a binary directly. Do not substitute an alias or a shell function.
+export async function findPrograms(options = {}) {
+  const path = await pathOf(options)
+  const found = await Promise.all(KNOWN.map(async name => [name, await lookup(name, path)]))
+  return { path, programs: Object.fromEntries(found.filter(([, file]) => file)) }
+}
+
 // Agent id -> how it is started: { shell } by its name there, or the full path of its executable.
 export async function findAgents(options = {}) {
   const shell = shellOf(options.env ?? process.env)
-  if (FOREIGN.has(basename(shell))) {
-    const path = await pathOf(options)
-    const found = await Promise.all(KNOWN.map(async name => [name, await lookup(name, path)]))
-    return Object.fromEntries(found.filter(([, file]) => file))
-  }
+  if (FOREIGN.has(basename(shell))) return (await findPrograms(options)).programs
   // `command -v` names a function or an alias too.
   const names = await ask(`__murcott_has=; for __murcott_n in ${KNOWN.join(' ')}; do ` +
     `if command -v "$__murcott_n" >/dev/null 2>&1; then __murcott_has="$__murcott_has $__murcott_n"; fi; done; ${say('$__murcott_has')}`, options)

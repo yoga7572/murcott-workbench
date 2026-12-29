@@ -150,7 +150,7 @@ test('assembled RPC and saved desktop policy agree; disable drops memory and blo
   const call=(k,p={})=>methods.get(k)(p)
   assert.deepEqual(call('settings.get').settings.aiVaultSearch,{enabled:true,historyDays:null})
   const before=call('aiVault.searchStatus')
-  assert.equal(before.enabled,true);assert.equal(before.lastSweepCompletedAt,null);assert.deepEqual(before.supportedAgents,['claude'])
+  assert.equal(before.enabled,true);assert.equal(before.lastSweepCompletedAt,null);assert.deepEqual(before.supportedAgents,['claude','codex'])
   assert.equal(before.filesIndexed,0)
   const w={query:'my words',within:{kind:'project',projectKey:'project:r'}}
   const pending=call('aiVault.searchSessions',w);assert.equal(call('aiVault.searchStatus').phase,'indexing')

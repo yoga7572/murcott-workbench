@@ -40,7 +40,10 @@ export function createWebAppApi(): Partial<PreloadApi> {
         // Why: beforeunload cannot await the paired runtime, so the web adapter
         // guarantees immediate browser-local durability for the final snapshot.
         for (const { state, hostId } of sessions) {
-          writeJson(sessionStorageKeyForHost(hostId), sanitizeWebRuntimeWorkspaceSession(state))
+          writeJson(
+            sessionStorageKeyForHost(hostId),
+            sanitizeWebRuntimeWorkspaceSession(state, hostId)
+          )
         }
         writeJson(UI_STORAGE_KEY, mergeWebUIState(readLocalWebUIState(), ui))
       },

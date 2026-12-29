@@ -13,7 +13,7 @@
 | PreToolUse | `tool-call` 列，`running`，輸入為截過的結構。 |
 | PostToolUse | 同列 `completed`；Bash 依序呈現 stdout、stderr（需要時以換行分隔），Read 取 file.content，其他或格式不符則顯示 JSON。沒有結果欄就不造輸出。 |
 | PostToolUseFailure | 同列 `failed`，有 error 才顯示；明確中斷才加 `endedAs:interrupted`。 |
-| SubagentStart／SubagentStop 與子代理自己的工具 | 一列子代理：名稱、類型、狀態、最後一次工具、結束時的回報（`helpers.mjs`）。 |
+| SubagentStart／SubagentStop 與子代理自己的工具 | 一列子代理：名稱、類型、狀態、最後一次工具、結束時的回報（`helpers.mjs`）；實際模型取子代理自己的對話檔（平層子代理，或本會話 subagents/workflows 下的工作流代理）最後一個非合成的 assistant 模型，隨事件補上或更新，未知則不帶此欄位（不使用派工要求或主會話的模型）。 |
 | 一般通知、無匹配／重複 hook | 不造工具、回覆或回合；只呈現驅動器的現況。working 僅 busy、permission 為真。 |
 
 **工具列。** 同一席位及非空白 tool_use_id 決定 itemId；原 ID 不改寫、原樣放入 callId。提示先配同席／CLI／prompt_id 的回合，否則用進行中的回合，最後才用整串。agent_id 放在列的 agentId，不假造父代理。只有結束也能獨立成列；缺合法識別改用該事件編號、不放 callId，不猜兩個檔是否同一次呼叫。相符結束修訂原列，sequence 不變；重送不加版。回合結束、終端消失或換席仍無結果時，列改為 `failed + endedAs:unverifiable`，不宣稱工具真的失敗或成功；若補到有編號的真正結果，可再修訂。舊讀者可能只顯示「失敗」。
@@ -24,7 +24,7 @@
 
 - bot 的聊天：`said.mjs` 把回合中間說的話與工具全文合進同一份紀錄。hook 與對話檔誰先到不一定，兩邊互等最多 2 秒；等不到就照 hook 的內容顯示。列上只放前 16 KiB，記下在檔內的位置，`agentSession.item` 再回去讀整筆；檔案已不在時明確拒絕。
 - 「已更改的檔案」：對話檔裡寫著成功的 Edit、Write、MultiEdit，把前後各行放在工具列的 `editPatch`（列上最多 16 KiB，截的時候刪除行與新增行各留開頭，標 `truncated` 並用 `added`、`removed` 寫真實總數；新檔標 `created`）。卡片由畫面從工具列算出，主機不另存；被拒絕或失敗的沒有 `editPatch`，指令改的檔無從得知。沒收到 PostToolUse 但有 `editPatch` 的列，回合結束時記為 completed。
-- 專案分頁切到聊天：`native-chat.mjs` 的 `nativeChat.readSession`／`subscribe` 直接給畫面解好的對話，檔案有增加就補送。目前只認得 Claude 的格式，其他 CLI 明確拒絕。
+- 專案分頁切到聊天：`native-chat.mjs` 的 `nativeChat.readSession`／`subscribe` 直接給畫面解好的對話，檔案有增加就補送。Claude 仍讀席位的檔；Codex 另經已登記專案的歷史查找，只讀未壓縮的 paginated 格式，其他格式明確拒絕。每頁最多 2,000 則、往回讀 64 MiB，單行超過 32 MiB 跳過並計數；圖片去除內嵌資料。已移除專案、改選資料夾或換檔時重查，失去權限即停送。這條路只讀聊天，不提供啟動、送話、狀態或接續終端。
 
 **回合沒做完。** `ending.mjs` 是純函式，只看兩樣：hook 的 StopFailure／Interrupt／Stop，與那個事件指名的對話檔裡同一回合的錯誤行；不看終端畫面。`failureOf(payload,line)` 分成 `usage`（額度或速率上限、餘額用完）、`timeout`、`error`、`other`（CLI 沒說），`turnEnd(event,line)` 回 `normal`／`error`／`usage`／`timeout`／`stopped`／`cancelled`。重置時間只取對話檔裡的數字，不從句子猜；對話檔的那一行最多等 2 秒。狀態列帶 `seatStop:{kind,reason?,resetsAt?,held?}`，`held` 表示席位還停著，畫面給「重新收話」，按下呼叫 `agentSession.takeAgain({sessionId,itemId})`：CLI 還在就只解除停住，不在就經 `chatOf` 在原地重開並接續；不打字、不重送上一句，再按一次沒有作用。本人直接再說一句（聊天或終端）也會解除。席位因別的原因停住（沒有回報、終端開著畫面、對話換掉）時是同一種列，`kind` 為 `unconfirmed`／`screen`／`replaced`／`look`，不是一張蓋住輸入框的卡，也不算回合失敗。`subscribeStatus` 對停住的席位報 `idle`，額度另帶 `usageLimitStop:{resetsAt|null}`，其他帶 `turnOutcome:'failure'`，都不算 `attention`。
 

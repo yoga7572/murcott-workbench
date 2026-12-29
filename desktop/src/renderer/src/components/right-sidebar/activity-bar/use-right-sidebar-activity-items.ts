@@ -42,6 +42,7 @@ import { useBotGroupMembers } from '../../bots/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
 
 export type RightSidebarActivityItems = {
+  panelOwner?: { id: string; displayName: string }
   visibleItems: ActivityBarItem[]
   activeFolderWorkspaceKey: string | null
   pluginSystemEnabled: boolean
@@ -221,6 +222,7 @@ export function useRightSidebarActivityItems({
 
   return {
     visibleItems,
+    panelOwner: isBot || isGroupHome || creatingWorktree ? undefined : (activeRepo ?? undefined),
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,

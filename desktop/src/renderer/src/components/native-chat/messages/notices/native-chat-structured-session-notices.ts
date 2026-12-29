@@ -158,7 +158,10 @@ export function structuredSessionNotices(
     hostName?: string
     sessionError: string | null
     readRefusal?: AgentSessionRefusalReference
-    composerError: (NativeChatComposerNoticeContent & { onDismiss: () => void }) | null
+    composerError: (NativeChatComposerNoticeContent & {
+      terminalHint?: boolean
+      onDismiss: () => void
+    }) | null
     setup?: NativeChatHostSetup | null
     availability?: NativeChatComposerNotice | null
     hostPermission?: NativeChatComposerNotice | null
@@ -204,6 +207,14 @@ export function structuredSessionNotices(
     // Sign in keeps its own row: its "Signed in" would otherwise read over an unrelated error.
     ...(launchNotice && (!sessionNotice || launchNotice.signIn) ? [launchNotice] : []),
     ...(sessionNotice ? [sessionNotice] : []),
-    ...(composerError ? [{ key: 'composer-error', kind: 'error' as const, ...composerError }] : [])
+    ...(composerError
+      ? [
+          {
+            key: 'composer-error',
+            kind: composerError.terminalHint ? ('terminal-hint' as const) : ('error' as const),
+            ...composerError
+          }
+        ]
+      : [])
   ]
 }

@@ -4,10 +4,10 @@ import { Op, decodeFrame, encodeFrame, jsonFrame, readObject, uint } from './fra
 
 export const viewportOK = v => !!v && [v.cols, v.rows].every(n => uint(n, 65535) && n > 0)
 const FOLDER_HINT = '\x1b[2m' + [
-  'macOS 正在問你要不要讓 Murcott 讀這個資料夾。',
-  '請在螢幕上的詢問按「允許」，終端會自己接著跑。沒看到詢問的話，是 shell 開得比較慢，等一下就好。',
-  'macOS is asking whether Murcott may read this folder.',
-  'Answer the question on your screen and the terminal goes on by itself. If you see no question, the shell is only slow to start.'
+  '終端還在啟動。若 macOS 詢問是否讓 Murcott 讀取這個資料夾，請核對位置後自行決定。',
+  '沒有看到詢問時，請稍候。',
+  'The terminal is still starting. If macOS asks for folder access, check the folder before you decide.',
+  'If there is no prompt, please wait.'
 ].join('\r\n') + '\x1b[0m'
 const maxId = 0xffffffff
 const requireValue = (value, message) => { if (!value) throw new Error(message) }
@@ -19,7 +19,7 @@ const detach = io => { if (io) Promise.resolve().then(() => io.detach()).catch((
 
 // One instance belongs to one connection. A slot object, not just its numeric
 // id, owns callbacks: an older attach may finish after a replacement/abort.
-export function createPaneStreams({ terminals, send, folderAsks, resolve = terminal => ({ handle: terminal }) }) {
+export function createPaneStreams({ terminals, send, folderAsks, projectExited, resolve = terminal => ({ handle: terminal }) }) {
   const slots = new Map()
   let closed = false, cursor = 0
   const active = s => !closed && slots.get(s.id) === s
@@ -130,6 +130,9 @@ export function createPaneStreams({ terminals, send, folderAsks, resolve = termi
           folderAsks?.ended(s.meta.handle)
           output(s, io, decoder.end(), pending)
           slots.delete(s.id)
+          // Only the backend can report an exit. A detach, lost socket or client close
+          // never reaches this branch. A failed handoff leaves the normal exit notice.
+          if (s.meta.projectClaude && projectExited) void projectExited(s.meta, event).catch(() => {})
           send.text({ type: 'end', streamId: s.id, verdict: 'exited' })
         } else {
           slots.delete(s.id)
@@ -216,10 +219,15 @@ export function createPaneStreams({ terminals, send, folderAsks, resolve = termi
   return {
     receive,
     has: (terminal, client) => !!find(terminal, client),
-    async write(terminal, bytes, client) {
+    async write(terminal, bytes, client, guard) {
       const s = find(terminal, client)
       if (!s) return false
-      return (await run(s, async () => { await s.io.write(bytes); return true })) === true
+      const write = async () => {
+        if (!active(s)) return false
+        await s.io.write(bytes)
+        return true
+      }
+      return (await run(s, () => guard ? guard(s.meta, write) : write())) === true
     },
     async updateViewport(terminal, v, client) {
       const s = find(terminal, client)

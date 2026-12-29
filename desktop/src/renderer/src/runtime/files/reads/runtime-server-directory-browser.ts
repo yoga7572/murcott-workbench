@@ -4,6 +4,7 @@ import { sortDirEntries } from '../../../../../shared/file-listing/file-name-sor
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 
 export type RuntimeServerDirectoryListing = {
+  projectKind?: 'home' | 'root' | 'git' | 'folder' | 'unconfirmed'
   resolvedPath: string
   entries: DirEntry[]
   pathFlavor: FilesystemPathFlavor
@@ -13,13 +14,13 @@ export async function browseRuntimeServerDirectory(
   environmentId: string,
   path: string,
   /** `wake`: the user opened or navigated this listing, so it may boot an idle-stopped WSL host. */
-  options: { wake?: true } = {}
+  options: { wake?: true; checkProject?: true } = {}
 ): Promise<RuntimeServerDirectoryListing> {
   const listing = await callRuntimeRpc<RuntimeServerDirectoryListing>(
     { kind: 'environment', environmentId },
     'files.browseServerDir',
-    { path },
-    { timeoutMs: 15_000, ...options }
+    options.checkProject ? { path, checkProject: true } : { path },
+    { timeoutMs: 15_000, ...(options.wake ? { wake: true } : {}) }
   )
   return { ...listing, entries: sortDirEntries(listing.entries) }
 }

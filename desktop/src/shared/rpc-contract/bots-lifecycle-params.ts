@@ -51,6 +51,7 @@ const HandedWorkspaces = lazyZodSchema(() =>
 export const BotCreate = lazyZodSchema(() =>
   z.object({
     name: NewBotNameSchema,
+    roleSummary: z.string().max(600).optional(),
     agent: z.enum(BOT_AGENTS).optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
     launch: BotLaunchSchema.optional(),
@@ -175,6 +176,7 @@ export const BotUpdate = lazyZodSchema(() =>
     updates: z
       .object({
         name: BotNameSchema.optional(),
+        roleSummary: z.string().max(600).optional(),
         agent: z.enum(BOT_AGENTS).optional(),
         /** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
         setupEdit: BotSetupEditSchema.optional(),

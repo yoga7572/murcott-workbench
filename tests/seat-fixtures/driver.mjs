@@ -6,7 +6,7 @@ import { createSeatDriver } from '../../core/seat/driver.mjs'
 
 export const samples = readFileSync(new URL('hook-samples.jsonl', import.meta.url), 'utf8')
   .trimEnd().split('\n').map(s => JSON.parse(s))
-export function fixture(t, hooks = true, limits = {}) {
+export function fixture(t, hooks = true, limits = {}, roomReady) {
   const root = mkdtempSync(join(tmpdir(), 'seat-round-')), spool = join(root, 'in')
   mkdirSync(spool, { mode:0o700 })
   const dbPath = join(root, 'seat.db')
@@ -25,7 +25,7 @@ export function fixture(t, hooks = true, limits = {}) {
   }
   function open() {
     store = openSeatStore(dbPath)
-    driver = createSeatDriver({ store, terminal, spool, clock:() => now, limits:{ eventTimeoutMs:100, ...limits } })
+    driver = createSeatDriver({ store, terminal, spool, roomReady, clock:() => now, limits:{ eventTimeoutMs:100, ...limits } })
   }
   function add(id, hooked = true) {
     states.set(id, { alive:true, idle:true, turn:3, status:'idle' })

@@ -85,6 +85,13 @@ export function cacheAiVaultSessionResult(args: {
     markAiVaultSessionResultsStale((host) => host === args.executionHostScope)
   }
   cachedSessionResults.delete(args.key)
+  // An explicit folder switch must not paint rows or warnings from the previous Codex profile.
+  if (
+    args.result.sessions.some((row) => row.readOnly) ||
+    args.result.issues.some((issue) => issue.agent === 'codex')
+  ) {
+    return
+  }
   cachedSessionResults.set(args.key, {
     executionHostScope: args.executionHostScope,
     limit: args.limit,

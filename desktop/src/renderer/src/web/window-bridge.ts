@@ -1,9 +1,23 @@
+export type ProjectPageId = 'goals' | 'criteria' | 'progress' | 'index'
+export type ProjectPagesReply = {
+  status: 'unavailable' | 'unpaired' | 'mismatch' | 'changed' | 'ready' | 'missing'
+  pages?: { id: ProjectPageId; file: string }[]
+  text?: string
+}
+
 /** What the Murcott window does for its page (shell/window/preload.cjs). Absent in a plain browser. */
 export type MurcottWindowBridge = {
   /** The person's languages as set in macOS, best liked first. */
   languages?: readonly string[]
   /** Where a file dragged in is on this computer; empty for one that is on no disk. */
   pathOf?: (file: File) => string
+  pickLocalProject?: () => Promise<string | null>
+  projectPages?: (request: {
+    environmentId: string
+    project: string
+    action: 'state' | 'choose' | 'read' | 'forget'
+    page?: ProjectPageId
+  }) => Promise<ProjectPagesReply>
   openExternal: (url: string) => Promise<{ ok: true } | { ok: false; reason: string }>
   /** The window is shown and has the keyboard. */
   inFront: () => Promise<boolean>

@@ -5,6 +5,7 @@ import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activ
 import { openBotHomeTab, refreshBotHost } from '@/lib/bot-catalog'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { botHostTarget } from '@/lib/bot-hosts'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -64,7 +65,7 @@ export async function openWorkspaceHomeChat(agent: Bot, workspaceId?: string): P
   const resolved = resolveWorkspaceAction(agent, workspaceId)
   const { sessionId } = await callRuntimeRpc<{ sessionId: string }>(
     requireTarget(resolved),
-    'bots.chat.open',
+    isThisComputerHost(resolved.catalogHostId) ? 'bots.chat.view' : 'bots.chat.open',
     { botId: resolved.agent.id }
   )
   await refreshBotHost(resolved.catalogHostId)

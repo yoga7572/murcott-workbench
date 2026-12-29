@@ -26,7 +26,12 @@ import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/life
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 const ASK_STATUSES: ReadonlySet<string> = new Set(['waiting', 'blocked', 'permission'])
-const OUTCOME_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'limited', 'unconfirmed'])
+export const INBOX_FAULT_STATUSES: ReadonlySet<string> = new Set(['failed', 'limited'])
+const OUTCOME_STATUSES: ReadonlySet<string> = new Set([
+  'done',
+  ...INBOX_FAULT_STATUSES,
+  'unconfirmed'
+])
 
 export type ActivityInboxKind = 'ask' | 'outcome'
 
@@ -83,7 +88,7 @@ function isChildWorkerThread(thread: AgentPaneThread): boolean {
  * Whether one pane lights the dot, by the same rules the list's status and `activityInboxKind` use, so the dot
  * never lights for a row the list leaves out (or misses one it lists). Only the current turn counts.
  */
-// 'failed' is an outcome the list keeps even for a bot: a failure is something only you can fix.
+// The list keeps confirmed failures and usage limits even for a bot.
 function paneAttention(
   entry: AgentStatusEntry,
   mutedAt: number,
@@ -92,13 +97,8 @@ function paneAttention(
   const unread = entry.sessionBoundary !== true && mutedAt < entry.stateStartedAt
   const mark = agentVerdictDisplayMark(entry)
   const live = freshActivityLiveAgentState(entry, now)
-  // A failed main agent outranks its still-live row: the list shows it as a Failed outcome.
-  if (mark === 'failed') {
+  if (mark && INBOX_FAULT_STATUSES.has(mark)) {
     return unread && (live !== null || isHistoricalActivityState(entry.state)) ? 'failed' : null
-  }
-  // A usage limit passes by itself: it is news like a finish, and nothing for you to fix.
-  if (mark === 'limited') {
-    return unread ? 'outcome' : null
   }
   if (live === 'waiting' || live === 'blocked') {
     // An agent blocked on you is a to-do: it lights the dot until it is answered, read or not.

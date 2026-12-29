@@ -6,7 +6,6 @@
 
 const UNBUILT = {
   // Pages: the icon rail with its Customize menu, the side list, shortcuts and links to them.
-  'page.tasks': 'No task source is connected.',
   'page.automations': 'Nothing runs on a schedule yet.',
   'page.artifacts': 'There is nowhere to publish to.',
   'page.skills': 'Skills are not read or shared yet.',
@@ -48,6 +47,7 @@ const UNBUILT = {
   'workspace.sources':
     'No GitHub, GitLab, Linear or Jira is connected, so a workspace starts from a branch or a name.',
   'workspace.lineage': 'The host refuses to put one workspace under another.',
+  'workspace.sparse': 'The host cannot save a sparse preset or check out part of a worktree.',
   'workspace.links':
     'No code host or task service is asked, so a link to a review or a task is refused or stays empty.',
   'workspace.prCards':
@@ -79,8 +79,8 @@ const UNBUILT = {
   'settings.ssh': 'Only this computer is supported.',
   'settings.mobile': 'See page.mobile.',
   'settings.mobile-emulator': 'See page.mobile.',
-  'settings.tasks': 'See page.tasks.',
   'settings.artifacts': 'See page.artifacts.',
+  'settings.tasks': 'External issue services are unavailable.',
   'settings.shared-links': 'Nothing can be shared.',
   'settings.murcott-account': 'There are no Murcott accounts.',
   'settings.stats': 'Usage is not collected yet.',

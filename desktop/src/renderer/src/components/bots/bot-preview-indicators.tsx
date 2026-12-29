@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, CircleDashed } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
+import { agentStateLabel } from '@/components/agent/status/AgentStateDot'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
@@ -31,11 +32,13 @@ export function BotPreviewEdge({
         count: attention,
         defaultValue_one: '{{count}} needs you'
       })
-    : signal === 'unread'
-      ? t('bots.chats.unread', 'Unread')
-      : signal === 'working'
-        ? t('sidebar.cardSlot.working', 'Working')
-        : null
+    : signal === 'failed' || signal === 'limited' || signal === 'unconfirmed'
+      ? agentStateLabel(signal, t)
+      : signal === 'unread'
+        ? t('bots.chats.unread', 'Unread')
+        : signal === 'working'
+          ? t('sidebar.cardSlot.working', 'Working')
+          : null
   const accessibleLabel = hint ? `${action} · ${hint}` : action
   const Chevron = direction === -1 ? ChevronLeft : ChevronRight
   return (

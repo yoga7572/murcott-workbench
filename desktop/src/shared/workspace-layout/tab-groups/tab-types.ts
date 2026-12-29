@@ -98,6 +98,8 @@ export type TabGroup = {
   worktreeId: string
   activeTabId: string | null
   tabOrder: string[] // canonical visual order of tab IDs
+  /** Empty positions among restored files, filled once with the live local host's terminals. */
+  windowTerminalSlots?: number[]
   /** Per-group MRU, newest last, restores the previous tab on close instead of a visual neighbor.
    * Legacy sessions omit it; hydration seeds from activeTabId so split groups keep independent histories. */
   recentTabIds?: string[]

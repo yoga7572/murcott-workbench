@@ -2261,7 +2261,7 @@
         "hooksDesc": "セットアップ・アーカイブスクリプト、murcott.yaml、ワークスペースのクリーンアップ",
         "workspaceHostsGroup": "ワークスペースとホスト",
         "workspaceHostsGroupDesc": "ホスト固有のチェックアウト、ワークツリーのデフォルト、ローカル設定。",
-        "worktreesDesc": "共有パス、スパースチェックアウトのプリセット、フォーマッタ",
+        "worktreesDesc": "共有パスとフォーマッタ",
         "hostsDesc": "ホストのセットアップとローカルランタイムの設定",
         "agentsDesc": "フォルダーの信頼ポリシーと共有ブラウザプロファイル",
         "sourceControlDesc": "フォーク同期、GitHub アカウント、AI コミット設定"
@@ -5736,7 +5736,7 @@
             "capacityTitle": "Git Bash のコンソール上限に達しました",
             "capacityDetail": "Git Bash が 128 個のコンソール上限に達しました。不要な Git Bash ターミナルを閉じてから、このターミナルを再起動してください。",
             "failedTitle": "ターミナルが終了しました",
-            "endedDetail": "ターミナルは実行されていません。",
+            "endedDetail": "ターミナルは終了しました。シェルを開くにはタブバーの「＋」から「新規ターミナル」を選択します。",
             "close": "閉じる",
             "restart": "再起動"
           },
@@ -15921,6 +15921,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Git で無視されたファイルを表示",
+            "hiddenEntries": ".git と node_modules は常に非表示です。",
             "compactFolders": "フォルダーをコンパクトに表示",
             "78f133232c": "ドットファイルを表示",
             "31b4c3195d": "エクスプローラーのその他の操作",
@@ -23448,7 +23449,7 @@
         "imageFallback": "画像"
       },
       "commandMarker": {
-        "ran": "{{command}} を実行しました"
+        "request": "ターミナルコマンド · {{command}}"
       },
       "runtime": {
         "readError": "リモートランタイムから Agent のチャットを読み取れませんでした。",

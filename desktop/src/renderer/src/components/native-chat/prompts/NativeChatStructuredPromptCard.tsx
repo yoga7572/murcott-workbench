@@ -8,6 +8,7 @@ import { structuredQuestionCard } from '../../../../../shared/native-chat/input/
 import { chatApprovalFromJournal } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
+import { useOpenPromptTerminal } from './use-open-prompt-terminal'
 import { NativeChatStructuredQuestionCard } from './NativeChatStructuredQuestionCard'
 import { NativeChatPromptStrip } from './NativeChatPromptCollapse'
 import {
@@ -45,6 +46,13 @@ export function NativeChatStructuredPromptCard({
   attachTo?: NativeChatQuestionAttachTo
 }): React.JSX.Element | null {
   const joined = useNativeChatDockJoinedCard('prompt')
+  // An expired local hook no longer accepts a decision. Reveal only the tab
+  // named by the host, never a fallback pane or a new CLI.
+  const openTerminal = useOpenPromptTerminal(
+    !awaitingAuthority && prompt?.body.kind === 'approval' && prompt.body.options.length === 0
+      ? prompt.body.terminalTabId
+      : undefined
+  )
   const declineWords = useNativeChatApprovalDeclineWords(prompt, promptResponse, declineReply)
   const promptKey = prompt ? `${prompt.itemId}:${prompt.revision}` : undefined
   // Kept with the chat tab: a released chat returns with the question folded if the reader folded it.
@@ -55,11 +63,20 @@ export function NativeChatStructuredPromptCard({
   )
   if (prompt?.body.kind === 'approval') {
     const busy = awaitingAuthority || promptResponse.holds(prompt)
+    const approval = chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)
+    // The host also leaves a fallback for older clients and closed tabs.
+    // Preserve the tool's own description when the translated button is present.
+    const fallback = '請在這位成員的終端分頁回答。'
+    const shown =
+      openTerminal && approval.description?.endsWith(fallback)
+        ? { ...approval, description: approval.description.slice(0, -fallback.length).trimEnd() }
+        : approval
     return (
       <>
         <NativeChatDockDetachedCardSlot card={joined} />
         <NativeChatApprovalCard
-          approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
+          approval={shown}
+          onOpenTerminal={openTerminal}
           memoryKey={promptKey}
           onChoose={(optionId) =>
             awaitingAuthority || void promptResponse.respond(prompt, { kind: 'option', optionId })

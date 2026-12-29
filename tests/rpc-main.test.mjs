@@ -202,11 +202,11 @@ test('with a state folder the host keeps bots and rooms: made, listed, housed, a
     assert.deepEqual(got.find(r => r.id === 's').result.capabilities, [
       'aiVault.v1', ...SETTINGS_CAPABILITIES,
       // Without these the page sends no save and no new file.
-      'files.mutation-ownership.v1', 'files.write.disk-precondition.v1', 'files.write.identical-noop.v1',
+      'files.mutation-ownership.v1', 'files.write.disk-precondition.v1', 'files.write.identical-noop.v1', 'files.pathsExist', 'files.write.staged.v1', 'files.replace-with-upload.v1',
       // Without these it hides checking out a commit, and who wrote a line.
       'git.commit-actions.v1', 'git.blame.v1', 'git.history-refs.v1', 'layout.git-graph-tab.v1',
       // The agent and the setup terminal are offered only where there are terminals.
-      'worktree.archive-failure-blocking.v1', 'bots.create.v1', 'bots.groups.v1'])
+      'projectGroup.root-project-order.v1', 'worktree.archive-failure-blocking.v1', 'tasks.v1', 'bots.create.v1', 'bots.groups.v1'])
   }
   assert.deepEqual((await ask('bots.groups.list', {})).groups.map(g => g.name), ['Reading group'])
   await ask('bots.groups.delete', { groupId: group.id })

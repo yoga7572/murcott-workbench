@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -161,7 +162,7 @@ export function getRepositoryGitWorktreeSearchEntries(
     entries.externalWorktrees,
     entries.base,
     entries.location,
-    entries.sparsePresets,
+    ...(isBuilt('workspace.sparse') ? [entries.sparsePresets] : []),
     entries.sharedPaths
   ]
 }
@@ -170,7 +171,7 @@ export function getRepositoryGitWorktreeSearchMetadata(repo: Repo, t: Translate 
   const entries = getRepositoryGitWorktreeSearchParts(repo, t)
   return {
     identity: [entries.externalWorktrees, entries.base, entries.location],
-    sparsePresets: [entries.sparsePresets],
+    sparsePresets: isBuilt('workspace.sparse') ? [entries.sparsePresets] : [],
     sharedPaths: [entries.sharedPaths]
   }
 }

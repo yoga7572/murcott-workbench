@@ -65,7 +65,7 @@ export async function runChecks({repo,commit,commands,path,seconds,signal,after=
 // The host's own checks of delivered candidates, one at a time. The commands come
 // from the owner's dispatch in the ledger and from nowhere else; what happened goes
 // back into the ledger. A separate observation is keyed by the exact check event.
-export function createChecks({repo,ledger,fleet,released=()=>false,releasedByOlder=()=>false,path,auto,seconds,changed,after}) {
+export function createChecks({repo,ledger,fleet,released=()=>false,releasedByOlder=()=>false,path,auto,seconds,changed,after,journal=null}) {
   const queue=new Map(), tried=new Set(), stop=new AbortController()
   const dir=join(ledger.dir,'check-observations')
   const key=id=>join(dir,createHash('sha256').update(id).digest('hex'))
@@ -101,7 +101,7 @@ export function createChecks({repo,ledger,fleet,released=()=>false,releasedByOld
         signal:stop.signal,progress(n) {live.state='running';live.done=n;changed()}})}
     } catch {found={reason:'host_error'}}
     if(stop.signal.aborted) return
-    const id=randomUUID()
+    const id=live.event
     if(found.results) {
       let observation='unreadable'
       try {observation=obstacle(c,dispatch) ?? (released(fleet.route(dispatch.id).tree,dispatch.id,c.cand) ? 'released' : 'matches')} catch {}
@@ -114,15 +114,22 @@ export function createChecks({repo,ledger,fleet,released=()=>false,releasedByOld
     ledger.append({id,task:c.task,kind:'check',rev:c.rev,gen:c.gen,job:c.job,seat:c.seat,cand:c.cand,
       ref:c.id,start,...found})
   }
-  function add(c,dispatch,start) {
+  function add(c,dispatch,start,request,digest) {
     if(queue.has(c.id) || stop.signal.aborted) return false
-    queue.set(c.id,{state:'queued',done:0});tried.add(c.id)
+    // Reserve the result id before queuing any command. Only that event in the ledger proves completion.
+    const event=randomUUID()
+    journal?.putCheckRun({task:c.task,candidate:c.id,event,request,digest})
+    queue.set(c.id,{state:'queued',done:0,event});tried.add(c.id)
     working=working.then(()=>stop.signal.aborted ? null : run({c,dispatch,start})).catch(()=>{})
       .finally(()=>{queue.delete(c.id);changed()})
     changed();return true
   }
   return {add,atFinish,
     state:id=>queue.get(id) ?? null,
+    interrupted(candidate,latest) {
+      const event=journal?.latestRun(candidate)
+      return !!event && !queue.has(candidate) && event!==latest
+    },
     // Finds deliveries nobody has checked yet, also those from before a restart.
     scan(view) {
       if(!auto) return
@@ -132,7 +139,7 @@ export function createChecks({repo,ledger,fleet,released=()=>false,releasedByOld
         else if(['candidate','receipt','judge','check'].includes(c.kind)) jobs.get(c.job)[c.kind]=c
       }
       for(const [job,j] of jobs) if(live.has(job) && j.dispatch.checks && j.receipt?.work==='DONE' && !j.judge && !j.check &&
-        j.candidate && !tried.has(j.candidate.id)) add(j.candidate,j.dispatch,'auto')
+        j.candidate && !tried.has(j.candidate.id) && !journal?.latestRun(j.candidate.id)) add(j.candidate,j.dispatch,'auto')
     },
     close() {stop.abort(Error('closing'));return working}}
 }

@@ -2,6 +2,7 @@ import React from 'react'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
+import type { summarizeBotPreview } from '../../../../shared/bots/bot-collapsed-preview'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -40,7 +41,7 @@ export function BotSidebarSectionHeader({
   standalone?: boolean
   reorderable: boolean
   collapsed: boolean
-  preview: { total: number; attention: number; unread: number; working: number }
+  preview: ReturnType<typeof summarizeBotPreview>
   toggleBots: () => void
   collapseAll: ReturnType<typeof useBotCollapseAll>
   searchOpen: boolean
@@ -64,6 +65,12 @@ export function BotSidebarSectionHeader({
   const collapseLabel = collapsed
     ? t('bots.section.expand', 'Expand Bots')
     : t('bots.section.collapse', 'Collapse Bots')
+  const failed = `${t('activityInbox.statusFailed', 'Failed')} ${preview.failed}`
+  const summary = t(
+    'bots.section.summary',
+    '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+    { action: collapseLabel, ...preview }
+  )
 
   return (
     <SidebarSectionHeader
@@ -77,18 +84,11 @@ export function BotSidebarSectionHeader({
           ? undefined
           : {
               collapsed,
-              label: t(
-                'bots.section.summary',
-                '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-                {
-                  action: collapseLabel,
-                  total: preview.total,
-                  attention: preview.attention,
-                  unread: preview.unread,
-                  working: preview.working
-                }
-              ),
-              tooltip: collapseLabel,
+              label: preview.failed ? `${summary} · ${failed}` : summary,
+              tooltip:
+                preview.attention || preview.failed
+                  ? `${collapseLabel} · ${t('activityInbox.statusAttention', 'Needs you')} ${preview.attention} · ${failed}`
+                  : collapseLabel,
               onToggle: toggleBots
             }
       }

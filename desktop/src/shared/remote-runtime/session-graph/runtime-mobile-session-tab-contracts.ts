@@ -38,6 +38,8 @@ export type RuntimeMobileSessionTerminalTab = {
   /** Event-only lead-turn end time for paired clients; never persisted in AgentStatusEntry. */
   turnCompletedAt?: number
   launchAgent?: TuiAgent
+  /** Previous public handle, only when the local project host has replaced a normally exited Claude with a plain shell. */
+  projectShellFrom?: string
   /** Whether the host's launch owner attests that the Murcott launch it admitted still runs here; older hosts omit it. */
   launchAttested?: boolean
   startupCwd?: string

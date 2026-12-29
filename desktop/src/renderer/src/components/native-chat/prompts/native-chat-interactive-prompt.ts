@@ -10,6 +10,7 @@ const PIECES: Record<keyof typeof COPY, (values?: { value0: string }) => string>
   title: (values) => translate('components.native-chat.approval.title', COPY.title, values),
   allow: () => translate('components.native-chat.approval.allow', COPY.allow),
   deny: () => translate('components.native-chat.approval.deny', COPY.deny),
+  answerInTerminal: () => translate('roomPresence.answerInTerminal', COPY.answerInTerminal),
   allowForSession: () =>
     translate('components.native-chat.approval.allowForSession', COPY.allowForSession),
   stop: () => translate('components.native-chat.approval.stop', COPY.stop),

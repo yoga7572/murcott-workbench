@@ -11,6 +11,8 @@ const schema = `
     repoId TEXT NOT NULL REFERENCES repos(id) ON DELETE CASCADE, path TEXT NOT NULL, meta TEXT NOT NULL,
     PRIMARY KEY (repoId, path)
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS project_groups (id TEXT PRIMARY KEY NOT NULL, record TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS project_group_ranks (id TEXT PRIMARY KEY NOT NULL, record TEXT NOT NULL) STRICT;
 `
 const repoRow = r => r && { id: r.id, path: r.path, displayName: r.displayName, badgeColor: r.badgeColor,
   addedAt: r.addedAt, settings: JSON.parse(r.settings) }
@@ -76,6 +78,20 @@ export function openRepoStore(source) {
       putMeta(repoId, path, next)
       return next
     }),
-    removeMeta: (repoId, path) => run('DELETE FROM worktrees WHERE repoId=? AND path=?', repoId, path)
+    removeMeta: (repoId, path) => run('DELETE FROM worktrees WHERE repoId=? AND path=?', repoId, path),
+    groups: () => all('SELECT record FROM project_groups').map(row => JSON.parse(row.record)),
+    groupRank: id => {
+      const row = get('SELECT record FROM project_group_ranks WHERE id=?', id)
+      return row && JSON.parse(row.record)
+    },
+    putGroup: (id, record) => run('INSERT INTO project_groups VALUES (?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record',
+      id, JSON.stringify(record)),
+    putGroupRank: (id, record) => run('INSERT INTO project_group_ranks VALUES (?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record',
+      id, JSON.stringify(record)),
+    removeGroup: id => transaction(() => {
+      if (!run('DELETE FROM project_groups WHERE id=?', id)) return false
+      run("UPDATE repos SET settings=json_remove(settings, '$.projectGroupId') WHERE json_extract(settings, '$.projectGroupId')=?", id)
+      return true
+    })
   }
 }

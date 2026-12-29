@@ -5,7 +5,7 @@ import {
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { LoaderCircle, Search } from 'lucide-react'
+import { FolderOpen, LoaderCircle, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { filterEntries, type DirEntry } from './remote-file-browser-entry-actions'
@@ -14,8 +14,10 @@ import { RemoteFileBrowserEntryList } from './RemoteFileBrowserEntryList'
 import { initialRemoteFileBrowserHighlight } from './remote-file-browser-highlight'
 import type { PreviewState } from './remote-file-browser-path-preview-resolver'
 import { useRemoteFileBrowserFilterKeyCommands } from './use-remote-file-browser-filter-key-commands'
-import { useRemoteFileBrowserListing } from './use-remote-file-browser-listing'
+import { useRemoteFileBrowserListing, type BrowseResult } from './use-remote-file-browser-listing'
 import { useRemoteFileBrowserPathPreview } from './use-remote-file-browser-path-preview'
+import { isThisComputerEnvironment } from '@/lib/files/os-open/this-computer-host'
+import { windowBridge } from '@/web/window-bridge'
 import { useTranslate } from '@/i18n/use-translate'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -26,6 +28,11 @@ type RemoteFileBrowserProps = (
   | { targetId: string; runtimeEnvironmentId?: string }
   | { runtimeEnvironmentId: string; targetId?: never }
 ) & {
+  localProject?: {
+    open: (kind: 'git' | 'folder', path: string) => void
+    busy: boolean
+    busyLabel: string | null
+  }
   initialPath?: string
   onSelect: (path: string) => void
   onCancel: () => void
@@ -37,11 +44,14 @@ const NO_ENTRIES: readonly DirEntry[] = []
 export function RemoteFileBrowser({
   targetId,
   runtimeEnvironmentId,
+  localProject,
   initialPath = '~',
   onSelect,
   onCancel
 }: RemoteFileBrowserProps): React.JSX.Element {
   const t = useTranslate()
+  const local = targetId === undefined && isThisComputerEnvironment(runtimeEnvironmentId)
+  const projectPicker = local ? localProject : undefined
   const [resolvedPath, setResolvedPath] = useState('')
   const [entries, setEntries] = useState<DirEntry[]>([])
   const [pathFlavor, setPathFlavor] = useState<FilesystemPathFlavor>('posix')
@@ -63,7 +73,12 @@ export function RemoteFileBrowser({
   const fileHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const { fetchListing, homePathRef } = useRemoteFileBrowserListing(targetId, runtimeEnvironmentId)
+  const [projectKind, setProjectKind] = useState<BrowseResult['projectKind']>()
+  const { fetchListing, homePathRef } = useRemoteFileBrowserListing(
+    targetId,
+    runtimeEnvironmentId,
+    !!projectPicker
+  )
 
   const clearFileHint = useCallback(() => {
     if (fileHintTimerRef.current) {
@@ -117,6 +132,7 @@ export function RemoteFileBrowser({
     async (dirPath: string) => {
       const gen = ++genRef.current
       setLoading(true)
+      setProjectKind(undefined)
       setError(null)
       await runWithFinally(
         async () => {
@@ -128,6 +144,7 @@ export function RemoteFileBrowser({
             setResolvedPath(result.resolvedPath)
             setEntries(result.entries)
             setPathFlavor(result.pathFlavor)
+            setProjectKind(result.projectKind)
             // Only bare ~ resolves the home anchor; ~/sub must not replace it.
             if (dirPath === '~') {
               homePathRef.current = result.resolvedPath
@@ -179,10 +196,23 @@ export function RemoteFileBrowser({
     navigate(parentHostBrowsePath(resolvedPath, pathFlavor))
   }, [resolvedPath, navigate, pathFlavor])
 
-  const filteredEntries = useMemo(() => filterEntries(entries, filter), [entries, filter])
+  // Keep navigation and the keyboard highlight on the same set of selectable rows.
+  // A typed filter can still find hidden project folders, e.g. ".config".
+  const foldersOnly = !!projectPicker
+  const matching = useCallback(
+    (items: DirEntry[], query: string) => {
+      const matches = filterEntries(items, query)
+      if (!foldersOnly) return matches
+      return matches.filter(
+        (entry) => entry.isDirectory && (query.trim() !== '' || !entry.name.startsWith('.'))
+      )
+    },
+    [foldersOnly]
+  )
+  const filteredEntries = useMemo(() => matching(entries, filter), [entries, filter, matching])
   const previewFilteredEntries = useMemo(
-    () => (preview ? filterEntries(preview.entries, preview.filter) : null),
-    [preview]
+    () => (preview ? matching(preview.entries, preview.filter) : null),
+    [preview, matching]
   )
   // Why: while a listing loads only the spinner renders, so the prior rows can't be targeted.
   const displayEntries = loading ? NO_ENTRIES : (previewFilteredEntries ?? filteredEntries)
@@ -226,6 +256,11 @@ export function RemoteFileBrowser({
       if (clickTimerRef.current) {
         clearTimeout(clickTimerRef.current)
       }
+      // Do not let a quick press of Open pick the previous folder during the double click delay.
+      if (projectPicker && entry.isDirectory) {
+        navigate(joinHostBrowsePath(listParentPath, entry.name, pathFlavor))
+        return
+      }
       clickTimerRef.current = setTimeout(() => {
         clickTimerRef.current = null
         if (entry.isDirectory) {
@@ -235,7 +270,7 @@ export function RemoteFileBrowser({
         }
       }, 220)
     },
-    [navigate, triggerFileHint, listParentPath, preview?.loading, pathFlavor]
+    [navigate, triggerFileHint, listParentPath, preview?.loading, pathFlavor, projectPicker]
   )
 
   const handleRowDoubleClick = useCallback(
@@ -247,9 +282,11 @@ export function RemoteFileBrowser({
         clearTimeout(clickTimerRef.current)
         clickTimerRef.current = null
       }
-      onSelect(joinHostBrowsePath(listParentPath, entry.name, pathFlavor))
+      const destination = joinHostBrowsePath(listParentPath, entry.name, pathFlavor)
+      if (projectPicker) navigate(destination)
+      else onSelect(destination)
     },
-    [listParentPath, onSelect, preview?.loading, pathFlavor]
+    [listParentPath, onSelect, preview?.loading, pathFlavor, projectPicker, navigate]
   )
 
   const handleFilterKeyDown = useRemoteFileBrowserFilterKeyCommands({
@@ -278,10 +315,47 @@ export function RemoteFileBrowser({
   const showPreviewLoading = isPreviewActive && preview!.loading
 
   // Disable Select while previewing another path so visible and selected directories cannot disagree.
-  const selectDisabled = loading || (isPreviewActive && filter !== '')
+  const pickFolder = projectPicker ? windowBridge()?.pickLocalProject : undefined
+  const [picking, setPicking] = useState(false)
+  const [pickerError, setPickerError] = useState(false)
+  const selectDisabled =
+    picking ||
+    loading ||
+    !resolvedPath ||
+    !!error ||
+    (isPreviewActive && filter !== '') ||
+    !!projectPicker?.busy
+  const broad =
+    projectKind === 'root' ||
+    projectKind === 'home' ||
+    resolvedPath === '/' ||
+    resolvedPath === homePathRef.current
+  const filtering = Boolean(projectPicker && filter.trim())
+  const gitMarker = projectKind === 'git'
+  const kind = gitMarker ? 'git' : 'folder'
+  const chooseInMacOS = async (): Promise<void> => {
+    if (!pickFolder || picking) return
+    const generation = genRef.current
+    setPickerError(false)
+    setPicking(true)
+    try {
+      const path = await pickFolder()
+      // Ignore a result if this picker was closed or changed hosts while the sheet was open.
+      if (path && generation === genRef.current) navigate(path)
+    } catch {
+      if (generation === genRef.current) setPickerError(true)
+    } finally {
+      setPicking(false)
+    }
+  }
 
   return (
-    <div ref={setBrowserRootRef} className="flex flex-col gap-2 min-w-0 w-full">
+    <div
+      ref={setBrowserRootRef}
+      className="flex flex-col gap-2 min-w-0 w-full"
+      aria-busy={projectPicker?.busy}
+      inert={projectPicker?.busy || undefined}
+    >
       <RemoteFileBrowserBreadcrumbs
         resolvedPath={resolvedPath}
         pathFlavor={pathFlavor}
@@ -334,6 +408,7 @@ export function RemoteFileBrowser({
       )}
 
       <RemoteFileBrowserEntryList
+        foldersOnly={foldersOnly}
         loading={loading}
         error={error}
         entries={entries}
@@ -348,33 +423,131 @@ export function RemoteFileBrowser({
         handleRowDoubleClick={handleRowDoubleClick}
       />
 
-      <p
-        className="block text-[10px] text-muted-foreground truncate w-full"
-        title={fileHint ? undefined : resolvedPath}
-      >
-        {fileHint
-          ? t(
-              'auto.components.sidebar.RemoteFileBrowser.fileHint',
-              "Files can't be opened as a project"
-            )
-          : t(
-              'auto.components.sidebar.RemoteFileBrowser.971d85cc84',
-              'Opens as a project on this host · {{value0}}',
-              { value0: resolvedPath }
-            )}
-      </p>
-      <div className="flex items-center justify-end gap-2">
+      {projectPicker ? (
+        <div className="flex min-w-0 items-center gap-2 px-0.5 text-muted-foreground">
+          <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
+          <div role="status" className="min-w-0 flex-1">
+            <div className={filtering || fileHint ? 'truncate text-xs' : 'sr-only'}>
+              {fileHint
+                ? t(
+                    'auto.components.sidebar.RemoteFileBrowser.fileHint',
+                    "Files can't be opened as a project"
+                  )
+                : filtering
+                  ? t(
+                      'auto.components.sidebar.localProject.pickFirst',
+                      'Open a folder in the list first.'
+                    )
+                  : broad || loading || error
+                    ? t('auto.components.sidebar.hostSection.localMac', 'Local Mac')
+                    : t(
+                        'auto.components.sidebar.localProject.here',
+                        'Terminal and Files start here'
+                      )}
+            </div>
+            <div
+              className={filtering || fileHint ? 'sr-only' : 'truncate select-text text-xs'}
+              title={resolvedPath}
+            >
+              {loading
+                ? '…'
+                : t('auto.components.sidebar.localProject.location', 'This Mac · {{value0}}', {
+                    value0: resolvedPath
+                  })}
+            </div>
+          </div>
+          {pickFolder ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 shrink-0 text-xs"
+              onClick={chooseInMacOS}
+              disabled={picking || loading || !!projectPicker.busy}
+            >
+              {t('auto.components.sidebar.localProject.choose', 'Choose in macOS…')}
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <p
+          className="block text-[10px] text-muted-foreground truncate w-full"
+          title={fileHint ? undefined : resolvedPath}
+        >
+          {fileHint
+            ? t(
+                'auto.components.sidebar.RemoteFileBrowser.fileHint',
+                "Files can't be opened as a project"
+              )
+            : local
+              ? t('auto.components.sidebar.localProject.location', 'This Mac · {{value0}}', {
+                  value0: resolvedPath
+                })
+              : t(
+                  'auto.components.sidebar.RemoteFileBrowser.971d85cc84',
+                  'Opens as a project on this host · {{value0}}',
+                  { value0: resolvedPath }
+                )}
+        </p>
+      )}
+      {local && projectPicker && !selectDisabled && broad ? (
+        <p className="text-xs text-muted-foreground" role="status">
+          {projectKind === 'root' || resolvedPath === '/'
+            ? t(
+                'auto.components.sidebar.localProject.root',
+                'This is the top level of the disk. Open the project folder first.'
+              )
+            : t(
+                'auto.components.sidebar.localProject.home',
+                'This includes your entire home folder. Open the project folder first.'
+              )}
+        </p>
+      ) : null}
+      {projectPicker && projectKind === 'unconfirmed' && !error ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t(
+            'auto.components.sidebar.localProject.unconfirmed',
+            'Git could not verify this folder. Check the project path before opening.'
+          )}
+        </p>
+      ) : null}
+      {pickerError && pickFolder ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t(
+            'auto.components.sidebar.localProject.failed',
+            'Could not open the macOS picker. Choose a folder here or paste its path.'
+          )}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {projectPicker ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="mr-auto h-7 text-xs text-muted-foreground"
+            onClick={handleSelect}
+            disabled={selectDisabled || filtering}
+            title={resolvedPath}
+          >
+            {t('auto.components.sidebar.localProject.other', 'More options…')}
+          </Button>
+        ) : null}
         <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onCancel}>
           {t('auto.components.sidebar.RemoteFileBrowser.f8b1deb1a4', 'Cancel')}
         </Button>
         <Button
           size="sm"
           className="h-7 text-xs"
-          onClick={handleSelect}
-          disabled={selectDisabled}
+          onClick={projectPicker ? () => projectPicker.open(kind, resolvedPath) : handleSelect}
+          disabled={selectDisabled || filtering || !!(projectPicker && broad)}
           title={resolvedPath}
         >
-          {t('auto.components.sidebar.RemoteFileBrowser.9e060f5815', 'Select folder')}
+          {projectPicker
+            ? (projectPicker.busy && projectPicker.busyLabel) ||
+              (gitMarker
+                ? t('auto.components.sidebar.localProject.git', 'Open Git project')
+                : t('auto.components.sidebar.localProject.folder', 'Open folder'))
+            : t('auto.components.sidebar.RemoteFileBrowser.9e060f5815', 'Select folder')}
         </Button>
       </div>
     </div>

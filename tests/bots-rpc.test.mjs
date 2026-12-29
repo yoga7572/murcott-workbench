@@ -23,7 +23,7 @@ test('private RPC: actual replies and ordered invalidations reflect committed ca
   assert.equal(paused.paused,true); assert.deepEqual(w.notices(),[botEvent])
   const {groups:[g]} = await w.ok('projectGroup.list',{})
   assert.deepEqual(g,{id:g.id,name:'Bots',parentPath:realpathSync(f.homesRoot),parentGroupId:null,
-    createdFrom:'manual',tabOrder:0,isCollapsed:true,color:null,createdAt:bot.createdAt,updatedAt:bot.createdAt})
+    createdFrom:'manual',botHomesOnly:true,tabOrder:0,isCollapsed:true,color:null,createdAt:bot.createdAt,updatedAt:bot.createdAt})
   const folder = {id:bot.folderWorkspaceId,projectGroupId:g.id,name:'Cherry',
     folderPath:join(realpathSync(f.homesRoot),'lime'), linkedTask:null,comment:'',
     isArchived:false,isUnread:false,isPinned:false,sortOrder:0,createdWithAgent:'codex',
@@ -73,4 +73,10 @@ test('registration covers exactly these methods on the private host; the chat on
   assert.deepEqual([...handlers.keys()].sort(),[...names,'bots.chat.open'].sort())
   assert.throws(() => handlers.get('bots.create')({name:'fake',caller:{kind:'desktop'}},{caller:{kind:'bot'}}),
     {code:'forbidden'})
+  registerBotsRpc(host,bots,{presence:botId=>({botId})})
+  const home = handlers.get('bots.chat.presence')
+  for (const kind of ['paired-device','bot'])
+    assert.throws(() => home({botId:'lime'},{caller:{kind}}),{code:'forbidden'})
+  assert.throws(() => home({botId:'lime',sessionId:'different'}),{code:'invalid_params'})
+  assert.deepEqual(home({botId:'lime'},{caller:{kind:'desktop'}}),{botId:'lime'})
 })

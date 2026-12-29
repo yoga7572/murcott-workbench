@@ -140,8 +140,10 @@ test('說不準的卡住是聊天裡的一列，不蓋住輸入框；按了「�
 test('計畫不在卡片上答；主機重開後舊卡片改指向終端，提問則直接收起', async t => {
   const w = await chat(t); await w.hook('PermissionRequest', { prompt_id:'p', tool_name:'ExitPlanMode', tool_input:{ plan:'x' } })
   assert.deepEqual(w.card().body.options, []); assert.match(w.card().body.description, /終端分頁/)
+  assert.equal(w.card().body.terminalTabId, 'a')
   await w.ask(); w.j.close(); w.x.restart(); w.options.driver = w.x.d; w.open()
   assert.deepEqual(w.card().body.options, []); assert.equal(w.card().body.resolution.state, 'pending')
+  assert.equal(w.card().body.terminalTabId, 'a', '交還原終端後仍可從卡片過去')
   await w.ask({ tool_name:'AskUserQuestion', tool_input:{ questions:[{ question:'?', options:[{ label:'1' }] }] } })
   w.j.close(); w.x.restart(); w.options.driver = w.x.d; w.open(); assert.equal(w.card().body.resolution.state, 'cancelled')
   assert.ok(w.rows().some(r => r.body.kind === 'status' && /終端裡等你/.test(r.body.text)))

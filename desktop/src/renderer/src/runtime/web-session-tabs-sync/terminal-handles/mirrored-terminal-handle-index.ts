@@ -66,7 +66,8 @@ function notifyHandlesChanged(environmentId: string, worktreeId: string): void {
 /** Records one snapshot's terminal surfaces and returns the tab ids the previous one published. */
 export function indexMirroredTerminalSurfaces(
   environmentId: string,
-  snapshot: RuntimeMobileSessionTabsResult
+  snapshot: RuntimeMobileSessionTabsResult,
+  replacedClaudeSurfaces?: Set<string>
 ): ReadonlySet<string> {
   const key = sessionTabsFreshnessKey(environmentId, snapshot.worktree)
   const previous = surfacesByWorktree.get(key)
@@ -82,7 +83,17 @@ export function indexMirroredTerminalSurfaces(
     }
     tabIds.add(toWebTerminalSurfaceTabId(tab.parentTabId))
     if (isReadyTerminalTab(tab)) {
-      handlesBySurface.set(surfaceKey(tab.parentTabId, tab.leafId), tab.terminal)
+      const surfaceId = surfaceKey(tab.parentTabId, tab.leafId)
+      // The pane can receive exit first and drop both UI bindings. Only the immediately
+      // preceding server snapshot may attest the old handle at this exact leaf.
+      if (
+        tab.projectShellFrom &&
+        tab.projectShellFrom !== tab.terminal &&
+        previous?.handlesBySurface.get(surfaceId) === tab.projectShellFrom
+      ) {
+        replacedClaudeSurfaces?.add(tab.id)
+      }
+      handlesBySurface.set(surfaceId, tab.terminal)
     }
   }
   surfacesByWorktree.set(key, {

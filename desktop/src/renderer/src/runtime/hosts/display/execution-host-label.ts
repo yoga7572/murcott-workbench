@@ -11,6 +11,7 @@ import {
   formatRelayedWslHostLabel,
   relayedWslHostOf
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -50,6 +51,9 @@ export function translateHostDisplayLabel(
   },
   t: Translate = translate
 ): string {
+  if (isThisComputerHost(host.id ?? host.hostId) && host.label === 'Murcott') {
+    return translateLocalExecutionHostLabel('Local Mac', t)
+  }
   if (host.isDefaultLocalLabel) {
     return translateExecutionHostLabel(host.label, t)
   }

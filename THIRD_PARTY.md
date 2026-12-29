@@ -28,6 +28,75 @@ The files in `themes/` hold the colours of Catppuccin, Flexoki, Kanagawa Paper a
 
 ## Orca
 
-The layout, density and colour values of the page follow Orca's published style
-guide (MIT, Copyright (c) 2026 Lovecast Inc.). No Orca code, icon, name, logo or
-mascot is included. The faces of the agents are Murcott's own.
+`desktop/` started from the source of Orca, https://github.com/stablyai/orca, at commit
+`22503eda3960c0abc761d81365f34b9e85187940` (21 December 2026).
+
+MIT License, Copyright (c) 2026 Lovecast Inc. The full text, as it came with that commit, is in
+[desktop/LICENSE](desktop/LICENSE).
+
+It is the source of the window's pages (`desktop/src/renderer`), of the shared types and rules
+(`desktop/src/shared`), of the desktop backend (`desktop/src/main`, `desktop/src/preload`), of the command
+line tool (`desktop/src/cli`), of the native helpers (`desktop/native`) and of the build settings and
+resources beside them. What was done to it since:
+
+- Left out: the phone app, the hosted services except three packages of data shapes in
+  `desktop/cloud/packages`, the CI workflows, and most of the end-to-end tests and documents.
+- Renamed: product name, identifiers, file names, environment variables and addresses are Murcott's,
+  and unit test files end in `.spec` in place of `.test`.
+- Changed: Murcott rewrites these files as its own needs ask, most of all the pages, and adds files.
+
+Murcott is developed on its own, apart from that project.
+
+In Murcott.app the page in `desktop/out/window` is built from this source, and so are the bundles in
+`core/repo/lib`, `core/rooms/lib`, `core/session/lib` and `core/settings/lib`. The `THIRD-PARTY.md` beside
+the bundles also names the packages inside them.
+
+The layout, density and colour values of the older page in `web/` follow Orca's published style guide,
+under the same licence and copyright. The faces of the agents there are Murcott's own.
+
+## Alma
+
+`core/agent/earlier.mjs`, `core/agent/earlier-resume.mjs` and `core/agent/said.mjs` are adapted from Alma.
+MIT License, Copyright (c) 2025-2026 yetone. The full text is in
+[core/agent/LICENSE-alma](core/agent/LICENSE-alma).
+
+## herdr-core
+
+Murcott.app carries the program `herdr-core` in `Contents/Resources/bin`. It is a separate project,
+https://github.com/herdrdev/herdr-core, and its source is not in this repository. Apache License 2.0. The
+full text is in [shell/window/app/herdr-core.LICENSE](shell/window/app/herdr-core.LICENSE), and in the app
+beside the program as `herdr-core.LICENSE`. Its README says that `hc --licenses` prints the licences of
+the software inside it.
+
+## heic-to 1.6.7
+
+The page converts HEIC photos with heic-to, https://github.com/hoppergee/heic-to, which contains libheif
+(https://github.com/strukturag/libheif) and libde265 (https://github.com/strukturag/libde265). GNU Lesser
+General Public License 3.0. The notice and the full texts of the LGPL and the GPL are in
+[desktop/resources/licenses/heic-to](desktop/resources/licenses/heic-to). In the app the library is a file
+of its own, `heic-to-*.js` in `Contents/Resources/app/desktop/out/window/assets`, and can be replaced with
+a changed build.
+
+## hosted-git-info 9.0.3
+
+`core/repo/remote-file-url.mjs` and `desktop/src/main/git/remotes/hosted-remote-url.ts` recognise the
+addresses of GitHub, GitLab and Bitbucket remotes and build links to a file there the way hosted-git-info does,
+https://github.com/npm/hosted-git-info. ISC License, Copyright (c) 2015, Rebecca Turner. The full text is in
+[core/repo/LICENSE-hosted-git-info](core/repo/LICENSE-hosted-git-info).
+
+## ripgrep
+
+Murcott.app carries the program `rg` in `Contents/Resources/bin`, from the package
+`@vscode/ripgrep-universal`. The licence of that package is beside it as `rg.LICENSE`. The licences of
+ripgrep (MIT or Unlicense) and of what is built into it are in
+[desktop/resources/licenses/ripgrep](desktop/resources/licenses/ripgrep).
+
+## Smaller parts of desktop/
+
+- emojibase-data, MIT, Copyright (c) 2017-2019 Miles Johnson:
+  [licence](desktop/resources/licenses/emojibase-data/LICENSE)
+- The emoji names of GitLab, MIT, Copyright (c) 2021 GitLab B.V.:
+  [licence](desktop/resources/licenses/gitlab-emoji-names/LICENSE)
+- shadcn/ui, MIT, Copyright (c) 2023 shadcn: [licence](desktop/resources/licenses/shadcn/LICENSE-MIT)
+- SCOWL word lists, Copyright 2000-2018 by Kevin Atkinson and others:
+  [licence](desktop/resources/licenses/scowl/Copyright)

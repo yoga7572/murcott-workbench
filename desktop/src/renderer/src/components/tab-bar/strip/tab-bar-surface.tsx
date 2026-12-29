@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
+import { TabTileButton } from '../pane-actions/TabTileButton'
 import { TabStripTooltipProvider } from './TabStripTooltipProvider'
 import type { useTabStripOverflowNavigation } from './tab-strip-overflow-navigation'
 import type { useTabStripDragScrollHandlers } from './tab-strip-drag-scroll'
@@ -263,6 +264,13 @@ export function renderTabBarSurface(
           botGroup={botGroup}
         />
       </DropdownMenu>
+      {!bot && !botGroup && !activeClientHostedBrowserRowId && itemProjection.activeUnifiedTabId ? (
+        <TabTileButton
+          worktreeId={worktreeId}
+          groupId={resolvedGroupId}
+          tabId={itemProjection.activeUnifiedTabId}
+        />
+      ) : null}
     </div>
   )
 }

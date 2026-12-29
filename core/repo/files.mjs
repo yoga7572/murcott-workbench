@@ -1,10 +1,10 @@
 // The file tree and the text of a file. Reads only, and only below the worktree it was asked about.
 import { constants } from 'node:fs'
-import { lstat, open, readdir, stat } from 'node:fs/promises'
+import { lstat, open, readdir, readlink, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { RpcError } from '../rpc/host.mjs'
 import { gitReason } from './git.mjs'
-import { confine, isMissing, notFound, relativePath } from './paths.mjs'
+import { confine, isInside, isMissing, notFound, outside, relativePath } from './paths.mjs'
 
 // Past this the text is cut and marked `truncated`; the page then asks for the file in pieces.
 export const READ_LIMIT = 512 * 1024
@@ -92,6 +92,48 @@ export async function statFile(root, value) {
     throw isMissing(error) ? notFound(relative) : new RpcError('path_unavailable', `${relative || 'This workspace'} cannot be read.`)
   })
   return { size: info.size, isDirectory: info.isDirectory(), mtime: info.mtimeMs, mode: info.mode & 0o777, ctime: info.ctimeMs }
+}
+
+// Even a dangling link (or a missing child behind it) must not disclose an outside path.
+async function checkMissingPath(top, relative) {
+  const parentPath = path.posix.dirname(relative)
+  let parent
+  try { parent = await confine(top, parentPath === '.' ? '' : parentPath) }
+  catch (error) {
+    if (error.code !== 'path_not_found') throw error
+    return checkMissingPath(top, parentPath)
+  }
+  let link
+  try { link = await readlink(path.join(parent, path.basename(relative))) }
+  catch (error) {
+    if (isMissing(error) || error.code === 'EINVAL') return
+    throw new RpcError('path_unavailable', `${relative} cannot be read.`)
+  }
+  const destination = path.resolve(parent, link)
+  if (!isInside(top, destination)) throw outside()
+  // Follow the missing destination's own parents, which may themselves be links.
+  const next = path.relative(top, destination)
+  try { await confine(top, next) }
+  catch (error) {
+    if (error.code !== 'path_not_found') throw error
+    await checkMissingPath(top, next)
+  }
+}
+
+export async function pathsExist(root, paths) {
+  if (!Array.isArray(paths) || paths.length > 128 || paths.some(value => typeof value !== 'string')) {
+    throw new RpcError('invalid_argument', 'Invalid path existence batch')
+  }
+  return Promise.all(paths.map(async value => {
+    try {
+      try { await statFile(root, value); return { exists: true } }
+      catch (error) {
+        if (error.code !== 'path_not_found') throw error
+        await checkMissingPath(await confine(root, ''), relativePath(value, { root: true }))
+        return { exists: false }
+      }
+    } catch (error) { return { error: error.message } }
+  }))
 }
 
 /** One piece of a file. The page puts the pieces together and compares size and times before and after. */

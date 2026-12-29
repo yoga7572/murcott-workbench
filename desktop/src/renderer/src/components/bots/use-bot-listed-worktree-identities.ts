@@ -1,6 +1,10 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
 import { readBots, useBots } from '@/lib/bot-catalog'
+import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { useBotGroups } from '@/lib/bot-group-list'
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -22,12 +26,14 @@ function hiddenIdentities(
   botHomes: ReturnType<typeof getBotHomes<Bot, FolderWorkspace>>,
   childrenByParent: ReadonlyMap<string, readonly Worktree[]>,
   rows: readonly Worktree[],
-  installationIds: readonly string[]
+  installationIds: readonly string[],
+  rooms: readonly BotGroup[],
+  folders: readonly FolderWorkspace[]
 ): ReadonlySet<string> {
-  if (botHomes.length === 0) {
+  if (botHomes.length === 0 && rooms.length === 0) {
     return NONE
   }
-  return getBotHiddenWorktreeIdentities(
+  const workers = getBotHiddenWorktreeIdentities(
     botHomes.map(({ home }) => home),
     childrenByParent,
     {
@@ -39,6 +45,13 @@ function hiddenIdentities(
       }))
     }
   )
+  // The original selector covers children and work dispatched to a bot. This host
+  // also publishes the home folders themselves as ordinary workspace rows.
+  const hidden = new Set(workers)
+  for (const { home } of [...botHomes, ...getBotHomes(rooms, folders)]) {
+    hidden.add(getFolderWorkspaceHostIdentity(home))
+  }
+  return hidden
 }
 
 /** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates). */
@@ -46,16 +59,18 @@ export function readBotHiddenWorktreeIdentities(
   state: AppState,
   statuses: RuntimeStatuses
 ): ReadonlySet<string> {
-  const bots = state.hideBotCreatedWorkspaces && selectBotsListed(state) ? readBots() : []
-  if (!bots.length) {
+  if (!state.hideBotCreatedWorkspaces || !selectBotsListed(state)) {
     return NONE
   }
-  const homes = getBotHomes(bots, selectFolderWorkspaces(state))
+  const folders = selectFolderWorkspaces(state)
+  const homes = getBotHomes(readBots(), folders)
   return hiddenIdentities(
     homes,
     selectSidebarChildrenByParentIdentity(state, statuses),
     selectStampedBotWorktrees(state),
-    homes.map(({ bot }) => selectBotStoreInstallationId(state, statuses, bot.hostId) ?? '')
+    homes.map(({ bot }) => selectBotStoreInstallationId(state, statuses, bot.hostId) ?? ''),
+    readBotGroups(),
+    folders
   )
 }
 
@@ -64,6 +79,7 @@ export function useBotHiddenWorktreeIdentities(): ReadonlySet<string> {
   const hideBotCreated = useAppStoreKey('hideBotCreatedWorkspaces')
   const botsEnabled = useAppStoreFields(['settings', 'murcottProfileAuthStatus'], selectBotsListed)
   const bots = useBots(hideBotCreated && botsEnabled)
+  const rooms = useBotGroups(hideBotCreated && botsEnabled)
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const stampedRows = useAppStore((s) =>
     bots.length === 0 ? EMPTY_ROWS : selectStampedBotWorktrees(s)
@@ -79,7 +95,15 @@ export function useBotHiddenWorktreeIdentities(): ReadonlySet<string> {
       .join('\n')
   )
   return useMemo(
-    () => hiddenIdentities(botHomes, childrenByParent, stampedRows, installationKey.split('\n')),
-    [botHomes, stampedRows, childrenByParent, installationKey]
+    () =>
+      hiddenIdentities(
+        botHomes,
+        childrenByParent,
+        stampedRows,
+        installationKey.split('\n'),
+        rooms,
+        folderWorkspaces
+      ),
+    [botHomes, stampedRows, childrenByParent, installationKey, rooms, folderWorkspaces]
   )
 }

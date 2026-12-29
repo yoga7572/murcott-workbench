@@ -128,6 +128,27 @@ test('寫不進終端：那句留在聊天裡標成沒送到，不重送，後�
   await w.press('queuedMessagesResume', {}); await w.x.tick(); assert.deepEqual(w.typed(), ['第一句','C'])
 })
 
+test('貼上後中斷自動回車，原句留在聊天，重開也不代送原句或下一句', async t => {
+  const w = await chat(t), entered = []
+  w.send('two', 'B'); w.send('three', 'C')
+  w.x.terminal.send = async (_, text) => {
+    entered.push(text)
+    throw Object.assign(Error('submit withheld'), { kind:'delivery_interrupted' })
+  }
+  await w.done('p1')
+  const check = () => {
+    const b = w.page().submissions.find(s => s.clientMessageId === 'two')
+    assert.deepEqual([b.dispatchState,b.reason], ['unknown','delivery_interrupted'])
+    assert.deepEqual(entered, ['B'])
+    assert.equal(w.said().filter(text => text === 'B').length, 1)
+    assert.deepEqual(w.cards(), ['C'])
+    assert.equal(w.pause(), 'unconfirmed')
+  }
+  check()
+  w.restart(); w.idle(); w.x.elapse(10000); await w.x.tick()
+  check()
+})
+
 for (const how of ['一直沒有回報','主機重開']) test('打進去了但等不到確認（'+how+'）：標成無法確認，不重送，後面的等本人', async t => {
   const w = await chat(t); w.send('two', 'B'); w.send('three', 'C'); await w.done('p1'); assert.equal(w.state('two'), 'pending')
   if (how === '主機重開') w.restart(); else w.x.elapse(100)
@@ -348,6 +369,7 @@ test('/clear 忙時一樣排隊；送到後說新的對話從這裡開始，舊�
   await w.hook('SessionEnd', { reason:'clear' }); await w.hook('SessionStart', { session_id:'two', source:'clear' })
   const after = ['第一句','turn','好了','/clear','新的對話從這裡開始；CLI 不記得上面說過的內容。']
   assert.equal(w.state('clear'), 'accepted'); assert.deepEqual(w.said(), after)
+  assert.equal(w.page().items.filter(i => i.body.presentation === 'context-cleared').length, 1)
   w.idle(); await w.x.tick(); assert.deepEqual(w.typed(), ['第一句','/clear','還在嗎'])
   await w.hook('UserPromptSubmit', { session_id:'two', prompt_id:'p2', prompt:'還在嗎' }); w.idle()
   await w.hook('Stop', { session_id:'two', prompt_id:'p2', last_assistant_message:'在' })

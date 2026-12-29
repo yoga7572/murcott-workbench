@@ -87,12 +87,12 @@ it('the hover card line follows a language switch without remounting', async () 
 it('the hover card age follows a language switch without remounting', async () => {
   const now = 10 * 60_000
   renderInScope(
-    <p data-testid="hover">
+    <div data-testid="hover">
       <BotHoverLatestLine
         line={{ kind: 'activity', place: null, text: 'Shipped it', at: now - 5 * 60_000 }}
         now={now}
       />
-    </p>
+    </div>
   )
   expect(screen.getByTestId('hover').textContent).toBe('5 minutes ago · Shipped it')
 

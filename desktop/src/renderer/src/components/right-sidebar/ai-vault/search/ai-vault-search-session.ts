@@ -32,6 +32,7 @@ export function aiVaultSearchHitToSession(
     queuedMessageCount: 0,
     subagentTranscriptCount: 0,
     resumeCommand: hit.resumeCommand ?? '',
+    ...(hit.readOnly ? { readOnly: true } : {}),
     subagent: null,
     ...(hit.accountHome !== undefined
       ? { accountHome: hit.accountHome, accountWslDistro: hit.accountWslDistro }
@@ -84,6 +85,9 @@ function previewIdentity(
 }
 
 export function canResumeAiVaultSearchHit(hit: AiVaultSearchHit): boolean {
+  if (hit.readOnly) {
+    return false
+  }
   return (
     hit.structuredSession !== undefined ||
     (hit.source.presence === 'present' && hit.resumeCommand !== undefined)

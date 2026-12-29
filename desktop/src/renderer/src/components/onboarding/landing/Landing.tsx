@@ -17,6 +17,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { hasGitHubBackedProject, type PreflightIssue } from './landing-preflight-issues'
 import { useLandingPreflightRuntime } from './landing-preflight-runtime'
 import { useLandingMurcottStarState, type LandingStarState } from './landing-github-star-state'
+import { OrchardCat } from './OrchardCat'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { openProjectWindowCreateComposer } from '@/lib/workspace/creation/project-window-create-target'
 import { isProjectWindow } from '@/lib/workspace/ownership/window-ownership-client'
@@ -261,6 +262,52 @@ export default function Landing(): React.JSX.Element {
       return
     }
     openModal('new-workspace-composer', { telemetrySource: 'unknown' })
+  }
+
+  if (!hasProjects && !projectScoped) {
+    return (
+      <div
+        data-orchard-welcome=""
+        className="absolute inset-0 @container flex flex-col items-center overflow-auto scrollbar-sleek bg-background p-6"
+      >
+        <div aria-hidden="true" data-orchard-glow="" />
+        <div className="my-auto flex w-full max-w-sm flex-col items-center pb-12">
+          <OrchardCat />
+          <section
+            data-orchard-card=""
+            className="w-full rounded-3xl border border-panel-border bg-panel-surface/80 p-6 pt-8 text-center shadow-lg backdrop-blur-xl @max-xs:px-3"
+          >
+            <h1 className="text-xl font-semibold tracking-tight">
+              {t('projectPanels.welcome', 'Welcome to Murcott')}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t('projectPanels.begin', 'Open a local folder or a Git repository.')}
+            </p>
+            {preflightIssues.length > 0 && (
+              <PreflightBanner issues={preflightIssues} repos={repos} />
+            )}
+            <button
+              type="button"
+              className="mt-6 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90 motion-reduce:transition-none"
+              onClick={() => openModal('add-repo')}
+            >
+              <FolderPlus className="size-4" />
+              {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
+            </button>
+            <button
+              type="button"
+              className="mt-2 inline-flex min-h-8 w-full items-center justify-center gap-2 rounded-lg px-4 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+              onClick={handleCreateWorkspace}
+              onPointerEnter={NewWorkspaceComposerModal.preload}
+              onFocus={NewWorkspaceComposerModal.preload}
+            >
+              <GitBranchPlus className="size-4" />
+              {createActionLabel}
+            </button>
+          </section>
+        </div>
+      </div>
+    )
   }
 
   return (

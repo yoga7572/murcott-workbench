@@ -6,8 +6,10 @@ import { keyOK, keys, check } from './host-store.mjs'
 // language must never reach a packet: it would change what an agent reads.
 export function packetSpec(o, discussion=false) {
   const fields=['message','requirements','acceptance','worktree','base','checks','opinion']
+  if(!discussion && Object.hasOwn(o??{},'limits')) fields.push('limits')
   check(keys(o,fields) && keyOK(o.message))
   const str=s=>typeof s==='string' && s.trim() && s.length<=32768
+  if(fields.includes('limits')) check(str(o.limits))
   for(const k of ['requirements','acceptance','checks'])
     check(Array.isArray(o[k]) && o[k].length<=64 && (discussion || o[k].length) && o[k].every(str))
   check(typeof o.opinion==='string' && o.opinion.length<=32768 && str(o.worktree) &&
@@ -50,11 +52,15 @@ export function packetParts(p,view,wake) {
       e.command.verdict==='FAIL')
   ].filter(Boolean) : []
   const now=evidence(current), before=evidence(previous)
+  // A redo can take more than two attempts. Keep a still-open finding even when
+  // neither of the last two commits is the one it was first raised against.
+  const earlier=d?.role==='dev' ? h.filter(e=>e.command.kind==='counter' && !e.redacted &&
+    !closed.has(e.command.id) && e.command.cand!==current && e.command.cand!==previous) : []
   const asks=h.filter(e=>e.command.kind==='ask' && !e.obsolete && !e.redacted &&
     !closed.has(e.command.id) && !by(e.command.ref)?.obsolete)
   const fmt=e=>!e ? '(original not available)' : '['+e.command.id+'] '+
     (e.command.kind==='judge' ? 'Returned by the owner: ' : '')+(e.actor===p.owner ? e.command.text : e.actor+':\n'+quote(e.command.text))
-  const ids=new Set([message,original,rule,...now,...before,...asks].filter(Boolean).map(e=>e.command.id))
+  const ids=new Set([message,original,rule,...now,...before,...earlier,...asks].filter(Boolean).map(e=>e.command.id))
   ids.add(wake.ref)
   // A requirement that is a whole acceptance, or its whole first line, adds nothing. Say it
   // once; compare only, never rewrite what is kept. A part of a line may be the owner's own
@@ -67,8 +73,10 @@ export function packetParts(p,view,wake) {
     ['Current ruling',rule ? 'v'+view.revision+(rule.unsigned?' (unsigned)':'')+'\n'+fmt(rule) : '(no ruling available)'],
     ['Requirements and acceptance criteria',criteria.join('\n')],
     ['Your role, checkout and base',[metadata,s.worktree,s.base??'(none)','Addressed message: '+fmt(message)].join('\n')],
+    ...(s.limits ? [['Work boundaries',s.limits]] : []),
     ['Candidate, open counterexamples and questions',[now.length?'Current candidate '+current:'(no candidate yet)',...now.map(fmt),
-      ...(before.length?['Previous candidate '+previous,...before.map(fmt)]:[]),...asks.map(fmt)].join('\n')],
+      ...(before.length?['Previous candidate '+previous,...before.map(fmt)]:[]),
+      ...earlier.map(e=>'Still open from '+e.command.cand+' '+fmt(e)),...asks.map(fmt)].join('\n')],
     ['Required checks',s.checks.join('\n')],
     ["Dispatcher's opinion (open to challenge)",s.opinion],
     ['How to read more','murcott get '+s.message+'\nmurcott search <words>\nmurcott ask <question>\nWrite in the language of the owner\'s original words.']

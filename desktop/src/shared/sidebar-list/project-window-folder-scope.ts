@@ -105,7 +105,8 @@ export function resolveFeedFolderScope(args: {
       : filterProjectGroupsForVisibleHosts(
           args.projectGroups,
           args.visibleHostIdSet,
-          args.defaultHostId
+          args.defaultHostId,
+          hostVisible
         )
   }
 }

@@ -4398,7 +4398,7 @@
         "hooksDesc": "Scripts de configuração e arquivamento, murcott.yaml e limpeza de espaços de trabalho",
         "workspaceHostsGroup": "Espaço de trabalho e hosts",
         "workspaceHostsGroupDesc": "Checkouts específicos do host, padrões de worktree e preferências locais.",
-        "worktreesDesc": "Caminhos compartilhados, predefinições de sparse checkout e formatador",
+        "worktreesDesc": "Caminhos compartilhados e formatador",
         "hostsDesc": "Configurações de host e preferências de runtime local",
         "agentsDesc": "Política de confiança de pasta e perfil compartilhado do navegador",
         "sourceControlDesc": "Sincronização de fork, conta do GitHub e configurações de commit com IA",
@@ -14751,6 +14751,7 @@
           },
           "FileExplorerToolbar": {
             "d238264654": "Mostrar Arquivos Ignorados pelo Git",
+            "hiddenEntries": ".git e node_modules ficam sempre ocultos.",
             "compactFolders": "Exibição compacta de pastas",
             "78f133232c": "Mostrar Dotfiles",
             "31b4c3195d": "Mais Ações do Explorador",
@@ -20468,7 +20469,7 @@
             "capacityTitle": "Limite de console do Git Bash atingido",
             "capacityDetail": "O Git Bash atingiu seu limite de 128 consoles. Feche os terminais Git Bash não usados e reinicie este terminal.",
             "failedTitle": "O terminal foi encerrado",
-            "endedDetail": "O terminal não está mais em execução.",
+            "endedDetail": "O terminal foi encerrado. Para abrir um shell, clique em + na barra de abas e escolha Novo Terminal.",
             "close": "Fechar",
             "restart": "Reiniciar"
           },
@@ -25814,7 +25815,7 @@
         "imageFallback": "Imagem"
       },
       "commandMarker": {
-        "ran": "Executou {{command}}"
+        "request": "Comando do terminal · {{command}}"
       },
       "runtime": {
         "readError": "Não foi possível ler o chat do agente no runtime remoto.",

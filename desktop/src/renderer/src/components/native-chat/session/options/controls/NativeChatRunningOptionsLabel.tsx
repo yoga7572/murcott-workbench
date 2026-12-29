@@ -6,7 +6,7 @@ import type { RunningSessionOptions } from '../../../../../../../shared/native-c
 import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated } from './native-chat-session-option-labels-text'
 
-/** What the session runs with, as words. It is no control: both were given to the CLI when it started. */
+/** Switching in the terminal may produce no event until the next tool call or reply. */
 export function NativeChatRunningOptionsLabel({
   running,
   agent = 'claude'
@@ -48,7 +48,11 @@ export function NativeChatRunningOptionsLabel({
       }
       className="inline-flex h-7 max-w-56 items-center px-1.5 text-xs text-muted-foreground"
     >
-      <span className="truncate">{label}</span>
+      <span className="truncate">
+        {t('components.native-chat.composer.lastReportedOptions', 'Last reported: {{label}}', {
+          label
+        })}
+      </span>
     </span>
   )
 }

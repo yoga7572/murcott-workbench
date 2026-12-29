@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, RefreshCcw } from 'lucide-react'
 import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
+import { isBuilt } from '../../../../../../shared/murcott/unbuilt-entries'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parseSparsePresetDirectories,
@@ -20,9 +21,14 @@ type SparsePresetSettingsSectionProps = {
   repoId: string
 }
 
-export function SparsePresetSettingsSection({
-  repoId
-}: SparsePresetSettingsSectionProps): React.JSX.Element {
+// The project subpage and the search results mount this section independently.
+export function SparsePresetSettingsSection(
+  props: SparsePresetSettingsSectionProps
+): React.JSX.Element | null {
+  return isBuilt('workspace.sparse') ? <PresetEditorSection {...props} /> : null
+}
+
+function PresetEditorSection({ repoId }: SparsePresetSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const repo = useAppStoreKey('repos', (repos) => repos.find((entry) => entry.id === repoId))
   const presets = useAppStoreEntry('sparsePresetsByRepo', repoId)

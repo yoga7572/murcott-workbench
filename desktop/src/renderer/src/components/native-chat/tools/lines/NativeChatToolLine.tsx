@@ -76,11 +76,13 @@ function ToolLineDetail({
 export function NativeChatToolLine({
   block,
   result,
+  unconfirmed,
   disclosureKey
 }: {
   block: NativeChatBlock
   /** Pair output with its call instead of adding a separate Result row. */
   result?: NativeChatToolResultBlock
+  unconfirmed?: boolean
   /** Identity this line's open state is remembered under while it is unmounted. */
   disclosureKey?: string
 }): React.JSX.Element | null {
@@ -104,7 +106,8 @@ export function NativeChatToolLine({
   const { label: sharedLabel, body, resultPreview, failed, results, hasDetail } = view
   const label = sharedLabel && {
     ...sharedLabel,
-    verb: sharedLabel.verb === null ? null : nativeChatToolRowVerb(sharedLabel.verb, t)
+    verb:
+      unconfirmed || sharedLabel.verb === null ? null : nativeChatToolRowVerb(sharedLabel.verb, t)
   }
   // A call opens to its output; its arguments are the row's own words, bar a shortened command.
   const fullCommand = label?.commandDetail ?? null
@@ -126,7 +129,9 @@ export function NativeChatToolLine({
             mcpIdentity={block.mcpIdentity}
             rowWord={name}
             input={block.input}
-            className={failed ? 'text-destructive/70' : 'text-chat-foreground-faint'}
+            className={
+              failed && !unconfirmed ? 'text-destructive/70' : 'text-chat-foreground-faint'
+            }
           />
         ) : (
           /* Translated result labels identify no tool category; reserve an empty slot for alignment. */

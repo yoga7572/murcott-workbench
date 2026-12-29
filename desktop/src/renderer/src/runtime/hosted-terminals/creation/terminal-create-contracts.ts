@@ -22,6 +22,8 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   environmentId?: string | null
   afterTabId?: string
   targetGroupId?: string
+  /** A new host-owned PTY, with no shell input or agent session. */
+  projectTerminal?: 'codex'
   command?: string
   /** The Windows shell the terminal runs as, never typed into the host default shell. */
   shell?: string

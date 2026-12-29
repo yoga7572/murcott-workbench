@@ -155,6 +155,19 @@ export function createDispatch({terminal,spool,bindWriter=claimWriter,syncDir=sy
       const was=JSON.stringify(status(ref));await look(a)
       return JSON.stringify(status(ref))!==was
     },
+    // Only attach to the exact terminal created for this dispatch. The backend also
+    // checks the dispatch label before reporting it live, even after an address is reused.
+    async existing(ref,expectedProgram=null) {
+      const a=at(ref), h=a.terminal?.handle
+      if (!h || !/^t[1-9][0-9a-z]*$/.test(h.address) || !Number.isSafeInteger(h.created)) return null
+      const facts=await terminal.inspect(h)
+      if (facts.alive!==true) return null
+      // A side question belongs to the original CLI, never an unconfirmed launch or a foreground child.
+      if (expectedProgram && (phase(a)!=='sent' || facts.argv?.[0]!==expectedProgram ||
+        !Number.isSafeInteger(facts.pid) || facts.status==='blocked' ||
+        (facts.foreground && facts.foreground.pid!==facts.pid))) return null
+      return {handle:h.address+'@'+h.created,cwd:a.route.tree.cwd}
+    },
     async read(ref) {
       const a=at(ref);if(!a.terminal?.handle) return null
       const f=await terminal.inspect(a.terminal.handle)

@@ -12,6 +12,8 @@ export default defineConfig({
   },
   test: {
     include: [
+      'src/renderer/src/components/tab-group/workspace-model/useTabGroupActivationCommands.spec.ts',
+      'src/renderer/src/components/murcott-tasks/*.spec.ts',
       'src/shared/native-chat/transcript/row-content/native-chat-live-line.spec.ts',
       'src/renderer/src/web/runtime/client/local-*.spec.ts',
       'src/renderer/src/web/preload-api/preferences/web-default-language.spec.ts',
@@ -37,6 +39,8 @@ export default defineConfig({
       'src/renderer/src/components/native-chat/prompts/NativeChatResolutionReceipt.terminal.spec.tsx',
       'src/renderer/src/components/native-chat/links/actions/native-chat-file-git-diff.spec.ts',
       'src/renderer/src/components/native-chat/tools/diffs/native-chat-changed-files.spec.tsx',
+      'src/renderer/src/components/native-chat/subagents/NativeChatSubagentRun.spec.tsx',
+      'src/renderer/src/components/native-chat/subagents/NativeChatSubagentRun.status.spec.tsx',
       'src/renderer/src/components/native-chat/messages/rows/NativeChatMemberSpeech.spec.tsx',
       'src/renderer/src/components/native-chat/messages/notices/NativeChatSeatStopRow.spec.tsx',
       'src/renderer/src/components/native-chat/messages/notices/NativeChatNoticeRow.terminal.spec.tsx',

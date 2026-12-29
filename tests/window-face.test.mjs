@@ -18,11 +18,15 @@ export const app = { setName: name => { seen.name = name }, setPath: quiet, on: 
   commandLine: { appendSwitch: quiet }, requestSingleInstanceLock: () => true, getPreferredSystemLanguages: () => ['en'], whenReady: async () => {},
   dock: { setIcon: icon => { seen.dock = icon }, setBadge: quiet } }
 export class BrowserWindow {
-  constructor(options) { seen.title = options.title; seen.icon = options.icon }
+  constructor(options) {
+    seen.title = options.title; seen.icon = options.icon
+    seen.throttling = options.webPreferences.backgroundThrottling
+  }
   webContents = { on: quiet, setWindowOpenHandler: quiet }
   async loadURL() { console.log('SEEN ' + JSON.stringify(seen)); process.exit(0) }
 }
 export const Menu = {}, Notification = class {}, dialog = {}, shell = {}, powerSaveBlocker = {}
+export const nativeTheme = { shouldUseDarkColors: false }
 export const ipcMain = { handle: quiet }
 export const session = { defaultSession: { webRequest: { onBeforeRequest: quiet }, setPermissionRequestHandler: quiet, setPermissionCheckHandler: quiet } }
 `
@@ -52,6 +56,10 @@ test('AC-1.1.2: the window is titled Murcott and carries the Murcott picture, in
   assert.equal(seen.icon, picture)
   assert.equal(seen.dock, picture)
   assert.ok((await stat(picture)).size > 0)
+})
+
+test('AC-1.7.2/3: the normal window can process attention events after Cmd+H', async t => {
+  assert.equal((await opened(t)).throttling, false)
 })
 
 test('AC-1.1.2: the page keeps that title and picture', async () => {

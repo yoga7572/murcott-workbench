@@ -2361,8 +2361,7 @@ html.native-shell body > .status-bar-change-notice-card {
 /* A strip over a chat or terminal pane takes that pane's surface (chat: --chat-pane; terminal: its theme background,
    terminal-pane-surface.ts) so the row and the pane read as one. The canvas behind every other strip is already
    --tab-active-base ([data-shell-card] .tab-group-canvas). Window material, theme images and plugin themes keep their
-   own strip and contrast rules. A terminal surface applies only when its scheme matches the app's, so tab labels stay
-   readable. */
+   own strip and contrast rules. Terminal strips take their own label colors, even in a mixed theme. */
 :root:not([data-window-material], [data-theme-background], [data-plugin-app-theme])
   [data-shell-card]
   .tab-group-canvas
@@ -2371,16 +2370,7 @@ html.native-shell body > .status-bar-change-notice-card {
   --tab-active-base: var(--tab-bar, var(--chat-pane));
 }
 
-:root.dark[data-terminal-pane-scheme='dark']:not(
-    [data-window-material],
-    [data-theme-background],
-    [data-plugin-app-theme]
-  )
-  [data-shell-card]
-  .tab-group-canvas
-  [data-active-terminal-surface]
-  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]),
-:root:not(.dark)[data-terminal-pane-scheme='light']:not(
+:root[data-terminal-pane-scheme='dark']:not(
     [data-window-material],
     [data-theme-background],
     [data-plugin-app-theme]
@@ -2389,7 +2379,27 @@ html.native-shell body > .status-bar-change-notice-card {
   .tab-group-canvas
   [data-active-terminal-surface]
   > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
-  --tab-active-base: var(--tab-bar, var(--terminal-pane-surface, var(--background)));
+  --tab-active-base: var(--terminal-pane-surface, var(--background));
+  --foreground: #f0f0f0;
+  --muted-foreground: #b8b8b8;
+  --sidebar-foreground: var(--foreground);
+  color: var(--foreground);
+}
+
+:root[data-terminal-pane-scheme='light']:not(
+    [data-window-material],
+    [data-theme-background],
+    [data-plugin-app-theme]
+  )
+  [data-shell-card]
+  .tab-group-canvas
+  [data-active-terminal-surface]
+  > [data-tab-group-strip-id]:not([data-shell-card-below-header] [data-shell-top-strip]) {
+  --tab-active-base: var(--terminal-pane-surface, var(--background));
+  --foreground: #141414;
+  --muted-foreground: #505050;
+  --sidebar-foreground: var(--foreground);
+  color: var(--foreground);
 }
 
 /* Custom properties resolve where declared, so the active pill's colors are re-derived from the strip's own base

@@ -7,7 +7,7 @@ const WORDS = { busy: 'working', permission: 'waiting', blocked: 'blocked', idle
 // The page's own limits for these fields.
 const PROMPT = 200, TOOL_INPUT = 160, SUMMARY = 200, MESSAGE = 8000, BEHIND = 4
 
-function clip(text, limit, mark = '') {
+export function clip(text, limit, mark = '') {
   if (text.length <= limit) return text
   const cut = text.slice(0, limit)
   return (/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut) + mark
@@ -50,7 +50,8 @@ const failedTurn = ({ kind, resetsAt }, seat) => ({ state: 'done', outcome: 'fai
 // `runs`: the model and the effort the CLI runs with, as runs.mjs says them. `stop`: how its last turn
 // failed, as stops.mjs says it. `stopped`: the person stopped that turn. `again`: its CLI is being started
 // again to send what waits, which is work although the seat has nothing to tell yet.
-export function seatStatus(seat, runs = null, stop = null, stopped = false, again = false) {
+// `doing`: the latest unfinished main tool, as doing.mjs remembers it.
+export function seatStatus(seat, runs = null, stop = null, stopped = false, again = false, doing = null) {
   // A seat that stopped taking sent work (`stuck`) is still a program the person can type into; the
   // tab says what that program is doing, by the hooks, and not that the queue is held.
   const word = seat?.state === 'stuck' && Object.hasOwn(WORDS, seat.hookState ?? '') ? seat.hookState : seat?.state
@@ -78,6 +79,9 @@ export function seatStatus(seat, runs = null, stop = null, stopped = false, agai
     // Nor is it the answer to a turn that failed or was stopped.
     ...(state === 'done' && !stop && !stopped && seat.lastMessage ? { lastAssistantMessage: clip(seat.lastMessage, MESSAGE) } : {}),
     ...(state === 'waiting' && seat.permission ? dialog(seat.permission) : {}),
+    ...(state === 'working' && word === 'busy' && seat.fault !== 'terminal_gone' && doing ? {
+      toolName: doing.toolName, ...(doing.toolInput ? { toolInput: doing.toolInput } : {})
+    } : {}),
     ...(state === 'done' && stop?.held ? { mainAgent: failedTurn(stop, seat) }
       : behind.length && !stop ? { mainAgent: { state: 'done', outcome: stopped ? 'cancellation' : 'success', stateStartedAt: seat.stateSince ?? seat.updatedAt } } : {}),
     ...(children.length ? { subagents: children } : {}),
@@ -89,13 +93,13 @@ export function seatStatus(seat, runs = null, stop = null, stopped = false, agai
 }
 
 // `pane` says where on the page the seat sits: { tabId, leafId, terminal, worktreeId }.
-export function agentStatus(seat, { tabId, leafId, terminal, worktreeId }, runs = null, stop = null, stopped = false, again = false) {
-  const status = seatStatus(seat, runs, stop, stopped, again)
+export function agentStatus(seat, { tabId, leafId, terminal, worktreeId }, runs = null, stop = null, stopped = false, again = false, doing = null) {
+  const status = seatStatus(seat, runs, stop, stopped, again, doing)
   return status && { ...status, paneKey: tabId + ':' + leafId, terminalHandle: terminal, worktreeId, tabId }
 }
 
 // Two rows with the same face look the same on the page, so only one of them is worth sending.
-export function face(seat, runs = null, stop = null, stopped = false, again = false) {
-  const status = seatStatus(seat, runs, stop, stopped, again)
+export function face(seat, runs = null, stop = null, stopped = false, again = false, doing = null) {
+  const status = seatStatus(seat, runs, stop, stopped, again, doing)
   return status && JSON.stringify({ ...status, updatedAt: 0, stateStartedAt: seat.stateSince ?? 0 })
 }

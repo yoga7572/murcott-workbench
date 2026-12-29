@@ -114,7 +114,7 @@ export type NativeChatToolRunSentenceWords = {
   list: (leading: readonly string[], last: string) => string
 }
 
-/** The one line a run reads as: past tense once settled, present while live. */
+/** A trailing group can stay live while some or all of its calls have already ended. */
 export function nativeChatToolRunSentence(
   blocks: readonly NativeChatBlock[],
   { live = false }: { live?: boolean },
@@ -132,12 +132,21 @@ export function nativeChatToolRunSentence(
       return command
     }
   }
-  return joinNativeChatToolRunClauses(
-    nativeChatToolRunClauses(calls).map(({ category, count }) =>
-      words.clause(category, count, live)
-    ),
-    words
-  )
+  const ended: NativeChatToolCategoryCall[] = []
+  const active: NativeChatToolCategoryCall[] = []
+  for (const call of calls) {
+    // Legacy calls without lifecycle still follow the enclosing group.
+    if (live && (call.state === 'running' || call.state == null)) {
+      active.push(call)
+    } else {
+      ended.push(call)
+    }
+  }
+  const clauses = (group: NativeChatToolCategoryCall[], running: boolean): string[] =>
+    nativeChatToolRunClauses(group).map(({ category, count }) =>
+      words.clause(category, count, running)
+    )
+  return joinNativeChatToolRunClauses([...clauses(ended, false), ...clauses(active, true)], words)
 }
 
 function fill(template: string, values: readonly string[]): string {

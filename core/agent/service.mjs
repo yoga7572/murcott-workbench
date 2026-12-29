@@ -10,6 +10,7 @@ import { createSeatDriver } from '../seat/driver.mjs'
 import { attend, writeHookSettings } from '../seat/hooks.mjs'
 import { openSeatStore } from '../seat/store.mjs'
 import { command } from './cli.mjs'
+import { doingAfter } from './doing.mjs'
 import { launchOptions } from './options.mjs'
 import { openPast } from './past.mjs'
 import { runsAfter, runsSince, saidRuns } from './runs.mjs'
@@ -26,7 +27,7 @@ function seatHandle(handle, label) {
 // `dir`: a private folder for the hook files. `db`: the seats' database. `terminal`: core/terminal/herdr.mjs.
 // `processes`: what runs on this Mac (core/terminal/running.mjs).
 // `find`: () => { agentId: how to start it }, as cli.mjs gives it; it rejects when that cannot be told.
-export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, beginMs = 60_000, kill = process.kill, clock = Date.now, limits, after = wait,
+export function openAgents({ dir, db, terminal, find, processes, roomReady, everyMs = 500, beginMs = 60_000, kill = process.kill, clock = Date.now, limits, after = wait,
   log = text => console.error('murcott agents: ' + text) }) {
   // One settings file and one spool for all: neither names a seat. Which seat an event belongs to comes
   // from the environment of the terminal it was sent from.
@@ -39,12 +40,14 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
   // The driver has no way to remove a seat, and looks at every seat the store names on every round.
   // So the store it gets names only those that have a tab; the others keep their history.
   const seated = new Set()
-  const driver = createSeatDriver({ terminal, spool, processes, clock, limits,
+  const driver = createSeatDriver({ terminal, spool, processes, clock, limits, roomReady,
     store: { ...store, seats: () => store.seats().filter(s => seated.has(s.id)) } })
-  const told = new Map(), started = new Map() // by seat: what its CLI said of itself, and what it was started with
+  const told = new Map() // by seat: what its CLI said of itself
   const shown = new Map(), launches = new Set(), watches = new Map()
+  const pendingTools = new Set() // tool-only changes wait for the end of the round
   const resets = new Set() // seats at a usage limit that ends at a known time
   let verifyEarlier = null
+  let checkModels = null
   let moreOf = () => null, comingUp = () => false
   let changed = () => {}, cancel = null, closed = false, said = null, trouble = null
 
@@ -63,7 +66,10 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
     await Promise.allSettled(launches)
     if (closed) return
     try { for (const w of (await driver.tick()).warnings) report('unreadable hook event ' + w.file) } catch (e) { report(e) }
+    // A quiet terminal after a settling delay need not generate another seat event.
+    if (!closed && checkModels) try { checkModels() } catch (e) { report(e) }
     for (const id of [...resets]) look(id)
+    for (const id of [...pendingTools]) show(id, true)
   }
   function wake() {
     if (closed || cancel || !seated.size) return
@@ -71,24 +77,37 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
   }
   // What the CLI of a seat has told so far: what it runs, how its last turn failed, and whether it was stopped.
   function heard(id) {
-    let { last = 0, runs = {}, turn = {} } = told.get(id) ?? {}, events
+    let { last = 0, runs = {}, turn = {}, doing = null } = told.get(id) ?? {}, events
     do {
       events = store.eventsAfter(id, last, 256)
-      for (const e of events) { runs = runsAfter(runs, e); turn = stopAfter(turn, e); last = e.id }
+      for (const e of events) { runs = runsAfter(runs, e); turn = stopAfter(turn, e); doing = doingAfter(doing, e); last = e.id }
     } while (events.length === 256)
-    told.set(id, { last, runs, turn })
+    told.set(id, { last, runs, turn, doing })
     const seat = store.seat(id), now = clock()
     // The chat has also read the CLI's own file, which knows more of a failure than the hook. And it kept
     // the one of the seat before this one, for as long as this one has not begun a turn of its own.
     const carried = !turn.failed && turn.on === undefined
     const said = (turn.failed || carried) && moreOf(id), stop = stopOf(seat, said || turn.failed, now, !!said, carried)
     if (stop?.held && stop.kind === 'usage' && stop.resetsAt) resets.add(id); else resets.delete(id)
-    return [saidRuns(runs, started.get(id)), stop, turn.stopped, comingUp(id)]
+    const outcome = doing?.ask && driver.ask(doing.ask)?.outcome?.kind
+    const current = outcome === 'deny' || outcome === 'dismiss' ? null : doing
+    return [saidRuns(runs), stop, turn.stopped, comingUp(id), current]
   }
-  function look(id) {
+  function withoutTool(value) {
+    const { toolName, toolInput, ...rest } = JSON.parse(value)
+    return rest.state === 'working' ? JSON.stringify(rest) : null
+  }
+  function look(id) { show(id) }
+  function show(id, flush = false) {
     if (closed || !shown.has(id)) return
     const now = face(store.seat(id), ...heard(id))
-    if (now === shown.get(id)) return
+    const before = shown.get(id)
+    if (now === before) { pendingTools.delete(id); return }
+    if (!flush && now && before) {
+      const other = withoutTool(now)
+      if (other && other === withoutTool(before)) { pendingTools.add(id); return }
+    }
+    pendingTools.delete(id)
     shown.set(id, now)
     changed(id)
   }
@@ -133,7 +152,7 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
   // rounds: the one already running may have looked before the end.
   async function leave(id) {
     shown.delete(id)
-    told.delete(id); started.delete(id); resets.delete(id)
+    told.delete(id); resets.delete(id); pendingTools.delete(id)
     seated.add(id)
     watches.get(id)?.(); watches.delete(id)
     for (const end of ['', '.try', '.stop']) rmSync(join(began, id + end), { force: true })
@@ -146,6 +165,10 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
 
   return {
     seats: driver,
+    modelResume: {
+      target: id => past.of(id)?.id ?? null,
+      afterRound(check) { checkModels = check }
+    },
     verifyEarlier(check) { verifyEarlier = check },
     // The provider id observed by a live seat, or its pending resume before the first hook.
     heldSessions() {
@@ -165,25 +188,29 @@ export function openAgents({ dir, db, terminal, find, processes, everyMs = 500, 
     // `after`: the seat this one takes over from; the CLI goes on with the conversation of that one.
     // `launch`, `permissionMode`: what the person picked, as options.mjs reads it.
     // `args`, `env`: more arguments and variables from the settings, already checked there (core/settings).
-    async launch({ id, agent, prompt, worktree, cwd, after: before = null, earlier = null, launch, permissionMode, args: more = [], env: own = {} }, create) {
+    async launch({ id, agent, prompt, worktree, cwd, after: before = null, earlier = null, launch, permissionMode, requireResume, args: more = [], env: own = {} }, create) {
       const how = (await installed)[agent]
       if (!how && trouble) throw new RpcError('agent_lookup_failed', trouble + ' The ' + agent + ' CLI was not started.')
       if (!how) throw new RpcError('agent_not_installed', `Agent ${agent} is not installed on this host.`)
       const text = prompt?.trim(), { args, settings } = launchOptions(agent, { launch, permissionMode })
       const resume = before ? past.of(before) : earlier
+      if (requireResume && resume?.id !== requireResume)
+        throw new RpcError('invalid_argument', 'The original conversation is no longer available for resume.')
       if (resume?.config && !verifyEarlier) throw new RpcError('agent_session_ownership_unknown', 'Cannot verify ownership of this conversation.')
       const reservation = resume?.config ? await verifyEarlier(worktree, cwd, resume) : null
       try {
         reservation?.check()
         past.launched(id, resume)
-        started.set(id, launch)
         // One that goes on with a conversation does not say its model at first.
-        if (resume && before) told.set(id, { last: 0, runs: runsSince((after, n) => store.eventsAfter(before, after, n)).runs })
+        if (resume && before && !requireResume) told.set(id, { last: 0, runs: runsSince((after, n) => store.eventsAfter(before, after, n)).runs })
+        // A requested model change must never fall back to a new conversation. Pass --resume
+        // directly as data, outside the ordinary resume-or-start-again shell branch and watchdog.
+        const direct = requireResume ? ['--resume', requireResume] : []
         const made = create({
           // After "--" a prompt that begins with a dash is still a prompt.
-          argv: command(agent, how, { resume: resume?.id, args: ['--settings', settingsFor(settings, resume), ...args, ...more, ...(text ? ['--', text] : [])] }),
+          argv: command(agent, how, { resume: requireResume ? null : resume?.id, args: [...direct, '--settings', settingsFor(settings, resume), ...args, ...more, ...(text ? ['--', text] : [])] }),
           env: { ...own, ...reservation?.env, ...hooks.env, MURCOTT_SEAT: id, ...(resume ? { MURCOTT_BEGAN: join(began, id) } : {}) }, labels: { murcott_dispatch: id }
-        }).then(made => { sit(id, made.handle); if (resume) watch(id); return made })
+        }).then(made => { sit(id, made.handle); if (resume && !requireResume) watch(id); return made })
         launches.add(made)
         try { return await made } finally { launches.delete(made) }
       } finally { reservation?.release() }

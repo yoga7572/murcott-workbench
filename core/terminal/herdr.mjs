@@ -6,13 +6,13 @@ import { basename,dirname,isAbsolute,join } from 'node:path'
 import { asked } from './without.mjs'
 
 const methods=new Set(['hello','server.status','terminal.list','terminal.run','terminal.get','terminal.send','terminal.wait','terminal.read','terminal.kill','terminal.interrupt'])
-const errorKinds=new Set(['blocked','cancelled','config','denied','finished','invalid_params',
+const errorKinds=new Set(['blocked','cancelled','delivery_interrupted','config','denied','finished','invalid_params',
   'invalid_template','machine_unknown','name_taken','needs_target','needs_update','not_found',
   'spawn_failed','status_mismatch','unavailable','unsupported_generation'])
 // After typing, the Core still waits for its own files, and answers "unavailable"
-// when that fails; "cancelled" does not say how far it got. Every other kind is
-// decided before the first byte is written or the program is started.
-const doubtful=new Set(['unavailable','cancelled'])
+// when that fails. "cancelled" has no byte count. "delivery_interrupted" may
+// leave an unsubmitted paste in the terminal. None of these are safe to replay.
+const doubtful=new Set(['unavailable','cancelled','delivery_interrupted'])
 const check=(v,m)=>{if(!v) throw Error(m)}
 // notSent: the Core positively had no part in the request, so repeating it is safe.
 const unsent=e=>Object.assign(e,{notSent:true})

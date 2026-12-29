@@ -11,16 +11,15 @@ import {
 } from '@/components/sidebar/host-admission/ssh/AddRemoteHostDialog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import { cn } from '@/lib/class-names'
+import { BotNameInput } from './BotNameInput'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
+import type { Bot } from '../../../../shared/bot-types'
 import { botCreateErrorMessage } from './bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
-import { BotNameSuggestion, NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
+import { NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from './NewBotPictureButton'
@@ -40,7 +39,9 @@ import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
 import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
-import { BARE_HEADING_CLASS } from './new-bot-bare-fields'
+import { LocalBotRoleField } from './LocalBotRole'
+import { hasHostCopy } from '@/web/preload-api/preferences/host-copy'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
 import { openBotTemplates } from './templates/bot-templates-open'
 import { pictureTintFor } from './avatar-picture-tint'
 import {
@@ -101,6 +102,7 @@ export function NewBotDialogBody({
   )
   const [addHostMode, setAddHostMode] = useState<AddRemoteHostMode | null>(null)
   const [draft, setDraft] = useState(() => draftOf(proposal, initialPurpose))
+  const [roleSummary, setRoleSummary] = useState('')
   const shown = shownDraft(proposal, draft, t)
   const keepDraft = (next: typeof draft): void => setDraft(canonicalDraft(proposal, next, t))
   const offer = useBotOfferHostChoice(open, hosts, offerHostId, offerAcceptance, proposal)
@@ -115,6 +117,13 @@ export function NewBotDialogBody({
       ? botAgentChoices(menu.model, undefined, true)
       : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
+  const localRole =
+    !fromShare &&
+    !proposal &&
+    !takingOver &&
+    hasHostCopy() &&
+    (hostId === LOCAL_EXECUTION_HOST_ID || isThisComputerHost(hostId)) &&
+    (!agentSetup.setup.agent || agentSetup.setup.agent === 'claude')
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -151,6 +160,7 @@ export function NewBotDialogBody({
       typedName,
       draft,
       setupDirty:
+        roleSummary.trim().length > 0 ||
         picture.dirty ||
         agentSetup.dirty ||
         projectField.dirty ||
@@ -169,6 +179,7 @@ export function NewBotDialogBody({
     setAddHostMode(null)
     projectField.reset()
     setDraft(draftOf(proposal, initialPurpose))
+    setRoleSummary('')
     agentSetup.reset()
     picture.reset()
     intake.dismiss()
@@ -234,6 +245,7 @@ export function NewBotDialogBody({
                 )
               : { name: trimmedName }),
             ...agentSetup.setup,
+            ...(localRole && roleSummary.trim() ? { roleSummary: roleSummary.trim() } : {}),
             launch: agentSetup.setup.launch,
             avatar: picture.avatar,
             avatarColor: picture.avatarColor,
@@ -299,29 +311,7 @@ export function NewBotDialogBody({
           ) : null}
           <div className="space-y-3 pt-1">
             <NewBotPictureButton {...pictureButton} onLeaveForSettings={leaveDialog}>
-              <ImeInput
-                ref={nameRef}
-                data-bot-dialog-name=""
-                className={cn(
-                  BARE_HEADING_CLASS,
-                  'aria-invalid:px-2 aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:outline-destructive'
-                )}
-                aria-label={t('bots.new.name', 'Name')}
-                {...nameField.props}
-                autoComplete="off"
-                spellCheck={false}
-                value={name}
-                maxLength={BOT_NAME_MAX_LENGTH}
-                placeholder={t('bots.new.name', 'Name')}
-                onChange={(event) => setName(event.target.value)}
-              />
-              {nameField.hint}
-              {nameField.taken ? (
-                <BotNameSuggestion
-                  name={freeBotName(trimmedName, [{ name: trimmedName }, ...hostBots])}
-                  onUse={setName}
-                />
-              ) : null}
+              <BotNameInput {...{ nameRef, nameField, name, setName, hostBots }} />
             </NewBotPictureButton>
             {fromShare || !isBuilt('bots.templates') ? null : (
               <NewBotPurposeField
@@ -333,6 +323,9 @@ export function NewBotDialogBody({
               />
             )}
           </div>
+          {localRole ? (
+            <LocalBotRoleField value={roleSummary} onChange={setRoleSummary} disabled={creating} />
+          ) : null}
           <BotRunsOnPicker
             hostChoice={hostChoice}
             setup={agentSetup.setup}

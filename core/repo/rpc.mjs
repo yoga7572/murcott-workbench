@@ -11,8 +11,9 @@ import { addWorktree, initialLabel, removeWorktree, resolveBase } from './change
 import { atRisk } from './at-risk.mjs'
 import { createCrawler } from './crawl.mjs'
 import { compareBranch, diffBranchFile, diffFile } from './compare.mjs'
-import { ignoredPaths, readChunk, readDirectory, readPreview, readText, statFile } from './files.mjs'
+import { ignoredPaths, readChunk, readDirectory, readPreview, readText, statFile, pathsExist } from './files.mjs'
 import { createGit, gitReason, gitWithin } from './git.mjs'
+import { registerGroups } from './groups.mjs'
 import { belongsToRepository, folderId, isCheckout, notRepository } from './folder.mjs'
 import { agentWish, openFirst, openSetup } from './first-tabs.mjs'
 import { importDropped, keepDropped } from './dropped.mjs'
@@ -20,9 +21,11 @@ import { createHistory, localBranches, searchRefs } from './history.mjs'
 import { commit, stage, stageScope, unstage } from './index.mjs'
 import { findFiles, listAll, listMarkdown, listPage } from './listing.mjs'
 import { checkTarget, cloneInto, cloneTarget, createProject } from './make.mjs'
+import { missingTerminals } from './missing.mjs'
 import { findNested } from './nested.mjs'
 import { confine, isInside } from './paths.mjs'
 import { defaultBase, remoteNames, searchBranches } from './refs.mjs'
+import { remoteFileUrl } from './remote-file-url.mjs'
 import { searchText } from './search.mjs'
 import { dropAnyway, leftBehind } from './merged.mjs'
 import { archiveScript, runArchive } from './archive.mjs'
@@ -34,6 +37,7 @@ import { resolveTerminalPath, terminalGrants } from './terminal-path.mjs'
 import { registerUnbuilt } from './unbuilt.mjs'
 import { watchTree } from './watch.mjs'
 import { META_KEYS, describeWorktree, isPlain, listRows, splitWorktreeId, worktreeId } from './worktrees.mjs'
+import { createStaged } from './staged.mjs'
 import { createFile, createFolder, meantForHere, writeFile, writeIfUnchanged } from './write.mjs'
 
 const NEUTRAL = '#737373'
@@ -80,7 +84,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   git = createGit(), workspaces = () => ({}), limits = {}, folderOf = () => null, trash = createTrash(),
   // `dropsDir`: where files dragged in are kept that would be gone soon.
   crawler = createCrawler(), localWindow = false, dropsDir = null,
-  folderWorkspaces = () => [],
+  folderWorkspaces = () => [], otherGroups = () => [],
   // What Settings has for a CLI ({ args, env, launch?, permissionMode? }), for the one a new workspace starts with.
   launchDefaults = () => null,
   // Ends what runs in a workspace (its id) or in all of a project ({ repoId }) before that is taken away.
@@ -310,7 +314,19 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     return { repo: wireRepo(repo) }
   })
 
-  both('files.browseServerDir', p => browseDirectory(p?.path, home, { markGitRepos: p?.markGitRepos === true }))
+  both('files.browseServerDir', async p => {
+    const listing = await browseDirectory(p?.path, home, { markGitRepos: p?.markGitRepos === true })
+    if (p?.checkProject !== true) return listing
+    // Inspect just the selected folder. Never probe its children (Desktop and
+    // Documents can trigger macOS permission dialogs). Follow directory aliases.
+    const dir = await realpath(listing.resolvedPath)
+    if (dir === path.parse(dir).root) return { ...listing, projectKind: 'root' }
+    if (dir === await realpath(home)) return { ...listing, projectKind: 'home' }
+    if (!listing.entries.some(item => item.name === '.git')) return { ...listing, projectKind: 'folder' }
+    // A linked worktree uses a file. Conversely an empty .git directory proves nothing.
+    const info = await inspect(dir).catch(() => null)
+    return { ...listing, projectKind: info?.root === dir ? 'git' : 'unconfirmed' }
+  })
   both('projectGroup.scanNested', async p => {
     const selectedPath = text(p?.path, 'Missing folder path'), startedAt = performance.now()
     const isRepo = await inspect(selectedPath).then(() => true, error => {
@@ -349,6 +365,8 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     const count = status => projects.filter(row => row.status === status).length
     return { projects, importedCount: count('imported'), alreadyKnownCount: count('already-known'), failedCount: count('failed') }
   })
+
+  const groups = registerGroups(host, { store, otherGroups, findRepo, wireRepo, ids, clock, reposChanged })
 
   both('worktree.detectedList', async (p, ctx) => {
     const repo = findRepo(p?.repo), answer = { repoId: repo.id, repoKind: isPlain(repo) ? 'folder' : 'git' }
@@ -483,6 +501,8 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
     } finally { held?.release() }
   })
 
+  both('worktree.teardownMissingTerminals', missingTerminals({ findRepo, inspect, git, vacate }))
+
   both('git.atRiskLocalFiles', async (p, ctx) => {
     const { repo, row } = await findWorktree(p?.worktree, { signal: ctx?.signal })
     if (isPlain(repo)) throw folderProject('git ignores nothing in it')
@@ -514,6 +534,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       status: 'error', errorMessage: notRepository().message }, entries: [] })))
   host.method('git.diff', inRepository(diffFile))
   host.method('git.branchDiff', inRepository(diffBranchFile))
+  host.method('git.remoteFileUrl', inRepository(remoteFileUrl, () => null))
   const readHistory = createHistory()
   both('git.history', inRepository(readHistory))
   both('git.refs', inRepository((git, root, p, options) => searchRefs(git, root, { ...options, query: p.query })))
@@ -523,6 +544,7 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
   // Always the whole folder: the page takes a plain list also when it asked for one page of it.
   host.method('files.readDir', inWorktree((root, p) => readDirectory(root, p.relativePath, { followSymlinks: p.followSymlinks === true })))
   host.method('files.read', inWorktree(async (root, p, _options, { id }) => ({ worktree: id, ...await readText(root, p.relativePath) })))
+  both('files.pathsExist', inWorktree((root, p) => pathsExist(root, p.relativePaths)))
   both('files.stat', inWorktree((root, p) => statFile(root, p.relativePath)))
   both('files.readChunk', inWorktree((root, p) => readChunk(root, p.relativePath, p.offset, p.length)))
   both('files.readPreview', inWorktree((root, p) => readPreview(root, p.relativePath)))
@@ -564,6 +586,17 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
 
   // Changes run to their end even when the page has gone: half of one would be worse than one nobody watched.
   const changing = answer => inWorktree((root, p) => { meantForHere(p); return answer(root, p) })
+  const staged = createStaged(limits.staged, (id, ctx) => findPlace(id, ctx))
+  const stagedChange = answer => inWorktree((root, p, _options, place) => {
+    meantForHere(p)
+    return answer(root, p, place.id)
+  })
+  both('files.saveBegin', stagedChange(staged.begin))
+  both('files.saveChunk', staged.chunk)
+  both('files.saveCommit', staged.commit)
+  both('files.saveAbort', staged.abort)
+  both('files.writeBase64Chunk', stagedChange(staged.upload))
+  both('files.replaceWithUpload', stagedChange(staged.replace))
   both('files.write', changing(writeFile))
   both('files.writeIfUnchanged', changing(writeIfUnchanged))
   if (localWindow) {
@@ -634,9 +667,10 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       for (const { stop } of watches.values()) stop()
       watches.clear()
       grants?.clear()
+      staged.close()
       try { await Promise.all([stopGit(), crawler?.close()]) } finally { store.close() }
     },
-    stopGit,
+    stopGit, groups,
     useTerminals(open, foreground, trustedLocalBackend = false) {
       terminals = open && { open, foreground }
       if (localWindow && open && trustedLocalBackend) grants ??= terminalGrants(clock)
@@ -648,6 +682,11 @@ export function registerRepoRpc(host, { db, events, home = os.homedir(), clock =
       ...store.managedPlaces().map(r => ({ id: worktreeId(r.repoId, r.path), root: r.path }))
     ],
     get watching() { return watches.size },
+    project(id) {
+      const repo = store.repo(id)
+      return repo && { ...wireRepo(repo), workspaces: path.resolve(repo.path,
+        repo.settings.worktreeBasePath || workspaces().workspaceDir || path.join(home, 'murcott/workspaces')) }
+    },
     /** What a workspace's id stands for: { name, repoId, repoName }, or null when it is of no project here. */
     placeOf(id) {
       const cut = id.indexOf('::'), repo = cut > 0 ? store.repo(id.slice(0, cut)) : null

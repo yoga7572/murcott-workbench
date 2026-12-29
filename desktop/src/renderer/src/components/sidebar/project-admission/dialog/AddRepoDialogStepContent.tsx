@@ -2,6 +2,7 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { CloneStep } from './AddRepoCloneStep'
 import { RemoteStep } from './AddRepoRemoteStep'
 import { useServerSshProjects } from '../host-selection/use-server-ssh-projects'
+import { isThisComputerEnvironment } from '@/lib/files/os-open/this-computer-host'
 import { CreateStep } from './AddRepoCreateStep'
 import { AddRepoLocalStartStep } from './AddRepoStartSteps'
 import { AddRepoServerPathStartStep } from './AddRepoServerStartStep'
@@ -65,7 +66,8 @@ type AddRepoDialogStepContentProps = {
   onOpenRemoteStep: (targetId?: string | null) => void
   onStopNestedScan: () => void
   onServerPathChange: (path: string) => void
-  onAddServerPath: (kind: 'git' | 'folder') => void
+  onCancelProjectPick?: () => void
+  onAddServerPath: (kind: 'git' | 'folder', selection?: string) => void
   onSelectTarget: (id: string) => void
   onRemotePathChange: (path: string) => void
   onAddRemoteRepo: () => void
@@ -135,6 +137,7 @@ export function AddRepoDialogStepContent({
   onStopNestedScan,
   onServerPathChange,
   onAddServerPath,
+  onCancelProjectPick,
   onSelectTarget,
   onRemotePathChange,
   onAddRemoteRepo,
@@ -154,9 +157,10 @@ export function AddRepoDialogStepContent({
   onPickCreateParent,
   onCreate
 }: AddRepoDialogStepContentProps): React.JSX.Element | null {
-  // The selected server owns the SSH hosts eligible for project creation.
+  // The desktop's own service has an environment id, but its folders are local.
+  const onThisComputer = isThisComputerEnvironment(activeRuntimeEnvironmentId)
   const serverSsh = useServerSshProjects(
-    activeRuntimeEnvironmentId ?? null,
+    onThisComputer ? null : activeRuntimeEnvironmentId ?? null,
     selectedHostLabel ?? null,
     onOpenRemoteStep
   )
@@ -172,7 +176,7 @@ export function AddRepoDialogStepContent({
         nestedScanId={nestedScanId}
         hostSelector={hostSelector}
         actionsDisabled={actionsDisabled}
-        browseHostKind={browseHostKind}
+        browseHostKind={onThisComputer ? 'local' : browseHostKind}
         offersServerSshHosts={serverSsh !== null}
         onBrowse={onBrowse}
         onOpenCloneStep={onOpenCloneStep}
@@ -195,6 +199,7 @@ export function AddRepoDialogStepContent({
         initialBrowsing={!(serverPathPrefilled && serverPath.trim())}
         directEntry={directEntry}
         onServerPathChange={onServerPathChange}
+        onCancelProjectPick={onCancelProjectPick}
         onAddServerPath={onAddServerPath}
         onOpenCloneStep={onOpenCloneStep}
         onOpenCreateStep={onOpenCreateStep}

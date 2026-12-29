@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assemble } from '../core/rpc/assemble.mjs'
@@ -37,7 +37,8 @@ test('real Core: an agent started from the page works, is done, survives the hos
   t.after(() => { try { p?.close() } finally { try { server('stop') } finally { rmSync(root, { recursive: true, force: true }) } } })
   server('start')
   const script = (file, text) => { writeFileSync(join(root, file), '#!/bin/sh\n' + text); chmodSync(join(root, file), 0o755); return join(root, file) }
-  const claude = script('bin/claude', `exec '${process.execPath}' '${here('./agent-fixtures/fake-claude.mjs')}' "$@"\n`)
+  copyFileSync(here('./agent-fixtures/fake-claude.mjs'), join(root, 'bin/fixture.mjs'))
+  const claude = script('bin/claude', `exec '${process.execPath}' '${join(root, 'bin/fixture.mjs')}' "$@"\n`)
   const shell = script('shell', `PATH="${root}/bin:$PATH"; export PATH; line=$2; [ $# -lt 4 ] || shift 3; eval "$line"\n`)
   const socket = join(root, 'run/herdr-core/a.sock'), env = { PATH: coreEnv.PATH, SHELL: shell, MURCOTT_CORE_SOCKET: socket, MURCOTT_TERM: bridge }
   const w = { worktree: 'id:r::' + root + '/work' }, ask = { ...w, agent: 'claude', launchAgent: 'claude', activate: false, select: true, navigation: 'caller' }

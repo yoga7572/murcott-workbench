@@ -5,6 +5,24 @@ import path from 'node:path'
 import { gitEnvironment, createGit } from '../core/repo/git.mjs'
 import { projects, scratch } from './repo-fixtures/git-scratch.mjs'
 
+test('local picker checks the actual directory, repository and linked worktree without adding anything', async t => {
+  const place = scratch(t), source = place.repository('shop')
+  const { ask } = projects(t, place)
+  const other = path.join(place.home, '工作 副本')
+  place.git(source, 'worktree', 'add', '-q', '-b', 'check-folder', other)
+  symlinkSync(place.home, path.join(place.home, 'again'))
+  mkdirSync(path.join(place.home, 'plain'))
+  mkdirSync(path.join(place.home, 'broken', '.git'), { recursive: true })
+  const kind = async path => (await ask('files.browseServerDir', { path, checkProject: true })).projectKind
+  assert.equal(await kind('~/again'), 'home')
+  assert.equal(await kind(source), 'git')
+  assert.equal(await kind('~/工作 副本'), 'git')
+  assert.equal(await kind('~/broken'), 'unconfirmed')
+  assert.equal(await kind('~/plain'), 'folder')
+  assert.equal((await ask('files.browseServerDir', { path: source })).projectKind, undefined)
+  assert.deepEqual((await ask('repo.list')).repos, [])
+})
+
 test('adding a repository answers the row the page keeps, stores its top folder, and announces it once', async t => {
   const place = scratch(t), root = place.repository('shop')
   mkdirSync(path.join(root, 'src'))

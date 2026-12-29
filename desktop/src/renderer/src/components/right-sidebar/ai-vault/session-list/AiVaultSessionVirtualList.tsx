@@ -283,7 +283,7 @@ export function AiVaultSessionVirtualList({
 
   const attemptPick = useLatestHandler(pickHere)
   const pickOrPreview = (session: AiVaultSession, preview: (afterWait: boolean) => void): void => {
-    if (!resumeHere) {
+    if (!resumeHere || session.readOnly) {
       return preview(false)
     }
     pick((phase) => attemptPick(session, resumeHere.tabId, phase), preview)

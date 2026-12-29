@@ -4,10 +4,10 @@ import { hash,keyOK,keys } from '../host-store.mjs'
 import { cliProblem,envProblem,parentProblem } from '../preflight.mjs'
 import { refusal,refuse,REFUSALS } from '../refusals.mjs'
 import { ordered } from '../ledger-auth.mjs'
-import { assertCapacity,continueWriter,git,prepareReview,prepareWriter,removeReview,removeWriter,unsaved,writers } from '../dispatch/workspace.mjs'
+import { assertCapacity,continueWriter,folderId,git,inspectCandidate,prepareReview,prepareWriter,removeReview,removeWriter,sameId,unsaved,writers } from '../dispatch/workspace.mjs'
 import { KEEP_DAYS,LEGACY } from '../dispatch/recycle.mjs'
 import { createChecks } from '../checks.mjs'
-import { counterText,projectTask,settled } from './cards.mjs'
+import { counterText,place,projectTask,settled } from './cards.mjs'
 import { sessionKind } from './activity.mjs'
 import { diff,isCommit,mergeBase,stats } from './diff.mjs'
 import { docFiles,docText,PAGE_HEADERS,redact,searchCode,searchDocs,staticFile } from './files.mjs'
@@ -18,6 +18,16 @@ const PROTOCOL=1, HITS=100, RETRY=5000, LINGER=120000, DELIVERY={queued:'queued'
 const typeable=s=>!/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(s)
 const given=(v,ok)=>v===undefined || v===null || ok(v)
 const words=(v,max=20000)=>typeof v==='string' && v.trim().length>0 && v.length<=max
+const writeDigest=(route,body)=>hash(JSON.stringify([route,ordered(body)]))
+export const taskLimits=(records,id)=>records.setting('task-limits:'+id) || null
+// Old desktop receipts distinguish literal "at ..." text from an attached location.
+const writtenAsText=(records,c)=>c.text.includes('\nat ') && records.write(c.id)?.digest===
+  writeDigest('/ui/tasks/'+c.task+'/counter',{id:c.id,cand:c.cand,text:c.text})
+export function counterLocation(records,c) {
+  if(c.format==='plain' || writtenAsText(records,c)) return null
+  const {path,line}=place(c.text)
+  return path ? {ref:c.id,cand:c.cand,path,line} : null
+}
 const pad=n=>String(n).padStart(2,'0')
 export function localTime(ms) {
   if(ms===null) return null
@@ -34,13 +44,25 @@ export async function probeSeat(seat,after,probe=envProblem) {
     return {code:'seat_env_unknown',detail:{seat:seat.name,why:redact(String(e?.message??e)).slice(0,300)}}
   }
 }
-export function createSurface({config,ledger,socket,fleet,backend,records,recycle,activity,sessions,web,clock=Date.now,after=timer}) {
+// How a failure is told to whoever asked: a stable code, English words, and what fills the gaps in them.
+export function told(e) {
+  const signed=/confirmation device signature/.test(e.message)
+  return {status:signed ? 409 : e.status ?? (e.code==='terminal_unreachable' ? 503 : e.code && Object.hasOwn(e,'notSent') ? 409 : 400),
+    // An error nobody foresaw keeps its English words, so that the page can show them.
+    code:signed ? 'signature_required' : REFUSALS.has(e.code) ? e.code : e.code==='ENOSPC' ? 'disk_full' : 'rejected',
+    error:signed ? 'an enrolled device must sign this' : redact(String(e.message)).slice(0,500),
+    ...(e.detail && !signed ? {detail:e.detail} : {})}
+}
+// Without `web` there is no page to serve; `api` is then the way in. `watching` says whether the
+// terminals are worth a look every second; whoever says no asks for one with api.look().
+export function createSurface({config,ledger,socket,fleet,backend,records,recycle,activity,sessions,web=null,clock=Date.now,after=timer,watching=()=>true,hasPreview=()=>false,taskLine=false}) {
   const {repo,meta}=config.project, seats=new Map(config.seats.map(s=>[s.id,s]))
-  const cache=new Map(), pending=new Map(), busy=new Set(), streams=new Set(), later=new Map()
+  const cache=new Map(), pending=new Map(), busy=new Set(), streams=new Set(), later=new Map(), listeners=new Set()
   let rev=clock(), origin=null, reachable=false, timer=null, beat=0, closed=false
 
-  const changed=()=>{if(closed) return;rev++;for(const res of streams) res.write('data: '+JSON.stringify({rev})+'\n\n')}
-  const checks=createChecks({repo,ledger,fleet,released:recycle.released,releasedByOlder:recycle.releasedByOlder,...config.checks,changed,after})
+  const changed=()=>{if(closed) return;rev++;for(const res of streams) res.write('data: '+JSON.stringify({rev})+'\n\n');for(const f of listeners) f(rev)}
+  const checks=createChecks({repo,ledger,fleet,released:recycle.released,releasedByOlder:recycle.releasedByOlder,...config.checks,changed,after,
+    journal:taskLine ? records : null})
   function once(key,make) {
     if(!cache.has(key)) {if(cache.size>=64) cache.delete(cache.keys().next().value);cache.set(key,make())}
     return cache.get(key)
@@ -91,9 +113,15 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
       .map(e=>[e.command.job,e.command.id]))
     const baseOf=c=>fleet.route(refs.get(c.job))?.origin ??
       (isCommit(repo,c.cand) ? once('base '+c.cand,()=>mergeBase(repo,head(),c.cand)) : null)
-    const p=projectTask(view,{to:records.said,at:id=>localTime(records.time(id)),
-      checking:checks.state,atFinish:checks.atFinish,
-      terminal:c=>({...fleet.status(c.id),auto:records.handover(c.id)}),releasable,
+    const p=projectTask(view,{taskLine,to:records.said,at:id=>localTime(records.time(id)),
+      checking:checks.state,atFinish:checks.atFinish,interrupted:checks.interrupted,
+      plainCounter:c=>taskLine && writtenAsText(records,c),
+      terminal(c) {
+        const s=fleet.status(c.id)
+        // After reopening, retain the last reason only while this dispatch still has no terminal.
+        const fault=taskLine && s.phase==='none' && !s.fault ? records.startFailure(c.id) : s.fault
+        return {...s,fault,auto:records.handover(c.id)}
+      },releasable,
       delivery:id=>DELIVERY[records.out(id)]??'none',
       stats(c) {
         const base=baseOf(c)
@@ -150,6 +178,29 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     refuse(base && isCommit(repo,cand),409,'commit_missing','the candidate or its base commit is not in the repository')
     return once('diff '+base+cand,()=>diff(repo,base,cand))
   }
+  function previewFolder(id,cand) {
+    const t=task(id), c=t.proposals.get(cand)
+    refuse(c,404,'not_found','no such candidate in this task')
+    refuse(t.live.has(c.job),409,'replaced','a newer dispatch replaced this candidate')
+    const tree=fleet.route(t.jobs.get(c.job).dispatch.id)?.tree
+    refuse(tree && !recycle.releasedCopy(tree) && existsSync(tree.cwd),409,'already_released','this working copy was released')
+    let same=false
+    try { same=sameId(folderId(tree.cwd),tree.identity) && inspectCandidate(tree,cand).sameCleanCommit } catch {}
+    refuse(same,409,'tree_dirty','the working copy no longer matches the candidate',{candidateChanged:true})
+    return tree.cwd
+  }
+  // The list alone, as the host of the window shows it. diff() names at most 300 files and stats() counts all.
+  function candidateFiles(id,cand) {
+    const d=candidateDiff(id,cand), total=stats(repo,d.base,cand).files
+    return {base:d.base,cand,total,truncated:total>d.files.length,files:d.files.map(({path,status,adds,dels})=>({path,status,adds,dels}))}
+  }
+  // One task as it is sent to a page.
+  function page(id) {
+    const t=task(id)
+    return {task:{id:t.id,title:t.title,acceptance:t.acceptance,
+      devices:t.view.n2.devices.filter(d=>d.active).length},
+      composer:{to:[...seats.keys()],modes:['main','aside'],at:mentions(t)},cards:t.cards}
+  }
   function search(q) {
     const text=q.get('q')??''
     refuse((q.get('scope')??'project')==='project',400,'bad_request','scope must be project')
@@ -192,6 +243,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
   const append=(id,taskId,kind,rest)=>ledger.append({id,task:taskId,kind,...rest})
   const cutTitle=id=>'title-from:'+id
   function createTask(b) {
+    refuse(given(b.limits,words),400,'bad_request','task limits must be text')
     refuse(words(b.text) && given(b.title,v=>words(v,200)) && given(b.acceptance,words),400,'bad_request',
       'text is required; title and acceptance must be text')
     const titleOf=s=>s.trim().split(/[\r\n]/)[0].slice(0,200).trim(), named=b.title!=null
@@ -200,6 +252,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     // notes its own, before the title: a failure in between leaves no title without its note.
     // The first title of a task stays, and so does its note; until then a retry decides anew.
     if(!records.task(b.id)) {
+      if(taskLine && (b.limits || taskLimits(records,b.id))) records.putSetting('task-limits:'+b.id,b.limits ?? '')
       const cut=!named && titleOf(b.acceptance)===b.title
       if(cut || records.setting(cutTitle(b.id))) records.putSetting(cutTitle(b.id),cut ? 'acceptance' : '')
     }
@@ -333,6 +386,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
       refuse(s.alive===true,503,'terminal_unreachable','the terminal backend does not say whether '+c.id+' still works',{path:config.terminal.socket})
       refuse(s.idle===true,409,'tree_in_use','the program of '+c.id+' is not idle in this working copy',{seat:seats.get(c.seat)?.name??c.seat})
     }
+    refuse(!hasPreview(tree.cwd),409,'tree_in_use','close the candidate terminal before reusing or releasing this working copy',{preview:true})
   }
   const idleNow=ref=>{const s=fleet.status(ref);return s.phase==='none' || s.alive===false || s.alive===true && s.idle===true}
   const tidy=new Map() // looked at every few seconds, and always again before a release
@@ -416,6 +470,8 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     const acceptance=t.acceptance ?? '(not recorded; follow the current ruling)'
     // A title the host cut from the acceptance stands for all of it; the packet says it once.
     return {message:asked.id,requirements:[records.setting(cutTitle(t.id)) ? acceptance : t.title],
+      ...(taskLine ? {limits:[c.role==='review' ? 'Read only. Do not change any files.' :
+        'Work in the assigned working copy. Do not push.',taskLimits(records,t.id)].filter(Boolean).join('\n')} : {}),
       acceptance:[acceptance],worktree:tree.cwd,base:tree.base,
       checks:c.checks??config.project.checks,opinion:''}
   }
@@ -426,13 +482,22 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
   }
   const open=(ref,checked=false)=>exclusive(ref,async()=>{
     const before=active(ref), held=before.c.role==='dev' && !fleet.route(ref) && heldBy(before.t,before.c.line,before.c.gen)
-    if(!checked) await ready(before.seat,!held && !fleet.route(ref) && before.c.role==='dev')
-    if(held) await quiet(held.tree,before.t.id)
-    const {t,c,seat}=active(ref)
-    const {tree}=checkout(t,c)
-    await fleet.open(ref,{argv:seat.command,path:seat.path,name:c.seat,
-      issue:()=>ledger.issue(ref,t.id,c.seat,packetSpec(t,c,tree),socket)})
-    return {dispatch:ref}
+    try {
+      if(!checked) await ready(before.seat,!held && !fleet.route(ref) && before.c.role==='dev')
+      if(held) await quiet(held.tree,before.t.id)
+      const {t,c,seat}=active(ref)
+      const {tree}=checkout(t,c)
+      await fleet.open(ref,{argv:seat.command,path:seat.path,name:c.seat,
+        issue:()=>ledger.issue(ref,t.id,c.seat,packetSpec(t,c,tree),socket)})
+      return {dispatch:ref}
+    } catch(e) {
+      if(taskLine && fleet.status(ref).phase==='none') {
+        const fault=REFUSALS.has(e.code) ? e.code : 'open_failed'
+        fleet.blame(ref,fault)
+        records.putStartFailure(ref,fault)
+      }
+      throw e
+    }
   })
   const send=ref=>exclusive(ref,async()=>{
     const {t,c}=active(ref)
@@ -506,26 +571,42 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
       changed()
     }
   }
-  function counter(id,b) {
-    const c=task(id).proposals.get(b.cand)
+  function openCandidate(t,b) {
+    const c=t.proposals.get(b.cand)
     refuse(c,404,'not_found','no such candidate in this task')
+    if(taskLine) {
+      refuse(t.live.has(c.job),409,'replaced','a newer dispatch replaced this candidate')
+      refuse(t.jobs.get(c.job).judge?.verdict!=='PASS',409,'stale','return this candidate before adding a counterexample',{accepted:true})
+    }
+    return c
+  }
+  function counter(id,b) {
+    const c=openCandidate(task(id),b)
     refuse(words(b.text),400,'bad_request','text is required')
-    refuse((b.path??null)===null || words(b.path,512) && !/\s/.test(b.path),400,'bad_request','invalid path')
+    refuse((b.path??null)===null || words(b.path,512) && !/[\r\n]/.test(b.path),400,'bad_request','invalid path')
     refuse((b.line??null)===null || b.path && Number.isSafeInteger(b.line) && b.line>0,400,'bad_request','invalid line')
-    append(b.id,id,'counter',{cand:b.cand,ref:c.id,text:counterText(b.text,b.path,b.line)})
+    append(b.id,id,'counter',{cand:b.cand,ref:c.id,text:counterText(b.text,b.path,b.line),...(taskLine && !b.path ? {format:'plain'} : {})})
     return {task:id}
   }
-  function check(id,b) {
+  function resolveCounter(id,b) {
+    const t=task(id), c=openCandidate(t,b), j=t.jobs.get(c.job)
+    refuse(words(b.text) && words(b.ref),400,'bad_request','a counterexample and its resolution evidence are required')
+    refuse(j.receipt,409,'no_receipt','the candidate has no receipt yet')
+    refuse(b.judged===(j.judge?.id??null) && t.openCounters(c.cand).includes(b.ref),409,'stale','the verdict or counterexample has changed')
+    append(b.id,id,'flag',{status:'done',ref:b.ref,cand:c.cand,text:b.text})
+    return {task:id}
+  }
+  function check(id,b,digest) {
     const t=task(id), c=t.proposals.get(b.cand), j=c && t.jobs.get(c.job)
     refuse(c,404,'not_found','no such candidate in this task')
     refuse(t.live.has(c.job),409,'replaced','a newer dispatch replaced this candidate')
     refuse(j.receipt,409,'no_receipt','the candidate has no receipt yet')
     refuse(j.dispatch.checks,409,'no_checks','the dispatch names no commands')
-    refuse(checks.add(c,j.dispatch,'owner'),409,'busy','the checks of this candidate are already running')
+    refuse(checks.add(c,j.dispatch,'owner',b.id,digest),409,'busy','the checks of this candidate are already running')
     return {task:id}
   }
   // No await between reading the open counterexamples and appending the verdict.
-  function judge(id,b) {
+  function judge(id,b,requireCheck=false) {
     const t=task(id), c=t.proposals.get(b.cand)
     refuse(c,404,'not_found','no such candidate in this task')
     refuse(['PASS','FAIL'].includes(b.verdict),400,'bad_request','verdict must be PASS or FAIL')
@@ -538,21 +619,42 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     refuse(t.live.has(c.job),409,'replaced','a newer dispatch replaced this candidate')
     refuse(job.receipt,409,'no_receipt','the candidate has no receipt yet')
     refuse(b.verdict!=='PASS' || job.receipt.work==='DONE',409,'blocked_work','blocked work cannot pass')
+    if(requireCheck && b.verdict==='PASS') {
+      refuse(!t.openCounters(c.cand).length,409,'stale','return this round to resolve its counterexamples')
+      const h=job.check
+      refuse(!checks.interrupted(c.id,h?.id),409,'stale','the latest check was interrupted',{interrupted:true})
+      // A check is evidence for one delivery only. Do not accept an earlier result during a rerun.
+      refuse(!checks.state(c.id) && h?.ref===c.id && h.cand===c.cand && h.id===b.check &&
+        h.results?.length && h.results.length===job.dispatch.checks?.length &&
+        h.results.every((r,i)=>r.command===job.dispatch.checks[i]),
+        409,'stale','review the latest completed check of this candidate first')
+    }
     refuse(b.verdict==='PASS' || words(b.text),400,'bad_request','a FAIL needs a reason')
     append(b.id,id,'judge',{rev:c.rev,gen:c.gen,job:c.job,seat:c.seat,cand:b.cand,receipt:job.receipt.id,
-      ref:job.judge?.id ?? job.receipt.id,verdict:b.verdict,text:words(b.text) ? b.text : b.verdict})
+      ref:job.judge?.id ?? job.receipt.id,verdict:b.verdict,text:words(b.text) ? b.text : b.verdict,
+      ...(requireCheck && b.verdict==='PASS' ? {check:job.check.id} : {})})
     return {task:id,unsigned:t.view.n2.devices.length===0}
   }
   async function write(route,b,allowed,work) {
     refuse(keys(b,['id',...allowed]),400,'bad_request','unexpected or missing fields')
     refuse(keyOK(b.id) && b.id.length<=100,400,'bad_request','id is required: letters, digits and _.:- up to 100')
-    const digest=hash(JSON.stringify([route,ordered(b)])), old=pending.get(b.id) ?? records.write(b.id)
+    const digest=writeDigest(route,b), old=pending.get(b.id) ?? records.write(b.id)
+    const run=taskLine && records.requestedRun(b.id)
+    if(run) {
+      refuse(run.digest===digest,409,'id_conflict','this id was already used with other content')
+      // A cached acknowledgement only means queued. A restart can lose the run, or the acknowledgement.
+      const running=checks.state(run.candidate)?.event===run.event
+      refuse(running || ledger.view(run.task).history.some(({command:c})=>
+        c.kind==='check' && c.id===run.event && c.ref===run.candidate),
+        409,'stale','this check was interrupted',{interrupted:true})
+      return {task:run.task}
+    }
     if(old) {
       refuse(old.digest===digest,409,'id_conflict','this id was already used with other content')
       return old.result
     }
     // Failures are not kept: the same id may be tried again after one.
-    const result=(async()=>{const r=await work(b);records.putWrite(b.id,digest,r);changed();return r})()
+    const result=(async()=>{const r=await work(b,digest);records.putWrite(b.id,digest,r);changed();return r})()
     pending.set(b.id,{digest,result})
     try {return await result} finally {pending.delete(b.id)}
   }
@@ -592,12 +694,7 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     if(get && path==='/ui/state') return reply(res,200,state())
     if(get && path==='/ui/search') return reply(res,200,search(q))
     if(get && path==='/ui/docs') return reply(res,200,docs(q.get('path')))
-    if(m=match(get,/^\/ui\/tasks\/([^/]+)$/,path)) {
-      const t=task(decodeURIComponent(m[1]))
-      return reply(res,200,{task:{id:t.id,title:t.title,acceptance:t.acceptance,
-        devices:t.view.n2.devices.filter(d=>d.active).length},
-        composer:{to:[...seats.keys()],modes:['main','aside'],at:mentions(t)},cards:t.cards})
-    }
+    if(m=match(get,/^\/ui\/tasks\/([^/]+)$/,path)) return reply(res,200,page(decodeURIComponent(m[1])))
     if(m=match(get,/^\/ui\/tasks\/([^/]+)\/diff$/,path))
       return reply(res,200,candidateDiff(decodeURIComponent(m[1]),q.get('cand')))
     if(m=match(get,/^\/ui\/tasks\/([^/]+)\/terminal$/,path))
@@ -638,17 +735,13 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
       refuse(!tcp || 'http://'+req.headers.host===origin,421,'bad_host','use the address printed at start')
       if(ui) {await answer(req,res,url);return true}
       refuse(['GET','HEAD'].includes(req.method),405,'method','GET only')
-      const f=staticFile(web,url.pathname)
+      const f=web && staticFile(web,url.pathname)
       refuse(f,404,'not_found',url.pathname==='/' ? 'web/ has no page yet' : 'no such file')
       res.writeHead(200,{...PAGE_HEADERS,'Content-Type':f.type});res.end(req.method==='HEAD' ? undefined : f.body)
     } catch(e) {
       if(res.headersSent) {res.end();return true}
-      const status=e.status ?? (e.code==='terminal_unreachable' ? 503 : e.code && Object.hasOwn(e,'notSent') ? 409 : 400)
-      const signed=/confirmation device signature/.test(e.message)
-      // An error nobody foresaw keeps its English words, so that the page can show them.
-      const code=signed ? 'signature_required' : REFUSALS.has(e.code) ? e.code : e.code==='ENOSPC' ? 'disk_full' : 'rejected'
-      reply(res,signed ? 409 : status,{error:signed ? 'an enrolled device must sign this' : redact(String(e.message)).slice(0,500),
-        code,...(e.detail && !signed ? {detail:e.detail} : {})})
+      const {status,...why}=told(e)
+      reply(res,status,why)
     }
     return true
   }
@@ -676,12 +769,24 @@ export function createSurface({config,ledger,socket,fleet,backend,records,recycl
     for(const ref of records.handovers()) handOver(ref).catch(()=>{})
     for(const ref of records.waiting()) relay(ref).catch(()=>{})
   }
-  return {handle,changed,
+  // One look at a time, whoever asks for it.
+  let looking=null
+  const lookNow=()=>looking??=watch().finally(()=>{looking=null})
+  // The same functions for a host that has no HTTP page: core/tasks/. `write` is the one way to change
+  // anything, with the route as its HTTP path, so an id stands for one request however it came in.
+  const api={
+    read:{state,candidateDiff,candidateFiles,previewFolder,terminal,conversation,search,docs,
+      task:id=>{const t=task(id), p=page(id);return {...p,task:{...p.task,stage:t.stage,needsMe:t.needsMe}}}},
+    write,
+    work:{start,createTask,say,begin,counter,resolveCounter,judge:(id,b)=>judge(id,b,true),check,open:ref=>open(ref),send,release,settings,empty},
+    look:lookNow,
+    subscribe(f) {listeners.add(f);return ()=>listeners.delete(f)}}
+  return {handle,changed,api,
     async start(at) {
       origin=at;baseless=baseProblem()
       for(const s of config.seats) probe(s).catch(()=>{}) // not waited for: it may take seconds
       const loop=async()=>{
-        await watch().catch(()=>{})
+        if(!looks || watching()) await lookNow().catch(()=>{})
         if(++beat%20===0) for(const res of streams) res.write(': keep-alive\n\n')
         if(!closed) timer=setTimeout(loop,1000)
       }

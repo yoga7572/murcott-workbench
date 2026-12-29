@@ -4,6 +4,7 @@
 # Usage: tools/pack-app.sh
 #   MURCOTT_CORE, MURCOTT_TERM   the two programs it carries (default: as shell/window/install-core.sh)
 #   MURCOTT_PACK_ANYWAY=1        pack a page that is not from this commit, or was built with changes
+#   MURCOTT_PACK_TRIAL=1         separate app id and default data directory (Murcott Trial)
 #
 # It takes tools/one-heavy-job.sh by itself; do not put it inside another. The page is taken as it is in
 # desktop/out/window, and built only when there is none. One that is not from this commit is refused.

@@ -5,6 +5,7 @@ import {
   type AutomaticSwitchMove
 } from '../../../agent-session/journal/automatic-switch-note'
 import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import type { AgentChatPermissionMode } from '../../../agent-launch/permissions/agent-chat-permission-mode'
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
 import { readCodexModelRerouteFrame } from './codex-model-reroute'
 import {
@@ -102,6 +103,36 @@ export type NativeChatNoticeLook =
 /** An agent's advisor card (OMP): an aside about the work that ends the reply it directly follows. */
 export const NATIVE_CHAT_ADVISOR_PRESENTATION = 'advisor'
 
+// core/session/journal.mjs writes an unadorned status. Only these exact messages are permission receipts.
+type PermissionRestart = { pick: AgentChatPermissionMode | 'own'; continued: boolean }
+const permissionRestarts = new Map<string, PermissionRestart>()
+for (const [recorded, pick] of [
+  ['Ask for approval', 'ask'],
+  ['Accept edits', 'accept-edits'],
+  ['Approve for me', 'auto'],
+  ['Full access', 'full-access'],
+  ['你自己的設定', 'own']
+] as const) {
+  const prefix = `許可模式改成 ${recorded}，Claude Code 已用新模式`
+  permissionRestarts.set(`${prefix}接續重開。`, { pick, continued: true })
+  permissionRestarts.set(`${prefix}重開。`, { pick, continued: false })
+}
+
+export function nativeChatPermissionRestart(text: string): PermissionRestart | undefined {
+  return permissionRestarts.get(text)
+}
+
+// Only exact host receipts change presentation. Other status rows and the
+// persisted transcript are left intact.
+const modelRestarts = new Map<string, string>([['已用預設模型接續重開 Claude Code。', '']])
+for (const model of ['opus', 'sonnet', 'fable', 'haiku']) {
+  modelRestarts.set(`已用模型 ${model} 接續重開 Claude Code。`, model)
+}
+
+export function nativeChatModelRestart(text: string): string | undefined {
+  return modelRestarts.get(text)
+}
+
 /** The block a system row draws as its notice. A system row without one, or an advisor card, reads as a faint aside. */
 export function nativeChatNoticeBlock(
   blocks: readonly NativeChatBlock[]
@@ -114,7 +145,9 @@ export function nativeChatNoticeBlock(
         block.tone !== undefined ||
         block.terminalTabId !== undefined ||
         (block.presentation === undefined &&
-          block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE))
+          (block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE ||
+            (blocks.length === 1 &&
+              (permissionRestarts.has(block.text) || modelRestarts.has(block.text))))))
   )
 }
 

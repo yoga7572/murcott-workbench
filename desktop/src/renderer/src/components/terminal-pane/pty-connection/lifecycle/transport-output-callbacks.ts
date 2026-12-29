@@ -5,6 +5,7 @@ import {
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { TerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import { isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
+import { notifyPaneTransport } from './pane-transport-changes'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { createTerminalStartupTiming } from '../../diagnostics/startup/terminal-startup-timing'
 import type {
@@ -67,6 +68,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         },
         onConnect: (): void => {
           if (isCurrent()) {
+            notifyPaneTransport(session.pane.container)
             session.predictiveEcho?.reset()
             for (const message of ownerErrors) {
               session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, message)
@@ -87,6 +89,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         },
         onDisconnect: (): void => {
           if (isCurrent()) {
+            notifyPaneTransport(session.pane.container)
             session.predictiveEcho?.reset()
           }
         },

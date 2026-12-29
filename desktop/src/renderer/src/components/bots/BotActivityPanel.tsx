@@ -32,6 +32,8 @@ import type { BotNeedsYouAsks } from './BotNeedsYouSection'
 import { BotUpcomingSection } from './BotUpcomingSection'
 import { useBotForWorkspace, useBotGroupForWorkspace } from './bot-workspace'
 import { BotGroupItemsPanel } from './BotGroupItemsPanel'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
+import { LocalRoomActivity } from './LocalRoomActivity'
 import { setBotSettingsPlace, useBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotSettingsView } from './settings-view/BotSettingsView'
 import {
@@ -83,7 +85,9 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   const bot = useBotForWorkspace(workspaceId)
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
   if (group) {
-    return <BotGroupItemsPanel key={group.id} group={group} />
+    // This host has live CLI sessions, but no owner-items service.
+    const Panel = isThisComputerHost(group.hostId) ? LocalRoomActivity : BotGroupItemsPanel
+    return <Panel key={group.id} group={group} />
   }
   if (!bot) {
     return <ChatWorkersActivity />

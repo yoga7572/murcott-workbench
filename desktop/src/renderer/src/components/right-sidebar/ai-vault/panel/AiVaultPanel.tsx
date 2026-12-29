@@ -60,7 +60,12 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
-export default function AiVaultPanel({
+export default function AiVaultPanel(props: AiVaultPanelProps): React.JSX.Element {
+  const source = useAppStore((state) => state.settings?.aiVaultCodexHome ?? '')
+  return <HistoryForSource key={source} {...props} />
+}
+
+function HistoryForSource({
   ref,
   workspace,
   initialQuery = '',
@@ -144,14 +149,16 @@ export default function AiVaultPanel({
     activeProjectKey
   })
   const projectLabelByKey = projectScopeContext.projectLabelByKey
-  // Sent to the scanner so scoped views surface sessions older than the global cap.
+  // This host treats every supplied path as a restriction. All uses the registered project catalog.
   const scopePaths = useMemo(
     () =>
-      deriveAiVaultScopeSessionPaths(activeWorktree ?? null, allWorktrees, {
-        scope,
-        activeProjectKey,
-        projectHostSetupProjection
-      }),
+      scope === 'all'
+        ? []
+        : deriveAiVaultScopeSessionPaths(activeWorktree ?? null, allWorktrees, {
+            scope,
+            activeProjectKey,
+            projectHostSetupProjection
+          }),
     [activeProjectKey, activeWorktree, allWorktrees, projectHostSetupProjection, scope]
   )
   const {

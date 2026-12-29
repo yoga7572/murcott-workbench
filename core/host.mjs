@@ -38,10 +38,10 @@ export function socketFor(root,home=homedir()) {
 }
 // surface({engine,socket,changed}) returns an async handler (req,res) that answers
 // a request itself and resolves true, or resolves false to leave it to the /v1 API.
-export async function startHost({root,port=null,adapters={},clock=Date.now,ownerFiles=true,
+export async function startHost({root,port=null,adapters={},clock=Date.now,ownerFiles=true,empty=false,
   onAppend=()=>{},surface=null}={}) {
   check(port===null || Number.isInteger(port) && port>=0 && port<=65535)
-  const st=openStore(root,{ownerFiles})
+  const st=openStore(root,{ownerFiles,empty})
   const e=engine(st,{adapters,clock,onAppend:(p,id)=>{onAppend(p,id);appended()}})
   let socket
   try {socket=socketFor(st.root)} catch(err) {st.close();throw err}
@@ -123,7 +123,7 @@ export async function startHost({root,port=null,adapters={},clock=Date.now,owner
       for(const c of peers) try { e.auth(c.token) }
       catch { peers.delete(c);c.res.end() }
     },1000); timer.unref()
-    return {socket,address,close}
+    return {socket,address,close,add:st.add}
   } catch(err) { await close();throw err }
 }
 // Node 24 point releases without import.meta.main need a canonical path check.

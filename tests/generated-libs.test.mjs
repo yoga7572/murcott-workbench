@@ -1,4 +1,4 @@
-// The host runs four bundles that are built from the page's sources (core/*/lib/*.generated.mjs). A merge
+// The host runs five bundles that are built from the page's sources (core/*/lib/*.generated.mjs). A merge
 // can change those sources without anybody building again, and the host then runs yesterday's rules.
 // Each builder says with --check whether its bundle is what it would build now.
 import { test } from 'node:test'
@@ -18,7 +18,7 @@ const run = name => new Promise(done => execFile(process.execPath, [path.join(ro
   { cwd: root, timeout: 120_000 }, (error, stdout, stderr) => done({ code: error ? error.code ?? 1 : 0, said: stdout + stderr })))
 
 test('every bundle the host runs has a builder that is looked at here', () => {
-  assert.deepEqual(builders, ['repo', 'rooms', 'session', 'settings'])
+  assert.deepEqual(builders, ['items', 'repo', 'rooms', 'session', 'settings'])
 })
 
 for (const name of builders) {

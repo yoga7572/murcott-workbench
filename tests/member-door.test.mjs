@@ -1,11 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { spawn, execFile } from 'node:child_process'
+import { EventEmitter, once } from 'node:events'
+import net from 'node:net'
+import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+import { promisify } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -252,4 +256,274 @@ test('C23 real registry and room seats resolve home, room and thread and forget 
   term.states.get(seat).alive = false; await term.tick()
   const replacement = await seats.ensure({ groupId: group.id, sessionId, botId: bot.id })
   assert.notEqual(replacement, seat); assert.equal(caller(seat), null); assert.equal(caller(replacement).member.id, bot.id)
+})
+
+const unknownText = id => `Outcome unknown. Run murcott-shell request show ${id}.`
+const unansweredQuery = id => `Murcott did not answer. Request ${id} is still unknown.`
+const addArgs = ['bot', 'item', 'add', '--title', 'One']
+async function commandResult(s, args, json = false, timeout = 40) {
+  const lines = [], out = []
+  const code = await main([...args, ...(json ? ['--json'] : [])], {
+    env: s.env('a'), timeout, interval: 5, stderr: x => lines.push(x), stdout: x => out.push(x)
+  })
+  assert.deepEqual(out, [])
+  assert.equal(lines.length, 1)
+  return [code, json ? JSON.parse(lines[0]) : lines[0]]
+}
+test('R2-01 alive host that takes nothing distinguishes all four commands and retries', async t => {
+  const s = await setup(t), id = randomUUID()
+  for (const [args, code, errorCode, message, requestId] of [
+    [addArgs, 1, 'not_written', 'Nothing was written.'],
+    [[...addArgs, '--retry-request', id], 2, 'unknown', unknownText(id), id],
+    [['bot', 'item', 'list'], 1, 'no_answer', 'Murcott did not answer.'],
+    [['bot', 'item', 'show', '1'], 1, 'no_answer', 'Murcott did not answer.'],
+    [['request', 'show', id], 2, 'unknown', unansweredQuery(id), id]
+  ]) {
+    assert.deepEqual(await commandResult(s, args), [code, message])
+    assert.deepEqual(await commandResult(s, args, true), [code, { ok: false, error: {
+      code: errorCode, message, ...(requestId && { requestId })
+    } }])
+  }
+  assert.deepEqual(readdirSync(join(s.dir, 'requests')), [])
+  assert.equal(s.seen.length, 0)
+})
+
+test('R2-03 late and stopping host refuses according to trace, write, retry and read', async t => {
+  const s = await setup(t)
+  s.door.register('demo.read', { write: false, run: () => assert.fail('late read ran') })
+  for (const stopping of [false, true]) {
+    const deadline = Date.now() + (stopping ? 10000 : -10000), query = randomUUID()
+    const cases = [
+      [{ command: 'demo.write' }, true, 'unknown', unknownText],
+      [{ command: 'demo.write' }, false, 'not_written', () => 'Nothing was written.'],
+      [{ command: 'demo.read' }, false, 'no_answer', () => 'Murcott did not answer.'],
+      [{ command: 'demo.write', retry: true }, false, 'unknown', unknownText],
+      [{ command: 'request.show', params: { id: query } }, false, 'unknown', () => unansweredQuery(query)]
+    ].map(([req, trace, code, text]) => {
+      const id = randomUUID()
+      if (trace) s.put(id, 'taken')
+      s.put(id, 'requests', { ...req, deadline })
+      return { id, code, text: text(id), query: req.command === 'request.show' ? query : id, trace }
+    })
+    if (stopping) await s.door.stop(); else await s.round()
+    for (const { id, code, text, query, trace } of cases) {
+      const answer = read(s.path('answers', id))
+      assert.equal(answer.outcome, code === 'unknown' ? 'unknown' : 'refused')
+      assert.deepEqual(answer.error, { code, message: text, ...(code === 'unknown' && { requestId: query }) })
+      assert.equal(answer.trace, trace)
+    }
+  }
+  assert.equal(s.seen.length, 0)
+})
+
+// Real assembly and the normal owner-facing RPC launch path. A local Core
+// transport fixture is needed here: no real Core/CLI is installed, and the
+// isolated cloud disallows Unix listen. Only the fake socket's stat and wire
+// are substituted; all state, assembly, launch arguments and request files
+// are the real production paths.
+async function assembled(t, prepare = () => {}, direct = false) {
+  const dir = fs.realpathSync(scratch()), socket = join(dir, 'core.sock'), stateDir = join(dir, 'state')
+  const launches = [], terminals = [], logs = []
+  let parts, wire, closed = false
+  mkdirSync(stateDir)
+  prepare(join(stateDir, 'member'))
+  writeFileSync(socket, '')
+  const stat = fs.lstatSync, connect = net.createConnection
+  const metadata = t.mock.method(fs, 'lstatSync', (path, options) => {
+    const result = stat(path, options)
+    if (path === socket) result.isSocket = () => true
+    return result
+  })
+  syncBuiltinESMExports()
+  const transport = t.mock.method(net, 'createConnection', options => {
+    if (options.path !== socket) return connect(options)
+    const peer = new EventEmitter()
+    peer.destroy = () => {}
+    peer.write = line => {
+      const { id, method, params } = JSON.parse(line)
+      let result = {}
+      if (method === 'terminal.list') result = { terminals }
+      else if (method === 'terminal.run') {
+        launches.push(params)
+        result = { ...params, address: 't' + launches.length, created_ms: Date.now(), state: 'live' }
+        terminals.push(result)
+      } else if (method === 'terminal.get') result = terminals.find(row => row.address === params.terminal) ?? {}
+      queueMicrotask(() => peer.emit('data', Buffer.from(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n')))
+    }
+    queueMicrotask(() => peer.emit('connect'))
+    return peer
+  })
+  const cleanup = () => {
+    transport.mock.restore(); metadata.mock.restore(); syncBuiltinESMExports()
+    wire?.onClose(); remove(dir)
+  }
+  t.after(async () => {
+    if (!closed) try { await parts?.close() } finally { cleanup() }
+  })
+  const bin = join(dir, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\nprintf "<%s>\\n" "$@"\n', { mode: 0o700 })
+  // The foreign-shell discovery path yields a direct executable instead of an
+  // interactive shell; the fixture only reports the PATH as discovery asks.
+  if (direct) writeFileSync(join(bin, 'fish'), '#!/bin/sh\nprintf "__murcott_answer__%s__murcott_answer__\\n" "$PATH"\n', { mode: 0o700 })
+  const env = { HOME: dir, ZDOTDIR: dir, PATH: bin + ':/usr/bin:/bin', SHELL: direct ? join(bin, 'fish') : '/bin/zsh',
+    MURCOTT_TERM: '/bin/false', MURCOTT_CORE_SOCKET: socket, MURCOTT_BOTS_HOME: join(dir, 'bots') }
+  const original = console.error
+  const log = t.mock.method(console, 'error', (...args) => {
+    if (String(args[0]).startsWith('murcott member:')) logs.push(String(args[0]))
+    else original(...args)
+  })
+  const host = createRpcHost()
+  parts = await assemble(host, { stateDir, env })
+  const frames = []; let seq = 0
+  wire = host.connection({ sendText: text => frames.push(JSON.parse(text)) })
+  const call = async (method, params) => {
+    const id = String(++seq)
+    await wire.onText(JSON.stringify({ method, params, id }))
+    const response = frames.find(f => f.id === id)
+    assert.equal(response?.ok, true, JSON.stringify(response))
+    assert.equal(response._meta.source, 'real')
+    return response.result
+  }
+  const member = async () => {
+    const { bot } = await call('bots.create', { name: 'Fig', agent: 'claude' })
+    await call('bots.chat.open', { botId: bot.id })
+    assert.equal(launches.length, 1)
+    return { bot, launch: launches[0] }
+  }
+  return { parts, call, member, dir: join(stateDir, 'member'), stateDir, env, logs, log,
+    async close() { try { await parts.close() } finally { closed = true; cleanup() } } }
+}
+test('R2-04 damaged secret leaves real host and member launch alive without a door', async t => {
+  const a = await assembled(t, dir => { mkdirSync(dir); writeFileSync(join(dir, 'secret'), '') })
+  const { launch } = await a.member()
+  assert.equal(Object.hasOwn(launch.env, 'MURCOTT_MEMBER_DOOR'), false)
+  assert.equal(Object.hasOwn(launch.env, 'MURCOTT_MEMBER_KEY'), false)
+  assert.equal(existsSync(join(a.dir, 'host')), false)
+  assert.deepEqual(readFileSync(join(a.dir, 'secret')), Buffer.alloc(0))
+  assert.deepEqual(a.logs, ['murcott member: off, Damaged member secret.'])
+  assert.equal(existsSync(join(a.dir, 'bin/murcott-shell')), false)
+  assert.equal((await send({ command: 'item.list' }, { env: launch.env })).error.code, 'invalid_caller')
+  const fresh = scratch(), write = fs.writeFileSync, link = fs.linkSync, steps = []
+  const written = t.mock.method(fs, 'writeFileSync', (path, value, options) => {
+    if (path.startsWith(join(fresh, 'secret.'))) steps.push(['write', path, options.flush])
+    return write(path, value, options)
+  })
+  const linked = t.mock.method(fs, 'linkSync', (source, dest) => {
+    if (dest === join(fresh, 'secret')) steps.push(['link', source])
+    return link(source, dest)
+  })
+  syncBuiltinESMExports()
+  try {
+    openDoor({ dir: fresh, caller: () => null })
+    assert.equal(steps.length, 2)
+    assert.deepEqual(steps, [['write', steps[0][1], true], ['link', steps[0][1]]])
+  } finally { written.mock.restore(); linked.mock.restore(); syncBuiltinESMExports(); remove(fresh) }
+})
+test('R2-05 failure publishing executable at start leaves host alive without a sign', async t => {
+  const a = await assembled(t, dir => mkdirSync(join(dir, 'bin/murcott-shell'), { recursive: true }))
+  const { launch } = await a.member()
+  assert.equal(Object.hasOwn(launch.env, 'MURCOTT_MEMBER_DOOR'), false)
+  assert.equal(Object.hasOwn(launch.env, 'MURCOTT_MEMBER_KEY'), false)
+  assert.equal(existsSync(join(a.dir, 'host')), false)
+  assert.equal(statSync(join(a.dir, 'bin/murcott-shell')).isDirectory(), true)
+  assert.equal(a.logs.length, 1); assert.match(a.logs[0], /^murcott member: off, [^\n]+$/)
+})
+test('R2-06 failed answers directory cannot interrupt door, stopGit or close', async t => {
+  const blocked = dir => { remove(join(dir, 'answers')); writeFileSync(join(dir, 'answers'), 'blocked') }
+  const s = await setup(t), messages = []
+  const standalone = t.mock.method(console, 'error', x => messages.push(x))
+  blocked(s.dir); s.put(randomUUID())
+  await s.door.stop()
+  assert.equal(existsSync(join(s.dir, 'host')), false)
+  assert.equal(messages.length, 1); assert.match(messages[0], /^murcott member: [^\n]+$/)
+  standalone.mock.restore()
+  const handles = [], cleared = [], paths = []
+  const set = globalThis.setInterval, clear = globalThis.clearInterval, close = DatabaseSync.prototype.close
+  t.mock.method(globalThis, 'setInterval', function (fn, ...args) {
+    const handle = set(fn, ...args)
+    if (String(fn).includes('recycle.sweep()')) handles.push(handle)
+    return handle
+  })
+  t.mock.method(globalThis, 'clearInterval', function (handle) { cleared.push(handle); clear(handle) })
+  t.mock.method(DatabaseSync.prototype, 'close', function () { paths.push(this.location()); return close.call(this) })
+  for (const method of ['stopGit', 'close']) {
+    const a = await assembled(t)
+    assert.deepEqual(await a.call('repo.gitAvailable'), { available: true })
+    blocked(a.dir)
+    // No await between placing the request and stopping the host.
+    replace(join(a.dir, 'requests', randomUUID() + '.json'), JSON.stringify({
+      attempt: randomUUID(), command: 'item.add', deadline: Date.now() + 10000
+    }))
+    const stopping = method === 'close' ? a.close() : a.parts.stopGit()
+    assert.equal(existsSync(join(a.dir, 'host')), false)
+    await stopping
+    assert.equal(a.logs.length, 1); assert.match(a.logs[0], /^murcott member: [^\n]+$/)
+    assert.ok(handles.length && cleared.includes(handles.at(-1)), 'tasks sweeper stopped')
+    if (method === 'stopGit') {
+      assert.deepEqual(await a.call('repo.gitAvailable'), { available: false })
+      await a.close()
+    }
+    for (const name of ['settings.sqlite', 'repo.sqlite', 'bot-items.sqlite'])
+      assert.ok(paths.includes(join(a.stateDir, name)), name + ' closed')
+  }
+})
+test('R2-07 assembly injects both member variables of the actual launched seat', async t => {
+  const a = await assembled(t), { launch } = await a.member()
+  assert.equal(launch.env.MURCOTT_MEMBER_DOOR, a.dir)
+  assert.match(launch.env.MURCOTT_MEMBER_KEY, /^[0-9a-f]{64}$/)
+  assert.equal(typeof launch.env.MURCOTT_SEAT, 'string')
+})
+test('R2-08 assembly accepts the actual member seat key and writes its own item', async t => {
+  const a = await assembled(t), { bot, launch } = await a.member()
+  const result = await send({ command: 'item.add', params: { title: 'From real member' } }, { env: launch.env, timeout: 2000, interval: 10 })
+  assert.equal(result.outcome, 'written', JSON.stringify(result))
+  assert.equal(result.result.item.owner.botId, bot.id)
+  assert.equal(result.result.item.title, 'From real member')
+})
+test('R2-09 assembled member launch includes the bin-first form', async t => {
+  const a = await assembled(t, undefined, true), { launch } = await a.member()
+  assert.ok(launch.argv.some(arg => arg.includes('export PATH="$MURCOTT_MEMBER_DOOR/bin:$PATH"')))
+})
+test('R2-10 actual member launch without a conversation passes no empty or null CLI argument', async t => {
+  const a = await assembled(t, undefined, true), { launch } = await a.member()
+  // Invoke only the local printf fixture, not a coding CLI, through the assembled shell argv.
+  const { stdout } = await promisify(execFile)(launch.argv[0], launch.argv.slice(1), {
+    cwd: launch.cwd, env: { ...a.env, ...launch.env }
+  })
+  const args = stdout.trimEnd().split('\n').filter(line => line.startsWith('<'))
+  assert.ok(args.includes('<--settings>'), stdout)
+  for (const bad of ['<--resume>', '<null>', '<>']) assert.ok(!args.includes(bad), stdout)
+})
+test('R2-11 orphan taken request counts as a trace after restart', async t => {
+  const s = await setup(t), id = randomUUID()
+  await s.door.stop()
+  s.put(id, 'taken')
+  await s.restart()
+  s.put(id); await s.round()
+  assert.equal(read(s.path('answers', id)).outcome, 'unknown')
+  assert.equal(s.seen.length, 0)
+})
+test('R2-12 a refused retry cannot forget a trace and duplicate a write', async t => {
+  const s = await setup(t), id = randomUUID()
+  s.put(id); await s.round()
+  s.put(id, 'requests', { retry: true, key: '0'.repeat(64) }); await s.round()
+  const refused = read(s.path('answers', id))
+  assert.equal(refused.outcome, 'refused')
+  assert.equal(refused.error.code, 'invalid_caller')
+  s.put(id, 'requests', { retry: true }); await s.round()
+  assert.equal(s.seen.length, 1)
+  assert.equal(refused.trace, true)
+  assert.equal(read(s.path('answers', id)).outcome, 'unknown')
+})
+test('R2-13 stopping another door and timing out another attempt leave them untouched', async t => {
+  const s = await setup(t), sign = join(s.dir, 'host'), owner = readFileSync(sign)
+  const second = openDoor({ dir: s.dir, caller: () => null })
+  await second.stop()
+  assert.deepEqual(readFileSync(sign), owner)
+  const id = randomUUID(), running = commandResult(s, [...addArgs, '--retry-request', id], false, 50)
+  const path = s.path('requests', id), later = { ...read(path), attempt: randomUUID() }
+  replace(path, JSON.stringify(later))
+  assert.deepEqual(await running, [2, unknownText(id)])
+  assert.deepEqual(read(path), later)
 })

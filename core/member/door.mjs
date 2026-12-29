@@ -22,6 +22,13 @@ export function refuse(code, message) { throw new Refusal(code, message) }
 export const reopen = 'Open the member again to use this command.'
 export const unknown = id => ({ outcome: 'unknown', error: { code: 'unknown', message: `Outcome unknown. Run murcott-shell request show ${id}.`, requestId: id } })
 const refused = (code, message) => ({ outcome: 'refused', error: { code, message } })
+export function noAnswer({ command, params, id, retry, write, untouched }) {
+  if (command === 'request.show') return { outcome: 'unknown', error: { code: 'unknown',
+    message: `Murcott did not answer. Request ${params?.id} is still unknown.`, requestId: params?.id } }
+  if (!write) return refused('no_answer', 'Murcott did not answer.')
+  return untouched && !retry ? refused('not_written', 'Nothing was written.') : unknown(id)
+}
+const log = e => console.error('murcott member: ' + String(e?.message ?? e).replace(/\s+/g, ' '))
 
 export function openDoor({ dir, caller, after = wait, clock = Date.now }) {
   dir = resolve(dir)
@@ -29,7 +36,7 @@ export function openDoor({ dir, caller, after = wait, clock = Date.now }) {
   const secretPath = join(dir, 'secret'), tmp = secretPath + '.' + randomUUID()
   if (!existsSync(secretPath)) {
     try {
-      writeFileSync(tmp, randomBytes(32), { flag: 'wx', mode: 0o600 })
+      writeFileSync(tmp, randomBytes(32), { flag: 'wx', mode: 0o600, flush: true })
       try { linkSync(tmp, secretPath) } catch (e) { if (e.code !== 'EEXIST') throw e }
     } finally { rmSync(tmp, { force: true }) }
   }
@@ -83,16 +90,17 @@ export function openDoor({ dir, caller, after = wait, clock = Date.now }) {
       if (!req || !validId(req.attempt)) refuse('invalid_request', 'Unreadable request.')
       identity = await who(req)
       if (!identity) refuse('invalid_caller', reopen)
-      if (stopping || refuseWaiting || (!Number.isFinite(req.deadline) || req.deadline <= clock())) refuse('not_written', 'Nothing was written.')
       const command = commands.get(req.command)
       if (!command) refuse('unknown_command', 'Unknown command.')
       reading = !command.write
-      if (trace && !command.find) response = unknown(id)
+      if (stopping || refuseWaiting || (!Number.isFinite(req.deadline) || req.deadline <= clock()))
+        response = noAnswer({ ...req, id, write: command.write, untouched: !trace })
+      else if (trace && !command.find) response = unknown(id)
       else response = { outcome: 'written', result: await command.run({ ...identity, id, params: req.params }) }
     } catch (e) {
       if (e instanceof Refusal) response = refused(e.code, e.message)
       else {
-        console.error('murcott member: ' + String(e?.message ?? e).replace(/\s+/g, ' '))
+        log(e)
         response = unknown(id)
       }
     }
@@ -105,7 +113,7 @@ export function openDoor({ dir, caller, after = wait, clock = Date.now }) {
   }
   function wake() {
     if (!stopping) timer = after(250, () => {
-      pending = round().catch(e => console.error('murcott member: ' + e.message))
+      pending = round().catch(log)
       pending.then(wake)
     })
   }
@@ -114,18 +122,22 @@ export function openDoor({ dir, caller, after = wait, clock = Date.now }) {
     envOf,
     register(name, command) { commands.set(name, command) },
     async start() {
-      sweep()
-      await round(true)
       replace(join(dir, 'bin', 'murcott-shell'), '#!/bin/sh\nexec ' + quote(process.execPath) + ' ' +
         quote(fileURLToPath(new URL('./bin/murcott-shell.mjs', import.meta.url))) + ' "$@"\n', 0o700)
-      if (!stopping) { replace(sign, JSON.stringify(run)); wake() }
+      sweep()
+      await round(true)
+      if (!stopping) {
+        try { wake(); replace(sign, JSON.stringify(run)) }
+        catch (error) { timer?.(); throw error }
+      }
     },
     stop() {
       if (stopped) return stopped
       stopping = true
-      if (fetch(sign)?.id === run.id) rmSync(sign, { force: true })
-      timer?.()
-      return stopped = pending.then(() => round(true))
+      try { if (fetch(sign)?.id === run.id) rmSync(sign, { force: true }) }
+      catch (e) { log(e) }
+      try { timer?.() } catch (e) { log(e) }
+      return stopped = pending.then(() => round(true)).catch(log)
     }
   }
 }

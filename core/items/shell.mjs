@@ -52,7 +52,7 @@ export function itemCommand(argv) {
   if (command === 'item.add' && params.title === undefined) throw Error('Missing --title')
   if (positional && !ref) throw Error('Missing item or request id.')
   if (positional) params[command === 'request.show' ? 'id' : 'item'] = ref
-  return { command, params, id }
+  return { command, params, id, retry: id !== undefined, write: command === 'item.add' }
 }
 const actor = (e, item) => e.actor.kind === 'bot' ? (e.actor.botId === item.owner.botId ? '' : e.actor.name ?? e.actor.botId) :
   e.actor.kind === 'owner' ? (e.actor.person?.name ?? 'Owner') : 'Murcott'

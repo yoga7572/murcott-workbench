@@ -47,6 +47,10 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // folder, so without one they stay absent. A bot here is a name and a kind of CLI; nothing is
   // started for it until it is spoken to in a room (further down, once the terminals are known).
   let door, caller = () => null
+  const memberOff = error => {
+    door = null
+    console.error('murcott member: off, ' + String(error?.message ?? error).replace(/\s+/g, ' '))
+  }
   let tabs = null, bots = null, items = null, rooms = null, chatting = false, projects = null, fileCapabilities = []
   if (!demo && stateDir) {
     const { createBots } = await import('../bots/registry.mjs')
@@ -60,8 +64,10 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const { openItems } = await import('../items/service.mjs')
     items = openItems({ path: file('bot-items.sqlite'), bots, emit: event => events.emit(event) })
     closing.push(() => items.dispose())
-    door = openDoor({ dir: file('member'), caller: seat => caller(seat) })
-    registerMemberItems(door, items)
+    try {
+      door = openDoor({ dir: file('member'), caller: seat => caller(seat) })
+      registerMemberItems(door, items)
+    } catch (error) { memberOff(error) }
   }
   // Projects and git worktrees are the user's own unless the example ones were asked for. The folder
   // of a bot or a room is a workspace too: its files can be read and written, and git stays inside it.
@@ -110,7 +116,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       const { personsOwn } = await import('../terminal/without.mjs')
       terminals = openTerminals({ socket, bridge: env.MURCOTT_TERM, ...personsOwn(env) })
       agents = await realAgents(host, { stateDir, db: file('seat.sqlite'), env: { ...env, MURCOTT_CORE_SOCKET: socket }, closing, beginMs,
-        memberEnv: door && memberEnv(door), roomReady: row => rooms?.beforePaste(row) })
+        memberEnv: (seat, worktree) => door && memberEnv(door)(seat, worktree), roomReady: row => rooms?.beforePaste(row) })
     }
   }
   if (terminals && env.MURCOTT_TRACE) terminals = traced(terminals, env.MURCOTT_TRACE)
@@ -334,7 +340,8 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   }
   const pages = projects && settings && stateDir && !demo
     ? (await import('../project-links/window-pages.mjs')).projectPages({ project:projects.project, settings }) : null
-  await door?.start()
+  try { await door?.start() }
+  catch (error) { memberOff(error) }
   return { pages, events, terminals, terminalsUnavailable: unavailable, seats: agents?.seats ?? null, capabilities, stopGit, async close() {
     await door?.stop()
     await said?.close()

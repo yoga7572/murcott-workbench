@@ -20,7 +20,7 @@ async function setup(t) {
     seat === 'home' || seat === 'room' ? { member: a, from: seat === 'home' ? { kind: 'home' } : { kind: 'group', id: 'room-id' } } : null
   let door, observe = () => {}
   const start = async () => {
-    door = openDoor({ dir, caller, after: (ms, fn) => { observe(); const timer = setTimeout(fn, 5); return () => clearTimeout(timer) } })
+    door = openDoor({ dir, caller, after: (ms, fn) => { if (observe() === false) return () => {}; const timer = setTimeout(fn, 5); return () => clearTimeout(timer) } })
     registerMemberItems(door, service)
     await door.start()
   }
@@ -163,4 +163,36 @@ test('B19 page of 50, then last; malformed cursor and after refused', async t =>
   for (const [command, flag, value] of [['list', '--cursor', '9'.repeat(30) + ':1'], ['show', '--after', 'e' + '9'.repeat(30)]]) {
     assert.equal((await s.script(['bot', 'item', command, ...(command === 'show' ? ['1'] : []), flag, value])).code, 1)
   }
+})
+
+test('R2-02 written item and one notice survive an alive but unanswering host', async t => {
+  const s = await setup(t), errors = []
+  let id
+  // Freeze after committing the item and remove its answer before the CLI sees it.
+  s.observe(() => {
+    if (!s.notices.length) return
+    id = s.notices[0].itemUids[s.a.id][0]
+    assert.ok(existsSync(s.answer(id)))
+    rmSync(s.answer(id))
+    return false
+  })
+  const invoke = async args => {
+    errors.length = 0
+    const code = await main(args, { env: s.env('home'), timeout: 150, interval: 50,
+      stdout: () => assert.fail('unanswered command printed a result'), stderr: x => errors.push(x) })
+    assert.equal(errors.length, 1)
+    return [code, errors[0]]
+  }
+  const add = ['bot', 'item', 'add', '--title', 'Committed before the outage']
+  const result = await invoke(add)
+  assert.ok(id)
+  const unknown = `Outcome unknown. Run murcott-shell request show ${id}.`
+  assert.deepEqual(result, [2, unknown])
+  assert.ok(existsSync(join(s.dir, 'host')), 'the host remains alive')
+  assert.deepEqual(await invoke(['request', 'show', id]), [2, `Murcott did not answer. Request ${id} is still unknown.`])
+  assert.deepEqual(await invoke(['bot', 'item', 'list']), [1, 'Murcott did not answer.'])
+  assert.deepEqual(await invoke([...add, '--retry-request', id]), [2, unknown])
+  const rows = s.service.store().list({ botId: s.a.id, actsForAccounts: null, statuses: ['planned'], limit: 10 }).items
+  assert.deepEqual(rows.map(row => row.uid), [id])
+  assert.equal(s.notices.length, 1)
 })

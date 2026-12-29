@@ -2,6 +2,7 @@
 import { createRef } from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import murcottIcon from '../../../../../../web/icon.svg'
 import type * as WorktreeActivation from '@/lib/workspace/activation/worktree-activation'
 import type * as AppWindowChrome from './app-window-chrome'
 
@@ -140,12 +141,27 @@ function wordsOf(element: HTMLElement): string {
   }
   return copy.textContent ?? ''
 }
-const rows = (): string[] => screen.getAllByRole('option').map(wordsOf)
+/** A row's project name and, under it, the workspace it would take you to, if it says one. */
+function readRow(option: HTMLElement): { name: string; destination: string | null } {
+  const label = option.querySelector(':scope > :not([aria-hidden])')
+  const [first, second, ...rest] = label?.children ?? []
+  const name = (first ?? label)?.textContent ?? ''
+  const destination = second?.textContent ?? null
+  // Nothing in a row goes unread.
+  expect(rest).toEqual([])
+  expect(wordsOf(option)).toBe(name + (destination ?? ''))
+  return { name, destination }
+}
+const rows = (): string[] => screen.getAllByRole('option').map((option) => readRow(option).name)
+/** The one row of that project; none or two is a failure. */
+function rowOf(name: string): HTMLElement {
+  const found = screen.getAllByRole('option').filter((option) => readRow(option).name === name)
+  expect(found).toHaveLength(1)
+  return found[0]
+}
 const dotIn = (name: string): string | null =>
-  screen
-    .getByRole('option', { name: new RegExp(name) })
-    .querySelector('[data-project-attention]')
-    ?.getAttribute('data-project-attention') ?? null
+  rowOf(name).querySelector('[data-project-attention]')?.getAttribute('data-project-attention') ??
+  null
 
 beforeEach(() => {
   calls.length = 0
@@ -177,8 +193,8 @@ it('AC-1.1.3: the top left shows the Murcott picture beside the name', () => {
   const name = screen.getByLabelText('Murcott')
   expect(name.textContent).toBe('Murcott')
   const picture = name.querySelector('img')
-  // The citrus, not the silhouette the client came with.
-  expect(decodeURIComponent(picture?.src ?? '')).toMatch(/web\/icon\.svg|#d86719/)
+  // Murcott's own icon, the one the web page uses, not the silhouette the client came with.
+  expect(picture?.getAttribute('src')).toBe(murcottIcon)
 })
 
 it('AC-3.2.1: the button names the project in front and follows it', () => {
@@ -248,17 +264,30 @@ it('AC-3.2.2: the arrows move, Escape closes without going anywhere', () => {
   box = openList()
   // It starts on the project in front.
   fireEvent.keyDown(box, { key: 'ArrowDown' })
-  const next = wordsOf(screen.getByRole('option', { selected: true }))
+  const next = readRow(screen.getByRole('option', { selected: true })).name
   expect(next).toBe(rows()[rows().indexOf('Orange Farm') + 1])
   fireEvent.keyDown(box, { key: 'Enter' })
   expect(activate).toHaveBeenCalledOnce()
 })
 
 it('goes to the workspace of the project that was looked at last', () => {
-  useAppStore.setState({ lastVisitedAtByWorktreeId: { [pear.id]: 10, [pearSide.id]: 20 } })
+  useAppStore.setState({
+    lastVisitedAtByWorktreeId: { [pear.id]: 10, [pearSide.id]: 20 },
+    // A workspace named like its project is not said twice.
+    worktreesByRepo: {
+      orange: [orange],
+      pear: [pear, pearSide],
+      apple: [{ ...apple, displayName: 'Apple' }]
+    }
+  })
   show()
   openList()
-  fireEvent.click(screen.getByRole('option', { name: 'pear-shop' }))
+  expect(screen.getAllByRole('option').map(readRow)).toEqual([
+    { name: 'Orange Farm', destination: 'main' },
+    { name: 'pear-shop', destination: 'side' },
+    { name: 'Apple', destination: null }
+  ])
+  fireEvent.click(rowOf('pear-shop'))
   expect(activate.mock.calls[0]?.[0]).toBe(pearSide.id)
 })
 
@@ -381,11 +410,7 @@ it('AC-3.2.5: the project whose agent waits for the person carries the waiting d
   act(() => agent('blocked'))
   expect(dotIn('pear-shop')).toBe('waiting')
   expect(dotIn('Apple')).toBeNull()
-  expect(
-    within(screen.getByRole('option', { name: /pear-shop/ })).getByLabelText(
-      'An agent is waiting for you'
-    )
-  ).toBeTruthy()
+  expect(within(rowOf('pear-shop')).getByLabelText('An agent is waiting for you')).toBeTruthy()
   act(() => agent('working'))
   expect(dotIn('pear-shop')).toBeNull()
 })
@@ -420,9 +445,7 @@ it('AC-3.2.6: the project with something finished and not looked at carries the 
   expect(dotIn('pear-shop')).toBe('finished')
   // Marking a workspace unread by hand lights it too, so the words claim no more than that.
   expect(
-    within(screen.getByRole('option', { name: /pear-shop/ })).getByLabelText(
-      'Something in this project is unread'
-    )
+    within(rowOf('pear-shop')).getByLabelText('Something in this project is unread')
   ).toBeTruthy()
   expect(dotIn('Orange Farm')).toBeNull()
   act(() => agent('blocked'))

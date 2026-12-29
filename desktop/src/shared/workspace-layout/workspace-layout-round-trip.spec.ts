@@ -106,6 +106,15 @@ describe('workspace layout Loader and Serializer', () => {
     ).not.toHaveProperty('deleteUntouchedOnClose')
   })
 
+  it("does not write the window's terminal slots", () => {
+    const stored = localDesktopSession()
+    const [group] = Object.values(stored.tabGroups ?? {}).flat()
+    group!.windowTerminalSlots = [0]
+    const groups = Object.values(roundTrip(LOCAL_EXECUTION_HOST_ID, stored).saved.tabGroups ?? {})
+    expect(groups.flat().map(({ id }) => id)).toContain(group!.id)
+    groups.flat().forEach((saved) => expect(saved).not.toHaveProperty('windowTerminalSlots'))
+  })
+
   it('keeps one record per tab and per-view state out of the model', () => {
     const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, localDesktopSession())
     const layoutJson = JSON.stringify(loaded.layout)

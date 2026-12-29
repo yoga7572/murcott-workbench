@@ -9,6 +9,11 @@ export type ProjectPagesReply = {
 export type MurcottWindowBridge = {
   /** The person's languages as set in macOS, best liked first. */
   languages?: readonly string[]
+  firstRun?: {
+    due: boolean
+    claim: () => Promise<boolean>
+    cardShown: () => Promise<void>
+  }
   /** Where a file dragged in is on this computer; empty for one that is on no disk. */
   pathOf?: (file: File) => string
   pickLocalProject?: () => Promise<string | null>

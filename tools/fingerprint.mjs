@@ -13,7 +13,7 @@ const ELECTRON_PACKAGE = 'desktop/node_modules/electron/package.json'
 const ELECTRON_PLIST = 'Contents/Frameworks/Electron Framework.framework/Resources/Info.plist'
 const VERSION = value => typeof value === 'string' && value.trim() === value && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.test(value)
 export const PACK_FILTERS = [
-  'shell/window/{main,desk,home,packed,install,trouble,backend,as-node,bundle,words}.mjs', 'shell/window/preload.cjs',
+  'shell/window/{main,desk,home,packed,install,trouble,backend,as-node,bundle,words,first-run}.mjs', 'shell/window/preload.cjs',
   'core/**/*', '!core/rpc/tape/record{,/**/*}', '!core/**/build-lib.mjs', '!core/**/README.md',
   'mods/workbench/{product,locale}.mjs', 'plugins/wasm-host.mjs', 'plugins/manual/**/*', 'sources/common.mjs',
   'desktop/out/window/**/*', 'themes/**/*', 'web/icon-512.png', 'LICENSE', 'THIRD_PARTY.md',

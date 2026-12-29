@@ -4,6 +4,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { I18nProvider } from '../i18n/I18nProvider'
+import { startFirstRun } from '../components/murcott-identity/first-run-on-start'
 import { LocalRoomReturn } from './local-room-return'
 
 // Loaded once the preload API stands and this browser's storage holds the host's copy: the app store
@@ -39,4 +40,5 @@ export function renderLocalRoot(connected: boolean): void {
       <LocalRoot connected={connected} />
     </I18nProvider>
   )
+  if (connected) startFirstRun()
 }

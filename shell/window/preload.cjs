@@ -8,6 +8,11 @@ const languages = process.argv.find(word => word.startsWith(LANGUAGES))?.slice(L
 const call = name => (...args) => ipcRenderer.invoke('murcott-window:' + name, ...args)
 contextBridge.exposeInMainWorld('murcottWindow', {
   languages,
+  firstRun: {
+    due: process.argv.includes('--murcott-first-run=true'),
+    claim: call('firstRunClaim'),
+    cardShown: call('firstRunCardShown')
+  },
   // Where a file the person dragged in is on this computer; '' for one that is on no disk.
   pathOf: file => webUtils.getPathForFile(file),
   projectPages: call('projectPages'),

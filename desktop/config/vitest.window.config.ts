@@ -85,7 +85,8 @@ export default defineConfig({
       'src/renderer/src/lib/terminal/appearance/terminal-theme-files.spec.ts',
       'src/renderer/src/components/terminal-pane/appearance/terminal-appearance-theme-files.spec.ts',
       'src/renderer/src/components/settings/terminal/themes/TerminalThemeSections.files.spec.tsx',
-      'src/renderer/src/components/settings/terminal/themes/ServerTerminalThemeSection.spec.tsx'
+      'src/renderer/src/components/settings/terminal/themes/ServerTerminalThemeSection.spec.tsx',
+      'src/renderer/src/components/murcott-identity/*.spec.{ts,tsx}'
     ],
     testTimeout: 60_000,
     hookTimeout: 60_000

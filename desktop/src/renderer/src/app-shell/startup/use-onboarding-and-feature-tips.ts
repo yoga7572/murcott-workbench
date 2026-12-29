@@ -1,3 +1,4 @@
+import { windowBridge } from '@/web/window-bridge'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { onOnboardingReopened } from '../../components/onboarding/show-onboarding-event'
 import { shouldShowOnboarding } from '../../components/onboarding/should-show-onboarding'
@@ -71,7 +72,7 @@ export function useOnboardingAndFeatureTips() {
 
   useEffect(() => {
     // Suppress tours during unknown onboarding so first-run users cannot consume them before onboarding.
-    const suppressTours = !onboardingLoaded || shouldShowOnboarding(onboarding)
+    const suppressTours = windowBridge()?.firstRun?.due === true || !onboardingLoaded || shouldShowOnboarding(onboarding)
     actions.setContextualToursOnboardingVisible(suppressTours)
   }, [actions, onboarding, onboardingLoaded])
 
@@ -140,12 +141,13 @@ export function useOnboardingAndFeatureTips() {
     if (persistedUIReady && settings?.experimentalAppRail === true) {
       appRailIntroDecidedRef.current = true
     }
-    // On a local first launch, the welcome card is the only introduction.
+    // On the first-run launch, the opening is the only introduction.
     // Suppress for this launch without marking a tip the user never saw as seen.
     if (
-      persistedUIReady &&
-      window.location.pathname.endsWith('/local-index.html') &&
-      useAppStore.getState().repos.length === 0
+      windowBridge()?.firstRun?.due === true ||
+      (persistedUIReady &&
+        window.location.pathname.endsWith('/local-index.html') &&
+        useAppStore.getState().repos.length === 0)
     ) {
       suppressedByOnboardingThisSessionRef.current = true
       return

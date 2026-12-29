@@ -114,3 +114,8 @@ An answer without a source is not counted.
 `MURCOTT_WINDOW_HIDDEN=1` keeps the window and the Dock icon away. `MURCOTT_WINDOW_STATE=<dir>` moves
 the profile, `calls.jsonl` and `blocked.log` (default `<home>/window`). `MURCOTT_LANGUAGES=en,zh-Hant-TW` stands in
 for the languages set in macOS; the walks and the smoke run look for English words and set it to `en`.
+
+The opening is recorded at its start in `<window state>/first-run.json`. Meet Murcott in the Cmd+J
+palette plays it again; removing that file while the app is closed makes the next visible launch due.
+A hidden test run does not play automatically unless `MURCOTT_FIRST_RUN_STAGE=1` is also set;
+its main window stays hidden even then.

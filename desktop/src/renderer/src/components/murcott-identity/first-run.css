@@ -1,0 +1,106 @@
+/*
+ * From github.com/AFK-surf/zan at 6fd327faec4fa6beaadf3aa7e13a05df7b8f32b7,
+ * ui/packages/zan_shell/src/onboarding.pion
+ * MIT License
+ * Copyright (c) 2026 AFK-surf contributors
+ * The full text is in THIRD_PARTY.md.
+ */
+[data-first-run] {
+  --first-run-lip: 0.5;
+  --first-run-shade-near: 0.06;
+  --first-run-shade-far: 0.12;
+  --first-run-sky: rgb(255 255 255 / 0.28);
+  --first-run-pane: rgb(255 255 255 / 0.62);
+  --first-run-pane-light: 1;
+  --first-run-edge: rgb(0 0 0 / 0.08);
+  --first-run-ground: color-mix(in srgb, var(--card) 60%, transparent);
+}
+.dark [data-first-run] {
+  --first-run-lip: 0.1;
+  --first-run-shade-near: 0.16;
+  --first-run-shade-far: 0.3;
+  --first-run-sky: rgb(255 255 255 / 0.04);
+  --first-run-pane: rgb(255 255 255 / 0.14);
+  --first-run-pane-light: 0.3;
+  --first-run-edge: rgb(255 255 255 / 0.12);
+  --first-run-ground: color-mix(in srgb, var(--card) 50%, transparent);
+}
+[data-first-run] [data-look='ground'] {
+  background: var(--first-run-ground);
+  backdrop-filter: blur(40px);
+}
+[data-first-run] [data-look='lift'] {
+  box-shadow:
+    0 12px 36px rgb(0 0 0 / 0.44),
+    0 0 0 1px rgb(0 0 0 / 0.15);
+}
+/* A shade rising from the foot, and a glint along the lip of the page under it. */
+[data-first-run] [data-look='shade'] {
+  background: var(--first-run-sky);
+  box-shadow:
+    inset 0 -16px 32px -16px rgb(0 0 0 / var(--first-run-shade-far)),
+    inset 0 -5px 10px -5px rgb(0 0 0 / var(--first-run-shade-near)),
+    inset 0 -1px 0 rgb(255 255 255 / var(--first-run-lip));
+}
+/* The low warm light behind the cat. */
+[data-first-run] [data-look='haze']::before,
+[data-first-run] [data-look='haze']::after {
+  position: absolute;
+  left: 50%;
+  border-radius: 75px;
+  content: '';
+  filter: blur(36px);
+  transform: translate(-50%, -50%);
+}
+[data-first-run] [data-look='haze']::before {
+  top: 86%;
+  width: 300px;
+  height: 150px;
+  background: rgb(255 138 92 / 0.3);
+}
+[data-first-run] [data-look='haze']::after {
+  top: 100%;
+  width: 240px;
+  height: 90px;
+  background: rgb(255 176 60 / 0.42);
+}
+[data-first-run] [data-look='pane'] {
+  border-radius: 14.4px;
+  background: var(--first-run-pane);
+  box-shadow:
+    inset 0 0 3px 0.5px rgb(255 255 255 / calc(0.22 * var(--first-run-pane-light))),
+    inset 0 1px 0.6px rgb(255 255 255 / calc(0.75 * var(--first-run-pane-light))),
+    inset 0 -1px 0.6px rgb(255 255 255 / calc(0.35 * var(--first-run-pane-light)));
+}
+[data-first-run] [data-look='way'] {
+  left: 162px;
+}
+[data-first-run] [data-look='way'] > svg {
+  margin-inline: -2px;
+}
+[data-first-run] [data-look='room'] > div {
+  border-radius: inherit;
+}
+[data-first-run] [data-look='room-edge'] {
+  background: var(--first-run-sky);
+  box-shadow:
+    inset 0 0 0 1px var(--first-run-edge),
+    0 4px 14px rgb(0 0 0 / 0.08);
+}
+/* Glass: light and shade cast inwards from the outline. */
+[data-first-run] [data-look='rim'] {
+  border-radius: 26px;
+  box-shadow:
+    inset 5px 0 14px -4px rgb(0 0 0 / 0.16),
+    inset -5px 0 14px -4px rgb(0 0 0 / 0.16),
+    inset 0 6px 18px -5px rgb(255 255 255 / 0.55),
+    inset 0 -5px 16px -5px rgb(255 255 255 / 0.35),
+    inset 0 1.5px 1px rgb(255 255 255 / 1),
+    inset 0 -1.5px 1px rgb(255 255 255 / 0.7);
+}
+.dark [data-first-run] [data-look='rim'] {
+  box-shadow:
+    inset 0 4px 14px -4px rgb(255 255 255 / 0.05),
+    inset 0 1px 1px rgb(255 255 255 / 0.22),
+    inset 0 -1px 1px rgb(255 255 255 / 0.07);
+}

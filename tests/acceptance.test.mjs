@@ -7,7 +7,7 @@ import path from 'node:path'
 const source = path.resolve(import.meta.dirname, '..')
 const baseFiles = [
   'desktop/out/window/local-index.html', 'core/value.mjs',
-  ...'main desk home packed install trouble backend as-node bundle words'.split(' ').map(name => 'shell/window/' + name + '.mjs'),
+  ...'main desk home packed install trouble backend as-node bundle words first-run'.split(' ').map(name => 'shell/window/' + name + '.mjs'),
   'shell/window/preload.cjs', 'mods/workbench/product.mjs', 'mods/workbench/locale.mjs', 'plugins/wasm-host.mjs',
   'plugins/manual/plugin.json', 'sources/common.mjs', 'web/icon-512.png', 'themes/light/theme.json'
 ]

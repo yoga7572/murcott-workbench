@@ -95,9 +95,7 @@
     "inherit": "Default",
     "show": "Show",
     "hide": "Hide",
-    "defaults": "Defaults for all projects",
-    "welcome": "Welcome to Murcott",
-    "begin": "Open a local folder or a Git repository."
+    "defaults": "Defaults for all projects"
   },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
@@ -36777,5 +36775,51 @@
     "create": "New project “{{name}}”…",
     "none": "Choose a project",
     "label": "Switch project: {{name}}"
+  },
+  "identity": {
+    "action": {
+      "title": "Meet Murcott",
+      "description": "Play the first run again: the cat, then the four cards.",
+      "verbs": {
+        "firstRun": "first run",
+        "welcome": "welcome",
+        "cat": "cat"
+      }
+    },
+    "firstRun": {
+      "label": "Welcome to Murcott",
+      "back": "Back",
+      "skip": "Skip",
+      "next": "Continue",
+      "finish": "Finish"
+    },
+    "welcome": {
+      "title": "Welcome to Murcott",
+      "body": "One place for your coding CLIs. Open a project, start the ones you already use, and see which of them needs you.",
+      "start": "Get started"
+    },
+    "project": {
+      "title": "Choose a project folder",
+      "body": "Your CLIs work in the folder you choose.",
+      "list": "Projects in Murcott",
+      "choose": "Choose folder…"
+    },
+    "cli": {
+      "title": "CLIs on this machine",
+      "body": "Murcott only looks for them. Signing in stays between you and each CLI.",
+      "checking": "Checking…",
+      "unknown": "Unknown",
+      "found": "Installed",
+      "missing": "Not found",
+      "notLookedFor": "Not checked yet",
+      "unavailable": "The terminal backend is not running, so the machine could not be checked.",
+      "noVersion": "Versions are not shown yet.",
+      "again": "Check again"
+    },
+    "done": {
+      "title": "That is all",
+      "withProject": "Open a project on the left to start.",
+      "withoutProject": "No project yet. You can add one from the left at any time."
+    }
   }
 }

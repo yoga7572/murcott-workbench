@@ -100,3 +100,33 @@ ripgrep (MIT or Unlicense) and of what is built into it are in
 - shadcn/ui, MIT, Copyright (c) 2023 shadcn: [licence](desktop/resources/licenses/shadcn/LICENSE-MIT)
 - SCOWL word lists, Copyright 2000-2018 by Kevin Atkinson and others:
   [licence](desktop/resources/licenses/scowl/Copyright)
+
+## Zan
+
+The cat of the first run and the way that page moves are ported from Zan
+(https://github.com/AFK-surf/zan, commit 6fd327faec4fa6beaadf3aa7e13a05df7b8f32b7):
+`site/public/cat.js` and `ui/packages/zan_shell/src/onboarding*`. They are in
+`desktop/src/renderer/src/components/murcott-identity/`; each file ported says so at its top.
+No icon, picture or name of Zan is included in the product.
+
+MIT License
+
+Copyright (c) 2026 AFK-surf contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

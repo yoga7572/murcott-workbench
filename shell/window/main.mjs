@@ -7,13 +7,14 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, Menu, Notification, app, dialog, ipcMain, nativeTheme, powerSaveBlocker, session, shell } from 'electron'
+import { BrowserWindow, Menu, Notification, app, dialog, ipcMain, nativeTheme, powerSaveBlocker, screen, session, shell } from 'electron'
 import { createDesk } from './desk.mjs'
 import { windowPages } from '../../core/project-links/window-pages.mjs'
 import { homeOf, placesOf } from './home.mjs'
 import { createPacked, menuTemplate, stopAll, writable } from './packed.mjs'
 import { trouble, troublePage } from './trouble.mjs'
 import { wordsFor } from './words.mjs'
+import { createFirstRun } from './first-run.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../..')
@@ -89,7 +90,9 @@ if (!first) {
   app.exit(0)
 }
 let window = null
+let firstRun = null
 function toFront() {
+  if (firstRun) return firstRun.toFront()
   if (!window || window.isDestroyed() || hidden) return
   if (window.isMinimized()) window.restore()
   window.show()
@@ -173,7 +176,10 @@ async function open() {
     const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] })
     return result.canceled ? null : result.filePaths[0] ?? null
   }
-  for (const [name, call] of Object.entries({ ...desk.calls, projectPages, pickLocalProject })) {
+  firstRun = createFirstRun({ screen, file: path.join(stateDir, 'first-run.json'), hidden, env,
+    window: () => window, note })
+  for (const [name, call] of Object.entries({ ...desk.calls, projectPages, pickLocalProject,
+    firstRunClaim: firstRun.claim, firstRunCardShown: firstRun.cardShown })) {
     ipcMain.handle('murcott-window:' + name, (event, ...args) => {
       if (event.senderFrame !== window?.webContents.mainFrame || !event.senderFrame.url.startsWith(`${origin}/`)) throw Error('not for this page')
       return call(...args)
@@ -188,17 +194,20 @@ async function open() {
     title: 'Murcott',
     icon,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1d' : '#fffcf7',
-    show: !hidden,
+    show: firstRun.show,
     // The renderer dispatches pending questions and releases the wake lock. If Cmd+H
     // suspends it, both actions wait for the user to bring the window back.
     webPreferences: { backgroundThrottling: false, spellcheck: false, preload: path.join(here, 'preload.cjs'),
-      additionalArguments: ['--murcott-languages=' + languages.join(',')] }
+      additionalArguments: ['--murcott-languages=' + languages.join(','), '--murcott-first-run=' + firstRun.due] }
   })
+  firstRun.attach(window)
   // A link leaves for the system browser; the window itself never goes anywhere but its own page.
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    void desk.calls.openExternal(url)
+  window.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (frameName === 'murcott-first-run') return firstRun.answerWindowOpen({ url, frameName }, window)
+    if (url !== 'about:blank') void desk.calls.openExternal(url)
     return { action: 'deny' }
   })
+  window.webContents.on('did-create-window', stage => firstRun.layStage(stage, window))
   window.webContents.on('will-navigate', (event) => {
     if (event.url.startsWith(`${origin}/`)) return
     event.preventDefault()
@@ -213,7 +222,8 @@ async function open() {
   })
   // The token travels in the fragment, which is never sent to a server or written to a log.
   try { await window.loadURL(`${origin}/local-index.html#t=${token}`) } catch (error) {
-    if (!packed) throw error
+    firstRun.pageFailed()
+    if (!packed && !firstRun.due) throw error
     if (window.isDestroyed()) return // closed while it loaded
     await say('page', error)
   }

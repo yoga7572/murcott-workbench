@@ -95,9 +95,7 @@
     "inherit": "沿用",
     "show": "显示",
     "hide": "隐藏",
-    "defaults": "所有项目的默认设置",
-    "welcome": "欢迎使用 Murcott",
-    "begin": "打开本地文件夹或 Git 仓库。"
+    "defaults": "所有项目的默认设置"
   },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
@@ -36715,5 +36713,51 @@
     "create": "新建项目“{{name}}”…",
     "none": "选择项目",
     "label": "切换项目：{{name}}"
+  },
+  "identity": {
+    "action": {
+      "title": "认识 Murcott",
+      "description": "再看一次首次启动：猫，然后是四张卡。",
+      "verbs": {
+        "firstRun": "首次启动",
+        "welcome": "欢迎",
+        "cat": "猫"
+      }
+    },
+    "firstRun": {
+      "label": "欢迎使用 Murcott",
+      "back": "上一步",
+      "skip": "跳过",
+      "next": "继续",
+      "finish": "完成"
+    },
+    "welcome": {
+      "title": "欢迎使用 Murcott",
+      "body": "把你的代码 CLI 放在一起。打开项目，启动你原本就在用的那几个，看看哪一个在等你。",
+      "start": "开始"
+    },
+    "project": {
+      "title": "选择一个项目文件夹",
+      "body": "你的 CLI 会在你选的文件夹里工作。",
+      "list": "Murcott 里的项目",
+      "choose": "选择文件夹…"
+    },
+    "cli": {
+      "title": "这台机器上的 CLI",
+      "body": "Murcott 只检查有没有安装。登录仍由你和各个 CLI 自己处理。",
+      "checking": "查询中…",
+      "unknown": "未知",
+      "found": "已安装",
+      "missing": "找不到",
+      "notLookedFor": "尚未查询",
+      "unavailable": "终端后端没有运行，因此无法查询这台机器。",
+      "noVersion": "目前还不显示版本。",
+      "again": "再查一次"
+    },
+    "done": {
+      "title": "这样就好了",
+      "withProject": "从左侧打开一个项目就能开始。",
+      "withoutProject": "还没有项目。随时可以从左侧新增。"
+    }
   }
 }

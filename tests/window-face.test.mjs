@@ -22,10 +22,12 @@ export class BrowserWindow {
     seen.title = options.title; seen.icon = options.icon
     seen.throttling = options.webPreferences.backgroundThrottling
   }
+  once = quiet
   webContents = { on: quiet, setWindowOpenHandler: quiet }
   async loadURL() { console.log('SEEN ' + JSON.stringify(seen)); process.exit(0) }
 }
 export const Menu = {}, Notification = class {}, dialog = {}, shell = {}, powerSaveBlocker = {}
+export const screen = {}
 export const nativeTheme = { shouldUseDarkColors: false }
 export const ipcMain = { handle: quiet }
 export const session = { defaultSession: { webRequest: { onBeforeRequest: quiet }, setPermissionRequestHandler: quiet, setPermissionCheckHandler: quiet } }

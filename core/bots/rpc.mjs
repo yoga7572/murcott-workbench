@@ -39,7 +39,13 @@ export function registerBotsRpc(host, bots, { chats = null, presence = null, gro
         const seen = bots.itemsSeen.of(bot.id)
         return seen === undefined ? bot : { ...bot, itemsSeen: seen }
       })
-      const { counts, at, othersLast, staleInMs } = items.needsYou()
+      let count
+      try { count = items.needsYou() }
+      catch (error) {
+        console.error('murcott items: ' + String(error?.message ?? error))
+        return answer
+      }
+      const { counts, at, othersLast, staleInMs } = count
       return { ...answer, needsYou: counts, needsYouAt: at, needsYouOthersLast: othersLast,
         ...(staleInMs !== undefined && { needsYouStaleInMs: staleInMs }) }
     },

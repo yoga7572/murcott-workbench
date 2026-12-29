@@ -41,15 +41,24 @@ export function openItems({ path, bots, emit, clock = Date.now }) {
     return actor(row.ownerBotId)
   }
   const needsYou = () => store().needsYou(bots.list().map(bot => bot.id), clock())
+  const logError = error => console.error('murcott items: ' + String(error?.message ?? error))
   const changed = rows => {
-    const scope = changeScope.botItemsChangeScope([...new Map(rows.map(row => [row.uid, row])).values()])
-    if (!scope) return
-    for (const id of scope.botIds)
-      if (scope.itemUids[id].length > changeScope.BOT_CHANGE_ITEM_UIDS_MAX) delete scope.itemUids[id]
-    if (!Object.keys(scope.itemUids).length) delete scope.itemUids
-    emit({ type: 'botsChanged', ...scope, needsYou: needsYou() })
+    try {
+      const scope = changeScope.botItemsChangeScope([...new Map(rows.map(row => [row.uid, row])).values()])
+      if (!scope) return
+      for (const id of scope.botIds)
+        if (scope.itemUids[id].length > changeScope.BOT_CHANGE_ITEM_UIDS_MAX) delete scope.itemUids[id]
+      if (!Object.keys(scope.itemUids).length) delete scope.itemUids
+      const notice = { type: 'botsChanged', ...scope }
+      try { notice.needsYou = needsYou() }
+      catch (error) { logError(error) }
+      emit(notice)
+    } catch (error) { logError(error) }
   }
-  const written = outcome => { changed([store().get(outcome.uid)]); return outcome }
+  const written = (outcome, ownerBotId) => {
+    changed([{ uid: outcome.uid, ownerBotId }])
+    return outcome
+  }
   const viewDeps = { bots: bots.list, owningChat: row => ({ id: row.chatId, kind: 'home', title: null }),
     join: { readLinkedWorkers: () => new Map(), linkView } }
   return {
@@ -63,11 +72,20 @@ export function openItems({ path, bots, emit, clock = Date.now }) {
     add(botId, { title, status = 'planned', description, doneMeans, links = [] }) {
       const s = store(), who = actor(botId)
       return written(s.add({ ownerBotId: botId, chatId: who.chatId, source: { kind: 'home', title: null },
-        title, status, description, doneMeans, links }, who, clock()))
+        title, status, description, doneMeans, links }, who, clock()), botId)
     },
-    set(uid, changes) { return written(store().set(uid, changes, actorOf(uid), clock())) },
-    comment(uid, text) { return written(store().comment(uid, text, actorOf(uid), [], clock())) },
-    close(uid, to, note) { return written(store().close(uid, to, note, actorOf(uid), undefined, clock())) },
+    set(uid, changes) {
+      const s = store(), who = actorOf(uid)
+      return written(s.set(uid, changes, who, clock()), who.botId)
+    },
+    comment(uid, text) {
+      const s = store(), who = actorOf(uid)
+      return written(s.comment(uid, text, who, [], clock()), who.botId)
+    },
+    close(uid, to, note) {
+      const s = store(), who = actorOf(uid)
+      return written(s.close(uid, to, note, who, undefined, clock()), who.botId)
+    },
     ownerStatus(input, rows) {
       const result = store().ownerStatus(input, { kind: 'owner' }, clock())
       changed(rows)

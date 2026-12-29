@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { projects, scratch } from './repo-fixtures/git-scratch.mjs'
+import { macOnly } from './platform.mjs'
 
 // The page's own rule for "try the next name" (desktop/src/shared/new-workspace/worktree-create-retry-policy.ts).
 const retried = [/already exists locally/i, /already exists on a remote/i, /^Branch ".+" already exists\./i]
@@ -76,13 +77,23 @@ test('name conflicts are worded so the page tries the next name, and leave nothi
   mkdirSync(path.join(place.home, 'murcott/workspaces/shop/folder'), { recursive: true })
   place.git(root, 'remote', 'add', 'origin', path.join(place.dir, 'nowhere'))
   place.git(root, 'update-ref', 'refs/remotes/origin/published', 'HEAD~1')
-  for (const name of ['taken', 'TAKEN', 'folder', 'published', 'main']) {
+  for (const name of ['taken', 'folder', 'published', 'main']) {
     await assert.rejects(create({ name }), error => isRetried(error.message) || assert.fail(name + ': ' + error.message))
   }
   assert.deepEqual(branches(), ['main', 'taken'])
   assert.equal((await rows()).length, 1)
   assert.deepEqual(announced, [])
   assert.equal((await create({ name: 'taken-2' })).worktree.branch, 'refs/heads/taken-2')
+})
+
+test('a branch name of a different case conflicts too', { skip: macOnly('branch names are folded on macOS') }, async t => {
+  const { announced, create, place, root, branches, rows } = await shop(t)
+  place.git(root, 'branch', 'taken')
+  place.git(root, 'commit', '-q', '--allow-empty', '-m', 'second')
+  await assert.rejects(create({ name: 'TAKEN' }), error => isRetried(error.message) || assert.fail('TAKEN: ' + error.message))
+  assert.deepEqual(branches(), ['main', 'taken'])
+  assert.equal((await rows()).length, 1)
+  assert.deepEqual(announced, [])
 })
 
 test('starting from the remote branch of the same name follows it', async t => {

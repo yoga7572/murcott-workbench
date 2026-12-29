@@ -12,6 +12,7 @@ import { openTerminals } from '../core/terminal/attach.mjs'
 import { personsOwn } from '../core/terminal/without.mjs'
 import { findCore } from '../core/terminal/core-process.mjs'
 import { STUCK } from './patience.mjs'
+import { macOnly, SHELL_HERE } from './platform.mjs'
 
 const here = path => fileURLToPath(new URL(path, import.meta.url))
 const REAL = process.env.MURCOTT_HERDR_CORE
@@ -101,7 +102,7 @@ test('the programs: the one named, then the home\'s own; a missing one says wher
   assert.equal(findTermProgram({ env: {}, home, repo: home }), installed)
 })
 
-test('install-core.sh copies both programs, writes down their hashes, and --check compares', async t => {
+test('install-core.sh copies both programs, writes down their hashes, and --check compares', { skip: macOnly('installs and signs an app with codesign') }, async t => {
   const root = place(t), home = join(root, 'home')
   const env = { ...process.env, MURCOTT_HOME: home, MURCOTT_CORE: program(join(root, 'c'), 'echo core\n'), MURCOTT_TERM: program(join(root, 'm'), 'echo term\n') }
   const first = await run('install-core.sh', env)
@@ -144,12 +145,20 @@ test('a terminal gets the person\'s own settings folders, not the backend\'s', {
     const { argv, env } = asked.at(-1).params
     return { argv, env }
   }
-  const cli = ['/bin/zsh', '-ilc', 'claude "$@"', 'claude', '', '--settings', '/s', '--', '-u X=1'], seat = { MURCOTT_SEAT: 's1' }
+  const oldShell = process.env.SHELL
+  if (!oldShell) {
+    process.env.SHELL = SHELL_HERE
+    t.after(() => {
+      if (oldShell === undefined) delete process.env.SHELL
+      else process.env.SHELL = oldShell
+    })
+  }
+  const cli = [SHELL_HERE, '-ilc', 'claude "$@"', 'claude', '', '--settings', '/s', '--', '-u X=1'], seat = { MURCOTT_SEAT: 's1' }
   const none = ['-u', 'XDG_CONFIG_HOME', '-u', 'XDG_STATE_HOME', '-u', 'XDG_RUNTIME_DIR']
   // A tab of a CLI and a tab of a shell: no empty value, the three taken out, the command itself untouched.
   assert.deepEqual(await started({}, { argv: cli, env: seat }), { argv: ['/usr/bin/env', ...none, ...cli], env: seat })
   assert.deepEqual(await started({}, { argv: ['/bin/sh'] }), { argv: ['/usr/bin/env', ...none, '/bin/sh'], env: {} })
-  const shell = process.env.SHELL || '/bin/zsh'
+  const shell = process.env.SHELL
   assert.deepEqual((await started({}, {})).argv, ['/usr/bin/env', ...none, shell, '-l'])
   // One the person has set comes along as it is; so does one this terminal is given.
   assert.deepEqual(await started({ XDG_STATE_HOME: '/Users/a/state' }, { argv: cli }),

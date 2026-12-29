@@ -14,6 +14,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { openDoor, read, replace } from '../core/member/door.mjs'
+import { SHELL_HERE } from './platform.mjs'
 import { main, send } from '../core/member/shell.mjs'
 import { memberEnv, memberCaller } from '../core/member/caller.mjs'
 import { command } from '../core/agent/cli.mjs'
@@ -191,10 +192,11 @@ test('C20 launch injects key only in folder worktrees and both launch forms put 
   }
   const probe = join(s.dir, 'probe')
   writeFileSync(probe, '#!/bin/sh\nprintf "%s" "$PATH"\n', { mode: 0o700 })
-  writeFileSync(join(s.dir, '.zshrc'), 'export PATH=/usr/bin:/bin\n')
-  for (const how of [probe, { shell: '/bin/zsh' }]) {
+  // The startup file of either shell takes the folder out of PATH; the launch line must put it back first.
+  for (const file of ['.zshrc', '.profile']) writeFileSync(join(s.dir, file), 'export PATH=/usr/bin:/bin\n')
+  for (const how of [probe, { shell: SHELL_HERE }]) {
     const args = command(probe, how, { args: [], member: true })
-    const child = spawn(args[0], args.slice(1), { env: { ...process.env, ZDOTDIR: s.dir, ...s.env('a') }, stdio: ['ignore', 'pipe', 'ignore'] })
+    const child = spawn(args[0], args.slice(1), { env: { ...process.env, HOME: s.dir, ZDOTDIR: s.dir, ...s.env('a') }, stdio: ['ignore', 'pipe', 'ignore'] })
     let text = ''; child.stdout.on('data', b => text += b)
     assert.equal((await once(child, 'close'))[0], 0)
     assert.equal(text.split(':')[0], join(s.dir, 'bin'))
@@ -370,7 +372,7 @@ async function assembled(t, prepare = () => {}, direct = false) {
   // The foreign-shell discovery path yields a direct executable instead of an
   // interactive shell; the fixture only reports the PATH as discovery asks.
   if (direct) writeFileSync(join(bin, 'fish'), '#!/bin/sh\nprintf "__murcott_answer__%s__murcott_answer__\\n" "$PATH"\n', { mode: 0o700 })
-  const env = { HOME: dir, ZDOTDIR: dir, PATH: bin + ':/usr/bin:/bin', SHELL: direct ? join(bin, 'fish') : '/bin/zsh',
+  const env = { HOME: dir, ZDOTDIR: dir, PATH: bin + ':/usr/bin:/bin', SHELL: direct ? join(bin, 'fish') : SHELL_HERE,
     MURCOTT_TERM: '/bin/false', MURCOTT_CORE_SOCKET: socket, MURCOTT_BOTS_HOME: join(dir, 'bots') }
   const original = console.error
   const log = t.mock.method(console, 'error', (...args) => {

@@ -11,7 +11,7 @@
 
 **畫面能收到的。** `bots.list → {bots}`；`bots.create / bots.update → {bot}`；`bots.delete → {deleted:true}`；`folderWorkspace.list → {folderWorkspaces}`；`projectGroup.list → {groups}`。有家才列「Bots」群組（manual＋parentPath，沒有虛構 hidden 欄位）。建立、改名、刪除先發 reposChanged，再發 botsChanged；只改暫停／外觀不發目錄事件。改名保留原路徑；刪 bot 一律留下它的資料夾，空的也留（畫面的確認框這樣承諾），`deleteFolder` 旗標不改變這件事；刪房間才收掉空目錄，有內容就完整保留。
 
-**限制。** 不註冊 roster RPC、圖片上傳、分享、連接器、匯入、items 或席位方法。畫面可取得新 bot，但自動開首頁、招呼、許可、即時串流都不在這層；New bot 的能力旗標與 CLI 選單須主機提供。沒有桌面、真席位或 macOS 實測。檔案系統與 SQLite 不是單一交易：程序當機可能留下未登記空目錄，之後配置會避開而不接管。根目錄不可被不受信任的程序同時搬移；節點身分檢查不等於跨程序的目錄鎖。
+**限制。** 不註冊 roster RPC、圖片上傳、分享、連接器、匯入或席位方法；工作項目由 core/items 提供。畫面可取得新 bot，但自動開首頁、招呼、許可、即時串流都不在這層；New bot 的能力旗標與 CLI 選單須主機提供。沒有桌面、真席位或 macOS 實測。檔案系統與 SQLite 不是單一交易：程序當機可能留下未登記空目錄，之後配置會避開而不接管。根目錄不可被不受信任的程序同時搬移；節點身分檢查不等於跨程序的目錄鎖。
 
 **資料夾工作區（`folders.mjs`）。** 由 `registerBotsRpc` 一起註冊。`folderWorkspace.show`、`getPathStatus`（資料夾不見、被換掉、不是資料夾都分得出來）、`update`（名字、備註、封存、未讀、釘選、排序、狀態、差異留言）是真的，存在 `bot_home_notes` 表。`create`、`delete` 以一句話拒絕：家隨 bot 或房間建立與刪除。改資料夾名字會讓分頁標題跟著變，但不改 bot 的名字；之後改 bot 的名字會蓋掉資料夾的名字。
 

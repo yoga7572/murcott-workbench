@@ -105,6 +105,10 @@ test('A5 stopping removes sign synchronously, drains only current handler', asyn
   const stopped = s.door.stop()
   assert.equal(s.door.stop(), stopped); assert.equal(existsSync(join(s.dir, 'host')), false)
   assert.equal((await s.run(randomUUID())).error.code, 'not_running')
+  let settled = false
+  stopped.then(() => { settled = true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(settled, false)
   release(); await stopped
   assert.equal(read(s.path('answers', active)).result, 'done')
   assert.equal(read(s.path('answers', waiting)).outcome, 'refused'); assert.equal(s.seen.length, 1)

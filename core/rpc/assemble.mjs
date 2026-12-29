@@ -43,7 +43,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // Bots and group chat rooms: who exists, what was said, and a folder for each. Kept in the state
   // folder, so without one they stay absent. A bot here is a name and a kind of CLI; nothing is
   // started for it until it is spoken to in a room (further down, once the terminals are known).
-  let tabs = null, bots = null, rooms = null, chatting = false, projects = null, fileCapabilities = []
+  let tabs = null, bots = null, items = null, rooms = null, chatting = false, projects = null, fileCapabilities = []
   if (!demo && stateDir) {
     const { createBots } = await import('../bots/registry.mjs')
     bots = createBots({ db: file('bots.sqlite'), homesRoot: path.join(path.resolve(stateDir), 'bots'),
@@ -53,6 +53,9 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       log: text => console.error('murcott bots: ' + text),
       emit: event => events.emit(event), clock: Date.now, ids: randomUUID,
       inUse: id => rooms?.list().some(room => room.members.some(member => member.botId === id)) ?? false })
+    const { openItems } = await import('../items/service.mjs')
+    items = openItems({ path: file('bot-items.sqlite'), bots, emit: event => events.emit(event) })
+    closing.push(() => items.dispose())
   }
   // Projects and git worktrees are the user's own unless the example ones were asked for. The folder
   // of a bot or a room is a workspace too: its files can be read and written, and git stays inside it.
@@ -285,7 +288,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     }
     const { roomPresence, homePresence } = await import('../rooms/presence.mjs')
     const presence = { driver: agents?.seats, tabs, workspace: id => HOME + id }
-    registerBotsRpc(host, bots, { chats, groups: projects?.groups ?? bots.groups, presence: homePresence({ bots, seats: chats, ...presence }) })
+    registerBotsRpc(host, bots, { chats, items, groups: projects?.groups ?? bots.groups, presence: homePresence({ bots, seats: chats, ...presence }) })
     registerRoomRpc(host, rooms, roomPresence({ seats, ...presence }))
     // In this order, and before the tabs and the seats they stand on (the closers run last to first).
     closing.push(async () => {

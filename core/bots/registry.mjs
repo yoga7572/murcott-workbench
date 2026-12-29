@@ -166,6 +166,7 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
       if (inUse(id) !== false) throw new RpcError('bot_in_use', 'Remove this member from its rooms first.')
       store.exec('DELETE FROM bot_registry WHERE id=?', id)
       store.exec('DELETE FROM bot_chats WHERE botId=?', id)
+      store.exec('DELETE FROM bot_items_seen WHERE botId=?', id)
       catalog.forget(catalog.row(b.folderWorkspaceId), { keepFolder: true })
     })
     reposChanged(); botChanged()
@@ -222,8 +223,22 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
     seatOf: sessionId => store.one('SELECT seatId FROM bot_chats WHERE sessionId=?', sessionId)?.seatId ?? null,
     sessionOf: seatId => store.one('SELECT sessionId FROM bot_chats WHERE seatId=?', seatId)?.sessionId ?? null
   }
+  const itemsSeen = {
+    of: id => store.one('SELECT eventId FROM bot_items_seen WHERE botId=?', id)?.eventId,
+    advance(id, target) {
+      const { mark, moved } = store.write(() => {
+        const saved = itemsSeen.of(id) ?? 0
+        if (target <= saved) return { mark: saved, moved: false }
+        requireBot(id)
+        store.exec('INSERT INTO bot_items_seen VALUES (?,?) ON CONFLICT(botId) DO UPDATE SET eventId=excluded.eventId', id, target)
+        return { mark: target, moved: true }
+      })
+      if (moved) emit({ type: 'botsChanged', kinds: ['bot'], botIds: [id] })
+      return mark
+    }
+  }
   return {
-    chats,
+    chats, itemsSeen,
     create, list, update, delete: remove,
     roster: { list: () => list().map(({ id, name, hostId, agent, avatar, avatarColor, avatarOutfit, paused }) =>
       ({ id, name, hostId, agent, avatar, avatarColor: avatarColor ?? null, avatarOutfit: avatarOutfit ?? null, paused })) },

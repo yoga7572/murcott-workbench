@@ -20,6 +20,9 @@ export function openStore(path) {
         id TEXT PRIMARY KEY, nameKey TEXT UNIQUE NOT NULL,
         home TEXT UNIQUE NOT NULL REFERENCES bot_home_catalog(id), record TEXT NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS bot_items_seen (
+        botId TEXT PRIMARY KEY, eventId INTEGER NOT NULL CHECK(eventId>=0)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS bot_chats (
         botId TEXT PRIMARY KEY, sessionId TEXT UNIQUE NOT NULL, seatId TEXT UNIQUE
       ) STRICT;`)

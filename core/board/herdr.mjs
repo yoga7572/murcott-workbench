@@ -70,8 +70,10 @@ export function boardHost({ backend, places, env, confirm, namespace }) {
         realpathSync(project.root) !== directory || now.dev!==before.dev || now.ino!==before.ino ||
         !check()) throw Error('The project or CLI changed. Check it before starting.')
     const {base,unset} = personsOwn(env)
-    const label = prefix+agent+'-'+tag+randomBytes(10).toString('hex')
-    const handle = await backend.create({label, name:label, cwd:directory, env:base,
+    // Core names allow only 32 characters. Keep the full namespaced label for reconnects.
+    const nonce = randomBytes(10).toString('hex')
+    const label = prefix+agent+'-'+tag+nonce
+    const handle = await backend.create({label, name:agent+'-'+nonce, cwd:directory, env:base,
       argv:without(unset,argv,directory)})
     const id = paneOf(handle)
     handles.set(id,handle)

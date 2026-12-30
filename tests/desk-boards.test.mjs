@@ -106,6 +106,24 @@ test('no launch before confirmation and no neighboring titles, CLI instructions 
   assert.deepEqual(s.counts.sent,['a new note'])
   assert.equal(s.counts.asked.length,3)
 })
+for (const agent of ['claude','codex']) test(`the ${agent} terminal fits the core name limit and reconnects by its full label`,async t=>{
+  const s=sandbox(t)
+  const create=s.options.backend.create
+  let options
+  s.options.backend.create=opts=>{options=opts;return create(opts)}
+  s.counts.allow=true
+  const run=s.open()
+  const {board:{id:board}}=await run({action:'new',name:'Board',agent,project:'one'})
+  const pending=await run({action:'add',board,title:'Check'})
+  const started=await run({action:'run',...ref(pending)})
+  assert.match(options.name,/^[a-z0-9][a-z0-9_.-]{0,31}$/)
+  assert.match(options.label,new RegExp('^murboard-'+agent+'-[a-f0-9]{32}$'))
+  const fresh=s.open()
+  const loaded=await fresh({action:'list'})
+  assert.equal(loaded.cards[0].chat.paneId,started.cards[0].chat.paneId)
+  assert.equal((await fresh({action:'screen',...ref(loaded)})).text,'captured')
+  assert.equal(s.counts.created,1)
+})
 test('a project keeps its own goal, coordinator and check notes without sending them to a CLI',async t=>{
   const s=sandbox(t)
   let run=s.open()

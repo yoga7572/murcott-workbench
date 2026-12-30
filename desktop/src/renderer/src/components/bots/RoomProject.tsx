@@ -199,7 +199,7 @@ export function RoomProject({ groupId, revision }: { groupId: string; revision: 
                   <p>
                     {t(
                       'roomProject.info',
-                      'These members can read and edit files under their own Claude Code permissions. Confirm in each terminal if asked. The project and sharing options lock after the first message or thread.'
+                      'Claude Code and Codex use their own permissions. Check any request in the member’s terminal. You cannot change the project after the first message or thread.'
                     )}
                   </p>
                   <label className="flex items-center gap-2">

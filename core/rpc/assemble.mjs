@@ -372,7 +372,10 @@ async function realAgents(host, { stateDir, db, env, closing, beginMs, roomReady
     process.once('exit', clean)
     closing.push(() => { process.off('exit', clean); clean() })
   }
-  const agents = openAgents({ dir, db, beginMs, roomReady, memberEnv, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes, codexHome: env.CODEX_HOME || path.join(env.HOME || homedir(), '.codex') })
+  // A login shell can select a different Codex home. Only the foreground room
+  // observer uses this explicit path. It never changes the account or history search.
+  const codexHome = env.MURCOTT_ROOM_CODEX_HOME || env.CODEX_HOME || path.join(env.HOME || homedir(), '.codex')
+  const agents = openAgents({ dir, db, beginMs, roomReady, memberEnv, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes, codexHome })
   closing.push(() => agents.close())
   registerAgentRpc(host, agents)
   return agents

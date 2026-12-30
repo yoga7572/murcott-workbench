@@ -218,7 +218,7 @@
     "share": "Share with members",
     "stop": "Remove access",
     "cancel": "Cancel",
-    "info": "These members can read and edit files under their own Claude Code permissions. Confirm in each terminal if asked. The project and sharing options lock after the first message or thread.",
+    "info": "Claude Code and Codex use their own permissions. Check any request in the member’s terminal. You cannot change the project after the first message or thread.",
     "rulings": "Include current task rulings with every message",
     "detail": "Includes task titles, rules and decisions from this project’s local ledger. Members may send them to their model provider.",
     "files": "Folder only",

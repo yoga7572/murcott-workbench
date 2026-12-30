@@ -41,6 +41,18 @@ for (const file of [
   assert.ok(packed(file), 'not in the pack list')
 })
 
+test('the local results panel includes its source and both upstream notices', () => {
+  const file = 'desktop/resources/licenses/upcomputer-MIT.txt'
+  const index = read('THIRD_PARTY.md')
+  const license = read(file)
+  assert.ok(index.includes('https://github.com/krl-gr/upcomputer/tree/c9b87f679c9eb75456a23079f47e33cafdd9ef6b/'))
+  assert.ok(index.includes('(' + file + ')'))
+  assert.ok(license.includes('Copyright (c) 2026 T3 Tools Inc.'))
+  assert.ok(license.includes('Copyright (c) 2026 Kirill Gurianov'))
+  assert.ok(license.includes('Permission is hereby granted, free of charge'))
+  assert.match(license, /OTHER DEALINGS IN THE\s+SOFTWARE\./)
+})
+
 test('the terminal program has its licence beside it', () => {
   const notice = extraResources.find(entry => entry.to === 'bin/herdr-core.LICENSE')
   assert.ok(notice, 'not in the pack list')

@@ -50,6 +50,9 @@ export type MurcottWindowBridge = {
   /** Where a file dragged in is on this computer; empty for one that is on no disk. */
   pathOf?: (file: File) => string
   pickLocalProject?: () => Promise<string | null>
+  confirmItem?: (request: { uid: string; text: string }) => Promise<string | false | null>
+  board?: (request: Record<string, unknown>) => Promise<unknown>
+  onBoardChanged?: (listener: () => void) => () => void
   projectPages?: (request: {
     environmentId: string
     project: string

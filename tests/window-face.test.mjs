@@ -68,6 +68,13 @@ test('AC-1.7.2/3: the normal window can process attention events after Cmd+H', a
   assert.equal((await opened(t)).throttling, false)
 })
 
+test('The local window has separate handlers for board operations and confirming a linked answer', async t => {
+  const { handlers } = await opened(t)
+  for (const method of ['board', 'confirmItem']) {
+    assert.ok(handlers.includes('murcott-window:' + method), 'Missing window handler for ' + method)
+  }
+})
+
 test('AC-1.1.2: the page keeps that title and picture', async () => {
   const page = path.join(repo, 'desktop/src/renderer/local-index.html')
   const html = await readFile(page, 'utf8')

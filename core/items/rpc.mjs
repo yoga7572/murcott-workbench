@@ -66,7 +66,9 @@ export function itemMethods(service, bots) {
     const before = p.before === undefined ? 0 : parseBotItemEventId(p.before)
     if (after === null || before === null) throw new BotItemError('invalid_argument', 'after and before take an event id such as e41.')
     const limit = BOT_ITEM_LIMITS.eventsPage
-    const [item] = await service.views([row], false, true)
+    const [stored] = await service.views([row], false, true)
+    const receipt = service.receipt?.(row.uid)
+    const item = receipt ? { ...stored, doneMeans:[stored.doneMeans, receipt].filter(Boolean).join('\n\n') } : stored
     if (p.newest) {
       const events = store.eventsBefore(row.uid, before, limit + 1), page = events.slice(-limit).map(eventViewOf)
       return { item, events: page, ...(events.length > limit && page[0] ? { earlierCursor: page[0].id } : {}) }
@@ -77,6 +79,8 @@ export function itemMethods(service, bots) {
   register('status', params.BotItemsOwnerStatus, (p, store) => {
     const { items: rows } = store.ownerStatusTargets(p.items)
     assertItemsOfBot(p.botId, rows)
+    if (rows.some(row => service.isLinked?.(row.uid)))
+      throw new RpcError('invalid_argument', 'Reply to the question in the item. Status alone is not an answer.')
     const result = service.ownerStatus({ uids: rows.map(row => row.uid), to: p.status,
       reason: p.reason, note: p.note, comment: p.comment }, rows)
     return { items: result.items.map(({ uid, eventId }) => ({ uid, eventId: eventId === null ? null : botItemEventId(eventId), woke: false })) }
@@ -95,7 +99,8 @@ export function itemMethods(service, bots) {
     const latest = store.latestEventId(p.botId)
     return { seenEventId: botItemEventId(bots.itemsSeen.advance(p.botId, requested === null ? latest : Math.min(requested, latest))) }
   })
-  register('comment', params.BotItemsOwnerComment, () => {
+  register('comment', params.BotItemsOwnerComment, p => {
+    if (service.answer && service.isLinked(p.item)) return service.answer(p)
     throw new RpcError('invalid_argument', 'Comments on an item do not reach the bot yet. Write to it in its chat.')
   })
   register('reassign', params.BotItemsOwnerReassign, () => {

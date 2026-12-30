@@ -62,6 +62,8 @@ are built from `electron/board/{board,issues,place,project,projects}.ts` in
 The desktop board and the switch between conversations and projects adapt the native
 `bd_page.go`, `bd_api.go` and workspace sidebar to the React window. The local
 adapter reports write errors, runs only on confirmation and uses Murcott's Herdr Core.
+The loader, activity rail, read failure and offline context in Bots use Orca's
+`src/renderer/src/components/bots/items` from 605bf6a5aa8f681e9bbca1fa9cbd8aaf08fe4acc.
 
 `core/agent/earlier.mjs`, `core/agent/earlier-resume.mjs` and `core/agent/said.mjs` are adapted from Alma.
 The welcome and permission steps adapt Alma's native onboarding and settings permission pages.

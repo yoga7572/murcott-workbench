@@ -64,6 +64,10 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const { openItems } = await import('../items/service.mjs')
     items = openItems({ path: file('bot-items.sqlite'), bots, emit: event => events.emit(event) })
     closing.push(() => items.dispose())
+    if (env.MURCOTT_LINKED_ITEMS === '1' && process.send && items.available) {
+      const { linkedItems } = await import('../items/linked.mjs')
+      closing.push(linkedItems(items, bots, process))
+    }
     try {
       door = openDoor({ dir: file('member'), caller: seat => caller(seat) })
       registerMemberItems(door, items)
@@ -317,6 +321,11 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       backend: coreSocket && (await import('../terminal/herdr.mjs')).open({ socket: coreSocket }),
       emit: event => events.emit(event) })
     registerTasksRpc(host, tasks, { tabs })
+    if (process.send && env.MURCOTT_DESKTOP_BOARDS === '1') {
+      const { attachBoards } = await import('../board/service.mjs')
+      closing.push(attachBoards({ peer: process, env, file: file('boards.json'), places: projects.registeredPlaces,
+        backend: coreSocket ? (await import('../terminal/herdr.mjs')).open({ socket: coreSocket }) : null }))
+    }
     taskCapabilities = TASK_CAPABILITIES
   }
   // The page asks a host what it can do before it offers some things (a bot can only be made on a
@@ -328,6 +337,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     ...(tabs ? ['worktree.run-approved-setup.v1'] : []),
     // An agent is started together with its workspace, by what was picked and never by a command line.
     ...(agents ? ['worktree.create-agent-options.v1', 'agent.launch.v2'] : [])] : []),
+    ...(items?.answer ? ['bots.item-comment-question-id.v1'] : []),
     ...taskCapabilities, ...(bots ? ['bots.create.v1', 'bots.groups.v1',
     ...(chatting ? CHAT_CAPABILITIES : [])] : [])]
   // First of all: nothing the person asked git for may land after the window has gone.

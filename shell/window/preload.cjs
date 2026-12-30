@@ -31,6 +31,13 @@ contextBridge.exposeInMainWorld('murcottWindow', {
   // Where a file the person dragged in is on this computer; '' for one that is on no disk.
   pathOf: file => webUtils.getPathForFile(file),
   projectPages: call('projectPages'),
+  confirmItem: call('confirmItem'),
+  board: call('board'),
+  onBoardChanged(listener) {
+    const heard = () => listener()
+    ipcRenderer.on('murcott-window:board-changed', heard)
+    return () => ipcRenderer.off('murcott-window:board-changed', heard)
+  },
   pickLocalProject: call('pickLocalProject'),
   openExternal: call('openExternal'),
   inFront: call('inFront'),

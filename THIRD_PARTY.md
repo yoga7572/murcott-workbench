@@ -56,6 +56,13 @@ under the same licence and copyright. The faces of the agents there are Murcott'
 
 ## Alma
 
+The board service, placement and task rules in `core/board/alma.generated.mjs`
+are built from `electron/board/{board,issues,place,project,projects}.ts` in
+[Alma](https://github.com/yetone/alma/tree/58fc18ed5bec98a74d9150f26079643c634d3f61).
+The desktop board and the switch between conversations and projects adapt the native
+`bd_page.go`, `bd_api.go` and workspace sidebar to the React window. The local
+adapter reports write errors, runs only on confirmation and uses Murcott's Herdr Core.
+
 `core/agent/earlier.mjs`, `core/agent/earlier-resume.mjs` and `core/agent/said.mjs` are adapted from Alma.
 The welcome and permission steps adapt Alma's native onboarding and settings permission pages.
 The intro uses Murcott's local artwork and notification chime, without the upstream video or music.

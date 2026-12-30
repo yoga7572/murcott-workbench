@@ -1,0 +1,106 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync, readdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { EventEmitter } from 'node:events'
+import { attachBoards, boardWindow, openBoards } from '../core/board/service.mjs'
+
+function sandbox(t) {
+  const base=mkdtempSync(join(tmpdir(),'mur-board-'))
+  const root=join(base,'project')
+  mkdirSync(root)
+  const file=join(base,'state','boards.json')
+  const counts={created:0,asked:[],sent:[]}
+  const shell=join(base,'shell')
+  writeFileSync(shell,'#!/bin/sh\nprintf "__murcott_answer__%s__murcott_answer__" "$HOME"\n',{mode:0o700})
+  writeFileSync(join(base,'codex'),'#!/bin/sh\nexit 1\n',{mode:0o700})
+  const handles=[{label:'unrelated',address:'t1',created:1}]
+  const backend={
+    async list(){return handles},
+    async inspect(h){assert.notEqual(h.address,'t1');return {alive:true,idle:true}},
+    async create(opts){counts.created++;counts.argv=opts.argv;const h={label:opts.label,address:'t2',created:2};handles.push(h);return h},
+    async read(h){assert.equal(h.address,'t2');return {text:'captured',complete:true}},
+    async send(h,text){assert.equal(h.address,'t2');counts.sent.push(text)}
+  }
+  const options={file,env:{HOME:base,SHELL:shell},backend,places:()=>[{id:'one',root},{id:'other',connectionId:'remote',root:'/tmp'}],
+    confirm:async detail=>{counts.asked.push(detail);return counts.allow===true}}
+  let boards
+  t.after(()=>{boards?.close();rmSync(base,{recursive:true,force:true})})
+  return {file,root,counts,open(){boards?.close();boards=openBoards(options);return q=>boards.run(q)}}
+}
+const ref=(snap,i=0)=>({board:snap.board.id,card:snap.cards[i].id,at:snap.cards[i].updatedAt})
+test('the window receives the matching snapshot for each queued board action', async t=>{
+  const {file,root}=sandbox(t)
+  const host=new EventEmitter(), child=new EventEmitter()
+  host.connected=child.connected=true
+  const relay=to=>message=>queueMicrotask(()=>to.emit('message', structuredClone(message)))
+  child.send=relay(host)
+  host.send=relay(child)
+  const run=boardWindow(child,async()=>false,()=>{})
+  const close=attachBoards({peer:host, file, env:{HOME:root}, places:()=>[], backend:null})
+  const timeout=setTimeout(()=>child.emit('exit'),3000)
+  t.after(()=>{clearTimeout(timeout);close()})
+  const [empty,next]=await Promise.all([run({action:'list'}),run({action:'new',name:'First'})])
+  assert.equal(empty.boards.length,0)
+  assert.equal(next.board.name,'First')
+  await assert.rejects(run({action:'new',name:''}), /Missing/)
+  assert.equal((await run({action:'list'})).boards.length,1)
+})
+test('boards are local, ordered, manual, survive restart and reject stale edits', async t=>{
+  const s=sandbox(t)
+  const run=s.open()
+  assert.equal((await run({action:'list'})).boards.length,0)
+  await assert.rejects(run({action:'new',name:'remote',project:'other'}))
+  const created=await run({action:'new',name:'Board',agent:'codex',project:'one'})
+  assert.equal(created.board.parallel,0)
+  assert.equal(created.projects.length,1)
+  const board=created.board.id
+  const first=await run({action:'add',board,title:'one',body:'notes'})
+  await run({action:'add',board,title:'two'})
+  await wait(8)
+  const ordered=await run({action:'move',...ref(first),column:'todo',index:1})
+  assert.deepEqual(ordered.cards.map(c=>c.title),['two','one'])
+  await assert.rejects(run({action:'remove',...ref(first)}),/changed/)
+  const edited=await run({action:'edit',...ref(ordered),title:'revised',column:'review'})
+  assert.equal(edited.cards.find(c=>c.title==='revised').column,'review')
+  await assert.rejects(run({action:'delete',board}),/cards first/)
+  const next=s.open()
+  const again=await next({action:'list'})
+  assert.deepEqual(again.cards,edited.cards)
+  for(const c of again.cards) await next({action:'remove',board,card:c.id,at:c.updatedAt})
+  assert.deepEqual((await next({action:'delete',board})).boards,[])
+  assert.equal(s.counts.created,0)
+  assert.deepEqual(s.counts.asked,[])
+  assert.deepEqual(readdirSync(s.root),[])
+})
+test('no launch before confirmation and no neighboring titles, CLI instructions or unrelated terminals', async t=>{
+  const s=sandbox(t)
+  const run=s.open()
+  const {board:{id:board}}=await run({action:'new',name:'Board',agent:'codex',project:'one'})
+  const first=await run({action:'add',board,title:'one',body:'notes'})
+  await run({action:'add',board,title:'unrelated'})
+  const denied=await run({action:'move',...ref(first),column:'doing'})
+  assert.equal(denied.problem,'Cancelled')
+  assert.equal(s.counts.created,0)
+  assert.equal(s.counts.asked[0].text,'one\n\nnotes')
+  assert.equal(denied.cards[0].column,'todo')
+  s.counts.allow=true
+  const started=await run({action:'run',...ref(denied)})
+  const row=ref(started,started.cards.findIndex(c=>c.title==='one'))
+  assert.equal(s.counts.created,1)
+  assert.equal(s.counts.argv.at(-1),'one\n\nnotes')
+  await assert.rejects(run({action:'run',...row}),/already exists/)
+  assert.equal((await run({action:'screen',...row})).text,'captured')
+  await run({action:'send',...row,text:'a new note'})
+  assert.deepEqual(s.counts.sent,['a new note'])
+  assert.equal(s.counts.asked.length,3)
+})
+test('unreadable persisted boards are never treated as a blank board',t=>{
+  const s=sandbox(t)
+  mkdirSync(join(s.file,'..'))
+  writeFileSync(s.file,'{broken')
+  assert.throws(s.open,SyntaxError)
+  assert.equal(readFileSync(s.file,'utf8'),'{broken')
+})

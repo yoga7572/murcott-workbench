@@ -8,6 +8,9 @@ const schema = `
     id TEXT PRIMARY KEY NOT NULL, handle TEXT NOT NULL, hooks INTEGER NOT NULL CHECK (hooks IN (0,1)),
     state TEXT NOT NULL, hookState TEXT NOT NULL, sessionId TEXT, promptId TEXT, fault TEXT, updatedAt INTEGER NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS native_seats (
+    seatId TEXT PRIMARY KEY NOT NULL REFERENCES seats(id), state TEXT NOT NULL
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS outbox (
     id INTEGER PRIMARY KEY, seatId TEXT NOT NULL REFERENCES seats(id), body TEXT NOT NULL, origin TEXT NOT NULL,
     dedupeKey TEXT, status TEXT NOT NULL CHECK(status IN ('queued','sending','sent','answered','cancelled','failed','unknown')),
@@ -32,7 +35,12 @@ const schema = `
   CREATE INDEX IF NOT EXISTS seat_asks ON asks(seatId,state);
   CREATE INDEX IF NOT EXISTS prompt_history ON events(seatId,sessionId,name,promptId);
 `
-const seatRow = r => r && ({ ...r, handle:JSON.parse(r.handle), hooks:Boolean(r.hooks), permission:JSON.parse(r.permission), subagents:JSON.parse(r.subagents), background:JSON.parse(r.background), wakeup:JSON.parse(r.wakeup) })
+const seatRow = r => {
+  if (!r) return r
+  const {native,...row}=r
+  return {...row,...(native?{native:JSON.parse(native)}:{}),handle:JSON.parse(row.handle),hooks:Boolean(row.hooks),
+    permission:JSON.parse(row.permission),subagents:JSON.parse(row.subagents),background:JSON.parse(row.background),wakeup:JSON.parse(row.wakeup)}
+}
 const boxRow = r => r && ({ ...r, origin:JSON.parse(r.origin), followUps:JSON.parse(r.followUps) })
 // `waiting`: 1 while a hook of the CLI waits for the answer, 0 once it no longer does, null if none ever did.
 // `reply`: what that hook still has to be told, until it has been written to its answer file.
@@ -46,7 +54,8 @@ export function openSeatStore(path) {
   db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;')
   db.exec(schema)
   const stmt = sql => db.prepare(sql)
-  const seat = id => seatRow(stmt('SELECT * FROM seats WHERE id=?').get(id))
+  const seatQuery='SELECT s.*, n.state AS native FROM seats s LEFT JOIN native_seats n ON n.seatId=s.id'
+  const seat = id => seatRow(stmt(seatQuery+' WHERE s.id=?').get(id))
   const item = id => boxRow(stmt('SELECT * FROM outbox WHERE id=?').get(id))
   // No async callbacks: a transaction must never encompass terminal I/O.
   function transaction(fn) {
@@ -91,13 +100,15 @@ export function openSeatStore(path) {
     anchor:(id,target,pid=null) => stmt('INSERT OR REPLACE INTO chain(seatId,target,pid) VALUES (?,?,?)').run(id,target,pid),
     breakChain:id => stmt('DELETE FROM chain WHERE seatId=?').run(id),
     transaction, close:() => db.close(), seat, item,
-    seats:() => stmt('SELECT * FROM seats ORDER BY id').all().map(seatRow),
-    addSeat({ id, handle, hooks }, at) {
+    seats:() => stmt(seatQuery+' ORDER BY s.id').all().map(seatRow),
+    nativeOwners:sessionId=>stmt(`SELECT s.id FROM seats s JOIN native_seats n ON n.seatId=s.id
+      WHERE s.sessionId=? OR json_extract(n.state,'$.expected')=?`).all(sessionId,sessionId).map(r=>r.id),
+    addSeat({ id, handle, hooks, native = null }, at) {
       key(id, 'seat')
       if (typeof hooks !== 'boolean' || !handle || typeof handle !== 'object') throw Error('invalid seat binding')
       const known = seat(id)
       if (known) {
-        if (known.hooks !== hooks || !isDeepStrictEqual(known.handle, handle)) throw Error('seat already bound')
+        if (known.hooks !== hooks || Boolean(known.native) !== Boolean(native) || (native && (known.native.cwd !== native.cwd || known.native.room !== native.room)) || !isDeepStrictEqual(known.handle, handle)) throw Error('seat already bound')
         return known
       }
       if (stmt('SELECT handle FROM seats').all().some(r => isDeepStrictEqual(JSON.parse(r.handle), handle))) {
@@ -105,6 +116,7 @@ export function openSeatStore(path) {
       }
       stmt("INSERT INTO seats(id,handle,hooks,state,hookState,updatedAt,stateSince) VALUES (?,?,?,'unknown','unknown',?,?)")
         .run(id, JSON.stringify(handle), Number(hooks), at, at)
+      if(native)stmt('INSERT INTO native_seats VALUES (?,?)').run(id,JSON.stringify(native))
       return seat(id)
     },
     outbox:seatId => stmt('SELECT * FROM outbox WHERE seatId=? ORDER BY id').all(seatId).map(boxRow),
@@ -123,7 +135,12 @@ export function openSeatStore(path) {
     byKey:(seatId, key) => boxRow(stmt('SELECT * FROM outbox WHERE seatId=? AND dedupeKey=?').get(seatId, key)),
     next:seatId => boxRow(stmt("SELECT * FROM outbox WHERE seatId=? AND status='queued' ORDER BY id LIMIT 1").get(seatId)),
     active:seatId => boxRow(stmt("SELECT * FROM outbox WHERE seatId=? AND status IN ('sending','sent')").get(seatId)),
-    updateSeat:(id, patch) => update('seats', seatFields, id, patch),
+    updateSeat(id,patch) {
+      const {native,...row}=patch
+      if(Object.hasOwn(patch,'native') && !stmt('UPDATE native_seats SET state=? WHERE seatId=?').run(JSON.stringify(native),id).changes)
+        throw Error('unknown native seat')
+      return Object.keys(row).length ? update('seats',seatFields,id,row) : 1
+    },
     updateItem:(id, patch) => update('outbox', boxFields, id, patch),
     cancel(id, at) {
       return Boolean(stmt("UPDATE outbox SET status='cancelled',updatedAt=? WHERE id=? AND status='queued'").run(at, id).changes)

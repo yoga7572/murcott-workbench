@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { ViewReply } from '../../../desk/artifacts/ReplyResults'
 import { ArrowUp } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '../../../../lib/class-names'
@@ -61,6 +62,7 @@ export function NativeChatAgentControls({
           className={ROW_ACTION_TONE}
         />
       ) : null}
+      {markdown && <ViewReply text={withoutNativeChatVisualDirectiveLines(markdown)} />}
       {action}
       <Tooltip>
         <TooltipTrigger asChild aria-describedby={undefined}>

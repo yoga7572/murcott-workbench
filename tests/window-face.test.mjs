@@ -12,7 +12,7 @@ const repo = fileURLToPath(new URL('..', import.meta.url))
 const main = path.join(repo, 'shell/window/main.mjs')
 
 const ELECTRON = `
-const seen = { }
+const seen = { handlers: [] }
 const quiet = () => {}
 export const app = { setName: name => { seen.name = name }, setPath: quiet, on: quiet, exit: code => process.exit(code), quit: quiet,
   commandLine: { appendSwitch: quiet }, requestSingleInstanceLock: () => true, getPreferredSystemLanguages: () => ['en'], whenReady: async () => {},
@@ -23,13 +23,17 @@ export class BrowserWindow {
     seen.throttling = options.webPreferences.backgroundThrottling
   }
   once = quiet
+  on = quiet
   webContents = { on: quiet, setWindowOpenHandler: quiet }
   async loadURL() { console.log('SEEN ' + JSON.stringify(seen)); process.exit(0) }
 }
 export const Menu = {}, Notification = class {}, dialog = {}, shell = {}, powerSaveBlocker = {}
-export const screen = {}
+export const screen = {}, desktopCapturer = {}, systemPreferences = {}
 export const nativeTheme = { shouldUseDarkColors: false }
-export const ipcMain = { handle: quiet }
+export const ipcMain = { handle: (name, handler) => {
+  if (typeof handler !== 'function' || seen.handlers.includes(name)) throw Error('Invalid IPC handler: ' + name)
+  seen.handlers.push(name)
+} }
 export const session = { defaultSession: { webRequest: { onBeforeRequest: quiet }, setPermissionRequestHandler: quiet, setPermissionCheckHandler: quiet } }
 `
 
@@ -62,6 +66,13 @@ test('AC-1.1.2: the window is titled Murcott and carries the Murcott picture, in
 
 test('AC-1.7.2/3: the normal window can process attention events after Cmd+H', async t => {
   assert.equal((await opened(t)).throttling, false)
+})
+
+test('The local window has separate handlers for board operations and confirming a linked answer', async t => {
+  const { handlers } = await opened(t)
+  for (const method of ['board', 'confirmItem']) {
+    assert.ok(handlers.includes('murcott-window:' + method), 'Missing window handler for ' + method)
+  }
 })
 
 test('AC-1.1.2: the page keeps that title and picture', async () => {

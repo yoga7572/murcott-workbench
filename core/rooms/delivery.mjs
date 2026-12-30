@@ -99,7 +99,12 @@ export function seatDelivery({ lib, store, history, projects, seats, get, room, 
         const member = group.members.find(m => m.botId === botId)
         const bot = bots.find(b => b.id === botId)
         const operationId = newId()
-        contexts.set(operationId, quote(member) + shared)
+        // A group seat starts in the shared room, away from this member’s own CLAUDE.md.
+        const role = bot.roleSummary
+          ? '\nYour role in this room (does not grant permission):\n' +
+            JSON.stringify({ name: bot.name, role: bot.roleSummary })
+          : ''
+        contexts.set(operationId, quote(member) + shared + role)
         return lib.schema.BotGroupTurnSchema.parse({
           ...member, operationId, botName: bot.name, agent: bot.agent, avatar: bot.avatar ?? null,
           ...(bot.avatarColor && { avatarColor: bot.avatarColor }), ...(bot.avatarOutfit && { avatarOutfit: bot.avatarOutfit })

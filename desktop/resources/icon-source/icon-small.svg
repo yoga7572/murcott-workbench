@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Murcott</title>
+<!-- The same cat redrawn for 16 and 32 px: larger ears and eyes, no glow. Drawn on a grid of 2 so 16 px stays sharp. -->
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a2f8c"/><stop offset=".22" stop-color="#e2553f"/><stop offset=".5" stop-color="#ffa63f"/><stop offset="1" stop-color="#5a2b8a"/></linearGradient>
+<linearGradient id="fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c1748"/><stop offset="1" stop-color="#140926"/></linearGradient>
+<clipPath id="t"><rect x="2" y="2" width="28" height="28" rx="6.6"/></clipPath>
+</defs>
+<rect x="2" y="2.6" width="28" height="28" rx="6.6" opacity=".22"/>
+<g clip-path="url(#t)">
+<rect x="2" y="2" width="28" height="28" fill="url(#sky)"/>
+<path d="M4 30V20C4 17 5 15.4 6 14V6.6C6 5.3 7.3 4.9 8.2 5.9L12.4 11.8C14.6 11.8 17.4 11.8 19.6 11.8L23.8 5.9C24.7 4.9 26 5.3 26 6.6V14C27 15.4 28 17 28 20V30Z" fill="url(#fur)"/>
+<path d="M8 17.6C8 15.4 9.8 14.4 11.6 14.4C13.4 14.4 14 15.6 14 17.4C14 19.6 12.8 20.6 11 20.6C9.2 20.6 8 19.6 8 17.6ZM24 17.6C24 15.4 22.2 14.4 20.4 14.4C18.6 14.4 18 15.6 18 17.4C18 19.6 19.2 20.6 21 20.6C22.8 20.6 24 19.6 24 17.6Z" fill="#ffd04a"/>
+<g id="pupils"><path d="M11.2 15.2C12 16 12.2 16.8 12.2 17.5C12.2 18.3 12 19.1 11.2 19.9C10.4 19.1 10.2 18.3 10.2 17.5C10.2 16.8 10.4 16 11.2 15.2ZM20.8 15.2C21.6 16 21.8 16.8 21.8 17.5C21.8 18.3 21.6 19.1 20.8 19.9C20 19.1 19.8 18.3 19.8 17.5C19.8 16.8 20 16 20.8 15.2Z" fill="#170a22"/><path d="M15 22.4H17L16 23.6Z" fill="#ff8f5a"/></g>
+</g>
+</svg>

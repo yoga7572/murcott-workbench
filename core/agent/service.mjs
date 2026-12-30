@@ -12,6 +12,7 @@ import { openSeatStore } from '../seat/store.mjs'
 import { command } from './cli.mjs'
 import { doingAfter } from './doing.mjs'
 import { launchOptions } from './options.mjs'
+import { observeCodexRoom, verifyCodexRollout } from './codex-room.mjs'
 import { openPast } from './past.mjs'
 import { runsAfter, runsSince, saidRuns } from './runs.mjs'
 import { agentStatus, face } from './status.mjs'
@@ -27,7 +28,7 @@ function seatHandle(handle, label) {
 // `dir`: a private folder for the hook files. `db`: the seats' database. `terminal`: core/terminal/herdr.mjs.
 // `processes`: what runs on this Mac (core/terminal/running.mjs).
 // `find`: () => { agentId: how to start it }, as cli.mjs gives it; it rejects when that cannot be told.
-export function openAgents({ dir, db, terminal, find, processes, roomReady, memberEnv, everyMs = 500, beginMs = 60_000, kill = process.kill, clock = Date.now, limits, after = wait,
+export function openAgents({ dir, db, terminal, find, processes, roomReady, memberEnv, everyMs = 500, beginMs = 60_000, kill = process.kill, clock = Date.now, limits, after = wait, codexHome, codexObserve = observeCodexRoom(codexHome),
   log = text => console.error('murcott agents: ' + text) }) {
   // One settings file and one spool for all: neither names a seat. Which seat an event belongs to comes
   // from the environment of the terminal it was sent from.
@@ -40,7 +41,7 @@ export function openAgents({ dir, db, terminal, find, processes, roomReady, memb
   // The driver has no way to remove a seat, and looks at every seat the store names on every round.
   // So the store it gets names only those that have a tab; the others keep their history.
   const seated = new Set()
-  const driver = createSeatDriver({ terminal, spool, processes, clock, limits, roomReady,
+  const driver = createSeatDriver({ terminal, spool, processes, clock, limits, roomReady, codexObserve,
     store: { ...store, seats: () => store.seats().filter(s => seated.has(s.id)) } })
   const told = new Map() // by seat: what its CLI said of itself
   const shown = new Map(), launches = new Set(), watches = new Map()
@@ -84,6 +85,7 @@ export function openAgents({ dir, db, terminal, find, processes, roomReady, memb
     } while (events.length === 256)
     told.set(id, { last, runs, turn, doing })
     const seat = store.seat(id), now = clock()
+    if (seat.native) return [null,null,false,false,null]
     // The chat has also read the CLI's own file, which knows more of a failure than the hook. And it kept
     // the one of the seat before this one, for as long as this one has not begun a turn of its own.
     const carried = !turn.failed && turn.on === undefined
@@ -113,8 +115,9 @@ export function openAgents({ dir, db, terminal, find, processes, roomReady, memb
   }
   // Also after an event that leaves the seat as it was: it may tell of another model or effort.
   driver.subscribe(({ seatId }) => look(seatId))
-  function sit(id, handle) {
-    const seat = driver.addSeat({ id, handle: seatHandle(handle, id), hooks: true })
+  function sit(id, handle, native = null) {
+    native = native ?? store.seat(id)?.native ?? null
+    const seat = driver.addSeat({ id, handle: seatHandle(handle, id), hooks: !native, native })
     seated.add(id)
     shown.set(id, face(seat, ...heard(id)))
     wake()
@@ -188,11 +191,37 @@ export function openAgents({ dir, db, terminal, find, processes, roomReady, memb
     // `after`: the seat this one takes over from; the CLI goes on with the conversation of that one.
     // `launch`, `permissionMode`: what the person picked, as options.mjs reads it.
     // `args`, `env`: more arguments and variables from the settings, already checked there (core/settings).
-    async launch({ id, agent, prompt, worktree, cwd, after: before = null, earlier = null, launch, permissionMode, requireResume, args: more = [], env: own = {} }, create) {
+    async launch({ id, agent, prompt, worktree, cwd, after: before = null, earlier = null, launch, permissionMode, requireResume, args: more = [], env: own = {}, codexRoom = false }, create) {
       const how = (await installed)[agent]
       if (!how && trouble) throw new RpcError('agent_lookup_failed', trouble + ' The ' + agent + ' CLI was not started.')
       if (!how) throw new RpcError('agent_not_installed', `Agent ${agent} is not installed on this host.`)
+      if (agent === 'codex') {
+        if (prompt || more.length || earlier || requireResume)
+          throw new RpcError('agent_not_supported','Open Codex from a native room or project terminal.')
+        // An explicit Ask pick maps to Codex's native on-request approval.
+        // Other unsupported choices cannot silently become CLI defaults.
+        launchOptions(agent,{launch,permissionMode:permissionMode==='ask'?undefined:permissionMode})
+        const approval = permissionMode==='ask' ? ['--ask-for-approval','on-request'] : []
+        const prior = before && store.seat(before)
+        if (prior && (!prior.native || prior.native.cwd !== cwd || prior.native.room !== codexRoom))
+          throw new RpcError('agent_session_conflict','The previous seat is not this Codex room conversation.')
+        // Only a previously observed native rollout from this precise seat can be resumed.
+        const expected = prior?.sessionId ?? prior?.native?.expected ?? null
+        const resumePath = prior?.transcriptPath ?? prior?.native.resumePath
+        const resumeIdentity = prior?.native?.identity ?? null
+        if (expected && (!resumePath || !verifyCodexRollout(codexHome,resumePath,cwd,expected,resumeIdentity)))
+          throw new RpcError('agent_session_ownership_unknown','Cannot verify the previous Codex conversation.')
+        if (expected && store.seats().some(s=>s.id!==before && (s.sessionId===expected || s.native?.expected===expected) && seated.has(s.id)))
+          throw new RpcError('agent_session_conflict','That Codex conversation is already open.')
+        const native = {cwd,room:codexRoom,launchAt:clock(),expected,identity:resumeIdentity,...(resumePath&&{resumePath}),cursor:0,turn:null,matched:false,reply:null}
+        const made = create({argv:command(agent,how,{resume:expected,args:['--cd',cwd,...approval],cwd}),env:own,labels:{murcott_dispatch:id}})
+          .then(value=>{sit(id,value.handle,native);return value})
+        launches.add(made)
+        try{return await made}finally{launches.delete(made)}
+      }
+      if (agent !== 'claude') throw new RpcError('agent_not_supported','Unknown native room CLI.')
       const text = prompt?.trim(), { args, settings } = launchOptions(agent, { launch, permissionMode })
+      if (before && store.seat(before)?.native) throw new RpcError('agent_session_conflict','A Codex conversation cannot be resumed by Claude.')
       const resume = before ? past.of(before) : earlier
       if (requireResume && resume?.id !== requireResume)
         throw new RpcError('invalid_argument', 'The original conversation is no longer available for resume.')

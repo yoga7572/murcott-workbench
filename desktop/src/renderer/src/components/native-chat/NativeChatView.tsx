@@ -1,3 +1,4 @@
+import { ReplyResults } from '../desk/artifacts/ReplyResults'
 import { BotChatRoom } from '../bots/use-bot-chat-composer-room'
 import { NativeChatSessionGate } from './host-access/NativeChatSessionGate'
 import { NativeChatStructuredSession } from './NativeChatStructuredSession'
@@ -25,9 +26,11 @@ export default function NativeChatView(props: NativeChatViewProps): React.JSX.El
             sessionId={props.sessionId}
             visible={props.isVisible}
           >
-            <BotChatRoom tabId={props.tabId} sessionId={props.sessionId}>
-              <NativeChatStructuredSession {...props} />
-            </BotChatRoom>
+            <ReplyResults scope={JSON.stringify([props.target, props.tabId, props.sessionId])}>
+              <BotChatRoom tabId={props.tabId} sessionId={props.sessionId}>
+                <NativeChatStructuredSession {...props} />
+              </BotChatRoom>
+            </ReplyResults>
           </NativeChatWorkersProvider>
         </NativeChatTabTranscriptScope>
       ) : (
@@ -68,20 +71,29 @@ function NativeChatBridgeView({
           tabId={terminalTabId}
           isVisible={isVisible}
         >
-          <NativeChatResolvedView
-            paneKey={resolution.paneKey}
-            agent={resolution.agent}
-            sessionId={resolution.sessionId}
-            transcriptPath={resolution.transcriptPath}
-            isVisible={isVisible}
-            isFocusedGroup={isFocusedGroup}
-            targetPtyId={targetPtyId}
-            terminalTabId={terminalTabId}
-            ownsTabWideLaunchDraft={ownsTabWideLaunchDraft}
-            onSwitchToTerminal={onSwitchToTerminal}
-            readTerminalDraft={readTerminalDraft}
-            contextMenuActions={contextMenuActions}
-          />
+          <ReplyResults
+            scope={JSON.stringify([
+              terminalTabId,
+              resolution.paneKey,
+              resolution.sessionId,
+              resolution.transcriptPath
+            ])}
+          >
+            <NativeChatResolvedView
+              paneKey={resolution.paneKey}
+              agent={resolution.agent}
+              sessionId={resolution.sessionId}
+              transcriptPath={resolution.transcriptPath}
+              isVisible={isVisible}
+              isFocusedGroup={isFocusedGroup}
+              targetPtyId={targetPtyId}
+              terminalTabId={terminalTabId}
+              ownsTabWideLaunchDraft={ownsTabWideLaunchDraft}
+              onSwitchToTerminal={onSwitchToTerminal}
+              readTerminalDraft={readTerminalDraft}
+              contextMenuActions={contextMenuActions}
+            />
+          </ReplyResults>
         </NativeChatTabTranscriptScope>
       )}
     </NativeChatSessionGate>

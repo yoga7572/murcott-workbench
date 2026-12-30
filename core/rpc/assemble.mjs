@@ -64,6 +64,10 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const { openItems } = await import('../items/service.mjs')
     items = openItems({ path: file('bot-items.sqlite'), bots, emit: event => events.emit(event) })
     closing.push(() => items.dispose())
+    if (env.MURCOTT_LINKED_ITEMS === '1' && process.send && items.available) {
+      const { linkedItems } = await import('../items/linked.mjs')
+      closing.push(linkedItems(items, bots, process))
+    }
     try {
       door = openDoor({ dir: file('member'), caller: seat => caller(seat) })
       registerMemberItems(door, items)
@@ -206,7 +210,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     let made
     let seats = noSeats
     if (agents && tabs) {
-      const { createRoomSeats } = await import('../rooms/seats.mjs')
+      const { createRoomSeats, roomSeatOpener } = await import('../rooms/seats.mjs')
       const book = tabs
       seats = createRoomSeats({ db: file('room-seats.sqlite'), driver: agents.seats, roster: bots.roster, clock: Date.now,
         placeOf: id => {
@@ -214,12 +218,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
           return home && bots.homes.pathOf(home) ? HOME + home : null
         },
         // As in the bot's own chat: what was picked for it, and the conversation this member had here.
-        openSeat: async ({ workspace, agent, title, botId, after, project }) => {
-          const { launch, permissionMode } = bots.list().find(b => b.id === botId) ?? {}
-          const shared = project && { args: ['--add-dir', project.root] }
-          return (await book.createTerminal({ worktree: workspace, agent, title, select: false },
-            { start: { after, launch, permissionMode, ...shared }, guard: project?.guard })).tab.parentTabId
-        } })
+        openSeat: roomSeatOpener(book, () => bots.list()) })
     }
     const projectSource = coreSocket && agents && projects && stateDir && !demo ? {
       home: env.HOME || homedir(),
@@ -317,6 +316,11 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       backend: coreSocket && (await import('../terminal/herdr.mjs')).open({ socket: coreSocket }),
       emit: event => events.emit(event) })
     registerTasksRpc(host, tasks, { tabs })
+    if (process.send && env.MURCOTT_DESKTOP_BOARDS === '1') {
+      const { attachBoards } = await import('../board/service.mjs')
+      closing.push(attachBoards({ peer: process, env, file: file('boards.json'), places: projects.registeredPlaces,
+        backend: coreSocket ? (await import('../terminal/herdr.mjs')).open({ socket: coreSocket }) : null }))
+    }
     taskCapabilities = TASK_CAPABILITIES
   }
   // The page asks a host what it can do before it offers some things (a bot can only be made on a
@@ -328,6 +332,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     ...(tabs ? ['worktree.run-approved-setup.v1'] : []),
     // An agent is started together with its workspace, by what was picked and never by a command line.
     ...(agents ? ['worktree.create-agent-options.v1', 'agent.launch.v2'] : [])] : []),
+    ...(items?.answer ? ['bots.item-comment-question-id.v1'] : []),
     ...taskCapabilities, ...(bots ? ['bots.create.v1', 'bots.groups.v1',
     ...(chatting ? CHAT_CAPABILITIES : [])] : [])]
   // First of all: nothing the person asked git for may land after the window has gone.
@@ -367,7 +372,10 @@ async function realAgents(host, { stateDir, db, env, closing, beginMs, roomReady
     process.once('exit', clean)
     closing.push(() => { process.off('exit', clean); clean() })
   }
-  const agents = openAgents({ dir, db, beginMs, roomReady, memberEnv, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes })
+  // A login shell can select a different Codex home. Only the foreground room
+  // observer uses this explicit path. It never changes the account or history search.
+  const codexHome = env.MURCOTT_ROOM_CODEX_HOME || env.CODEX_HOME || path.join(env.HOME || homedir(), '.codex')
+  const agents = openAgents({ dir, db, beginMs, roomReady, memberEnv, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes, codexHome })
   closing.push(() => agents.close())
   registerAgentRpc(host, agents)
   return agents

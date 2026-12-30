@@ -10,7 +10,8 @@ import { buildAgentPickedPayload } from './agent-picked-payload'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { STEPS, stepIndexAfterCompletedStep } from './use-onboarding-flow-types'
+import { STEPS } from './use-onboarding-flow-types'
+import { resumePage } from './onboarding-page'
 import { useOnboardingAgentSurface } from './use-onboarding-agent-surface'
 import { useCloseWith, usePersistCurrentStep } from './use-onboarding-flow-persistence'
 import {
@@ -56,19 +57,17 @@ export function useOnboardingFlow(
   // Why: renderToStaticMarkup uses Zustand's initial snapshot; the sync read keeps tests and the first client render aligned.
   const effectivePreflightStatus = preflightStatus ?? useAppStore.getState().preflightStatus
 
-  const skipIntegrations = shouldSkipIntegrationsStep(effectivePreflightStatus)
+  const skipIntegrations =
+    !onboarding.windowPage && shouldSkipIntegrationsStep(effectivePreflightStatus)
   const skipWindowsTerminal = shouldSkipWindowsTerminalStep(isWindowsUserAgent())
   const skipOptions = useMemo(
     () => ({ skipIntegrations, skipWindowsTerminal }),
     [skipIntegrations, skipWindowsTerminal]
   )
   const remappedLastCompletedStep = remapOpenOnboardingLastCompletedStep(onboarding)
-  const initialStep = resolveStepIndex(
-    stepIndexAfterCompletedStep(remappedLastCompletedStep),
-    skipOptions,
-    'forward'
+  const [stepIndex, setStepIndex] = useState(() =>
+    resumePage(onboarding, remappedLastCompletedStep, skipOptions)
   )
-  const [stepIndex, setStepIndex] = useState(initialStep)
   const [selectedAgent, setSelectedAgent] = useState<TuiAgent | null>(
     settings?.defaultTuiAgent && settings.defaultTuiAgent !== 'blank'
       ? settings.defaultTuiAgent
@@ -78,7 +77,7 @@ export function useOnboardingFlow(
     useOnboardingYoloPermissions(settings)
   const [theme, setTheme] = useState<GlobalSettings['theme']>(settings?.theme ?? 'dark')
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
-  const [, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   // Settings arrive after lazy initialization; sync before commit unless the user already edited.
   const themeInteractedRef = useRef(false)
@@ -145,7 +144,7 @@ export function useOnboardingFlow(
     useOnboardingAgentSurface({
       settings,
       // Step 1 saves the surface, so only a flow that finished it has a choice to reflect.
-      surfaceChosen: remappedLastCompletedStep >= 1,
+      surfaceChosen: onboarding.surfaceChosen === true || remappedLastCompletedStep >= 1,
       selectedAgent,
       agentInteractedRef,
       setSelectedAgent
@@ -295,6 +294,7 @@ export function useOnboardingFlow(
   })
 
   return {
+    error,
     settings,
     waitingForSettings,
     canNavigate,

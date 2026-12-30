@@ -189,6 +189,15 @@ function deliver(
       // No event: the host had nothing to add, so nothing waits to show.
       update(key, id, eventId ? { eventId, failed: false } : null)
     } catch (error: unknown) {
+      // A cancelled native confirmation did not post. Keep a typed draft, but never
+      // leave a discarded quick reply in the box for the next question.
+      if (hostCode(error) === 'answer_cancelled') {
+        update(key, id, null)
+        if (!toPost.questionId) {
+          delivery.returnText(toPost.originalText ?? botItemPendingCommentText(toPost), toPost)
+        }
+        return
+      }
       const replaced = toPost.questionId !== null && hostCode(error) === 'item_changed'
       delivery.failed(error, replaced)
       if (replaced) {

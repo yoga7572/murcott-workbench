@@ -22,6 +22,17 @@ export type OnboardingChecklistState = {
 }
 
 export type OnboardingState = {
+  // The desktop welcome and permissions precede the numbered workflow. Two pages share step 1.
+  windowPage?:
+    | 'welcome'
+    | 'permissions'
+    | 'agent_surface'
+    | 'agent'
+    | 'theme'
+    | 'integrations'
+    | 'windows_terminal'
+    | 'notifications'
+  surfaceChosen?: boolean
   // Version changed step meanings so migrations cannot replay over new progress.
   flowVersion: number
   closedAt: number | null

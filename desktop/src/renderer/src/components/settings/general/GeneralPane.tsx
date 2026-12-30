@@ -6,6 +6,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CliSection } from '../cli/install/CliSection'
+import { GuideSettings } from '../../onboarding/GuideSettings'
 import { GeneralEditorSettingsSection } from '../editor/GeneralEditorSettingsSection'
 import { GeneralAutoSaveSetting } from '../editor/GeneralAutoSaveSetting'
 import { GeneralSupportStarAction } from './GeneralSupportSection'
@@ -215,6 +216,7 @@ function GeneralRootSettings({
   }
   return (
     <>
+      {showNavigation ? <GuideSettings /> : null}
       {aboutMatches && isBuilt('settings.updates') ? (
         <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
       ) : null}

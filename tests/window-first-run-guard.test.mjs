@@ -154,6 +154,20 @@ for (const [why, reason, crash] of [
   })
 }
 
+test('a ready first-run card waits for its reader even past both startup timeouts', t => {
+  const f = fixture(t, { hidden: true })
+  assert.equal(f.run.claim(), true)
+  const stage = f.lay()
+  f.run.stage({kind:'start'})
+  f.run.stage({kind:'ready'})
+  f.advance(65_000)
+  assert.deepEqual(f.releases(), [])
+  assert.equal(stage.destroyed, false)
+  stage.destroy()
+  assert.deepEqual(f.releases(), [{step:'first-run',released:'stage-closed'}])
+  f.assertRestored()
+})
+
 test('the stage expires at 30 seconds, not 29.9, and the timer is removed', t => {
   const f = fixture(t, { seen: true })
   const stage = f.lay()
@@ -163,6 +177,19 @@ test('the stage expires at 30 seconds, not 29.9, and the timer is removed', t =>
   f.advance(30_000)
   assert.equal(stage.destroyed, true)
   f.assertClosedWith('stage-timeout')
+  f.assertRestored()
+})
+
+test('an unresponsive stage still releases its owner after reporting ready', t => {
+  const f = fixture(t, { hidden: true })
+  f.run.claim()
+  const stage = f.lay()
+  f.run.stage({kind:'start'})
+  f.run.stage({kind:'ready'})
+  stage.emit('unresponsive')
+  assert.equal(stage.destroyed, true)
+  f.assertClosedWith('stage-unresponsive')
+  assert.equal(f.releases().length, 1)
   f.assertRestored()
 })
 

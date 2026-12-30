@@ -56,7 +56,21 @@ under the same licence and copyright. The faces of the agents there are Murcott'
 
 ## Alma
 
+The board service, placement and task rules in `core/board/lib/board.generated.mjs`
+are built from `electron/board/{board,issues,place,project,projects}.ts` in
+[Alma](https://github.com/yetone/alma/tree/58fc18ed5bec98a74d9150f26079643c634d3f61).
+The desktop board and the switch between conversations and projects adapt the native
+`bd_page.go`, `bd_api.go` and workspace sidebar to the React window. The local
+adapter reports write errors, runs only on confirmation and uses Murcott's Herdr Core.
+The loader, activity rail, read failure and offline context in Bots use Orca's
+`src/renderer/src/components/bots/items` from 605bf6a5aa8f681e9bbca1fa9cbd8aaf08fe4acc.
+
 `core/agent/earlier.mjs`, `core/agent/earlier-resume.mjs` and `core/agent/said.mjs` are adapted from Alma.
+The welcome and permission steps adapt Alma's native onboarding and settings permission pages.
+The intro uses Murcott's local artwork and notification chime, without the upstream video or music.
+The desktop bot face artwork, picker and role presets adapt Alma's
+`desktop-native/internal/app/bots_avatar.go`, `server-go/internal/bots/registry.go` and
+`server-go/internal/bots/bots_locale.go`.
 MIT License, Copyright (c) 2025-2026 yetone. The full text is in
 [core/agent/LICENSE-alma](core/agent/LICENSE-alma).
 
@@ -93,11 +107,18 @@ ripgrep (MIT or Unlicense) and of what is built into it are in
 
 ## Smaller parts of desktop/
 
+- [Up.computer](https://github.com/krl-gr/upcomputer/tree/c9b87f679c9eb75456a23079f47e33cafdd9ef6b/packages/tasks-web/src/artifacts/ui),
+  MIT, Copyright (c) 2026 T3 Tools Inc. and Kirill Gurianov. The local panel adapts
+  ArtifactRow, ArtifactPill, ArtifactsPanel and VersionHistory.
+  [licence](desktop/resources/licenses/upcomputer-MIT.txt)
 - emojibase-data, MIT, Copyright (c) 2017-2019 Miles Johnson:
   [licence](desktop/resources/licenses/emojibase-data/LICENSE)
 - The emoji names of GitLab, MIT, Copyright (c) 2021 GitLab B.V.:
   [licence](desktop/resources/licenses/gitlab-emoji-names/LICENSE)
 - shadcn/ui, MIT, Copyright (c) 2023 shadcn: [licence](desktop/resources/licenses/shadcn/LICENSE-MIT)
+- Geist 1.802, the typeface of the pages (`desktop/src/renderer/src/assets/fonts/Geist-Variable.woff2`),
+  https://github.com/vercel/geist-font, SIL Open Font License 1.1, Copyright 2024 The Geist Project Authors:
+  [licence](desktop/resources/licenses/geist/OFL.txt)
 - SCOWL word lists, Copyright 2000-2018 by Kevin Atkinson and others:
   [licence](desktop/resources/licenses/scowl/Copyright)
 
@@ -108,6 +129,11 @@ The cat of the first run and the way that page moves are ported from Zan
 `site/public/cat.js` and `ui/packages/zan_shell/src/onboarding*`. They are in
 `desktop/src/renderer/src/components/murcott-identity/`; each file ported says so at its top.
 No icon, picture or name of Zan is included in the product.
+
+The native macOS backdrop uses Invar’s `packages/host/native/apple_backdrop_warp.h`
+and `apple_overlay_panel.h` (adapted to stay on Murcott's Space) in `shell/window/opening/` from
+https://github.com/AFK-surf/invar, commit e4776e7455cb6858bd04a418a319931f2aa8a0e0.
+The following notice covers both projects.
 
 MIT License
 

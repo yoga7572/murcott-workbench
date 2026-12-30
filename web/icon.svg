@@ -1,28 +1,53 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <defs>
-    <linearGradient id="rim" x2="0.24" y2="1">
-      <stop stop-color="#74757c"/><stop offset=".36" stop-color="#33343b"/><stop offset="1" stop-color="#101117"/>
-    </linearGradient>
-    <linearGradient id="ink" x2=".25" y2="1">
-      <stop stop-color="#373843"/><stop offset=".6" stop-color="#1b1c24"/><stop offset="1" stop-color="#0c0c11"/>
-    </linearGradient>
-    <linearGradient id="pearl" x1=".4" y1=".2" x2=".68" y2="1">
-      <stop stop-color="#fff"/><stop offset=".7" stop-color="#f7f6f3"/><stop offset="1" stop-color="#cbcbd3"/>
-    </linearGradient>
-    <linearGradient id="citrus" x1=".3" y1=".1" x2=".65" y2=".94">
-      <stop stop-color="#ffcd61"/><stop offset="1" stop-color="#ff7738"/>
-    </linearGradient>
-    <path id="cat" d="M28 69C28 58 30 40 33 33C34 30 36 30 39 32L55 45C61 44 67 44 73 45L89 32C92 30 94 30 95 33C98 40 100 58 100 69C100 88 86 96 64 96C42 96 28 88 28 69Z"/>
-  </defs>
-  <rect x="8" y="9" width="112" height="112" rx="27" fill="#090912" opacity=".15"/>
-  <rect x="8" y="8" width="112" height="112" rx="27" fill="url(#rim)"/>
-  <rect x="9.7" y="9.7" width="108.6" height="108.6" rx="25.5" fill="url(#ink)"/>
-  <use href="#cat" y="3" fill="#080811" opacity=".48"/>
-  <use href="#cat" fill="url(#pearl)"/>
-  <path d="M64 46C62 34 69 26 82 26C81 38 74 43 64 46Z" fill="url(#citrus)"/>
-  <g fill="#1b1a21">
-    <rect x="44" y="60" width="9" height="17" rx="4.5"/>
-    <rect x="75" y="60" width="9" height="17" rx="4.5"/>
-  </g>
-  <path d="M60 77Q64 82 68 77" stroke="#1b1a21" fill="none" stroke-linecap="round" stroke-width="3.2"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<title>Murcott</title>
+<!-- The master of every app icon of 64 px and up. icon-source/icon-small.svg is the one for 16 and 32 px. -->
+<defs>
+<path id="tile" d="M640.6 100.0C722.2 100.0 763.0 100.0 799.8 112.1L806.9 113.9C854.9 131.3 892.7 169.1 910.1 217.1L911.9 224.2C924.0 261.0 924.0 301.8 924.0 383.4L924.0 640.6C924.0 722.2 924.0 763.0 911.9 799.8L910.1 806.9C892.7 854.9 854.9 892.7 806.9 910.1L799.8 911.9C763.0 924.0 722.2 924.0 640.6 924.0L383.4 924.0C301.8 924.0 261.0 924.0 224.2 911.9L217.1 910.1C169.1 892.7 131.3 854.9 113.9 806.9L112.1 799.8C100.0 763.0 100.0 722.2 100.0 640.6L100.0 383.4C100.0 301.8 100.0 261.0 112.1 224.2L113.9 217.1C131.3 169.1 169.1 131.3 217.1 113.9L224.2 112.1C261.0 100.0 301.8 100.0 383.4 100.0Z"/>
+<path id="cat" d="M512.0 454.0C568.0 454.0 616.0 460.0 654.0 472.0C678.0 394.0 716.0 320.0 750.0 282.0C770.0 262.0 796.0 272.0 801.0 302.0C812.0 370.0 818.0 450.0 812.0 536.0C808.0 596.0 878.0 680.0 892.0 810.0C896.0 880.0 896.0 950.0 896.0 1060.0C712.0 1060.0 612.0 1060.0 512.0 1060.0C412.0 1060.0 312.0 1060.0 128.0 1060.0C128.0 950.0 128.0 880.0 132.0 810.0C146.0 680.0 216.0 596.0 212.0 536.0C206.0 450.0 212.0 370.0 223.0 302.0C228.0 272.0 254.0 262.0 274.0 282.0C308.0 320.0 346.0 394.0 370.0 472.0C408.0 460.0 456.0 454.0 512.0 454.0Z"/>
+<clipPath id="inTile"><use href="#tile"/></clipPath>
+<clipPath id="inCat"><use href="#cat"/></clipPath>
+<filter id="drop" x="-10%" y="-10%" width="120%" height="125%"><feGaussianBlur stdDeviation="11"/></filter>
+<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
+<filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="15"/></filter>
+<filter id="haze" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="34"/></filter>
+<linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924"><stop offset="0" stop-color="#43246e"/><stop offset="0.6" stop-color="#28144a"/><stop offset="1" stop-color="#150a2b"/></linearGradient>
+<radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="512" cy="430" r="480" fx="512" fy="430"><stop offset="0" stop-color="#ff9a3f" stop-opacity="0.95"/><stop offset="0.42" stop-color="#f5603f" stop-opacity="0.78"/><stop offset="0.72" stop-color="#c03a9a" stop-opacity="0.36"/><stop offset="1" stop-color="#5a2bb0" stop-opacity="0"/></radialGradient>
+<linearGradient id="sun" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="600"><stop offset="0" stop-color="#ffd978"/><stop offset="0.55" stop-color="#ffa03f"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient>
+<linearGradient id="rimlight" gradientUnits="userSpaceOnUse" x1="200" y1="280" x2="824" y2="900"><stop offset="0" stop-color="#ffe08a"/><stop offset="0.35" stop-color="#ff8a3c"/><stop offset="0.6" stop-color="#ff4f8b"/><stop offset="1" stop-color="#8a5cff"/></linearGradient>
+<linearGradient id="fur" gradientUnits="userSpaceOnUse" x1="0" y1="270" x2="0" y2="924"><stop offset="0" stop-color="#40275f"/><stop offset="0.42" stop-color="#26153f"/><stop offset="1" stop-color="#120822"/></linearGradient>
+<linearGradient id="innerEar" gradientUnits="userSpaceOnUse" x1="0" y1="330" x2="0" y2="510"><stop offset="0" stop-color="#a3416f" stop-opacity="0.45"/><stop offset="1" stop-color="#5a2a66" stop-opacity="0.1"/></linearGradient>
+<radialGradient id="iris" cx="50%" cy="68%" r="66%"><stop offset="0" stop-color="#fff6b4"/><stop offset=".5" stop-color="#ffd04a"/><stop offset="1" stop-color="#ff8a1f"/></radialGradient>
+<linearGradient id="lid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a2c10" stop-opacity=".55"/><stop offset=".32" stop-color="#8a2c10" stop-opacity="0"/></linearGradient>
+<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924"><stop offset="0" stop-color="#fff" stop-opacity="0.5"/><stop offset="0.3" stop-color="#fff" stop-opacity="0.1"/><stop offset="1" stop-color="#b79bff" stop-opacity="0.28"/></linearGradient>
+</defs>
+<use href="#tile" y="11" opacity=".28" filter="url(#drop)"/>
+<g clip-path="url(#inTile)">
+<use href="#tile" fill="url(#sky)"/>
+<circle cx="512" cy="430" r="480" fill="url(#halo)"/>
+<circle cx="512" cy="424" r="172" fill="url(#sun)" opacity=".85" filter="url(#soft)"/>
+<use href="#cat" fill="url(#rimlight)" opacity=".9" filter="url(#glow)"/>
+<use href="#cat" fill="url(#fur)"/>
+<path d="M688.0 452.0C710.0 398.0 734.0 358.0 756.0 336.0C766.0 328.0 774.0 332.0 776.0 344.0C782.0 394.0 782.0 450.0 774.0 508.0C752.0 482.0 724.0 464.0 688.0 452.0ZM336.0 452.0C314.0 398.0 290.0 358.0 268.0 336.0C258.0 328.0 250.0 332.0 248.0 344.0C242.0 394.0 242.0 450.0 250.0 508.0C272.0 482.0 300.0 464.0 336.0 452.0Z" fill="url(#innerEar)" filter="url(#soft)"/>
+<g clip-path="url(#inCat)">
+<ellipse cx="512" cy="500" rx="150" ry="40" fill="#8a5cc8" opacity=".38" filter="url(#haze)"/>
+<use href="#cat" fill="none" stroke="url(#rimlight)" stroke-width="42" filter="url(#glow)"/>
+<use href="#cat" fill="none" stroke="url(#rimlight)" stroke-width="15"/>
+</g>
+<g transform="translate(368 640) scale(1 1)">
+<path d="M-98 8C-82 -62 -22 -86 36 -74C82 -64 104 -28 98 14C93 64 44 88 -10 84C-60 80 -90 50 -98 8Z" fill="#0d0518" opacity=".55" filter="url(#soft)" transform="translate(0 5)"/>
+<path d="M-98 8C-82 -62 -22 -86 36 -74C82 -64 104 -28 98 14C93 64 44 88 -10 84C-60 80 -90 50 -98 8Z" fill="url(#iris)"/>
+<path d="M-98 8C-82 -62 -22 -86 36 -74C82 -64 104 -28 98 14C93 64 44 88 -10 84C-60 80 -90 50 -98 8Z" fill="url(#lid)"/>
+<path d="M6 -64C24 -44 32 -22 32 4C32 32 22 56 6 74C-10 56 -20 32 -20 4C-20 -22 -12 -44 6 -64Z" fill="#170a22"/>
+</g>
+<circle cx="348" cy="608" r="15" fill="#fff"/><circle cx="398" cy="678" r="7" fill="#fff" opacity=".7"/>
+<g transform="translate(656 640) scale(-1 1)">
+<path d="M-98 8C-82 -62 -22 -86 36 -74C82 -64 104 -28 98 14C93 64 44 88 -10 84C-60 80 -90 50 -98 8Z" fill="#0d0518" opacity=".55" filter="url(#soft)" transform="translate(0 5)"/>
+<path d="M-98 8C-82 -62 -22 -86 36 -74C82 -64 104 -28 98 14C93 64 44 88 -10 84C-60 80 -90 50 -98 8Z" fill="url(#iris)"/>
+<path d="M-98 8C-82 -62 -22 -86 36 -74C82 -64 104 -28 98 14C93 64 44 88 -10 84C-60 80 -90 50 -98 8Z" fill="url(#lid)"/>
+<path d="M6 -64C24 -44 32 -22 32 4C32 32 22 56 6 74C-10 56 -20 32 -20 4C-20 -22 -12 -44 6 -64Z" fill="#170a22"/>
+</g>
+<circle cx="636" cy="608" r="15" fill="#fff"/><circle cx="686" cy="678" r="7" fill="#fff" opacity=".7"/>
+<path d="M512 768C499 768 480 751 480 738C480 728 493 725 512 725C531 725 544 728 544 738C544 751 525 768 512 768Z" fill="#ff8f5a"/>
+<use href="#tile" fill="none" stroke="url(#edge)" stroke-width="7"/>
+</g>
 </svg>

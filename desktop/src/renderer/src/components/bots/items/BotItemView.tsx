@@ -49,7 +49,8 @@ import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
-import { BotItemLoading } from './BotItemLoading'
+import { BotItemActivityLoading, BotItemLoading, BotItemUnread } from './BotItemLoading'
+import { BotItemReadFailed } from './BotItemReadFailed'
 import { BotItemCloseNote } from './BotItemCloseNote'
 import {
   BotItemAssigneeRow,
@@ -103,7 +104,7 @@ export function BotItemView({
     return (
       <BotItemUnread takeFocus={takeFocus} failed={view.failed} deleted={deleted} nav={nav}>
         {deleted ? <BotItemDeletedNotice /> : null}
-        {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
+        {view.failed ? <BotItemReadFailed part="item" onRetry={view.retry} /> : null}
         {!view.failed && !deleted ? <BotItemLoading /> : null}
       </BotItemUnread>
     )
@@ -119,39 +120,6 @@ export function BotItemView({
       commentRef={commentRef}
       nav={nav}
     />
-  )
-}
-
-/** No item to show yet (reading, or the read failed): the arrows still sit at the bottom, and it holds
- *  focus a removed control (Retry) dropped. */
-function BotItemUnread({
-  takeFocus,
-  failed,
-  deleted,
-  nav,
-  children
-}: {
-  takeFocus?: () => boolean
-  failed: boolean
-  deleted: boolean
-  nav?: React.ReactNode
-  children: React.ReactNode
-}): React.JSX.Element {
-  const pane = useRef<HTMLDivElement | null>(null)
-  useEffect(
-    () => void (takeFocus?.() && pane.current?.focus({ preventScroll: true })),
-    [takeFocus, failed, deleted]
-  )
-  return (
-    <div
-      ref={pane}
-      tabIndex={-1}
-      data-bot-item-focus-home=""
-      className="flex min-h-0 flex-1 flex-col outline-none"
-    >
-      {children}
-      {nav ? <BotItemNavRow nav={nav} /> : null}
-    </div>
   )
 }
 
@@ -230,6 +198,9 @@ export function BotItemBody({
     attachSession && { ...attachSession, worktreeId: attachTo?.worktreeId }
   )
   const [activityMounted, setActivityMounted] = useState(false)
+  const activityShown = view.eventsRead && activityMounted
+  const activityFailed = view.failed && !view.eventsRead
+  const activityReading = !activityShown && !activityFailed && !deleted
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => void startTransition(() => setActivityMounted(true)), [])
   const follow = useBotTranscriptFollow({
@@ -301,7 +272,7 @@ export function BotItemBody({
       {...links.paneProps}
     >
       {notice}
-      {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
+      {view.failed && view.eventsRead ? <BotItemsReadFailed onRetry={view.retry} /> : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
       <NativeChatMarkdownImageOwnerContext value={imageOwner}>
         <NativeChatTextAttachmentScope enabled>
@@ -372,7 +343,8 @@ export function BotItemBody({
                               </Button>
                             ) : null}
                             {/* From the list's row, the Activity shows once read: never a false "No comments". */}
-                            {view.eventsRead && activityMounted ? (
+                            {activityReading ? <BotItemActivityLoading /> : null}
+                            {activityShown ? (
                               <BotItemBotNamesContext value={botNames}>
                                 <BotItemActivityList
                                   bot={bot}
@@ -383,6 +355,8 @@ export function BotItemBody({
                                   onWindowDrawn={follow.repinIfFollowing}
                                 />
                               </BotItemBotNamesContext>
+                            ) : activityFailed ? (
+                              <BotItemReadFailed part="activity" onRetry={view.retry} />
                             ) : null}
                           </section>
                         </div>

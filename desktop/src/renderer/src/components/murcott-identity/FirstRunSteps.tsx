@@ -25,7 +25,13 @@ function StepText({ title, children }: { title: string; children: ReactNode }): 
   )
 }
 
-export function ProjectStep({ projects }: { projects: readonly Project[] }): React.JSX.Element {
+export function ProjectStep({
+  projects,
+  onNeedOwner
+}: {
+  projects: readonly Project[]
+  onNeedOwner?: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <>
@@ -49,7 +55,10 @@ export function ProjectStep({ projects }: { projects: readonly Project[] }): Rea
           type="button"
           variant="outline"
           className="h-10.5 w-full shrink-0"
-          onClick={() => appStoreActions.openModal('add-repo')}
+          onClick={() => {
+            onNeedOwner?.()
+            appStoreActions.openModal('add-repo')
+          }}
         >
           <FolderOpen className="size-4" />
           {t('identity.project.choose', 'Choose folder…')}

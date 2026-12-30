@@ -4,6 +4,7 @@ import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snaps
 import { useBotHostGeneration } from '@/lib/bot-host-link-read'
 import { botRefKey, type BotOnHost } from '@/lib/bot-hosts'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
+import { faceImage } from './bot-face'
 import type { Bot } from '../../../../shared/bot-types'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -83,6 +84,9 @@ export function useBotAvatarLook(
     size
   )
   const upload = useUploadSrc(bot)
+  if (parsed?.kind === 'face') {
+    return { src: faceImage(parsed.token, bot.avatarColor), outfit: null, held: false }
+  }
   return mascot ? { ...mascot, held: false } : { ...upload, outfit: null }
 }
 

@@ -53,7 +53,7 @@ const LOOK = 2000
 const LINE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u
 
 // `processes`: core/terminal/running.mjs; null from it means that nobody can tell what runs.
-export function createSeatDriver({ store, terminal, spool, processes = async () => null, clock = Date.now, limits = {}, roomReady }) {
+export function createSeatDriver({ store, terminal, spool, processes = async () => null, clock = Date.now, limits = {}, roomReady, codexObserve }) {
   const timeout = limits.eventTimeoutMs ?? 5 * 60_000
   if (!Number.isSafeInteger(timeout) || timeout < 1) throw Error('invalid eventTimeoutMs')
   const sawPermissionBlock = new Set(), freshPermission = new Set()
@@ -115,7 +115,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
     const s = store.seat(seatId)
     if (s && !s.pause && (s.fault || s.hookState === 'ended')) pause(notify, seatId, s.fault ? pauseFor(s.fault) : 'ended')
   }
-  const seesCli = async id => holdsCli(...await Promise.all([terminal.inspect(store.seat(id).handle), processes()]))
+  const seesCli = async id => holdsCli(...await Promise.all([terminal.inspect(store.seat(id).handle), processes()]),store.seat(id).native?'codex':'claude')
   // A CLI that was killed while its cards waited says nothing, and no round looks for it. This only looks,
   // for the chat to say so: the seat stays as it is, and no round waits for the answer. A CLI that has not
   // reported its start yet is not missed.
@@ -404,13 +404,136 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       if (!store.hasFile(file)) receive(notify, envelope, file)
     }), onlySeat).warnings
   }
+  // Native Codex room seats don't consume Claude hook envelopes. A durable
+  // rollout cursor, the exact pasted prompt, and its native turn ID form the
+  // receipt. Neither an idle terminal nor a different owner's turn is an answer.
+  function codexClaim(notify,id,facts,seen) {
+    const s=store.seat(id)
+    let active=store.active(id), completed=false
+    let n={...s.native}
+    rests.delete(id)
+    if(s.hookState==='ended')return
+    if(facts?.alive===false) {
+      if(active)halt(notify,id,'terminal_gone')
+      editSeat(notify,id,{hookState:'ended',state:'ended'});return
+    }
+    if(s.fault)return
+    const refused=reason=>{
+      const next=store.next(id)
+      if(!active && next)editItem(notify,next,{status:'failed',reason})
+      halt(notify,id,reason)
+    }
+    if(seen?.changed) { refused('codex_conversation_changed');return }
+    const waiting=facts?.status==='blocked'
+    if(!seen) {
+      if(active && !active.promptId && !waiting && facts?.idle===true && clock()-active.sendAt>=timeout)
+        halt(notify,id,'event_timeout')
+      else editSeat(notify,id,{state:waiting?'blocked':active?'busy':'unknown'})
+      return
+    }
+    if(seen.id && ((!n.expected && store.nativeOwners(seen.id).some(owner=>owner!==id)) ||
+        store.seats().some(x=>x.id!==id && x.native && x.sessionId===seen.id &&
+          x.hookState!=='ended' && x.fault!=='terminal_gone'))) {
+      refused('codex_conversation_conflict');return
+    }
+    if(seen.preexisting){refused('codex_preexisting_conversation');return}
+    n={...n,pid:seen.pid,...(seen.id&&{identity:seen.identity,cursor:seen.cursor})}
+    const sessionId=seen.id??s.sessionId
+    const fail=reason=>{
+      editSeat(notify,id,{native:n,cwd:n.cwd,...(sessionId&&{sessionId,transcriptPath:seen.path??s.transcriptPath})})
+      halt(notify,id,reason)
+    }
+    for(const record of seen.records) {
+      const p=record?.payload
+      if(!p)continue
+      if(record.type==='turn_context' && p.turn_id===n.turn && p.cwd!==n.cwd) {fail('codex_conversation_changed');return}
+      if(record.type!=='event_msg')continue
+      const turn=typeof p.turn_id==='string'&&p.turn_id
+      if(p.root_turn_id && p.root_turn_id!==turn)continue
+      if(p.thread_id && p.thread_id!==sessionId)continue
+      if(p.type==='task_started' && turn) {
+        if(active && n.turn && n.turn!==turn) {fail('codex_other_turn');return}
+        n.turn=turn;n.matched=false;n.reply=null
+        continue
+      }
+      if(!n.turn || turn && turn!==n.turn)continue
+      const item=p.type==='item_completed'&&p.item
+      let prompt
+      if(item?.type==='UserMessage' && Array.isArray(item.content)&&item.content.every(c=>c.type==='text'&&typeof c.text==='string'))
+        prompt=item.content.map(c=>c.text).join('')
+      if(p.type==='user_message'&&typeof p.message==='string')prompt=p.message
+      if(prompt!==undefined&&active) {
+        if(prompt!==active.body || (active.promptId&&active.promptId!==n.turn)) {fail('codex_other_turn');return}
+        n.matched=true
+        editItem(notify,active,{sessionId,promptId:n.turn})
+      }
+      if(item?.type==='AgentMessage'&&item.phase==='final_answer'&&Array.isArray(item.content)&&item.content.every(c=>['text','Text'].includes(c.type)&&typeof c.text==='string'))
+        n.reply=item.content.map(c=>c.text).join('')
+      if(p.type==='task_complete'||p.type==='turn_aborted'){
+        if(!turn)continue
+        if(active) {
+          if(!n.matched) {fail('codex_unconfirmed_prompt');return}
+          const reply=n.reply??p.last_agent_message
+          if(p.type==='turn_aborted')editItem(notify,active,{status:'failed',reason:'interrupted'})
+          else if(typeof reply==='string'&&reply.trim()) {
+            editItem(notify,active,{status:'answered',reply})
+            editSeat(notify,id,{lastMessage:reply})
+          } else {fail('missing_reply');return}
+        }
+        n.turn=null;n.matched=false;n.reply=null;pressed.delete(id)
+        // Later unrelated turns in this very same read must not be attached
+        // to the receipt just settled.
+        if(active){active=null;completed=true}
+      }
+    }
+    editSeat(notify,id,{native:n,cwd:n.cwd,...(sessionId&&{sessionId,transcriptPath:seen.path??s.transcriptPath})})
+    if(active || completed) {
+      const current=store.active(id)
+      if(current && !current.promptId && !waiting && facts?.idle===true && clock()-active.sendAt>=timeout)
+        halt(notify,id,'event_timeout')
+      else editSeat(notify,id,{state:waiting?'blocked':current||n.turn?'busy':'idle',
+        hookState:current||n.turn?'busy':'idle'})
+      return
+    }
+    // A lazy new rollout is allowed only with a positively identified foreground
+    // Codex in the exact directory and a positive backend idle observation.
+    const agree=!waiting && facts?.idle===true && ['idle','done'].includes(facts.status) &&
+      seen.caughtUp===true && !n.turn && (!n.expected||sessionId===n.expected)
+    editSeat(notify,id,{state:waiting?'blocked':agree?'idle':n.turn?'busy':'unknown',hookState:agree?'idle':n.turn?'busy':'unknown'})
+    rests.set(id,agree)
+    if(!agree||pressed.has(id))return
+    const next=store.next(id)
+    if(!next||s.pause||held(next))return
+    if(!n.room || next.origin?.kind!=='room')return
+    if(next.origin.projectKey)try {
+      if(roomReady?.(next)!==true)return
+    }catch(error){
+      editItem(notify,next,{status:'failed',reason:error?.code==='groupTurnInactive'?
+        'This group request or member is no longer active.':'roomProjectChanged'})
+      return
+    }
+    editItem(notify,next,{status:'sending',sessionId,sendAt:clock()})
+    editSeat(notify,id,{state:'busy',hookState:'pending',prompt:next.body})
+    return next
+  }
   async function advance(id, warnings) {
     const seat = store.seat(id)
     let facts
     try { facts = await terminal.inspect(seat.handle) } catch { facts = null }
     // Include hooks published while inspect() was awaited, before claiming a row.
     warnings.push(...collect())
-    const row = change(notify => {
+    let seen
+    if(seat.native?.room)try {
+      seen=await codexObserve?.(seat,facts)
+      // An observation of an open file takes time. Recheck the foreground
+      // process/working directory before this can authorize a new paste.
+      const latest=await terminal.inspect(seat.handle)
+      if(latest?.foreground?.pid!==facts?.foreground?.pid ||
+         latest?.foreground?.cwd!==facts?.foreground?.cwd ||
+         latest?.foreground?.name!==facts?.foreground?.name)seen=null
+      facts=latest
+    }catch{seen=null}
+    const row = seat.native ? change(notify=>codexClaim(notify,id,facts,seen)) : change(notify => {
       let s = store.seat(id)
       const active = store.active(id)
       if (s.hookState === 'ended') return
@@ -517,7 +640,7 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
     // The seat was found at rest just above, whatever word the backend has for it.
     let ack
     typedHere.add(row.id)
-    try { ack = await terminal.send(seat.handle, row.body, { turnOver:true }) }
+    try { ack = await terminal.send(seat.handle, row.body, { turnOver:!seat.native }) }
     catch (err) {
       change(notify => {
         // A dialog opened after paste. Only a person can inspect the draft safely.
@@ -583,6 +706,9 @@ export function createSeatDriver({ store, terminal, spool, processes = async () 
       })
     },
     enqueue(seatId, body, options = {}) {
+      const native=store.seat(seatId)?.native
+      if(native && (!native.room || options.origin?.kind!=='room'))
+        throw Object.assign(Error('Codex automatic delivery is available only inside its native room.'),{code:'agent_not_supported'})
       if (typeof body !== 'string' || LINE.test(body)) throw Error('invalid terminal text')
       return change(notify => {
         const existing = typeof options.dedupeKey === 'string' && store.byKey(seatId, options.dedupeKey)

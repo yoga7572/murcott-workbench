@@ -15,6 +15,7 @@ import { applyAllAgentsPermission } from '../../../../shared/agent-launch/permis
 import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSurface, StepId, StepNumber } from './use-onboarding-flow-types'
 import { agentSurfaceSettingsUpdate } from './onboarding-flow-state'
+import { windowBridge } from '@/web/window-bridge'
 
 export async function persistStep(
   stepNumber: number,
@@ -116,7 +117,11 @@ export function useCloseWith({ onOnboardingChange, startTimeRef, setError }: Clo
           flowVersion: ONBOARDING_FLOW_VERSION,
           closedAt: Date.now(),
           outcome,
-          lastCompletedStep: outcome === 'completed' ? ONBOARDING_FINAL_STEP : -1,
+          ...(outcome === 'completed'
+            ? { lastCompletedStep: ONBOARDING_FINAL_STEP }
+            : windowBridge()?.guide
+              ? {}
+              : { lastCompletedStep: -1 }),
           checklist: { dismissed: outcome === 'dismissed' }
         })
       } catch (err) {
@@ -182,9 +187,16 @@ export function usePersistCurrentStep({
     if (!settings) {
       return { ok: false }
     }
+    setError(null)
     try {
       if (currentStepId === 'agent_surface') {
-        // Why: the Chat UI choice saves with the default agent, so leaving mid-step changes nothing.
+        if (windowBridge()?.guide) {
+          const updates = agentSurfaceSettingsUpdate(settings, agentSurface)
+          if (Object.keys(updates).length) {
+            await updateSettings(updates)
+          }
+          onOnboardingChange(await persistStep(0, { windowPage: 'agent', surfaceChosen: true }))
+        }
         return { ok: true }
       }
       if (currentStepId === 'agent' || currentStepId === 'notifications') {
@@ -196,7 +208,7 @@ export function usePersistCurrentStep({
         await updateSettings({
           ...agentSurfaceSettingsUpdate(settings, agentSurface),
           defaultTuiAgent,
-          ...(currentStepId === 'notifications'
+          ...(currentStepId === 'notifications' && !windowBridge()?.guide
             ? {
                 notifications: buildCompletedOnboardingNotificationSettings(settings.notifications)
               }
@@ -215,6 +227,12 @@ export function usePersistCurrentStep({
         const wasAlreadyChosen = onboardingChecklist.choseAgent
         onOnboardingChange(
           await persistStep(currentStepId === 'agent' ? 1 : ONBOARDING_FINAL_STEP, {
+            ...(windowBridge()?.guide
+              ? {
+                  surfaceChosen: true,
+                  windowPage: currentStepId === 'agent' ? 'theme' : 'notifications'
+                }
+              : {}),
             checklist: { ...onboardingChecklist, choseAgent }
           })
         )
@@ -231,17 +249,23 @@ export function usePersistCurrentStep({
       }
       if (currentStepId === 'theme') {
         await updateSettings({ theme })
-        onOnboardingChange(await persistStep(2))
+        onOnboardingChange(
+          await persistStep(2, windowBridge()?.guide ? { windowPage: 'integrations' } : {})
+        )
         return { ok: true }
       }
       if (currentStepId === 'windows_terminal') {
         // Selections already persist; Continue only records page completion for resume/telemetry.
-        onOnboardingChange(await persistStep(4))
+        onOnboardingChange(
+          await persistStep(4, windowBridge()?.guide ? { windowPage: 'notifications' } : {})
+        )
         return { ok: true }
       }
       if (currentStepId === 'integrations') {
         // Connections persist in their integration slices; this step only records completion.
-        onOnboardingChange(await persistStep(3))
+        onOnboardingChange(
+          await persistStep(3, windowBridge()?.guide ? { windowPage: 'notifications' } : {})
+        )
         return { ok: true }
       }
       return { ok: false }

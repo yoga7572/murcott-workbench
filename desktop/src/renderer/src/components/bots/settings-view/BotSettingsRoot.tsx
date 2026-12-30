@@ -1,6 +1,6 @@
 // The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
-import { LocalBotRoleSettings } from '../LocalBotRole'
+import { LocalBotProfileSettings } from '../LocalBotRole'
 import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
 import {
   Activity,
@@ -35,6 +35,7 @@ import { botSkillSourceNames, useBotOwnSkills } from '../../settings/bots/use-bo
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { BotNameInlineEdit } from '../BotNameInlineEdit'
 import { BotPictureButton } from '../BotPictureButton'
+import { BotAvatar } from '../BotAvatar'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
 import {
   countValue,
@@ -307,12 +308,16 @@ export function BotSettingsRoot({
       <div className="rounded-[10px] bg-foreground/[0.035] p-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <fieldset disabled={controlsOff} className="contents">
-            <BotPictureButton
-              bot={bot}
-              picture={picture}
-              avatarClassName="size-8 rounded-lg text-sm"
-              className="rounded-lg"
-            />
+            {isThisComputerHost(bot.hostId) ? (
+              <BotAvatar bot={bot} className="size-8 rounded-lg text-sm" />
+            ) : (
+              <BotPictureButton
+                bot={bot}
+                picture={picture}
+                avatarClassName="size-8 rounded-lg text-sm"
+                className="rounded-lg"
+              />
+            )}
           </fieldset>
           <div className="min-w-0 flex-1">
             <fieldset disabled={controlsOff} className="contents">
@@ -348,13 +353,8 @@ export function BotSettingsRoot({
           </div>
         </div>
       </div>
-      {isThisComputerHost(bot.hostId) && bot.agent === 'claude' ? (
-        <LocalBotRoleSettings
-          key={bot.id}
-          bot={bot}
-          update={update}
-          disabled={Boolean(controlsOff)}
-        />
+      {isThisComputerHost(bot.hostId) ? (
+        <LocalBotProfileSettings key={bot.id} bot={bot} update={update} disabled={controlsOff} />
       ) : null}
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         {isBuilt('bots.setup') ? (

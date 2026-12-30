@@ -39,9 +39,7 @@ import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
 import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
-import { LocalBotRoleField } from './LocalBotRole'
-import { hasHostCopy } from '@/web/preload-api/preferences/host-copy'
-import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
+import { useLocalBotProfile } from './use-local-bot-profile'
 import { openBotTemplates } from './templates/bot-templates-open'
 import { pictureTintFor } from './avatar-picture-tint'
 import {
@@ -102,7 +100,6 @@ export function NewBotDialogBody({
   )
   const [addHostMode, setAddHostMode] = useState<AddRemoteHostMode | null>(null)
   const [draft, setDraft] = useState(() => draftOf(proposal, initialPurpose))
-  const [roleSummary, setRoleSummary] = useState('')
   const shown = shownDraft(proposal, draft, t)
   const keepDraft = (next: typeof draft): void => setDraft(canonicalDraft(proposal, next, t))
   const offer = useBotOfferHostChoice(open, hosts, offerHostId, offerAcceptance, proposal)
@@ -117,13 +114,6 @@ export function NewBotDialogBody({
       ? botAgentChoices(menu.model, undefined, true)
       : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
-  const localRole =
-    !fromShare &&
-    !proposal &&
-    !takingOver &&
-    hasHostCopy() &&
-    (hostId === LOCAL_EXECUTION_HOST_ID || isThisComputerHost(hostId)) &&
-    (!agentSetup.setup.agent || agentSetup.setup.agent === 'claude')
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -139,6 +129,16 @@ export function NewBotDialogBody({
   const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
   const nameField = useBotNameError(hostId, trimmedName, submitted)
+  const profile = useLocalBotProfile({
+    hostId,
+    agent: agentSetup.setup.agent,
+    creating,
+    custom: !fromShare && !proposal && !takingOver,
+    hostBots,
+    setName,
+    nameRef,
+    clearError: nameField.clear
+  })
   // From Bot templates itself (Blank bot), the row would only lead back to it.
   const fromTemplates = useAppStoreKey('activeModal', (m) => m === 'bot-templates')
   // From a template: what it comes with, its skills kept unless switched off; an older host takes the seed only.
@@ -160,7 +160,7 @@ export function NewBotDialogBody({
       typedName,
       draft,
       setupDirty:
-        roleSummary.trim().length > 0 ||
+        profile.dirty ||
         picture.dirty ||
         agentSetup.dirty ||
         projectField.dirty ||
@@ -179,7 +179,7 @@ export function NewBotDialogBody({
     setAddHostMode(null)
     projectField.reset()
     setDraft(draftOf(proposal, initialPurpose))
-    setRoleSummary('')
+    profile.reset()
     agentSetup.reset()
     picture.reset()
     intake.dismiss()
@@ -245,14 +245,15 @@ export function NewBotDialogBody({
                 )
               : { name: trimmedName }),
             ...agentSetup.setup,
-            ...(localRole && roleSummary.trim() ? { roleSummary: roleSummary.trim() } : {}),
             launch: agentSetup.setup.launch,
-            avatar: picture.avatar,
-            avatarColor: picture.avatarColor,
-            avatarOutfit: picture.avatarOutfit,
+            ...(profile.params ?? {
+              avatar: picture.avatar,
+              avatarColor: picture.avatarColor,
+              avatarOutfit: picture.avatarOutfit
+            }),
             ...(projectField.projectId ? { projectId: projectField.projectId } : {}),
             ...(takingOver ? { takingOver } : {})
-          }).then((created) => created && picture.saveUpload(created))
+          }).then((created) => (created && !profile.params ? picture.saveUpload(created) : created))
         )
       }
     } catch (error) {
@@ -293,7 +294,7 @@ export function NewBotDialogBody({
   useImperativeHandle(dismissRef, () => () => handleOpenChange(false))
   const body = (
     <>
-      <NewBotTopBand band={band} />
+      <NewBotTopBand band={profile.params?.avatarColor ?? band} />
       <DialogHeader>
         <DialogTitle>{t('bots.new.title', 'New bot')}</DialogTitle>
         {shownOrigin ? <DialogDescription>{shownOrigin}</DialogDescription> : null}
@@ -310,10 +311,15 @@ export function NewBotDialogBody({
             <BotImportNudge open={open} onImport={() => leaveDialog(onImport)} />
           ) : null}
           <div className="space-y-3 pt-1">
-            <NewBotPictureButton {...pictureButton} onLeaveForSettings={leaveDialog}>
+            {profile.presets}
+            <NewBotPictureButton
+              {...pictureButton}
+              onLeaveForSettings={leaveDialog}
+              readOnly={profile.button}
+            >
               <BotNameInput {...{ nameRef, nameField, name, setName, hostBots }} />
             </NewBotPictureButton>
-            {fromShare || !isBuilt('bots.templates') ? null : (
+            {fromShare || (!proposal && !initialPurpose && !isBuilt('bots.templates')) ? null : (
               <NewBotPurposeField
                 value={shown.purpose}
                 prefilled={shownIdentity}
@@ -323,9 +329,7 @@ export function NewBotDialogBody({
               />
             )}
           </div>
-          {localRole ? (
-            <LocalBotRoleField value={roleSummary} onChange={setRoleSummary} disabled={creating} />
-          ) : null}
+          {profile.roleField}
           <BotRunsOnPicker
             hostChoice={hostChoice}
             setup={agentSetup.setup}

@@ -35,10 +35,22 @@ const isFile = file => existsSync(file) && statSync(file).isFile()
 for (const file of [
   'LICENSE', 'THIRD_PARTY.md', 'desktop/LICENSE', 'core/agent/LICENSE-alma',
   'desktop/resources/licenses/heic-to/LICENSE', 'desktop/resources/licenses/heic-to/GPL-3.0.txt',
-  'desktop/resources/licenses/heic-to/README.md'
+  'desktop/resources/licenses/heic-to/README.md', 'desktop/resources/licenses/upcomputer-MIT.txt'
 ]) test('the app carries ' + file, () => {
   assert.ok(isFile(path.join(repo, file)), 'not in the repository')
   assert.ok(packed(file), 'not in the pack list')
+})
+
+test('the local results panel includes its source and both upstream notices', () => {
+  const file = 'desktop/resources/licenses/upcomputer-MIT.txt'
+  const index = read('THIRD_PARTY.md')
+  const license = read(file)
+  assert.ok(index.includes('https://github.com/krl-gr/upcomputer/tree/c9b87f679c9eb75456a23079f47e33cafdd9ef6b/'))
+  assert.ok(index.includes('(' + file + ')'))
+  assert.ok(license.includes('Copyright (c) 2026 T3 Tools Inc.'))
+  assert.ok(license.includes('Copyright (c) 2026 Kirill Gurianov'))
+  assert.ok(license.includes('Permission is hereby granted, free of charge'))
+  assert.match(license, /OTHER DEALINGS IN THE\s+SOFTWARE\./)
 })
 
 test('the terminal program has its licence beside it', () => {

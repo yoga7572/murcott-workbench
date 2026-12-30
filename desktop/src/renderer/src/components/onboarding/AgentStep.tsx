@@ -15,6 +15,7 @@ import { cn } from '@/lib/class-names'
 import type { AgentSurface } from './use-onboarding-flow-types'
 import { AgentPickerButton, AgentSectionHeader } from './AgentPickerButton'
 import { YoloPermissionsControl } from './YoloPermissionsControl'
+import { windowBridge } from '@/web/window-bridge'
 import {
   AgentSurfaceModeRow,
   ChatModeTerminalTip,
@@ -81,7 +82,10 @@ export function AgentStep({
   onYoloPermissionsChange
 }: AgentStepProps) {
   const t = useTranslate()
-  const agentCatalog = getAgentCatalog()
+  // Only agents backed by the local CLI driver can be chosen as a working default.
+  const agentCatalog = windowBridge()?.guide
+    ? getAgentCatalog().filter((entry) => entry.id === 'claude' || detectedSet.has(entry.id))
+    : getAgentCatalog()
   const gridFades = useScrollEdgeFades<HTMLElement>()
   const chatMode = agentSurface === 'chat'
   // Chat runs only on native installs; an agent found only in WSL opens in a terminal.

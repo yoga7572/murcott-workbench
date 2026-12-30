@@ -2,7 +2,7 @@
 // MIT License
 // Copyright (c) 2026 AFK-surf contributors
 // The full text is in THIRD_PARTY.md.
-// Unchanged but for its constants written in; the #version line is put on when it is compiled.
+// The mesh dimensions match the opening's Metal grids. The #version line is put on when compiled.
 precision highp float;
 uniform highp int part; // head, coat, eyes, paw, paw fur, guard hairs, contact shadows
 uniform float edgeY[33];
@@ -368,9 +368,9 @@ void main() {
     return;
   } else if (part == 3) {
     // The foreleg comes last. Its soft end can pass in front of the toes.
-    piece = (gl_InstanceID/48+1)%pieces;
-    vec2 uv = vec2(float(gl_VertexID/2)/48.,
-                   float(gl_InstanceID/2%24 + gl_VertexID%2)/24.);
+    piece = (gl_InstanceID/24+1)%pieces;
+    vec2 uv = vec2(float(gl_VertexID/2)/24.,
+                   float(gl_InstanceID/2%12 + gl_VertexID%2)/12.);
     p = pawSurface(uv,piece,gl_InstanceID%2);
   } else if (part == 4) {
     int id = gl_InstanceID/2;
@@ -412,8 +412,8 @@ void main() {
     normal = normalize(normal+growth*(.18*guard+.11*(jitter.z-.5)));
   } else if (part == 2) {
     piece = gl_InstanceID%2;
-    float angle = float(gl_VertexID/2) * pi / 48.;
-    float lat = float(gl_InstanceID/2 + gl_VertexID%2) * pi/48. - pi*.5;
+    float angle = float(gl_VertexID/2) * pi / 24.;
+    float lat = float(gl_InstanceID/2 + gl_VertexID%2) * pi/24. - pi*.5;
     local = vec3(cos(angle)*cos(lat), sin(angle)*cos(lat), sin(lat));
     vec3 radii = vec3(.34, .321, .252);
     vec3 center = vec3(.344, .178, .641);
@@ -438,8 +438,8 @@ void main() {
         if (root%8 == 0) uv.x = -uv.x;
       }
     } else {
-      uv = vec2(float(gl_VertexID/2)/96. - 1.,
-                float(gl_InstanceID + gl_VertexID%2)/96. - .5) * pi;
+      uv = vec2(float(gl_VertexID/2)/48. - 1.,
+                float(gl_InstanceID + gl_VertexID%2)/48. - .5) * pi;
     }
     vec3 n;
     float ear;

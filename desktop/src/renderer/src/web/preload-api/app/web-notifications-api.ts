@@ -16,6 +16,13 @@ import {
 } from '../../window-bridge'
 import { getStoredSettings } from '../preferences/web-preferences-store'
 import { getBrowserPlatform } from '../web-storage'
+import { usesCustomNotificationSound } from '../../../../../shared/notifications/notification-settings-types'
+
+const sounds = import.meta.glob<string>('../../../../../../resources/notification-sounds/*.mp3', {
+  eager: true,
+  query: '?url',
+  import: 'default'
+})
 
 /** Where a click leads; null when the news names no tab. */
 export function notificationTarget(
@@ -31,7 +38,7 @@ export function notificationTarget(
 
 /** The original's main process decides this; the order of the refusals is the same as there. */
 export function createWindowNotificationDispatch(deps: {
-  bridge: Pick<MurcottWindowBridge, 'inFront' | 'notify'>
+  bridge: Pick<MurcottWindowBridge, 'inFront' | 'notify' | 'guide'>
   readSettings: () => NotificationSettings
   now?: () => number
   onAnnounced?: (id: string, paneKey: string | undefined) => void
@@ -47,11 +54,7 @@ export function createWindowNotificationDispatch(deps: {
       const reason = !settings.enabled ? 'disabled' : muted ? 'host-muted' : 'source-disabled'
       return { delivered: false, reason }
     }
-    if (
-      settings.suppressWhenFocused &&
-      request.isActiveWorktree &&
-      (await deps.bridge.inFront())
-    ) {
+    if (settings.suppressWhenFocused && request.isActiveWorktree && (await deps.bridge.inFront())) {
       return { delivered: false, reason: 'suppressed-focus' }
     }
     const news = request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global'
@@ -60,11 +63,7 @@ export function createWindowNotificationDispatch(deps: {
     const waits = request.agentState === 'waiting' || request.agentState === 'blocked'
     if (
       request.source !== 'test' &&
-      !reserveNotificationCooldown(
-        recent,
-        JSON.stringify([news, request.paneKey, waits]),
-        now()
-      )
+      !reserveNotificationCooldown(recent, JSON.stringify([news, request.paneKey, waits]), now())
     ) {
       return { delivered: false, reason: 'cooldown' }
     }
@@ -73,8 +72,9 @@ export function createWindowNotificationDispatch(deps: {
       ...(request.notificationId ? { id: request.notificationId } : {}),
       title,
       body,
-      // Other sounds than the system's cannot be played here yet, so only "none" is silent.
-      silent: settings.customSoundId === 'none',
+      silent:
+        settings.customSoundId === 'none' ||
+        (Boolean(deps.bridge.guide) && usesCustomNotificationSound(settings.customSoundId)),
       target: notificationTarget(request)
     })
     if (result.delivered && request.notificationId) {
@@ -87,6 +87,7 @@ export function createWindowNotificationDispatch(deps: {
 type NotificationsApi = NonNullable<Partial<PreloadApi>['notifications']>
 
 function createWindowNotificationsApi(bridge: MurcottWindowBridge): Partial<NotificationsApi> {
+  let playing: HTMLAudioElement | null = null
   /** Announced and not yet read, by pane, so that reading a tab takes its banner away. */
   const announced = new Map<string, Set<string>>()
   const readPane = (paneKey: string | undefined): string[] => {
@@ -111,6 +112,32 @@ function createWindowNotificationsApi(bridge: MurcottWindowBridge): Partial<Noti
       dismissed: await bridge.dismiss([...new Set([...ids, ...(paneKeys ?? []).flatMap(readPane)])])
     }),
     openSystemSettings: () => bridge.openNotificationSettings(),
+    playSound: async (options) => {
+      const settings = getStoredSettings().notifications
+      const id = settings.customSoundId
+      try {
+        const url =
+          id === 'custom'
+            ? await bridge.guide?.customSound()
+            : sounds[`../../../../../../resources/notification-sounds/${id}.mp3`]
+        if (!url) {
+          return { played: false, reason: 'missing-path' }
+        }
+        if (playing && !playing.ended && !playing.paused && !options?.force) {
+          return { played: false, reason: 'deduped' }
+        }
+        playing?.pause()
+        playing = new Audio(url)
+        playing.volume = Math.max(
+          0,
+          Math.min(1, (options?.volume ?? settings.customSoundVolume ?? 100) / 100)
+        )
+        await playing.play()
+        return { played: true }
+      } catch {
+        return { played: false, reason: 'playback-failed' }
+      }
+    },
     getPermissionStatus: async () => {
       const { supported, last } = await bridge.support()
       return { supported, platform: getBrowserPlatform(), requested: last !== null }

@@ -48,7 +48,7 @@ export function registerMemberItems(door, service) {
     const cursor = parseCursor(p.cursor), limit = Math.min(p.limit ?? 50, 100)
     if (cursor && (!Number.isSafeInteger(cursor.at) || !Number.isSafeInteger(cursor.number)))
       refuse('invalid_argument', 'That --cursor is not one this list printed.')
-    const page = store.list({ botId: member.id, actsForAccounts: null, cursor, limit: limit + 1,
+    const page = service.list({ botId: member.id, actsForAccounts: null, cursor, limit: limit + 1,
       statuses: p.statuses?.length ? p.statuses : p.all ? BOT_ITEM_STATUSES : BOT_ITEM_OPEN_STATUSES })
     const rows = page.items.slice(0, limit), last = rows.at(-1)
     return { botId: member.id, botName: member.name, items: (await service.views(rows)).map(view),

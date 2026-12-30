@@ -7,20 +7,25 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, Menu, Notification, app, dialog, ipcMain, nativeTheme, powerSaveBlocker, screen, session, shell } from 'electron'
+import { BrowserWindow, Menu, Notification, app, desktopCapturer, dialog, ipcMain, nativeTheme, powerSaveBlocker, screen, session, shell, systemPreferences } from 'electron'
 import { createDesk } from './desk.mjs'
+import { connectItems } from '../../core/items/channel.mjs'
+import { boardWindow } from '../../core/board/service.mjs'
 import { windowPages } from '../../core/project-links/window-pages.mjs'
 import { homeOf, placesOf } from './home.mjs'
 import { createPacked, menuTemplate, stopAll, writable } from './packed.mjs'
 import { trouble, troublePage } from './trouble.mjs'
 import { wordsFor } from './words.mjs'
 import { createFirstRun } from './first-run.mjs'
+import { createWindowGuide } from './onboarding.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../..')
 const env = process.env
+const linkedSource = env.MURCOTT_ITEM_SOURCE
+delete env.MURCOTT_ITEM_SOURCE
 const icon = path.join(repo, 'web/icon-512.png')
-const hidden = env.MURCOTT_WINDOW_HIDDEN === '1'
+const hidden = env.MURCOTT_WINDOW_HIDDEN === '1' || env.MURCOTT_BACKGROUND_LAUNCH === '1'
 let stateError = null
 // Murcott.app: nobody reads what is printed, so whatever goes wrong is said in a window.
 const inApp = app.isPackaged === true
@@ -68,7 +73,7 @@ function startHost(token) {
   // The example projects instead of the user's own: for the smoke run and for looking around.
   if (env.MURCOTT_DEMO === '1') args.push('--demo')
   const child = spawn(env.MURCOTT_NODE ?? 'node', [...packed?.hostArguments ?? [], script, ...args], {
-    env: { ...env, MURCOTT_HOST_TOKEN: token },
+    env: { ...env, MURCOTT_HOST_TOKEN: token, MURCOTT_DESKTOP_BOARDS: '1', MURCOTT_LINKED_ITEMS: linkedSource ? '1' : '' },
     stdio: ['pipe', 'pipe', packed ? 'pipe' : 'inherit', 'ipc']
   })
   let said = '' // the end of what it wrote about itself
@@ -116,7 +121,7 @@ async function say(step, error) {
   await told.loadURL(troublePage(what))
 }
 async function open() {
-  // Nothing in Murcott listens or films. macOS ends an app that asks for it without a reason in its Info.plist.
+  // The page cannot request media. The main process owns explicit, foreground-only activity recording.
   const media = permission => ['media', 'display-capture'].includes(permission)
   session.defaultSession.setPermissionRequestHandler((_contents, permission, answer) => answer(!media(permission)))
   session.defaultSession.setPermissionCheckHandler((_contents, permission) => !media(permission))
@@ -165,6 +170,23 @@ async function open() {
   const desk = createDesk({ electron: { Notification, shell, app, powerSaveBlocker }, window: () => window,
     origin: () => origin, hidden, note })
   app.on('will-quit', desk.close)
+  const board = boardWindow(host.child, async detail => {
+    if (hidden || !window?.isVisible()) return false
+    const chinese = languages[0]?.startsWith('zh')
+    const answer = await dialog.showMessageBox(window, { type: 'question',
+      message: chinese ? '确认将这张卡交给 ' + detail.agent + '？' : 'Send this card to ' + detail.agent + '?',
+      detail: [detail.executable, detail.cwd || detail.pane, detail.text].filter(Boolean).join('\n\n'),
+      buttons: chinese ? ['取消', '确认发送'] : ['Cancel', 'Send'],
+      defaultId: 0, cancelId: 0, noLink: true })
+    return answer.response === 1
+  }, () => { if (window && !window.isDestroyed()) window.webContents.send('murcott-window:board-changed') })
+  const confirmItem = linkedSource ? connectItems(host.child, linkedSource, async detail => {
+    const words = wordsFor(languages)
+    const answer = await dialog.showMessageBox(window, { type: 'question', message: words.recordQuestion,
+      detail: detail + '\n\n' + words.recordScope, buttons: [words.no, words.record],
+      defaultId: 0, cancelId: 0, noLink: true })
+    return answer.response === 1
+  }) : () => null
   const projectPages = windowPages(host.child, async name => {
     const result = await dialog.showOpenDialog(window, {
       properties: ['openDirectory'], message: wordsFor(languages).projectPages(name)
@@ -178,8 +200,10 @@ async function open() {
   }
   firstRun = createFirstRun({ screen, file: path.join(stateDir, 'first-run.json'), hidden, env,
     window: () => window, note })
-  for (const [name, call] of Object.entries({ ...desk.calls, projectPages, pickLocalProject,
-    firstRunClaim: firstRun.claim, firstRunCardShown: firstRun.cardShown })) {
+  const guide = createWindowGuide({ window: () => window, hidden, stateDir, languages,
+    electron: { desktopCapturer, dialog, screen, shell, systemPreferences } })
+  for (const [name, call] of Object.entries({ ...desk.calls, ...guide.calls, board, confirmItem, projectPages, pickLocalProject,
+    firstRunClaim: firstRun.claim, firstRunCardShown: firstRun.cardShown, firstRunStage: firstRun.stage })) {
     ipcMain.handle('murcott-window:' + name, (event, ...args) => {
       if (event.senderFrame !== window?.webContents.mainFrame || !event.senderFrame.url.startsWith(`${origin}/`)) throw Error('not for this page')
       return call(...args)
@@ -198,8 +222,10 @@ async function open() {
     // The renderer dispatches pending questions and releases the wake lock. If Cmd+H
     // suspends it, both actions wait for the user to bring the window back.
     webPreferences: { backgroundThrottling: false, spellcheck: false, preload: path.join(here, 'preload.cjs'),
-      additionalArguments: ['--murcott-languages=' + languages.join(','), '--murcott-first-run=' + firstRun.due] }
+      additionalArguments: ['--murcott-languages=' + languages.join(','), '--murcott-first-run=' + firstRun.due,
+        '--murcott-guide=' + (!hidden || env.MURCOTT_WINDOW_ONBOARDING === '1' || firstRun.due)] }
   })
+  guide.attach(window)
   firstRun.attach(window)
   // A link leaves for the system browser; the window itself never goes anywhere but its own page.
   window.webContents.setWindowOpenHandler(({ url, frameName }) => {

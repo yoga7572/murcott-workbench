@@ -15,9 +15,10 @@ import { buildWindowsTerminalSnapshotPayload } from './windows-terminal-onboardi
 import { persistStep, type PersistCurrentStepResult } from './use-onboarding-flow-persistence'
 import { STEPS, type AgentSurface, type StepNumber } from './use-onboarding-flow-types'
 import { captureThemeLookSettings } from './onboarding-theme-look-settings'
+import { windowBridge } from '@/web/window-bridge'
+import { jumpPage } from './onboarding-page'
 import {
   prepareSkippedOnboardingPreferences,
-  resolveStepIndex,
   type OnboardingStepSkipOptions,
   type TaskSourcesExitAction
 } from './onboarding-flow-state'
@@ -95,7 +96,7 @@ export function useOnboardingFlowActions({
       const closed = await closeWith('completed', ONBOARDING_FINAL_STEP, path)
       if (closed && !worktreeId && path === 'add_project_modal') {
         openModal('add-repo')
-      } else if (closed && worktreeId) {
+      } else if (closed && worktreeId && !windowBridge()?.guide) {
         await launchOnboardingCompletionAgent(worktreeId, agent, workspaceExecutionHostId)
       }
       return closed
@@ -211,11 +212,18 @@ export function useOnboardingFlowActions({
         updateSettings,
         setError
       })
-      if (
-        !preferencesSaved ||
-        !canNavigate() ||
-        !(await complete(workspaceExecutionHostId, 'workspace', agent))
-      ) {
+      if (!preferencesSaved || !canNavigate()) {
+        return
+      }
+      if (windowBridge()?.guide) {
+        if (stepId === 'agent_surface' || stepId === 'agent') {
+          await window.api.onboarding.update({ surfaceChosen: true })
+        }
+        const dismissed = { durationMs, advancedVia: 'button' as const }
+        if (!(await closeWith('dismissed', stepNumber, undefined, dismissed))) {
+          return
+        }
+      } else if (!(await complete(workspaceExecutionHostId, 'workspace', agent))) {
         return
       }
       track('onboarding_step_skipped', {
@@ -238,6 +246,8 @@ export function useOnboardingFlowActions({
           })
         )
       }
+    } catch (error) {
+      setError(readIpcErrorDetail(error) ?? String(error))
     } finally {
       setBusyLabel(null)
       nextInFlightRef.current = false
@@ -245,6 +255,7 @@ export function useOnboardingFlowActions({
   }, [
     busyLabel,
     canNavigate,
+    closeWith,
     complete,
     consumeStepDurationMs,
     currentStep.id,
@@ -276,20 +287,21 @@ export function useOnboardingFlowActions({
     [busyLabel, canNavigate, closeWith, consumeStepDurationMs, currentStep.stepNumber, setError]
   )
 
-  const back = useCallback(() => {
-    if (canNavigate()) {
-      setStepIndex((index) => resolveStepIndex(index - 1, skipOptions, 'backward'))
-    }
-  }, [canNavigate, setStepIndex, skipOptions])
-
   const jumpToStep = useCallback(
-    (idx: number) => {
-      if (canNavigate()) {
-        setStepIndex(resolveStepIndex(idx, skipOptions, idx < stepIndex ? 'backward' : 'forward'))
+    async (idx: number) => {
+      if (!canNavigate() || nextInFlightRef.current || busyLabel) {
+        return
+      }
+      nextInFlightRef.current = true
+      try {
+        await jumpPage(idx, stepIndex, skipOptions, setStepIndex, onOnboardingChange, setError)
+      } finally {
+        nextInFlightRef.current = false
       }
     },
-    [canNavigate, setStepIndex, skipOptions, stepIndex]
+    [canNavigate, busyLabel, onOnboardingChange, setError, setStepIndex, skipOptions, stepIndex]
   )
+  const back = useCallback(() => void jumpToStep(stepIndex - 1), [jumpToStep, stepIndex])
 
   return { next, setUpLater, dismissOnboarding, back, jumpToStep }
 }

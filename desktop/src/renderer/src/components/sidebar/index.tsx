@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
@@ -26,7 +26,6 @@ import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized
 import { ActivityThreadCollapseContext } from '@/components/activity/thread-list/activity-thread-collapse-context'
 import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjectDrop'
 import { SidebarProjectDropOverlay } from './project-admission/drop/SidebarProjectDropOverlay'
-import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -45,8 +44,6 @@ import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragArea } from './SidebarSectionDragOverlay'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import { sidebarSectionVisibility } from './sidebar-section-visibility'
-import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
 import {
@@ -60,6 +57,7 @@ import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
 import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
+import { SurfaceNav, useDeskSidebar } from '../desk/SurfaceNav'
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
@@ -91,8 +89,6 @@ function Sidebar({
     setScoped ? 'workspaces' : (s ?? 'workspaces')
   )
   const showAgentDashboard = !setScoped && settings?.experimentalAgentDashboardPopout === true
-  // Frozen per profile at first load: new profiles get no Workspace board entry point at all.
-  const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
   const activityInbox = useAppStore((s) => !setScoped && selectActivityInboxEnabled(s))
   const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
@@ -111,6 +107,9 @@ function Sidebar({
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
   const {
+    deskNav,
+    sectionsVisible,
+    openSelection,
     workspaceBoardOpen,
     workspaceBoardRenderedOpen,
     workspaceBoardDragPreviewOpen,
@@ -122,7 +121,8 @@ function Sidebar({
     previewWorkspaceBoardFromDrag,
     solidifyWorkspaceBoardFromDrag,
     cancelWorkspaceBoardDragPreview
-  } = useWorkspaceBoardPanel()
+  } = useDeskSidebar(!setScoped && !tabWindow, settings)
+  const workspaceBoardAvailable = !deskNav && isWorkspaceBoardAvailable(settings)
 
   const previousRepoCountRef = React.useRef(repoCount)
   useEffect(() => {
@@ -155,8 +155,6 @@ function Sidebar({
   const sidebarProjectsFirst = useAppStoreKey('sidebarProjectsFirst')
   const sidebarThreadsPosition = useAppStoreKey('sidebarThreadsPosition')
   const sectionOrder = sidebarSectionOrder({ sidebarProjectsFirst, sidebarThreadsPosition })
-  const botsEnabled = useAppStoreFields(['settings', 'murcottProfileAuthStatus'], selectBotsEnabled)
-  const sectionsVisible = sidebarSectionVisibility(settings, botsEnabled)
   const mainList = !setScoped && sidebarBody !== 'agents'
   const botsShown = mainList && sectionsVisible.bots
   const threadsEnabled = !setScoped && sectionsVisible.threads
@@ -190,7 +188,7 @@ function Sidebar({
             recoveryEnabled={sidebarOpen}
             sidebarOpen={sidebarOpen}
             fallback={<LoadingMarker active={sidebarOpen} />}
-            onOpenBot={closeWorkspaceBoard}
+            onOpenBot={openSelection}
             reorderable={!botsOnly}
             standalone={botsOnly}
           />
@@ -259,7 +257,7 @@ function Sidebar({
               scrollOffsetRef={worktreeScrollOffsetRef}
               scrollAnchorRef={worktreeScrollAnchorRef}
               workspaceBoardOpen={workspaceBoardOpen}
-              onWorktreeCardClick={closeWorkspaceBoard}
+              onWorktreeCardClick={openSelection}
               // Omitted callbacks fall back to the no-op that turns the drag-to-board preview off.
               {...(workspaceBoardAvailable
                 ? {
@@ -284,7 +282,7 @@ function Sidebar({
       <ThreadsSection
         key="threads"
         visible={threadsShown && sidebarOpen}
-        onOpen={closeWorkspaceBoard}
+        onOpen={openSelection}
         standalone={projectsHidden && !botsShown}
         projectsCollapsed={projectsCollapsed}
         projectsFirst={
@@ -315,6 +313,7 @@ function Sidebar({
           {/* Keep one history owner across sidebar toggles, including clients without IndexedDB. */}
           {(rowsMounted || threadsEnabled) && (
             <>
+              {deskNav && <SurfaceNav />}
               <SidebarSectionDragArea sidebarStyle={leftSidebarStyle}>
                 <SidebarContentViewport>
                   {botScoped ? (
@@ -396,7 +395,7 @@ function Sidebar({
       {!setScoped && sidebarOpen ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}
-          open={workspaceBoardRenderedOpen}
+          open={!deskNav && workspaceBoardRenderedOpen}
           statusBarVisible={statusBarVisible}
           dragPreview={workspaceBoardDragPreviewOpen}
           preserveOpenForMenu={workspaceBoardMenuOpen}

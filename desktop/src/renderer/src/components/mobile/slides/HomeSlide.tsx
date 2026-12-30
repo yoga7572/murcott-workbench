@@ -1,3 +1,4 @@
+import { MURCOTT_SILHOUETTE } from '@/components/murcott-identity/mark'
 import { cn } from '../../../lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -200,11 +201,11 @@ function MurcottLogo(): React.JSX.Element {
   return (
     <svg
       className="mp-murcott-logo"
-      viewBox="0 0 64 64"
+      viewBox="4 4 120 120"
       fill="currentColor"
       aria-hidden
     >
-      <path fillRule="evenodd" d="M32 12a25 25 0 1 1 0 50a25 25 0 1 1 0 -50ZM30.2 17L33.8 17L33.8 34.52L50.46 29.11L51.58 32.53L34.91 37.95L45.21 52.12L42.3 54.24L32 40.06L21.7 54.24L18.79 52.12L29.09 37.95L12.42 32.53L13.54 29.11L30.2 34.52ZM34 10C36 1 45 -1 53 1C51 9 43 13 34 10Z" />
+      <path fillRule="evenodd" d={MURCOTT_SILHOUETTE} />
     </svg>
   )
 }

@@ -241,8 +241,9 @@ export function createBots({ db, homesRoot, wantedRoot = null, emit, clock, ids,
   return {
     chats, itemsSeen,
     create, list, update, delete: remove,
-    roster: { list: () => list().map(({ id, name, hostId, agent, avatar, avatarColor, avatarOutfit, paused }) =>
-      ({ id, name, hostId, agent, avatar, avatarColor: avatarColor ?? null, avatarOutfit: avatarOutfit ?? null, paused })) },
+    roster: { list: () => list().map(({ id, name, hostId, agent, avatar, avatarColor, avatarOutfit, paused, roleSummary }) =>
+      ({ id, name, hostId, agent, avatar, avatarColor: avatarColor ?? null, avatarOutfit: avatarOutfit ?? null,
+        paused, ...(roleSummary && { roleSummary }) })) },
     homes: {
       create(input) {
         fields(input, ['name','groupId'], 'room home')

@@ -20,14 +20,8 @@ read -r commit state <<< "$(shell/window/built-from.sh now)"
 [ "$state" = clean ] || commit="$commit+"
 
 rm -rf "${work:?}"
-mkdir -p "$work/Murcott.iconset"
-for size in 16 32 128 256 512; do
-  sips -z $size $size web/icon-512.png --out "$work/Murcott.iconset/icon_${size}x${size}.png" >/dev/null
-  half=$((size / 2))
-  case $half in 16|128|256) cp "$work/Murcott.iconset/icon_${size}x${size}.png" "$work/Murcott.iconset/icon_${half}x${half}@2x.png" ;; esac
-done
-sips -z 64 64 web/icon-512.png --out "$work/Murcott.iconset/icon_32x32@2x.png" >/dev/null
-iconutil -c icns "$work/Murcott.iconset" -o "$work/Murcott.icns"
+mkdir -p "$work"
+cp desktop/resources/build/icon.icns "$work/Murcott.icns"
 
 export MURCOTT_CORE="$core" MURCOTT_TERM="$term" MURCOTT_PACK_OUT="$work" MURCOTT_PACK_ICON="$work/Murcott.icns" MURCOTT_PACK_COMMIT="$commit"
 tools/one-heavy-job.sh "$bin/electron-builder" --projectDir shell/window/app --config electron-builder.config.cjs --mac dir --arm64

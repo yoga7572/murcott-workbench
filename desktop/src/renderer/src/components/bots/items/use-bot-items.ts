@@ -7,7 +7,6 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
-  type BotItemCommentSkill,
   type BotItemEvent
 } from '../../../../../shared/bots/bot-items'
 import { botItemsWhoseParams, type BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
@@ -327,31 +326,6 @@ export function showBotItem(
   return callBotRpc(bot, 'bots.items.owner.show', { botId: bot.id, item: uid, ...page })
 }
 
-/** `images`: chat-attachment paths on the bot's host; files ride in `text` as `@path`. `requestId`:
- *  this comment's id, so a resend returns the comment already made; only for a host that takes it. */
-export function commentOnBotItem(
-  bot: BotRef,
-  uid: string,
-  text: string,
-  images: readonly string[] = [],
-  requestId?: string,
-  questionId?: string,
-  plain = false,
-  skills: readonly BotItemCommentSkill[] = [],
-  skipped: readonly number[] = []
-): Promise<unknown> {
-  return callBotRpc(bot, 'bots.items.owner.comment', {
-    botId: bot.id,
-    item: uid,
-    text,
-    // An older host refuses these fields, so a comment without them leaves them off.
-    ...(images.length > 0 ? { images } : {}),
-    ...(requestId ? { requestId } : {}),
-    ...(questionId ? { questionId } : {}),
-    ...(plain ? { plain } : {}),
-    ...(skills.length > 0 ? { skills } : {}),
-    ...(skipped.length > 0 ? { skipped } : {})
-  })
-}
+export { commentOnBotItem } from './confirm-item-comment'
 
 export { botItemsByBot, setBotItemsStatus, snoozeBotItems } from './bot-item-bulk-writes'

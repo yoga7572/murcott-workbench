@@ -210,7 +210,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     let made
     let seats = noSeats
     if (agents && tabs) {
-      const { createRoomSeats } = await import('../rooms/seats.mjs')
+      const { createRoomSeats, roomSeatOpener } = await import('../rooms/seats.mjs')
       const book = tabs
       seats = createRoomSeats({ db: file('room-seats.sqlite'), driver: agents.seats, roster: bots.roster, clock: Date.now,
         placeOf: id => {
@@ -218,12 +218,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
           return home && bots.homes.pathOf(home) ? HOME + home : null
         },
         // As in the bot's own chat: what was picked for it, and the conversation this member had here.
-        openSeat: async ({ workspace, agent, title, botId, after, project }) => {
-          const { launch, permissionMode } = bots.list().find(b => b.id === botId) ?? {}
-          const shared = project && { args: ['--add-dir', project.root] }
-          return (await book.createTerminal({ worktree: workspace, agent, title, select: false },
-            { start: { after, launch, permissionMode, ...shared }, guard: project?.guard })).tab.parentTabId
-        } })
+        openSeat: roomSeatOpener(book, () => bots.list()) })
     }
     const projectSource = coreSocket && agents && projects && stateDir && !demo ? {
       home: env.HOME || homedir(),
@@ -377,7 +372,7 @@ async function realAgents(host, { stateDir, db, env, closing, beginMs, roomReady
     process.once('exit', clean)
     closing.push(() => { process.off('exit', clean); clean() })
   }
-  const agents = openAgents({ dir, db, beginMs, roomReady, memberEnv, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes })
+  const agents = openAgents({ dir, db, beginMs, roomReady, memberEnv, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes, codexHome: env.CODEX_HOME || path.join(env.HOME || homedir(), '.codex') })
   closing.push(() => agents.close())
   registerAgentRpc(host, agents)
   return agents

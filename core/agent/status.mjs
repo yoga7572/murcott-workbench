@@ -72,7 +72,7 @@ export function seatStatus(seat, runs = null, stop = null, stopped = false, agai
     updatedAt: seat.updatedAt,
     stateStartedAt: seat.stateSince ?? seat.updatedAt,
     stateHistory: [],
-    agentType: 'claude',
+    agentType: seat.native ? 'codex' : 'claude',
     ...(untouched && !behind.length ? { sessionBoundary: true } : {}),
     ...(runs?.model ? { model: runs.model } : {}),
     // While it works the page takes this for the answer being written, and the last one is not that.

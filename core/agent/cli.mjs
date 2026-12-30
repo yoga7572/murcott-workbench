@@ -7,8 +7,10 @@ import { access, stat } from 'node:fs/promises'
 import { basename, delimiter, isAbsolute, join } from 'node:path'
 import { after as wait } from '../after.mjs'
 
-// Only what has been watched working: hooks and states of other CLIs are not known yet.
+// The dispatch path still only supports Claude; the native room path also has
+// a Codex-specific foreground/rollout observer.
 const KNOWN = ['claude']
+const INTERACTIVE = ['claude', 'codex']
 const MARK = '__murcott_answer__'
 const LIMIT = 1024 * 1024
 const shellOf = env => env.SHELL || '/bin/zsh'
@@ -88,11 +90,14 @@ export async function findPrograms(options = {}) {
 // Agent id -> how it is started: { shell } by its name there, or the full path of its executable.
 export async function findAgents(options = {}) {
   const shell = shellOf(options.env ?? process.env)
-  if (FOREIGN.has(basename(shell))) return (await findPrograms(options)).programs
+  if (FOREIGN.has(basename(shell))) {
+    const path = await pathOf(options)
+    return Object.fromEntries((await Promise.all(INTERACTIVE.map(async name => [name, await lookup(name,path)]))).filter(([,file])=>file))
+  }
   // `command -v` names a function or an alias too.
-  const names = await ask(`__murcott_has=; for __murcott_n in ${KNOWN.join(' ')}; do ` +
+  const names = await ask(`__murcott_has=; for __murcott_n in ${INTERACTIVE.join(' ')}; do ` +
     `if command -v "$__murcott_n" >/dev/null 2>&1; then __murcott_has="$__murcott_has $__murcott_n"; fi; done; ${say('$__murcott_has')}`, options)
-  return Object.fromEntries(names.split(' ').filter(name => KNOWN.includes(name)).map(name => [name, { shell }]))
+  return Object.fromEntries(names.split(' ').filter(name => INTERACTIVE.includes(name)).map(name => [name, { shell }]))
 }
 
 // The line the shell runs; `name` is one of KNOWN. Its arguments are the conversation to go on with, or
@@ -120,7 +125,13 @@ fi
 ${name} "$@"
 exit $?`
 
-export function command(agent, how, { resume = null, args, member = false }) {
+export function command(agent, how, { resume = null, args, member = false, cwd }) {
+  if (agent === 'codex') {
+    // Codex resumes via the native subcommand, not Claude's --resume flag.
+    // Never select --last or silently fall back to a different conversation.
+    const words = [...(resume ? ['resume',resume] : []),...args]
+    return typeof how === 'string' ? [how,...words] : [how.shell,'-ilc','set +m; builtin cd -- "$1" || exit 1; shift; codex "$@"','codex',cwd,...words]
+  }
   // By path there is no shell of theirs in between; going on with a conversation still needs the line.
   if (typeof how === 'string') return resume || member ? ['/bin/sh', '-c', line('"$0"'), how, resume ?? '', ...args] : [how, ...args]
   return [how.shell, '-ilc', line(agent), agent, resume ?? '', ...args]

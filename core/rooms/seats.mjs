@@ -108,3 +108,18 @@ export function createRoomSeats({ db, driver, roster, placeOf, openSeat, clock }
   }
   return { ensure, enqueue, cancel, interrupt, subscribe:replies.subscribe, replay:replies.replay, close, seatOf, sessionOf, anyLive }
 }
+
+// This is the production room -> native terminal adapter, not a second CLI path.
+export function roomSeatOpener(book, list) {
+  return async ({ workspace, agent, title, botId, after, project }) => {
+    const bot = list().find(b => b.id === botId)
+    if (!bot || bot.agent !== agent || bot.hostId !== 'local')
+      throw failure('groupBotUnavailable','The selected local member is no longer available.')
+    const { launch, permissionMode } = bot
+    const shared = project && agent === 'claude' ? { args:['--add-dir',project.root] } : {}
+    const extra = agent === 'codex' ? { ...(project && { cwd:project.root }), start:{
+      after, launch, permissionMode, codexRoom:true } } : { start:{ after, launch, permissionMode,...shared } }
+    return (await book.createTerminal({worktree:workspace,agent,title,select:false},
+      {...extra,guard:project?.guard})).tab.parentTabId
+  }
+}

@@ -98,7 +98,7 @@ test('replaced, missing and unregistered folders fail before a new message or te
   assert.equal(s.read({ groupId }).messages.length, 1)
   assert.equal(seats.attempts.length, 1)
 })
-test('no implicit sharing of a home directory, root, alias, changed selection or non-Claude member', async t => {
+test('no implicit sharing of a home directory, root, alias, changed selection or unsupported member', async t => {
   const { places, root, dir, view, set, bots, options } = await setup(t)
   const link = join(dir, 'alias')
   symlinkSync(dir, link)
@@ -109,11 +109,15 @@ test('no implicit sharing of a home directory, root, alias, changed selection or
   options.projectSource.home = join(link,'person')
   places.push({ ...places[0], root:personal })
   assert.equal((await view()).choices.length, 1)
-  bots[0].agent = 'codex'
+  bots[0].agent = 'gemini'
   await assert.rejects(set(), { code:'roomProjectMembers' })
+  bots[0].agent = 'codex'
+  assert.equal((await view()).editable, true)
+  assert.equal((await set()).linked.path, root)
+  await set({ revision:2, key:null })
   bots[0].agent = 'claude'
   renameSync(root, join(dir,'old'))
-  await assert.rejects(set(), { code:'roomProjectChanged' })
+  await assert.rejects(set({ revision:3 }), { code:'roomProjectChanged' })
 })
 test('no forged path, remote sharing, remote sends or invisible truncation of a ruling', async t => {
   const { s, groupId, set, seats, key, rows } = await setup(t)

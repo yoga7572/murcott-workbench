@@ -1,4 +1,5 @@
 // The host's item file. All mutations and their rules belong to the bundled store.
+import { referenceWait } from './references.mjs'
 import { BotItemError, BotItemsStore, botItemViewsFromRows, changeScope, items } from './lib/items-lib.generated.mjs'
 
 const { BOT_ITEM_LIMITS, BOT_ITEM_OPEN_STATUSES } = items
@@ -40,7 +41,82 @@ export function openItems({ path, bots, emit, clock = Date.now }) {
     if (!row) throw new BotItemError('not_found', 'The item is gone.')
     return actor(row.ownerBotId)
   }
-  const needsYou = () => store().needsYou(bots.list().map(bot => bot.id), clock())
+  // Keep the imported evidence as a revocable read projection. In particular,
+  // the original question and all owner/event history stay untouched.
+  let references = new Map()
+  const referenceOf = row => {
+    if (!row) return undefined
+    const evidence = references.get(row.uid)
+    return row.status === 'needs_you' && evidence && evidence.ask === row.questionEvent ? evidence.ref : undefined
+  }
+  const replaceReferences = next => {
+    const rows = []
+    for (const uid of new Set([...references.keys(), ...next.keys()])) {
+      if (JSON.stringify(references.get(uid)) === JSON.stringify(next.get(uid))) continue
+      const row = db?.get(uid)
+      if (row) rows.push(row)
+    }
+    references = next
+    return rows
+  }
+  const projectedCounts = (scope, counts) => {
+    if (!references.size || !counts.needs_you) return counts
+    const { botId, actsForAccounts, chatIds, viaHandoff, link } = scope
+    const moved = allOpenItems(store(), { botId, actsForAccounts, chatIds, viaHandoff, link }, ['needs_you']).filter(referenceOf).length
+    if (!moved) return counts
+    const result = { ...counts, needs_you:counts.needs_you-moved, waiting:(counts.waiting ?? 0)+moved }
+    if (!result.needs_you) delete result.needs_you
+    return result
+  }
+  // Member list pagination must filter the same effective status before taking
+  // the page. Unlinked items retain the exact existing store query.
+  const list = query => {
+    const s = store()
+    if (!references.size) return s.list(query)
+    const { statuses, limit } = query
+    const wanted = new Set(statuses)
+    const raw = wanted.has('waiting') ? [...new Set([...statuses,'needs_you'])] : statuses
+    let cursor = query.cursor
+    const rows = []
+    let counts
+    for (;;) {
+      const page = s.list({ ...query, statuses:raw, cursor, ...(counts && { skipCounts:true }) })
+      counts ??= projectedCounts(query,page.counts)
+      rows.push(...page.items.filter(row => wanted.has(referenceOf(row) ? 'waiting' : row.status)))
+      if (rows.length >= limit || page.items.length < limit) break
+      const last = page.items.at(-1)
+      cursor = { at:last.lastActivityAt, number:last.number }
+    }
+    return { items:rows.slice(0,limit), counts }
+  }
+  const needsYou = () => {
+    const s = store(), botIds = bots.list().map(bot => bot.id), at = clock()
+    if (!references.size) return s.needsYou(botIds, at)
+    const affected = new Set()
+    for (const uid of references.keys()) {
+      const row = s.get(uid)
+      if (row && referenceOf(row)) affected.add(row.ownerBotId)
+    }
+    if (!affected.size) return s.needsYou(botIds, at)
+    const result = s.needsYou(botIds.filter(id => !affected.has(id)), at)
+    let staleInMs = result.staleInMs ?? Infinity
+    for (const botId of botIds.filter(id => affected.has(id))) {
+      const visible = []
+      for (const row of allOpenItems(s, { botId, actsForAccounts:null }, ['needs_you'])) {
+        if (referenceOf(row)) continue
+        if (row.snoozedUntil > at) staleInMs = Math.min(staleInMs, row.snoozedUntil-at)
+        else visible.push(row.uid)
+      }
+      if (!visible.length) continue
+      result.counts[botId] = visible.length
+      let last = 0
+      for (let i=0; i<visible.length; i+=100)
+        for (const fact of s.markFacts(botId, visible.slice(i,i+100))) last = Math.max(last,fact.othersLastEventId)
+      result.othersLast[botId] = last
+    }
+    if (staleInMs < Infinity) result.staleInMs = staleInMs
+    return result
+  }
   const logError = error => console.error('murcott items: ' + String(error?.message ?? error))
   const changed = rows => {
     try {
@@ -63,11 +139,17 @@ export function openItems({ path, bots, emit, clock = Date.now }) {
     join: { readLinkedWorkers: () => new Map(), linkView } }
   return {
     get available() { return db !== null },
-    store, changed, needsYou,
-    views(rows, summary = false, waiting = false, includeLinks = true) {
-      return botItemViewsFromRows(viewDeps, rows,
+    store, changed, needsYou, referenceOf, replaceReferences, projectedCounts, list,
+    async views(rows, summary = false, waiting = false, includeLinks = true) {
+      const views = await botItemViewsFromRows(viewDeps, rows,
         store().viewRows(rows.map(row => row.uid), waiting, undefined, includeLinks),
         summary, summary && includeLinks)
+      return views.map((view,i) => {
+        const ref = referenceOf(rows[i])
+        if (!ref || view.status !== 'needs_you') return view
+        const { waitingAsk, ...rest } = view
+        return { ...rest, status:'waiting', question:null, wait:referenceWait(ref,rows[i]) }
+      })
     },
     add(botId, { title, status = 'planned', description, doneMeans, links = [], uid, startedIn }) {
       const s = store(), who = actor(botId)

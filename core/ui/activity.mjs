@@ -4,6 +4,7 @@ import { isAbsolute,join,relative } from 'node:path'
 import { setImmediate as breathe } from 'node:timers/promises'
 import { createZstdDecompress } from 'node:zlib'
 import { hash } from '../host-store.mjs'
+import { claudeInput } from '../agent/claude-input.mjs'
 import { redact } from './files.mjs'
 
 // The conversation of one dispatch, read from the files the native CLIs write for
@@ -51,15 +52,12 @@ const toolName=n=>oneLine(n.replace(/^mcp__(.+?)__/,'$1: '))
 
 // --- Claude Code: ROOT/<cwd with every other character as "-">/<session>.jsonl
 const QUIET=new Set(['Read','Edit','Write','NotebookEdit','MultiEdit','Glob']) // the title already says it
-function ownerWords(r) {
-  if(r.isMeta || r.isCompactSummary || r.isVisibleInTranscriptOnly) return null
-  if(r.origin?.kind && r.origin.kind!=='human') return null
-  let s=plain(r.message?.content).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g,'')
+function ownerWords(r,s) {
   const tag=n=>new RegExp('<'+n+'>([\\s\\S]*?)</'+n+'>').exec(s)?.[1]
   const lead=/^\s*<([a-z-]+)>/.exec(s)?.[1]
   if(['command-name','command-message'].includes(lead)) return [tag('command-name'),tag('command-args')].filter(Boolean).join(' ').trim()
   if(lead==='bash-input') return '!'+tag('bash-input')
-  if(r.origin?.kind!=='human' && (r.rowSource==='harness' || lead) || /^\[Request interrupted by user/.test(s)) return null
+  if(r.origin?.kind!=='human' && lead) return null
   return s
 }
 const claude={
@@ -74,11 +72,6 @@ const claude={
     return r=>{
       if(r.isSidechain || r.agentId || !within(r.cwd,x.cwd)) return
       const at=stamp(r.timestamp), key=r.forkedFrom?.messageUuid ?? r.uuid ?? 'line '+x.line()
-      if(r.type==='attachment') {
-        const a=object(r.attachment)
-        if(a.type==='queued_command' && a.origin?.kind==='human' && !a.isMeta) x.text(a.source_uuid??key,at,'owner',plain(a.prompt))
-        return
-      }
       const content=r.message?.content
       if(r.type==='assistant') {
         if(r.message?.model==='<synthetic>' && !r.isApiErrorMessage) return
@@ -87,10 +80,12 @@ const claude={
           else if(b?.type==='tool_use' && str(b.id) && str(b.name))
             x.tool(b.id,at,{name:toolName(b.name),title:toolTitle(b.name,b.input,x.cwd),status:'running',quiet:QUIET.has(b.name)})
         })
-      } else if(r.type==='user') {
-        for(const b of list(content)) if(b?.type==='tool_result')
+      } else if(r.type==='user' || r.type==='attachment') {
+        if(r.type==='user') for(const b of list(content)) if(b?.type==='tool_result')
           x.result(b.tool_use_id,b.is_error===true ? 'error' : 'ok',plain(b.content))
-        if(!list(content).some(b=>b?.type==='tool_result')) x.text(key,at,'owner',ownerWords(r))
+        const input=claudeInput(r)
+        if(input) x.text(r.forkedFrom?.messageUuid??input.uuid??key,at,'owner',
+          r.type==='attachment' ? input.text : ownerWords(r,input.text))
       }
     }
   }

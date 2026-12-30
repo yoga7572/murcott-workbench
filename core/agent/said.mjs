@@ -25,9 +25,11 @@ function row(bytes, entry, id, reserve) {
   if (o.isSidechain || /^sdk(?:-|$)/i.test(o.entrypoint ?? '') ||
       o.sessionId != null && String(o.sessionId).toLowerCase() !== id.toLowerCase()) { entry.excluded = true; return }
   let value, key
-  if (o.type === 'user') {
-    value = askOf(o, true)?.text
-    if (o.uuid) key = 'u:' + o.uuid
+  if (o.type === 'user' || o.type === 'attachment') {
+    const ask = askOf(o, true)
+    if (!ask) return
+    value = ask.text
+    if (ask.uuid) key = 'u:' + ask.uuid
     if (key && entry.messages.has(key)) return
   } else if (o.type === 'assistant' && !o.isMeta) {
     const content = o.message?.content
@@ -43,7 +45,7 @@ function row(bytes, entry, id, reserve) {
     return
   }
   if (prev) prev.parts.push(part)
-  else entry.messages.set(key, { role:o.type, timestamp:timestamp(o.timestamp), parts:[part] })
+  else entry.messages.set(key, { role:o.type === 'assistant' ? 'assistant' : 'user', timestamp:timestamp(o.timestamp), parts:[part] })
 }
 
 // The map is ordered least recently used first. Charge UTF-16 worst-case storage for text

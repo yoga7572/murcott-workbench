@@ -232,6 +232,10 @@ test('Claude Code: words and tools of this checkout only, in the frozen shape',a
   f.user('<command-name>/model</command-name><command-args>opus</command-args>');f.user('<local-command-stdout>PRIVATE</local-command-stdout>')
   f.user('PRIVATE summary',{isCompactSummary:true});f.user([{type:'text',text:'[Request interrupted by user]'}],{rowSource:'harness'})
   f.add({...f.base(),type:'attachment',attachment:{type:'queued_command',prompt:'typed while busy',origin:{kind:'human'},source_uuid:'q'}})
+  f.human('typed while busy',{uuid:'q'})
+  f.add({...f.base(),type:'attachment',isMeta:true,attachment:{type:'queued_command',prompt:'PRIVATE',origin:{kind:'human'}}})
+  f.add({...f.base(),type:'attachment',attachment:{type:'queued_command',prompt:'PRIVATE',origin:{kind:'peer'}}})
+  f.human('PRIVATE synthetic',{isSynthetic:true})
   f.assistant({type:'text',text:'PRIVATE side'},{isSidechain:true});f.assistant({type:'text',text:'PRIVATE elsewhere'},{cwd:'/private'})
   f.assistant({type:'text',text:'No response requested.'},{message:{role:'assistant',model:'<synthetic>',content:[{type:'text',text:'PRIVATE'}]}})
   // Neither a session of another directory with the same folder name, nor one the seat started, nor an older one.

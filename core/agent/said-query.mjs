@@ -38,6 +38,7 @@ function validate(r) {
 }
 function split(query) {
   const terms=[],repo=[],path=[]
+  let quoted=false
   for(let i=0;i<query.length;) {
     if (/\s/u.test(query[i])) { i++; continue }
     const op=/^(repo|path):/i.exec(query.slice(i,i+5))
@@ -47,9 +48,15 @@ function split(query) {
     if(end>=0){word=query.slice(i+1,end);i=end+1}
     else {const start=i;while(i<query.length && !/\s/u.test(query[i])) i++;word=query.slice(start,i)}
     const value=fold(word.trim()).replace(/\s+/gu,' ')
-    if(value) (op ? op[1].toLowerCase()==='repo'?repo:path : terms).push(value)
+    if(value) {
+      if(op) (op[1].toLowerCase()==='repo'?repo:path).push(value)
+      else {
+        terms.push(value)
+        if(end>=0) quoted=true
+      }
+    }
   }
-  return {terms:[...new Set(terms)],repo,path}
+  return {terms:[...new Set(terms)],repo,path,singlePhrase:quoted && terms.length===1}
 }
 const graphemes = new Intl.Segmenter(undefined,{granularity:'grapheme'})
 function snippet(text,term,at) {
@@ -79,7 +86,7 @@ function titleFit(title,terms) {
   })) return 0
   return 1
 }
-function evidence(entry,terms,stop) {
+function evidence(entry,terms,stop,singlePhrase) {
   const seen=new Set()
   let best=null
   for(const m of entry.messages.values()){
@@ -90,6 +97,8 @@ function evidence(entry,terms,stop) {
     for(const x of matches) seen.add(x)
     const rank=matches.length===terms.length?3:1
     if(!best || rank>=best.rank) best={m,term:matches[0],at:folded.indexOf(matches[0]),rank}
+    // A later reply may quote the whole passage. Keep its first occurrence, whoever wrote it.
+    if(singlePhrase) break
   }
   if(!best || seen.size!==terms.length) return null
   const {m,term,at,rank}=best
@@ -104,7 +113,7 @@ export async function searchPass({req,places,earlier,cache,pages,catalog,history
   if(!agents.length) return quick(unavailable('unsupported-agent'))
   const {cursor,...withoutCursor}=req
   if(cursor!==undefined && !/^[a-f0-9-]{36}$/.test(cursor)) return quick({kind:'malformed-cursor'})
-  const truncatedQuery=req.query.length>8192, {terms,repo,path}=split(truncatedQuery?'':req.query)
+  const truncatedQuery=req.query.length>8192, {terms,repo,path,singlePhrase}=split(truncatedQuery?'':req.query)
   if(truncatedQuery || !terms.length && !repo.length && !path.length) {
     if(cursor!==undefined) return quick({kind:'malformed-cursor'})
     return quick({kind:'results',hits:[],page:{cursor:null,hasMore:false},generation:catalog.generation,
@@ -154,7 +163,7 @@ export async function searchPass({req,places,earlier,cache,pages,catalog,history
     if(entry.partial || entry.pending){partial=true;filesFailed++}
     if(entry.excluded) continue
     filesIndexed++; messagesIndexed+=entry.messages.size ?? entry.messages.length
-    const matched=terms.length?evidence(entry,terms,stop):null
+    const matched=terms.length?evidence(entry,terms,stop,singlePhrase):null
     const title=terms.length && ((req.titles!==false && titleFit(row.title,terms)) || named.get(row.agent+':'+row.sessionId)>0)
     if(terms.length && !matched && !title) continue
     const score=Math.max(matched?.rank??0,title?2:0)

@@ -4,7 +4,7 @@ import { BotItemError, eventViewOf, items, params } from './lib/items-lib.genera
 import { allOpenItems } from './service.mjs'
 
 const { BOT_ITEM_STATUSES, BOT_ITEM_LIMITS, botItemEventId, parseBotItemEventId } = items
-function resolveItem(store, ref) {
+export function resolveItem(store, ref) {
   const name = ref.trim(), numeric = /^\d+$/.test(name)
   const item = numeric ? store.byNumber(Number(name)) : store.get(name)
   if (!item) throw new BotItemError('not_found', numeric
@@ -12,11 +12,11 @@ function resolveItem(store, ref) {
     : `Item ${name} was never made: a request named it, but making it failed. If it is still wanted, add it with \x60murcott-shell bot item add\x60.`)
   return item
 }
-function assertItemsOfBot(botId, rows) {
+export function assertItemsOfBot(botId, rows) {
   const stray = botId === undefined ? undefined : rows.find(row => row.ownerBotId !== botId)
   if (stray) throw new BotItemError('not_found', `No item ${stray.number}.`)
 }
-function parseCursor(cursor) {
+export function parseCursor(cursor) {
   const match = cursor ? /^(\d+):(\d+)$/.exec(cursor) : null
   if (cursor && !match) throw new BotItemError('invalid_argument', 'That --cursor is not one this list printed.')
   return match ? { at: Number(match[1]), number: Number(match[2]) } : undefined

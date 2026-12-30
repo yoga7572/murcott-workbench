@@ -31,6 +31,15 @@ export type OnboardingGate = ReturnType<typeof useOnboardingAndFeatureTips>
 export function useOnboardingAndFeatureTips() {
   const [onboarding, setOnboarding] = useState<OnboardingState | null>(null)
   const [onboardingLoaded, setOnboardingLoaded] = useState(false)
+  const [opening, setOpening] = useState(() => windowBridge()?.firstRun?.due === true)
+  useEffect(() => {
+    if (!opening) {
+      return
+    }
+    const finished = () => setOpening(false)
+    window.addEventListener('murcott:first-run-finished', finished)
+    return () => window.removeEventListener('murcott:first-run-finished', finished)
+  }, [opening])
   const [featureTipCliInstalled, setFeatureTipCliInstalled] = useState<boolean | null>(null)
   const [chatUiHereCornerCardOpen, setChatUiHereCornerCardOpen] = useState(false)
   const promptedThisSessionRef = useRef(false)
@@ -72,9 +81,9 @@ export function useOnboardingAndFeatureTips() {
 
   useEffect(() => {
     // Suppress tours during unknown onboarding so first-run users cannot consume them before onboarding.
-    const suppressTours = windowBridge()?.firstRun?.due === true || !onboardingLoaded || shouldShowOnboarding(onboarding)
+    const suppressTours = opening || !onboardingLoaded || shouldShowOnboarding(onboarding)
     actions.setContextualToursOnboardingVisible(suppressTours)
-  }, [actions, onboarding, onboardingLoaded])
+  }, [actions, onboarding, onboardingLoaded, opening])
 
   useEffect(() => {
     if (!persistedUIReady || !onboardingLoaded || contextualToursAutoEligible !== null) {
@@ -241,7 +250,7 @@ export function useOnboardingAndFeatureTips() {
     settings
   ])
 
-  const shouldRender = onboarding !== null && shouldShowOnboarding(onboarding)
+  const shouldRender = !opening && onboarding !== null && shouldShowOnboarding(onboarding)
   return useMemo(
     () => ({
       applyStartupOnboardingState,

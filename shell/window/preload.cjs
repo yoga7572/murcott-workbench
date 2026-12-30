@@ -8,6 +8,20 @@ const languages = process.argv.find(word => word.startsWith(LANGUAGES))?.slice(L
 const call = name => (...args) => ipcRenderer.invoke('murcott-window:' + name, ...args)
 contextBridge.exposeInMainWorld('murcottWindow', {
   languages,
+  guide: {
+    automatic: process.argv.includes('--murcott-guide=true'),
+    permissions: call('guidePermissions'),
+    openPermission: call('guideOpenPermission'),
+    github: call('guideGitHub'),
+    pickSound: call('guidePickSound'),
+    customSound: call('guideCustomSound'),
+    activity: call('guideActivity'),
+    onActivity(listener) {
+      const heard = (_event, state) => listener(state)
+      ipcRenderer.on('murcott-window:activity', heard)
+      return () => ipcRenderer.off('murcott-window:activity', heard)
+    }
+  },
   firstRun: {
     due: process.argv.includes('--murcott-first-run=true'),
     claim: call('firstRunClaim'),

@@ -18,8 +18,8 @@ export const ONBOARDING_SKIP_CONFIRMATION_COPY = {
   },
   get description() {
     return translate(
-      'auto.components.onboarding.OnboardingSkipConfirmationDialog.9f47f345a4',
-      "It won't take long!"
+      'windowGuide.skipHelp',
+      'Resume at this step or restart the guide in Settings → General.'
     )
   },
   get skipLabel() {

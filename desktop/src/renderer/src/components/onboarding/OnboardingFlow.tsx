@@ -17,7 +17,10 @@ import { WindowsTerminalStep } from './WindowsTerminalStep'
 import { useOnboardingFlow } from './use-onboarding-flow'
 import { OnboardingSkipConfirmationDialog } from './OnboardingSkipConfirmationDialog'
 import { OnboardingFooter } from './OnboardingFooter'
-import { shouldRequestOnboardingSkipConfirmation } from './onboarding-dismiss-target'
+import {
+  isDialogOpenOverOnboarding,
+  shouldRequestOnboardingSkipConfirmation
+} from './onboarding-dismiss-target'
 import logo from '../../../../../resources/logo.svg'
 import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -27,18 +30,39 @@ import { AgentSurfaceStep } from './AgentSurfaceStep'
 import { OnboardingLanguageLoading } from './OnboardingLanguageLoading'
 import { stepCopy } from './onboarding-step-copy'
 import { OnboardingStepper } from './OnboardingStepper'
+import { WindowWelcome } from './WindowWelcome'
+import { WindowGitHub } from './WindowGitHub'
+import { windowBridge } from '@/web/window-bridge'
 
 type OnboardingFlowProps = {
   onboarding: OnboardingState
   onOnboardingChange: (state: OnboardingState) => void
 }
 
-export default function OnboardingFlow({
-  onboarding,
-  onOnboardingChange
-}: OnboardingFlowProps): React.JSX.Element {
+export default function OnboardingFlow(props: OnboardingFlowProps): React.JSX.Element {
+  useEffect(() => {
+    const root = document.getElementById('root')
+    if (!root) {
+      return
+    }
+    const wasInert = root.inert
+    root.inert = true
+    return () => {
+      root.inert = wasInert
+    }
+  }, [])
+  const page = props.onboarding.windowPage
+  return windowBridge()?.guide && (page === 'welcome' || page === 'permissions') ? (
+    <WindowWelcome {...props} />
+  ) : (
+    <SetupSteps {...props} />
+  )
+}
+
+function SetupSteps({ onboarding, onOnboardingChange }: OnboardingFlowProps): React.JSX.Element {
   const t = useTranslate()
   const flow = useOnboardingFlow(onboarding, onOnboardingChange)
+  const guide = windowBridge()?.guide
   const stepFades = useScrollEdgeFades<HTMLDivElement>()
   const continueShortcutModifierLabel = getScreenSubmitModifierLabel()
   const { currentStep, stepIndex, busyLabel } = flow
@@ -46,10 +70,26 @@ export default function OnboardingFlow({
   const noChatAgentDetected =
     !flow.isDetectingAgents && flow.chatDetected !== null && flow.chatDetected.length === 0
   const copy =
-    currentStep.id === 'agent' && flow.agentSurface === 'chat'
-      ? stepCopy.agent_chat
-      : stepCopy[currentStep.id]
-  const shouldShowSetUpLater = currentStep.id !== 'notifications'
+    currentStep.id === 'integrations' && guide
+      ? {
+          title: t('windowGuide.github', 'Set up GitHub CLI'),
+          subtitle: t(
+            'windowGuide.githubHint',
+            'Use gh in your terminal to work with issues, pull requests, and checks.'
+          )
+        }
+      : currentStep.id === 'agent' && guide
+        ? {
+            title: stepCopy.agent.title,
+            subtitle: t(
+              'windowGuide.agentHint',
+              'Choose a local CLI for new sessions. You can change the default later.'
+            )
+          }
+        : currentStep.id === 'agent' && flow.agentSurface === 'chat'
+          ? stepCopy.agent_chat
+          : stepCopy[currentStep.id]
+  const shouldShowSetUpLater = Boolean(guide) || currentStep.id !== 'notifications'
   const shouldShowFooterBusy = Boolean(busyLabel)
   const footerPrimaryLabel =
     busyLabel ??
@@ -86,7 +126,13 @@ export default function OnboardingFlow({
   // Depend on stable callbacks/step ID so the changing flow object cannot churn the key listener.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (!canNavigate() || languagePickerOpen || skipConfirmOpen) {
+      if (
+        !canNavigate() ||
+        languagePickerOpen ||
+        skipConfirmOpen ||
+        isDialogOpenOverOnboarding() ||
+        event.repeat
+      ) {
         return
       }
       // Do not submit while typing in clone URL or another editable field.
@@ -108,6 +154,7 @@ export default function OnboardingFlow({
     const onKeyDown = (event: KeyboardEvent): void => {
       if (
         event.key !== 'Escape' ||
+        isDialogOpenOverOnboarding() ||
         isImeOwnedKeyboardEvent(event) ||
         skipConfirmOpen ||
         languagePickerOpen
@@ -151,6 +198,7 @@ export default function OnboardingFlow({
           )}
           aria-modal="true"
           data-onboarding-modal
+          data-window-guide={currentStep.id}
           className={cn(
             'relative flex h-[calc(100vh-2rem)] max-h-[960px] min-h-0 w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)] transition-[max-width] duration-[760ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
             'max-w-[1100px]'
@@ -244,7 +292,8 @@ export default function OnboardingFlow({
               {currentStep.id === 'notifications' && (
                 <NotificationStep settings={flow.settings} updateSettings={flow.updateSettings} />
               )}
-              {currentStep.id === 'integrations' && <IntegrationsStep />}
+              {currentStep.id === 'integrations' &&
+                (guide ? <WindowGitHub guide={guide} /> : <IntegrationsStep />)}
               {currentStep.id === 'windows_terminal' && (
                 <WindowsTerminalStep
                   settings={flow.settings}
@@ -253,11 +302,20 @@ export default function OnboardingFlow({
               )}
             </div>
 
+            {flow.error && (
+              <p role="alert" className="py-2 text-sm text-destructive">
+                {flow.error}
+              </p>
+            )}
             <OnboardingFooter
               shouldShowSetUpLater={shouldShowSetUpLater}
               busyLabel={busyLabel}
-              onSetUpLater={() => void flow.setUpLater()}
-              stepIndex={stepIndex}
+              onSetUpLater={() =>
+                guide && currentStep.id === 'notifications'
+                  ? requestSkipConfirmation('button')
+                  : void flow.setUpLater()
+              }
+              stepIndex={guide ? stepIndex + 1 : stepIndex}
               onBack={flow.back}
               showPrimary
               primaryBusy={shouldShowFooterBusy}

@@ -57,6 +57,8 @@ under the same licence and copyright. The faces of the agents there are Murcott'
 ## Alma
 
 `core/agent/earlier.mjs`, `core/agent/earlier-resume.mjs` and `core/agent/said.mjs` are adapted from Alma.
+The welcome and permission steps adapt Alma's native onboarding and settings permission pages.
+The intro uses Murcott's local artwork and notification chime, without the upstream video or music.
 The desktop bot face artwork, picker and role presets adapt Alma's
 `desktop-native/internal/app/bots_avatar.go`, `server-go/internal/bots/registry.go` and
 `server-go/internal/bots/bots_locale.go`.

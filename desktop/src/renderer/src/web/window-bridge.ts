@@ -5,8 +5,34 @@ export type ProjectPagesReply = {
   text?: string
 }
 
+export type WindowRecording = { recording: boolean; count: number; failed: boolean }
+export type WindowPermission = 'accessibility' | 'screen'
+export type WindowPermissions = {
+  mac: boolean
+  accessibility: 'granted' | 'pending' | 'unknown'
+  screen: 'granted' | 'denied' | 'restricted' | 'not-determined' | 'unknown'
+  activity: WindowRecording
+}
+export type LocalGuideBridge = {
+  automatic: boolean
+  permissions: () => Promise<WindowPermissions>
+  openPermission: (kind: WindowPermission) => Promise<boolean>
+  github: (
+    checkSignIn: boolean
+  ) => Promise<'installed' | 'missing' | 'connected' | 'unconfirmed' | 'unknown'>
+  pickSound: () => Promise<string | null>
+  customSound: () => Promise<string | null>
+  activity: (action: 'start' | 'stop' | 'clear' | 'review') => Promise<
+    WindowRecording & {
+      frames?: { at: number; image: string }[]
+    }
+  >
+  onActivity: (listener: (activity: WindowRecording) => void) => () => void
+}
+
 /** What the Murcott window does for its page (shell/window/preload.cjs). Absent in a plain browser. */
 export type MurcottWindowBridge = {
+  guide?: LocalGuideBridge
   /** The person's languages as set in macOS, best liked first. */
   languages?: readonly string[]
   firstRun?: {

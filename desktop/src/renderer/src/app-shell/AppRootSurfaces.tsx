@@ -1,6 +1,7 @@
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
+import { ActivityIndicator } from '../components/onboarding/ActivityIndicator'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -351,6 +352,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       >
         <CrashReportDialog />
       </ModalBoundary>
+      <ActivityIndicator />
       {onboardingGate.onboarding && onboardingGate.shouldRender
         ? createPortal(
             <Suspense fallback={null}>

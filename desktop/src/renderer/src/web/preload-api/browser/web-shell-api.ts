@@ -91,9 +91,7 @@ export function createShellApi(): NonNullable<Partial<PreloadApi>['shell']> {
     // A script is not run; without a tab to show it in, Finder shows where it is.
     openFilePath: async (path) => {
       const result = await openFile(path)
-      return result === 'open-in-editor'
-        ? (await openInFileManager(path)).ok
-        : result !== 'failed'
+      return result === 'open-in-editor' ? (await openInFileManager(path)).ok : result !== 'failed'
     },
     openFileUri: async (uri) => {
       const path = pathOfFileUri(uri)
@@ -106,7 +104,7 @@ export function createShellApi(): NonNullable<Partial<PreloadApi>['shell']> {
     pickAttachments: async () => holdBrowserAttachmentFiles(await pickBrowserFiles()),
     pickImage: () => Promise.resolve(null),
     pickRepoIconImage: () => Promise.resolve(null),
-    pickAudio: () => Promise.resolve(null),
+    pickAudio: () => windowBridge()?.guide?.pickSound() ?? Promise.resolve(null),
     pickDirectory: () => Promise.resolve(null)
   }
 }

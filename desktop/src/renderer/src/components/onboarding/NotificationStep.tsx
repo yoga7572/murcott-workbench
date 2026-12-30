@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { usesCustomNotificationSound } from '../../../../shared/notifications/notification-settings-types'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { windowBridge } from '@/web/window-bridge'
 import {
   Select,
   SelectContent,
@@ -41,6 +43,7 @@ export function NotificationStep({
     notificationSettings?.enabled !== false
   )
   const [isPickingSound, setIsPickingSound] = useState(false)
+  const [soundError, setSoundError] = useState(false)
   const [selectPortalRoot, setSelectPortalRoot] = useState<HTMLElement | null>(null)
   const syncedNotificationSettingsRef = useRef(notificationSettings)
   const mountedRef = useMountedRef()
@@ -100,12 +103,15 @@ export function NotificationStep({
 
   const handleChooseCustomSound = async (): Promise<void> => {
     setIsPickingSound(true)
+    setSoundError(false)
     try {
       const soundPath = await window.api.shell.pickAudio()
       if (soundPath) {
         await updateNotificationSettings({ customSoundId: 'custom', customSoundPath: soundPath })
         await previewSound('custom')
       }
+    } catch {
+      setSoundError(true)
     } finally {
       if (mountedRef.current) {
         setIsPickingSound(false)
@@ -172,7 +178,34 @@ export function NotificationStep({
 
   return (
     <div ref={setSelectPortalHost} className="space-y-6">
+      {windowBridge()?.guide && (
+        <div className="divide-y rounded-xl border px-5">
+          {(
+            [
+              ['enabled', t('windowGuide.notify', 'Desktop notifications')],
+              ['agentTaskComplete', t('windowGuide.finished', 'Agent finished a task')],
+              ['agentNeedsInput', t('windowGuide.input', 'Agent needs your input')],
+              ['terminalBell', t('windowGuide.bell', 'Terminal bell')]
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="flex items-center justify-between gap-4 py-3 text-sm">
+              {label}
+              <Switch
+                checked={notificationSettings[key]}
+                aria-label={label}
+                disabled={key !== 'enabled' && !notificationSettings.enabled}
+                onCheckedChange={(value) => void updateNotificationSettings({ [key]: value })}
+              />
+            </label>
+          ))}
+        </div>
+      )}
       <MacNotificationPermissionCard state={macPermissionState} />
+      {soundError && (
+        <p role="alert" className="text-sm text-destructive">
+          {t('windowGuide.fileError', 'Choose a valid MP3, WAV, M4A, or OGG file up to 5 MB.')}
+        </p>
+      )}
 
       <section className="space-y-3">
         <div className="space-y-1">
@@ -238,6 +271,7 @@ export function NotificationStep({
             size="sm"
             className="gap-2"
             onClick={() => void handleSendTestNotification()}
+            disabled={!notificationSettings.enabled}
           >
             <BellRing className="size-3.5" />
             {t('auto.components.onboarding.NotificationStep.3bede04483', 'Send test notification')}

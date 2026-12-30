@@ -93,6 +93,7 @@ export async function findAgents(options = {}) {
 //   was left by the person, and the tab ends with it; the next start does not try the same again (.over).
 const line = name => `
 set +m; trap : TERM
+if [ -n "$MURCOTT_MEMBER_DOOR" ]; then export PATH="$MURCOTT_MEMBER_DOOR/bin:$PATH"; fi
 __murcott_r=$1; shift
 if [ -n "$__murcott_r" ]; then
   : > "$MURCOTT_BEGAN.try"
@@ -105,8 +106,8 @@ fi
 ${name} "$@"
 exit $?`
 
-export function command(agent, how, { resume = null, args }) {
+export function command(agent, how, { resume = null, args, member = false }) {
   // By path there is no shell of theirs in between; going on with a conversation still needs the line.
-  if (typeof how === 'string') return resume ? ['/bin/sh', '-c', line('"$0"'), how, resume, ...args] : [how, ...args]
+  if (typeof how === 'string') return resume || member ? ['/bin/sh', '-c', line('"$0"'), how, resume ?? '', ...args] : [how, ...args]
   return [how.shell, '-ilc', line(agent), agent, resume ?? '', ...args]
 }

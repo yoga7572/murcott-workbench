@@ -5,6 +5,9 @@ import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { CHAT_CAPABILITIES } from '../session/capabilities.mjs'
+import { memberCaller, memberEnv } from '../member/caller.mjs'
+import { openDoor } from '../member/door.mjs'
+import { registerMemberItems } from '../items/member.mjs'
 import { createClientEvents } from './client-events.mjs'
 
 // The page's id for a workspace that is a plain folder (a bot's home, a room's home).
@@ -43,6 +46,11 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   // Bots and group chat rooms: who exists, what was said, and a folder for each. Kept in the state
   // folder, so without one they stay absent. A bot here is a name and a kind of CLI; nothing is
   // started for it until it is spoken to in a room (further down, once the terminals are known).
+  let door, caller = () => null
+  const memberOff = error => {
+    door = null
+    console.error('murcott member: off, ' + String(error?.message ?? error).replace(/\s+/g, ' '))
+  }
   let tabs = null, bots = null, items = null, rooms = null, chatting = false, projects = null, fileCapabilities = []
   if (!demo && stateDir) {
     const { createBots } = await import('../bots/registry.mjs')
@@ -56,6 +64,10 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     const { openItems } = await import('../items/service.mjs')
     items = openItems({ path: file('bot-items.sqlite'), bots, emit: event => events.emit(event) })
     closing.push(() => items.dispose())
+    try {
+      door = openDoor({ dir: file('member'), caller: seat => caller(seat) })
+      registerMemberItems(door, items)
+    } catch (error) { memberOff(error) }
   }
   // Projects and git worktrees are the user's own unless the example ones were asked for. The folder
   // of a bot or a room is a workspace too: its files can be read and written, and git stays inside it.
@@ -104,7 +116,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       const { personsOwn } = await import('../terminal/without.mjs')
       terminals = openTerminals({ socket, bridge: env.MURCOTT_TERM, ...personsOwn(env) })
       agents = await realAgents(host, { stateDir, db: file('seat.sqlite'), env: { ...env, MURCOTT_CORE_SOCKET: socket }, closing, beginMs,
-        roomReady: row => rooms?.beforePaste(row) })
+        memberEnv: (seat, worktree) => door && memberEnv(door)(seat, worktree), roomReady: row => rooms?.beforePaste(row) })
     }
   }
   if (terminals && env.MURCOTT_TRACE) terminals = traced(terminals, env.MURCOTT_TRACE)
@@ -232,6 +244,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
       return done
     }
     rooms = made
+    caller = memberCaller(bots, rooms, seats)
     // A bot's own chat: one session with a fixed id, spoken through a tab in the bot's folder that runs
     // its CLI. The chat page reads that session; the terminal tab next to it is where the person acts.
     const { createBotChats } = await import('../bots/chats.mjs')
@@ -318,7 +331,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
     ...taskCapabilities, ...(bots ? ['bots.create.v1', 'bots.groups.v1',
     ...(chatting ? CHAT_CAPABILITIES : [])] : [])]
   // First of all: nothing the person asked git for may land after the window has gone.
-  const stopGit = async () => { await Promise.all([tasks?.close(), projects?.stopGit()]) }
+  const stopGit = async () => { await Promise.all([door?.stop(), tasks?.close(), projects?.stopGit()]) }
   closing.push(stopGit)
   if (!demo) {
     const { registerOwn, saysNothing } = await import('./absent.mjs')
@@ -327,7 +340,10 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
   }
   const pages = projects && settings && stateDir && !demo
     ? (await import('../project-links/window-pages.mjs')).projectPages({ project:projects.project, settings }) : null
+  try { await door?.start() }
+  catch (error) { memberOff(error) }
   return { pages, events, terminals, terminalsUnavailable: unavailable, seats: agents?.seats ?? null, capabilities, stopGit, async close() {
+    await door?.stop()
     await said?.close()
     earlier?.close()
     for (const f of closing.reverse()) {
@@ -337,7 +353,7 @@ export async function assemble(host, { stateDir, demo = false, env = process.env
 }
 
 // Agents in panes need a real program in a real terminal, so they come with that backend only.
-async function realAgents(host, { stateDir, db, env, closing, beginMs, roomReady }) {
+async function realAgents(host, { stateDir, db, env, closing, beginMs, roomReady, memberEnv }) {
   const { openAgents } = await import('../agent/service.mjs')
   const { findAgents } = await import('../agent/cli.mjs')
   const { registerAgentRpc } = await import('../agent/rpc.mjs')
@@ -351,7 +367,7 @@ async function realAgents(host, { stateDir, db, env, closing, beginMs, roomReady
     process.once('exit', clean)
     closing.push(() => { process.off('exit', clean); clean() })
   }
-  const agents = openAgents({ dir, db, beginMs, roomReady, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes })
+  const agents = openAgents({ dir, db, beginMs, roomReady, memberEnv, terminal: open({ socket: env.MURCOTT_CORE_SOCKET }), find: () => findAgents({ env }), processes })
   closing.push(() => agents.close())
   registerAgentRpc(host, agents)
   return agents

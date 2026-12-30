@@ -18,6 +18,33 @@ const DOCK_LIFT = 30
 
 export type Rect = { x: number; y: number; w: number; h: number }
 
+/** What the scene moves. Each is laid from the card's corner, but `scrim`, `light`, `card` and `lift`, from the page's. */
+export const SCENE_PARTS = [
+  'scrim',
+  'light',
+  'lift',
+  'card',
+  'ground',
+  'sky',
+  'skyShade',
+  'haze',
+  'from',
+  'way',
+  'room',
+  'roomEdge',
+  'roomShade',
+  'hold',
+  'cat',
+  'hero',
+  'title',
+  'line',
+  'go',
+  'steps',
+  'rim'
+] as const
+export type ScenePart = (typeof SCENE_PARTS)[number]
+export type SceneParts = Record<ScenePart, HTMLElement>
+
 /** Where the scene is, each 0..1. */
 export type SceneState = {
   /** Drawn in from the whole window to the card. */
@@ -85,7 +112,7 @@ export function layoutScene(space: SceneSpace, state: SceneState, hang = 1): Sce
   )
   const catX = mix(mix(w / 2, tileX + TILE.size / 2 + 8.5, toIcon), w / 2, free)
   // The foot of the scene, and as the card draws in the foot of Welcome's sky.
-  const foot = mix(h, HERO.top, u)
+  const foot = h - (HERO.h - HERO.top) * u
   const lift = dock > 0 ? (dock + DOCK_LIFT) * (1 - u) : 0
   const catFoot = mix(mix(foot - lift, TILE.top + TILE.size - 8, toIcon), STEP.banner, drop(free))
 

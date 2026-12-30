@@ -1,6 +1,7 @@
 // The see-through window the first run's opening plays in, over the whole display the page's window is on.
 // The page asks for it by name with window.open and draws in it itself; it holds nothing of its own.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 
 const STAGE = 'murcott-first-run'
@@ -40,7 +41,7 @@ export function layStage(stage, owner, { screen, hidden, note, onClosed = () => 
   stage.webContents.on('will-navigate', (event) => event.preventDefault())
   // Presses go through to what is under it; the cat still hears where the pointer is.
   stage.setIgnoreMouseEvents(true, { forward: true })
-  // Over every ordinary window and under the Dock, which the cat comes up behind.
+  // First wait for the page to be ready on this display.
   stage.setAlwaysOnTop(true, 'modal-panel')
   stage.setBounds(screen.getDisplayMatching(owner.getBounds()).bounds)
   const ownerContents = owner.webContents
@@ -57,19 +58,73 @@ export function layStage(stage, owner, { screen, hidden, note, onClosed = () => 
   }
   const ownerGone = () => close('owner-gone')
   const stageGone = () => close('stage-gone')
+  const stalled = () => close('stage-unresponsive')
   owner.once('closed', ownerClosed)
   ownerContents.on('did-start-navigation', ownerNavigated)
   ownerContents.on('render-process-gone', ownerGone)
   stage.webContents.on('render-process-gone', stageGone)
+  stage.on('unresponsive', stalled)
   const timer = later(() => close('stage-timeout'), STAGE_LIFE_MS)
   stage.once('closed', () => {
     cancel(timer)
+    stage.removeListener('unresponsive', stalled)
     owner.removeListener('closed', ownerClosed)
     ownerContents.removeListener('did-start-navigation', ownerNavigated)
     ownerContents.removeListener('render-process-gone', ownerGone)
     onClosed()
   })
   if (!hidden) stage.showInactive()
+  return () => cancel(timer)
+}
+
+/** The main page owns the blank overlay. Only this process can supply a native window handle. */
+function stageControls(stage, { screen, hidden, note, ready }) {
+  let started = false, interactive = false, native = null
+  const { bounds, workArea } = screen.getDisplayMatching(stage.getBounds())
+  const dock = workArea ? Math.max(0, bounds.y + bounds.height - workArea.y - workArea.height - 2) : 0
+  const close = () => {
+    native?.close()
+    native = null
+  }
+  stage.once('closed', close)
+  return request => {
+    if (stage.isDestroyed()) return
+    if (request?.kind === 'start' && !started) {
+      started = true
+      let warp = false
+      if (!hidden && process.platform === 'darwin') {
+        stage.setAlwaysOnTop(true, 'pop-up-menu')
+        try {
+          native = createRequire(import.meta.url)('../../desktop/out/window/opening.node')
+          warp = native.start(stage.getNativeWindowHandle(), request.grid, request.effects)
+        } catch {
+          close()
+        }
+      }
+      note({ step: 'first-run', stage: 'opening', dock, warp })
+      return { dock, warp }
+    }
+    if (!started) return
+    if (request?.kind === 'ready' && !interactive) {
+      interactive = true
+      if (!hidden) {
+        stage.setAlwaysOnTop(false)
+        stage.setFocusable(true)
+      }
+      ready()
+    } else if (request?.kind === 'pointer' && interactive && !hidden) {
+      if (request.inside === true) stage.setIgnoreMouseEvents(false)
+      else stage.setIgnoreMouseEvents(true, { forward: true })
+    } else if (request?.kind === 'place' && native) {
+      const f = request.frame
+      if (!Array.isArray(f) || f.length !== 8 || !f.every(Number.isFinite)) return
+      if (Math.abs(f[0]) > bounds.width || Math.abs(f[1]) > bounds.height ||
+          f[2] < 0 || f[2] > bounds.width || f[3] < 0 || f[3] > bounds.height ||
+          f[4] < 0 || f[4] > 26 || f[5] < 0 || f[5] > 1 ||
+          f[6] < 0 || f[6] > bounds.width || f[7] < 0 || f[7] > 1) return
+      native.place(...f)
+    }
+  }
 }
 
 /** One decision for this launch; the stage and renderer can only release its hold. */
@@ -77,6 +132,7 @@ export function createFirstRun({ screen, file, hidden, env = process.env, window
   setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout }) {
   const due = !existsSync(file) && (!hidden || env.MURCOTT_FIRST_RUN_STAGE === '1')
   let held = due, claimed = false, gone = false, timer = null, ceiling = null
+  let activeStage = null
   const clear = () => {
     if (timer !== null) cancel(timer)
     timer = null
@@ -125,6 +181,7 @@ export function createFirstRun({ screen, file, hidden, env = process.env, window
     due,
     show: !hidden && !due,
     claim,
+    stage: request => activeStage?.(request),
     cardShown: () => release('card-shown'),
     attach(owner) {
       if (held && !gone && ceiling === null) ceiling = later(() => release('ceiling'), HOLD_CEILING_MS)
@@ -140,7 +197,19 @@ export function createFirstRun({ screen, file, hidden, env = process.env, window
     pageFailed: () => release('page-failed'),
     answerWindowOpen: (request, owner) => answerWindowOpen(request, owner, { screen, hidden, env }),
     layStage(stage, owner) {
-      layStage(stage, owner, { screen, hidden, note, onClosed: () => release('stage-closed'),
+      const controls = stageControls(stage, { screen, hidden, note, ready() {
+        if (activeStage !== controls) return
+        // Both deadlines protect startup only. A reader may leave a healthy card open.
+        clear()
+        clearCeiling()
+        stopStageTimer()
+        note({ step: 'first-run', stage: 'interactive' })
+      } })
+      activeStage = controls
+      const stopStageTimer = layStage(stage, owner, { screen, hidden, note, onClosed: () => {
+        if (activeStage === controls) activeStage = null
+        release('stage-closed')
+      },
         setTimeout: later, clearTimeout: cancel })
     },
     toFront() {

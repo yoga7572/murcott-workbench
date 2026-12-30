@@ -94,16 +94,16 @@ export function catRenderer(
     // The forelegs and folded coats hide all nine toe and pad meshes.
     const pieces = frame.openPaws ? 11 : 2
     gl.uniform1i(at.pieces, pieces)
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 98, 2 * pieces * 24)
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 50, 2 * pieces * 12)
     if (frame.lids[0] < 1 || frame.lids[1] < 1) {
       gl.uniform1i(part, 2)
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 194, 96)
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 98, 48)
     }
     gl.uniform1i(part, 0)
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 386, 96)
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 194, 48)
     gl.uniform1i(part, 1)
     // Spend part of the coat budget on longer, jointed hairs.
-    const strands = Math.min(125000, canvas.width * 110)
+    const strands = Math.min(64000, canvas.width * 84)
     gl.drawArrays(gl.TRIANGLES, 0, strands * 3)
     gl.uniform1i(part, 5)
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, Math.floor(strands / 12))

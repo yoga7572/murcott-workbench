@@ -5,7 +5,8 @@ import { windowBridge } from '@/web/window-bridge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Cat } from './cat'
-import { FirstRunScene, SCENE_PARTS, type SceneParts } from './first-run-scene'
+import { FirstRunScene } from './first-run-scene'
+import { SCENE_PARTS, type SceneParts } from './scene-layout'
 import { CliStep, DoneStep, ProjectStep } from './FirstRunSteps'
 import { MurcottCat } from './MurcottCat'
 import { playOnStage } from './opening-stage'
@@ -26,7 +27,7 @@ function keepTabInside(event: React.KeyboardEvent<HTMLElement>): void {
     (button) => !button.closest('[inert]')
   )
   const edge = event.shiftKey ? stops[0] : stops.at(-1)
-  if (document.activeElement === edge || document.activeElement === page) {
+  if (page.ownerDocument.activeElement === edge || page.ownerDocument.activeElement === page) {
     event.preventDefault()
     const next = event.shiftKey ? stops.at(-1) : stops[0]
     next?.focus()
@@ -34,16 +35,31 @@ function keepTabInside(event: React.KeyboardEvent<HTMLElement>): void {
 }
 
 /** First run, over the whole window: the cat comes up from its foot, then everything draws in to one card. */
-export function FirstRun({ onClose }: { onClose: () => void }): React.JSX.Element {
+export function FirstRun({
+  onClose,
+  initialStep = 0,
+  onStep,
+  resumed = false,
+  onNeedOwner
+}: {
+  onClose: () => void
+  initialStep?: number
+  onStep?: (index: number) => void
+  resumed?: boolean
+  onNeedOwner?: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const pageRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<FirstRunScene | null>(null)
   const cardReported = useRef(false)
   const [still] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [settled, setSettled] = useState(false)
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(initialStep)
   // Stays while the card goes back to Welcome, so the step fades out with what it showed.
-  const [shownStep, setShownStep] = useState<'project' | 'cli' | 'done'>('project')
+  const [shownStep, setShownStep] = useState<'project' | 'cli' | 'done'>(() => {
+    const step = STEPS[initialStep]
+    return step === 'welcome' ? 'project' : step
+  })
   const { check, checkAgain } = useCliCheck()
   const repos = useAppStoreKey('repos')
   const projects = useMemo(
@@ -53,6 +69,7 @@ export function FirstRun({ onClose }: { onClose: () => void }): React.JSX.Elemen
   const hasProject = projects.length > 0
   const step = STEPS[index]
   const go = (to: number): void => {
+    onStep?.(to)
     setIndex(to)
     const next = STEPS[to]
     if (next !== 'welcome') {
@@ -91,20 +108,37 @@ export function FirstRun({ onClose }: { onClose: () => void }): React.JSX.Elemen
       return
     }
     const cardShown = (): void => {
-      if (cardReported.current) return
+      if (cardReported.current) {
+        return
+      }
       cardReported.current = true
-      void windowBridge()?.firstRun?.cardShown().catch(() => {})
+      void windowBridge()
+        ?.firstRun?.cardShown()
+        .catch(() => {})
     }
-    const leaveStage = still ? null : playOnStage(page, () => {
-      scene.settle()
-      cardShown()
-    })
+    const leaveStage =
+      still || resumed
+        ? null
+        : playOnStage(
+            page,
+            () => {
+              scene.settle()
+              if (page.ownerDocument === document) {
+                cardShown()
+              }
+            },
+            scene
+          )
     if (!leaveStage) {
       cardShown()
-      scene.open()
+      if (resumed) {
+        scene.settle()
+      } else {
+        scene.open()
+      }
     }
     return () => leaveStage?.()
-  }, [still])
+  }, [still, resumed])
   useEffect(() => {
     sceneRef.current?.showSteps(step !== 'welcome')
     // With no project there is nothing to stand beside the cat, so it has the banner to itself.
@@ -223,7 +257,9 @@ export function FirstRun({ onClose }: { onClose: () => void }): React.JSX.Elemen
             <ArrowLeft className="size-4" />
           </Button>
           <div key={pageKey} data-step-page className="flex min-h-0 flex-1 flex-col">
-            {shownStep === 'project' ? <ProjectStep projects={projects} /> : null}
+            {shownStep === 'project' ? (
+              <ProjectStep projects={projects} onNeedOwner={onNeedOwner} />
+            ) : null}
             {shownStep === 'cli' ? <CliStep check={check} onCheckAgain={checkAgain} /> : null}
             {shownStep === 'done' ? <DoneStep hasProject={hasProject} /> : null}
           </div>

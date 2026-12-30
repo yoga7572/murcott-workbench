@@ -59,7 +59,7 @@ under the same licence and copyright. The faces of the agents there are Murcott'
 `core/agent/earlier.mjs`, `core/agent/earlier-resume.mjs` and `core/agent/said.mjs` are adapted from Alma.
 The desktop bot face artwork, picker and role presets adapt Alma's
 `desktop-native/internal/app/bots_avatar.go`, `server-go/internal/bots/registry.go` and
-`server-go/internal/bots/bots_locale.go` (https://github.com/yetone/alma).
+`server-go/internal/bots/bots_locale.go`.
 MIT License, Copyright (c) 2025-2026 yetone. The full text is in
 [core/agent/LICENSE-alma](core/agent/LICENSE-alma).
 
@@ -111,6 +111,11 @@ The cat of the first run and the way that page moves are ported from Zan
 `site/public/cat.js` and `ui/packages/zan_shell/src/onboarding*`. They are in
 `desktop/src/renderer/src/components/murcott-identity/`; each file ported says so at its top.
 No icon, picture or name of Zan is included in the product.
+
+The native macOS backdrop uses Invar’s `packages/host/native/apple_backdrop_warp.h`
+and `apple_overlay_panel.h` (adapted to stay on Murcott's Space) in `shell/window/opening/` from
+https://github.com/AFK-surf/invar, commit e4776e7455cb6858bd04a418a319931f2aa8a0e0.
+The following notice covers both projects.
 
 MIT License
 

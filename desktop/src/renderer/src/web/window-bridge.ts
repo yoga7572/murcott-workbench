@@ -13,6 +13,13 @@ export type MurcottWindowBridge = {
     due: boolean
     claim: () => Promise<boolean>
     cardShown: () => Promise<void>
+    stage?: (
+      request:
+        | { kind: 'start'; grid: Float32Array; effects: Float64Array }
+        | { kind: 'pointer'; inside: boolean }
+        | { kind: 'place'; frame: number[] }
+        | { kind: 'ready' }
+    ) => Promise<{ dock: number; warp: boolean } | undefined>
   }
   /** Where a file dragged in is on this computer; empty for one that is on no disk. */
   pathOf?: (file: File) => string

@@ -20,7 +20,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../..')
 const env = process.env
 const icon = path.join(repo, 'web/icon-512.png')
-const hidden = env.MURCOTT_WINDOW_HIDDEN === '1'
+const hidden = env.MURCOTT_WINDOW_HIDDEN === '1' || env.MURCOTT_BACKGROUND_LAUNCH === '1'
 let stateError = null
 // Murcott.app: nobody reads what is printed, so whatever goes wrong is said in a window.
 const inApp = app.isPackaged === true
@@ -179,7 +179,7 @@ async function open() {
   firstRun = createFirstRun({ screen, file: path.join(stateDir, 'first-run.json'), hidden, env,
     window: () => window, note })
   for (const [name, call] of Object.entries({ ...desk.calls, projectPages, pickLocalProject,
-    firstRunClaim: firstRun.claim, firstRunCardShown: firstRun.cardShown })) {
+    firstRunClaim: firstRun.claim, firstRunCardShown: firstRun.cardShown, firstRunStage: firstRun.stage })) {
     ipcMain.handle('murcott-window:' + name, (event, ...args) => {
       if (event.senderFrame !== window?.webContents.mainFrame || !event.senderFrame.url.startsWith(`${origin}/`)) throw Error('not for this page')
       return call(...args)

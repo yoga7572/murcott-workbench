@@ -21,10 +21,10 @@ export function MurcottCat({
       return
     }
     // A canvas of its own each time: one whose GPU context was let go cannot be drawn on again.
-    const canvas = document.createElement('canvas')
+    const canvas = host.ownerDocument.createElement('canvas')
     canvas.className = 'block h-auto w-full'
     host.append(canvas)
-    const cat = mountCat(canvas, { surface: surface.current, still, onShown })
+    const cat = mountCat(canvas, { surface: surface.current, still, opening: true, onShown })
     onReady(cat)
     return () => {
       onReady(null)

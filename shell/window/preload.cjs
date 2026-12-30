@@ -11,7 +11,8 @@ contextBridge.exposeInMainWorld('murcottWindow', {
   firstRun: {
     due: process.argv.includes('--murcott-first-run=true'),
     claim: call('firstRunClaim'),
-    cardShown: call('firstRunCardShown')
+    cardShown: call('firstRunCardShown'),
+    stage: call('firstRunStage')
   },
   // Where a file the person dragged in is on this computer; '' for one that is on no disk.
   pathOf: file => webUtils.getPathForFile(file),

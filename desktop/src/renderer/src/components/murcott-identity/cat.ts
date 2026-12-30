@@ -3,6 +3,8 @@ export type CatOptions = {
   surface: HTMLElement
   /** The pose it settles in, drawn once: no loop, no blinks, nothing followed. */
   still?: boolean
+  /** Use the opening's fixed render target and blink timeline while the frame scales. */
+  opening?: boolean
   riseMs?: number
   /** How tall the picture is for its width, where more than the toes is to be seen under the ledge. */
   aspect?: number

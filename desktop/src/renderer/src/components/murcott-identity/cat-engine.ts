@@ -29,6 +29,8 @@ export function mountCat(canvas: HTMLCanvasElement, options: CatOptions): Cat {
   const pose = new CatPose()
   const heard = new view.AbortController()
   const clock = (): number => view.performance.now()
+  let nextBlink = clock() + 3400
+  let seed = 20261220
   let frame = 0
   let blinkTimer = 0
   let releaseTimer = 0
@@ -48,9 +50,7 @@ export function mountCat(canvas: HTMLCanvasElement, options: CatOptions): Cat {
 
   function update(now: number): void {
     frame = 0
-    // Limit expensive draws on high-refresh displays. Pointer events
-    // share a single geometry read on the next rendered frame.
-    if (last && now - last < 15.5) {
+    if (!options.opening && last && now - last < 15.5) {
       return requestFrame()
     }
     paint(now)
@@ -86,10 +86,12 @@ export function mountCat(canvas: HTMLCanvasElement, options: CatOptions): Cat {
     blinkTimer = view!.setTimeout(
       () => {
         pose.blink(clock())
+        seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff
+        nextBlink = clock() + 2800 + (2400 * (seed % 1000)) / 1000
         requestFrame()
         scheduleBlink()
       },
-      2800 + Math.random() * 2400
+      options.opening ? Math.max(0, nextBlink - clock()) : 2800 + Math.random() * 2400
     )
   }
 
@@ -197,7 +199,7 @@ export function mountCat(canvas: HTMLCanvasElement, options: CatOptions): Cat {
 
   function resize(): void {
     const ratio = Math.min(view!.devicePixelRatio, 2)
-    const width = Math.min(1600, Math.round(canvas.offsetWidth * ratio))
+    const width = options.opening ? 768 : Math.min(1600, Math.round(canvas.offsetWidth * ratio))
     if (!width || width === canvas.width) {
       return
     }
@@ -215,7 +217,7 @@ export function mountCat(canvas: HTMLCanvasElement, options: CatOptions): Cat {
     stop()
     if (!doc.hidden) {
       pose.reset()
-      start(following ? clock() : -Infinity)
+      start(options.opening || !following ? -Infinity : clock())
     }
   }
 

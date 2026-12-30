@@ -57,6 +57,9 @@ under the same licence and copyright. The faces of the agents there are Murcott'
 ## Alma
 
 `core/agent/earlier.mjs`, `core/agent/earlier-resume.mjs` and `core/agent/said.mjs` are adapted from Alma.
+The desktop bot face artwork, picker and role presets adapt Alma's
+`desktop-native/internal/app/bots_avatar.go`, `server-go/internal/bots/registry.go` and
+`server-go/internal/bots/bots_locale.go` (https://github.com/yetone/alma).
 MIT License, Copyright (c) 2025-2026 yetone. The full text is in
 [core/agent/LICENSE-alma](core/agent/LICENSE-alma).
 

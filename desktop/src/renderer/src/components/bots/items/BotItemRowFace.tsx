@@ -44,6 +44,9 @@ function BotPanelFace({
   const handle = parsed?.kind === 'upload' ? pictures.faceOf(bot, parsed.version) : NO_UPLOAD
   const picture = folded ? (handle.folded ?? handle) : handle
   const upload = useSyncExternalStore(picture.subscribe, picture.read, picture.read)
+  if (parsed?.kind === 'face') {
+    return <BotAvatar bot={bot} className={FACE_CLASS} />
+  }
   if (mascotId) {
     return (
       <DressedBotMascotTile

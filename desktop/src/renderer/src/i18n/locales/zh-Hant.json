@@ -27,10 +27,96 @@
     "detail": "執行中的會話繼續使用原模型。",
     "default": "CLI 預設模型"
   },
+  "botFace": {
+    "geometry": "幾何",
+    "emoji": "表情符號",
+    "mascots": "吉祥物",
+    "avatar": "頭像",
+    "randomize": "隨機",
+    "shape": "形狀",
+    "expression": "表情",
+    "custom": "自訂表情符號或字元",
+    "single": "請輸入一個表情符號或字元。",
+    "mascotNumber": "吉祥物 {{number}}",
+    "color": "顏色",
+    "error": "頭像儲存失敗，請重試。",
+    "apply": "套用",
+    "save": "儲存頭像",
+    "templates": "從角色範本建立",
+    "localRoleOnly": "切換到本機 Claude Code 才能儲存這項職責。",
+    "shapes": {
+      "orb": "圓球",
+      "squircle": "圓角方塊",
+      "pebble": "卵石",
+      "pill": "膠囊",
+      "bean": "豆子",
+      "dome": "圓頂",
+      "egg": "雞蛋",
+      "drop": "水滴",
+      "cloud": "雲朵",
+      "hex": "六角形",
+      "diamond": "菱形",
+      "shield": "盾牌"
+    },
+    "expressions": {
+      "calm": "平靜",
+      "happy": "開心",
+      "wink": "眨眼",
+      "keen": "敏銳",
+      "focus": "專注",
+      "wow": "驚訝",
+      "doze": "睏倦",
+      "curio": "好奇"
+    },
+    "colors": {
+      "ink": "墨黑",
+      "stone": "岩灰",
+      "cream": "奶白",
+      "slate": "石板藍",
+      "indigo": "靛青",
+      "sage": "鼠尾草綠",
+      "teal": "藍綠",
+      "ochre": "赭黃",
+      "terra": "陶紅",
+      "rose": "玫瑰紅",
+      "plum": "梅紫",
+      "umber": "棕褐"
+    },
+    "roles": {
+      "designer": {
+        "name": "設計師",
+        "role": "梳理使用者流程、互動細節、資訊層級與視覺方向，指出具體問題並給出可執行的版面方案。"
+      },
+      "product-manager": {
+        "name": "產品經理",
+        "role": "把目標拆成清楚的需求、範圍、驗收標準與發布計畫，說明每項取捨對使用者的影響。"
+      },
+      "developer": {
+        "name": "開發者",
+        "role": "評估可行性，在專案中設計並實作改動，驗證關鍵路徑與邊界情況。"
+      },
+      "researcher": {
+        "name": "研究員",
+        "role": "查閱第一手資料，比較方案與具體取捨，引用證據，給出精簡的決策建議。"
+      },
+      "operator": {
+        "name": "維運",
+        "role": "追蹤發布、執行狀態與可靠性風險，核對部署步驟、回復方案與驗證結果。"
+      },
+      "planner": {
+        "name": "規劃師",
+        "role": "把目標拆成里程碑，標明任務相依關係、交付物與可驗證的驗收標準。"
+      },
+      "evaluator": {
+        "name": "評審員",
+        "role": "獨立對照驗收標準檢查交付物，複核邊界情況與回歸問題，依據觀察到的證據判斷是否通過。"
+      }
+    }
+  },
   "botRole": {
     "label": "職責（選填）",
     "placeholder": "例如，複核改動並指出漏測的情況",
-    "file": "寫入這位成員的 CLAUDE.md。下次啟動 CLI 時生效。",
+    "file": "寫入這位成員的 CLAUDE.md。私聊在下次啟動 CLI 時套用，群聊從下一則訊息起套用。",
     "conflict": "未儲存。請檢查成員目錄或 CLAUDE.md 是否有其他改動。",
     "cancel": "取消",
     "save": "儲存職責"

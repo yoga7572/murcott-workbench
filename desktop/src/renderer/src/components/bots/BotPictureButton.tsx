@@ -15,6 +15,9 @@ import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import type { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotAvatar } from './BotAvatar'
+import { BotFaceSettings } from './BotFaceEditor'
+import { updateBotReporting } from './bot-update-reporting'
+import { isThisComputerHost } from '@/lib/files/os-open/this-computer-host'
 import { BOT_EDIT_HINT } from './bot-edit-hint'
 import { BOT_PICTURE_DROP_OUTLINE, BotPicturePicker, pictureTakesLook } from './BotPicturePicker'
 import { useGenerateFace } from './AvatarGenerateFace'
@@ -109,7 +112,11 @@ export function BotPictureButton({
       <PopoverContent
         // A window too short for the open picker scrolls the card; any other fits it whole.
         wheelScroll
-        className="flex w-80 flex-col"
+        className={cn(
+          'flex w-80 flex-col',
+          isThisComputerHost(bot.hostId) &&
+            'w-[min(29rem,var(--radix-popover-content-available-width))]'
+        )}
       >
         {/* The whole popover takes a dropped picture, so all of it is outlined while one is dragged;
             the padding keeps the picture and caption clear of its edges. */}
@@ -119,25 +126,33 @@ export function BotPictureButton({
             'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-4 pb-3'
           )}
         >
-          <BotPicturePicker
-            value={picture.value}
-            custom={picture.custom}
-            onChange={picture.pick}
-            onUpload={picture.upload}
-            onUndo={picture.undo}
-            color={picture.color}
-            onColorChange={colors ? picture.pickColor : undefined}
-            outfit={picture.outfit}
-            onOutfitChange={outfits ? picture.pickOutfit : undefined}
-            footer={slackNote}
-            generate={face}
-            onIntakeStart={picture.beginIntake}
-            onDone={() => setOpen(false)}
-            onOpenSignIn={(openSettings) => {
-              setOpen(false)
-              openSettings()
-            }}
-          />
+          {isThisComputerHost(bot.hostId) ? (
+            <BotFaceSettings
+              bot={bot}
+              update={(next) => updateBotReporting(bot, next)}
+              close={() => setOpen(false)}
+            />
+          ) : (
+            <BotPicturePicker
+              value={picture.value}
+              custom={picture.custom}
+              onChange={picture.pick}
+              onUpload={picture.upload}
+              onUndo={picture.undo}
+              color={picture.color}
+              onColorChange={colors ? picture.pickColor : undefined}
+              outfit={picture.outfit}
+              onOutfitChange={outfits ? picture.pickOutfit : undefined}
+              footer={slackNote}
+              generate={face}
+              onIntakeStart={picture.beginIntake}
+              onDone={() => setOpen(false)}
+              onOpenSignIn={(openSettings) => {
+                setOpen(false)
+                openSettings()
+              }}
+            />
+          )}
         </div>
       </PopoverContent>
     </Popover>

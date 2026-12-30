@@ -27,10 +27,96 @@
     "detail": "运行中的会话继续使用原模型。",
     "default": "CLI 默认模型"
   },
+  "botFace": {
+    "geometry": "几何",
+    "emoji": "表情符号",
+    "mascots": "吉祥物",
+    "avatar": "头像",
+    "randomize": "随机",
+    "shape": "形状",
+    "expression": "表情",
+    "custom": "自定义表情符号或字符",
+    "single": "请输入一个表情符号或字符。",
+    "mascotNumber": "吉祥物 {{number}}",
+    "color": "颜色",
+    "error": "头像保存失败，请重试。",
+    "apply": "应用",
+    "save": "保存头像",
+    "templates": "从角色模板创建",
+    "localRoleOnly": "切换到本机 Claude Code 才能保存这项职责。",
+    "shapes": {
+      "orb": "圆球",
+      "squircle": "圆角方块",
+      "pebble": "卵石",
+      "pill": "胶囊",
+      "bean": "豆子",
+      "dome": "圆顶",
+      "egg": "鸡蛋",
+      "drop": "水滴",
+      "cloud": "云朵",
+      "hex": "六边形",
+      "diamond": "菱形",
+      "shield": "盾牌"
+    },
+    "expressions": {
+      "calm": "平静",
+      "happy": "开心",
+      "wink": "眨眼",
+      "keen": "敏锐",
+      "focus": "专注",
+      "wow": "惊讶",
+      "doze": "困倦",
+      "curio": "好奇"
+    },
+    "colors": {
+      "ink": "墨黑",
+      "stone": "岩灰",
+      "cream": "奶白",
+      "slate": "石板蓝",
+      "indigo": "靛青",
+      "sage": "鼠尾草绿",
+      "teal": "蓝绿",
+      "ochre": "赭黄",
+      "terra": "陶红",
+      "rose": "玫瑰红",
+      "plum": "梅紫",
+      "umber": "棕褐"
+    },
+    "roles": {
+      "designer": {
+        "name": "设计师",
+        "role": "梳理用户流程、交互细节、信息层级和视觉方向，指出具体问题并给出可落地的布局方案。"
+      },
+      "product-manager": {
+        "name": "产品经理",
+        "role": "把目标拆成清晰的需求、范围边界、验收标准和发布计划，说明每项取舍对用户的影响。"
+      },
+      "developer": {
+        "name": "开发者",
+        "role": "评估可行性，在项目中设计并实现改动，验证关键路径和边界情况。"
+      },
+      "researcher": {
+        "name": "研究员",
+        "role": "查阅一手资料，比较备选方案和具体取舍，引用证据，给出精简的决策建议。"
+      },
+      "operator": {
+        "name": "运维",
+        "role": "跟踪发布、运行状态和可靠性风险，核对部署步骤、回滚方案与验证结果。"
+      },
+      "planner": {
+        "name": "规划师",
+        "role": "把目标拆成里程碑，标明任务依赖、交付物和可验证的验收标准。"
+      },
+      "evaluator": {
+        "name": "评审员",
+        "role": "独立对照验收标准检查交付物，复核边界情况与回归问题，依据观察到的证据判断是否通过。"
+      }
+    }
+  },
   "botRole": {
     "label": "职责（选填）",
     "placeholder": "例如，复核改动并指出漏测的情况",
-    "file": "写入这个成员的 CLAUDE.md。下次启动 CLI 时生效。",
+    "file": "写入这个成员的 CLAUDE.md。私聊在下次启动 CLI 时生效，群聊从下一条消息起生效。",
     "conflict": "未保存。请检查成员目录或 CLAUDE.md 是否有其他改动。",
     "cancel": "取消",
     "save": "保存职责"

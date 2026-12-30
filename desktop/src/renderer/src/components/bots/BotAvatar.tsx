@@ -1,5 +1,6 @@
 import { cn } from '@/lib/class-names'
 import { BotAvatarTileFrame } from './BotAvatarTileFrame'
+import { faceImage } from './bot-face'
 import type { Bot } from '../../../../shared/bot-types'
 import { useBotAvatarLook } from './bot-avatar-image'
 import type { BotOnHost } from '@/lib/bot-hosts'
@@ -82,6 +83,16 @@ export function BotAvatar({
   style?: React.CSSProperties
 }): React.JSX.Element {
   const parsed = parseBotAvatar(bot.avatar)
+  if (parsed?.kind === 'face') {
+    return (
+      <BotAvatarTileFrame
+        src={faceImage(parsed.token, bot.avatarColor)}
+        fallback={null}
+        className={className}
+        style={style}
+      />
+    )
+  }
   if (parsed?.kind === 'mascot') {
     return (
       <BotMascotAvatar bot={bot} id={parsed.id} size={size} className={className} style={style} />
@@ -102,6 +113,11 @@ export function CarriedBotAvatar({
   className?: string
 }): React.JSX.Element {
   const parsed = parseBotAvatar(avatar)
+  if (parsed?.kind === 'face') {
+    return (
+      <BotAvatarTileFrame src={faceImage(parsed.token)} fallback={null} className={className} />
+    )
+  }
   if (parsed?.kind === 'mascot') {
     return (
       <BotMascotBitmapTile

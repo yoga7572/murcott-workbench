@@ -27,10 +27,96 @@
     "detail": "Running sessions keep their current model.",
     "default": "CLI default"
   },
+  "botFace": {
+    "geometry": "Geometry",
+    "emoji": "Emoji",
+    "mascots": "Mascots",
+    "avatar": "Avatar",
+    "randomize": "Randomize",
+    "shape": "Shape",
+    "expression": "Expression",
+    "custom": "Custom emoji or symbol",
+    "single": "Enter one emoji or symbol.",
+    "mascotNumber": "Mascot {{number}}",
+    "color": "Color",
+    "error": "Could not save this avatar. Try again.",
+    "apply": "Apply",
+    "save": "Save avatar",
+    "templates": "Start from a role",
+    "localRoleOnly": "The role will only be saved for a local Claude Code bot.",
+    "shapes": {
+      "orb": "Orb",
+      "squircle": "Squircle",
+      "pebble": "Pebble",
+      "pill": "Pill",
+      "bean": "Bean",
+      "dome": "Dome",
+      "egg": "Egg",
+      "drop": "Drop",
+      "cloud": "Cloud",
+      "hex": "Hex",
+      "diamond": "Diamond",
+      "shield": "Shield"
+    },
+    "expressions": {
+      "calm": "Calm",
+      "happy": "Happy",
+      "wink": "Wink",
+      "keen": "Keen",
+      "focus": "Focus",
+      "wow": "Wide",
+      "doze": "Sleepy",
+      "curio": "Curious"
+    },
+    "colors": {
+      "ink": "ink",
+      "stone": "stone",
+      "cream": "cream",
+      "slate": "slate",
+      "indigo": "indigo",
+      "sage": "sage",
+      "teal": "teal",
+      "ochre": "ochre",
+      "terra": "terra",
+      "rose": "rose",
+      "plum": "plum",
+      "umber": "umber"
+    },
+    "roles": {
+      "designer": {
+        "name": "Designer",
+        "role": "Shapes user flows, interaction details, hierarchy, and visual direction before code lands. Critiques rough edges honestly and gives concrete layout specs."
+      },
+      "product-manager": {
+        "name": "Product Manager",
+        "role": "Breaks ambiguous goals into crisp requirements, scope boundaries, acceptance criteria, and rollout slices. Keeps multi-bot plans aligned with user value."
+      },
+      "developer": {
+        "name": "Developer",
+        "role": "Evaluate feasibility, implement clear designs in the repository, and verify changes and edge cases."
+      },
+      "researcher": {
+        "name": "Researcher",
+        "role": "Investigates primary sources, compares alternatives with concrete tradeoffs, cites evidence, and produces concise decision-ready briefs."
+      },
+      "operator": {
+        "name": "Operator",
+        "role": "Tracks releases, runtime health, reliability risks, deployments, and operational checklists so nothing ships unverified."
+      },
+      "planner": {
+        "name": "Planner",
+        "role": "Turn objectives into milestones with dependencies, deliverables and clear acceptance criteria."
+      },
+      "evaluator": {
+        "name": "Evaluator",
+        "role": "Independently verifies deliverables against acceptance criteria, hunts edge cases and regressions, and signs off only on observed proof."
+      }
+    }
+  },
   "botRole": {
     "label": "Role (optional)",
     "placeholder": "For example, review changes and flag missing tests",
-    "file": "Stored in this bot’s CLAUDE.md. Changes apply at the next CLI start.",
+    "file": "Saved to this bot’s CLAUDE.md. Changes apply at the next CLI start in private chats and on the next message in group chats.",
     "conflict": "Role not saved. Check the bot folder and any edits to CLAUDE.md.",
     "cancel": "Cancel",
     "save": "Save role"

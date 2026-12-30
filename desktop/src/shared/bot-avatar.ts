@@ -1,4 +1,4 @@
-// A bot's picture: one of Murcott's mascots, an uploaded image kept in its home, or (from before mascots) an emoji.
+// A bot's picture can be a geometric face, a mascot, an uploaded image or an emoji.
 import { readPngDimensions } from './file-preview/raster-image-dimensions'
 
 export type BotPictureRevision = { revision: number; epoch?: string }
@@ -69,6 +69,7 @@ export const MAX_BOT_AVATAR_SOURCE_BYTES = 10 * 1024 * 1024
 export const MIN_BOT_AVATAR_SOURCE_SIDE = 128
 
 export type ParsedBotAvatar =
+  | { kind: 'face'; token: string }
   | { kind: 'mascot'; id: BotMascotId }
   /** `version` names the upload's bytes, so a new one is never shown from an old cache. */
   | { kind: 'upload'; version: string }
@@ -97,6 +98,9 @@ export function isUploadAvatar(value: string | null): boolean {
 export function parseBotAvatar(value: string | null): ParsedBotAvatar | null {
   if (!value) {
     return null
+  }
+  if (value.startsWith('f:')) {
+    return { kind: 'face', token: value }
   }
   if (value.startsWith(MASCOT_PREFIX)) {
     const id = value.slice(MASCOT_PREFIX.length)

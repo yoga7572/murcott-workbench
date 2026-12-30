@@ -10,14 +10,19 @@ import { sidebarSectionVisibility } from '../sidebar/sidebar-section-visibility'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 
+import { useWorkspaceBoardPanel } from '../sidebar/workspace-board/surface/useWorkspaceBoardPanel'
+
+const openProjectBoard = () => selectSurface('board')
+
 export function useDeskSidebar(
   enabled: boolean,
-  close: () => void,
   settings: Parameters<typeof sidebarSectionVisibility>[0]
 ) {
   const bots = useAppStoreFields(['settings', 'murcottProfileAuthStatus'], selectBotsEnabled)
   const mode = useSurfaceMode()
   const deskNav = enabled && !!windowBridge()?.board
+  const panel = useWorkspaceBoardPanel(deskNav ? openProjectBoard : undefined)
+  const close = panel.closeWorkspaceBoard
   const sectionsVisible =
     deskNav && mode === 'chat'
       ? { bots: true, threads: false, projects: false }
@@ -28,7 +33,7 @@ export function useDeskSidebar(
       selectSurface('workspace', false)
     }
   }, [close, deskNav, mode])
-  return { deskNav, sectionsVisible, openSelection }
+  return { ...panel, deskNav, sectionsVisible, openSelection }
 }
 
 export function SurfaceNav(): React.JSX.Element {

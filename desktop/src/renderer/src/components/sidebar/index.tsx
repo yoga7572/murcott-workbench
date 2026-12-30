@@ -26,7 +26,6 @@ import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized
 import { ActivityThreadCollapseContext } from '@/components/activity/thread-list/activity-thread-collapse-context'
 import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjectDrop'
 import { SidebarProjectDropOverlay } from './project-admission/drop/SidebarProjectDropOverlay'
-import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -59,10 +58,6 @@ import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace
 import { appStoreActions } from '@/store/actions'
 import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
 import { SurfaceNav, useDeskSidebar } from '../desk/SurfaceNav'
-import { windowBridge } from '@/web/window-bridge'
-import { selectSurface } from '../desk/surface'
-
-const openProjectBoard = () => selectSurface('board')
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
@@ -94,9 +89,6 @@ function Sidebar({
     setScoped ? 'workspaces' : (s ?? 'workspaces')
   )
   const showAgentDashboard = !setScoped && settings?.experimentalAgentDashboardPopout === true
-  // Frozen per profile at first load: new profiles get no Workspace board entry point at all.
-  const projectBoards = !setScoped && !tabWindow && !!windowBridge()?.board
-  const workspaceBoardAvailable = !projectBoards && isWorkspaceBoardAvailable(settings)
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
   const activityInbox = useAppStore((s) => !setScoped && selectActivityInboxEnabled(s))
   const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
@@ -115,6 +107,9 @@ function Sidebar({
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
   const {
+    deskNav,
+    sectionsVisible,
+    openSelection,
     workspaceBoardOpen,
     workspaceBoardRenderedOpen,
     workspaceBoardDragPreviewOpen,
@@ -126,7 +121,8 @@ function Sidebar({
     previewWorkspaceBoardFromDrag,
     solidifyWorkspaceBoardFromDrag,
     cancelWorkspaceBoardDragPreview
-  } = useWorkspaceBoardPanel(projectBoards ? openProjectBoard : undefined)
+  } = useDeskSidebar(!setScoped && !tabWindow, settings)
+  const workspaceBoardAvailable = !deskNav && isWorkspaceBoardAvailable(settings)
 
   const previousRepoCountRef = React.useRef(repoCount)
   useEffect(() => {
@@ -159,11 +155,6 @@ function Sidebar({
   const sidebarProjectsFirst = useAppStoreKey('sidebarProjectsFirst')
   const sidebarThreadsPosition = useAppStoreKey('sidebarThreadsPosition')
   const sectionOrder = sidebarSectionOrder({ sidebarProjectsFirst, sidebarThreadsPosition })
-  const { deskNav, sectionsVisible, openSelection } = useDeskSidebar(
-    !setScoped && !tabWindow,
-    closeWorkspaceBoard,
-    settings
-  )
   const mainList = !setScoped && sidebarBody !== 'agents'
   const botsShown = mainList && sectionsVisible.bots
   const threadsEnabled = !setScoped && sectionsVisible.threads
@@ -404,7 +395,7 @@ function Sidebar({
       {!setScoped && sidebarOpen ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}
-          open={!projectBoards && workspaceBoardRenderedOpen}
+          open={!deskNav && workspaceBoardRenderedOpen}
           statusBarVisible={statusBarVisible}
           dragPreview={workspaceBoardDragPreviewOpen}
           preserveOpenForMenu={workspaceBoardMenuOpen}

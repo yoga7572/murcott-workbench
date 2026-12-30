@@ -5,6 +5,7 @@ import { RpcError } from '../rpc/host.mjs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize } from 'node:path'
 import { codexSources } from './earlier-codex.mjs'
+import { claudeInput } from './claude-input.mjs'
 
 export const sessionId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const sliceBytes = 64 * 1024, openingBytes = 16 * 1024 * 1024
@@ -16,33 +17,27 @@ const oneLine = s => {
 // What the CLI itself writes in the person's place begins with one of these.
 const OWN = /^<(?:local-command-|command-|bash-|system-reminder|task-notification)/
 const COMMAND = /<command-name>\s*([^<]+?)\s*<\/command-name>/, ARGS = /<command-args>([\s\S]*?)<\/command-args>/
-// { text, bare }: bare is a command and nothing with it, which says little of what it was about.
+// A bare command says little about the conversation.
 export function askOf(o, fullText = false) {
+  const input = claudeInput(o, fullText === true ? Infinity : 4000)
+  if (!input) return null
   const show = fullText === true ? s => s.replace(/\s+/g, ' ').trim() : oneLine
-  if (o.type !== 'user' || o.isMeta || o.isSidechain) return null
-  const parts = o.message?.content
-  if (Array.isArray(parts) && parts.some(p => p?.type === 'tool_result')) return null
-  const raw = typeof parts === 'string' ? parts : Array.isArray(parts)
-    ? parts.filter(p => p?.type === 'text' && typeof p.text === 'string').map(p => p.text).join(' ') : ''
+  const { text: raw, uuid } = input
   const text = raw.replace(/\[Image #\d+\]/g, '').trim(), command = OWN.test(text) && COMMAND.exec(text)
   if (command) {
     const args = ARGS.exec(text)?.[1].trim() ?? ''
-    return { text: show(command[1] + ' ' + args), bare: !args }
+    return { text: show(command[1] + ' ' + args), bare: !args, uuid }
   }
   const shown = OWN.test(text) ? '' : show(text.replace(/<\/?pasted_content\b[^>]*>/g, ' '))
-  return shown ? { text: shown, bare: false } : null
+  return shown ? { text: shown, bare: false, uuid } : null
 }
 // What is wanted of a row; the rest of it, pictures and answers of tools, is not kept in memory.
 function row(line) {
   const o = JSON.parse(line), m = o?.message
   if (!o || typeof o !== 'object') return null
-  const { type, cwd, entrypoint, isSidechain, isMeta, sessionId, timestamp, gitBranch, uuid, customTitle, aiTitle, summary } = o
-  let content
-  if (type === 'user' && typeof m?.content === 'string') content = m.content.slice(0, 4000)
-  else if (type === 'user' && Array.isArray(m?.content)) content = m.content.filter(p => p?.type === 'text' || p?.type === 'tool_result')
-    .map(p => ({ type: p.type, text: typeof p.text === 'string' ? p.text.slice(0, 4000) : undefined }))
-  return { type, cwd, entrypoint, isSidechain, isMeta, sessionId, timestamp, gitBranch, uuid, customTitle, aiTitle, summary,
-    message: m && { id: m.id, model: m.model, usage: m.usage, content } }
+  const { type, cwd, entrypoint, isSidechain, isMeta, sessionId, timestamp, gitBranch, customTitle, aiTitle, summary } = o
+  return { type, cwd, entrypoint, isSidechain, isMeta, sessionId, timestamp, gitBranch, customTitle, aiTitle, summary,
+    ask: askOf(o), message: m && { id: m.id, model: m.model, usage: m.usage } }
 }
 const iso = s => typeof s === 'string' && Number.isFinite(Date.parse(s)) ? new Date(s).toISOString() : null
 // A CLI at work only adds to the end; what was there when the reading began is still what was read.
@@ -89,11 +84,11 @@ function metadata(rows, id, full, exact) {
     const stamp = iso(o.timestamp)
     if (stamp) { created ??= stamp; updated = stamp }
     if (typeof o.gitBranch === 'string' && o.gitBranch) branch = o.gitBranch
-    const ask = askOf(o)
-    if (ask) {
+    const ask = o.ask
+    if (ask && (!ask.uuid || !seen.has('user:' + ask.uuid))) {
       if (ask.bare) bare ??= ask.text; else first ??= ask.text
       if (messages.length < 4) messages.push({ role: 'user', text: ask.text, timestamp: stamp })
-      countOnce(o.uuid && 'user:' + o.uuid)
+      countOnce(ask.uuid && 'user:' + ask.uuid)
     }
     if (o.type === 'assistant' && !o.isMeta) {
       countOnce(o.message?.id && 'assistant:' + o.message.id)
@@ -180,12 +175,13 @@ export function openEarlier({ places, held = () => new Set(), env = process.env,
       stop()
       const text = await readAt(fd, 0, size), cut = size < st.size ? text.lastIndexOf('\n') + 1 : text.length
       const { rows, broken } = parsed(text.slice(0, cut).split('\n'))
-      if (size < most && !rows.some(askOf)) continue
+      const hasQuestion = rows.some(o => o.ask)
+      if (size < most && !hasQuestion) continue
       const found = { ino: st.ino, dev: st.dev, end: Buffer.byteLength(text.slice(0, cut)), rows, broken,
         // Said in a row too long to be read whole.
         excluded: /"entrypoint"\s*:\s*"sdk(?:-|")|"isSidechain"\s*:\s*true/i.test(text.slice(cut)) }
       // Else the opening itself may still grow.
-      if (!rows.some(askOf) || !text.slice(0, cut).endsWith('\n')) return found
+      if (!hasQuestion || !text.slice(0, cut).endsWith('\n')) return found
       save(openings,file,found,4 * found.end + 512 * rows.length + 256)
       return found
     }

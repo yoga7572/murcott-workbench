@@ -26,6 +26,57 @@ async function fixture(t) {
   return {base,config,root,folder,places,held,earlier,file,write,turn,sources}
 }
 
+test('queued Claude prompts supply the title, preview, count and searchable words once', async t => {
+  const f = await fixture(t), id = randomUUID(), cache = textCache(), source = randomUUID()
+  const queue = (prompt, extra = {}) => f.turn(id, 'attachment', undefined, {
+    attachment: {type: 'queued_command', commandMode: 'prompt', origin: {kind: 'human'}, prompt, ...extra}
+  })
+  const prompt = [{type: 'text', text: 'keep the original'}, {type: 'image', text: 'hidden'},
+    {type: 'text', text: 'a'.repeat(4100) + ' deferred choice'}]
+  const queued = queue(prompt, {source_uuid: source})
+  const second = queue('next question', {commandMode: undefined})
+  await f.write(id, [queued, second, f.turn(id, 'user', prompt, {uuid: source})])
+  const [session] = (await f.earlier.list()).sessions
+  assert.equal(session.messageCount, 2)
+  assert.equal(session.title, 'keep the original ' + 'a'.repeat(101) + '…')
+  assert.deepEqual(session.previewMessages.map(m => m.text), [session.title, 'next question'])
+  const read = async () => cache.read((await f.sources())[0])
+  const before = await read()
+  assert.deepEqual([...before.messages.keys()], ['u:' + source, 'u:' + second.uuid])
+  const turn = before.messages.get('u:' + source)
+  assert.equal(turn.role, 'user')
+  assert.equal(turn.timestamp, new Date(queued.timestamp).toISOString())
+  assert.equal(turn.parts[0].text, 'keep the original ' + prompt[2].text)
+  const follow = queue('while running')
+  await fs.appendFile(f.file(id), [follow, queued].map(JSON.stringify).join('\n') + '\n')
+  const after = await read()
+  assert.equal(after.messages.size, 3)
+  assert.equal(after.messages.get('u:' + follow.uuid).parts[0].text, 'while running')
+})
+
+test('generated Claude rows cannot become the first question or user search evidence', async t => {
+  const f = await fixture(t), id = randomUUID()
+  const hidden = extra => f.turn(id, 'user', 'hidden', extra)
+  const queued = extra => f.turn(id, 'attachment', undefined, {
+    attachment: {type: 'queued_command', prompt: 'hidden', origin: {kind: 'human'}, ...extra}
+  })
+  const rows = [hidden({isCompactSummary: true}), hidden({isVisibleInTranscriptOnly: true}),
+    hidden({isSynthetic: true}), hidden({origin: {kind: 'peer'}}), hidden({rowSource: 'harness'}),
+    hidden({agentId: 'child'}), queued({isMeta: true}), queued({origin: {kind: 'task-notification'}}),
+    queued({origin: undefined}), queued({commandMode: 'bash'}), queued({type: 'other'}),
+    queued({prompt: [{type: 'tool_result', content: 'hidden'}, {type: 'text', text: 'hidden'}]}),
+    {...queued({}), isMeta: true}, f.turn(id, 'user', '[Request interrupted by user]')]
+  await f.write(id, rows)
+  assert.deepEqual((await f.earlier.list()).sessions, [])
+  const question = f.turn(id, 'user', 'original question')
+  await fs.appendFile(f.file(id), JSON.stringify(question) + '\n')
+  const [session] = (await f.earlier.list()).sessions
+  assert.equal(session.title, 'original question')
+  assert.equal(session.messageCount, 1)
+  const {messages} = await textCache().read((await f.sources())[0])
+  assert.deepEqual([...messages.keys()], ['u:' + question.uuid])
+})
+
 test('speech keeps full human text and assistant blocks, never artifacts or hidden sources',async t=>{
   const f=await fixture(t), id=randomUUID(), cache=textCache()
   const user=f.turn(id,'user',[{type:'image',source:{data:'A'.repeat(900000)}},{type:'text',text:'a'.repeat(4100)+' end'}])
@@ -119,6 +170,23 @@ test('ranking, newest, named and scoped paging use stable session identities',as
   await assert.rejects(app.search({...r,filters:{sort:'recent'}}),{code:'invalid_argument'})
   await assert.rejects(app.search({...r,within:{kind:'project',projectKey:'project:r'},filters:{scopePaths:[f.root]}}),{code:'invalid_argument'})
   assert.deepEqual(await app.search({...r,cursor:'bad'}),{kind:'malformed-cursor'})
+})
+test('a quoted phrase keeps its first source when either side repeats it', async t => {
+  const f = await fixture(t), app = await service(t, f), id = randomUUID()
+  const first = f.turn(id, 'attachment', undefined, {attachment: {
+    type: 'queued_command', origin: {kind: 'human'}, prompt: 'leave this for later'
+  }})
+  await f.write(id, [first, f.turn(id, 'assistant', 'You said leave this for later. Try the smaller option.')])
+  const find = async query => (await app.search({query, titles: false})).hits[0].evidence
+  assert.equal((await find('"leave this for later"')).role, 'user')
+  assert.equal((await find('leave this for later')).role, 'assistant')
+  const repeat = f.turn(id, 'user', 'About the smaller option, leave this for later', {
+    timestamp: '2026-10-01T00:01:00Z'
+  })
+  await fs.appendFile(f.file(id), JSON.stringify(repeat) + '\n')
+  assert.equal((await find('repo:library "leave this for later"')).timestamp, new Date(first.timestamp).toISOString())
+  assert.equal((await find("'smaller option'")).role, 'assistant')
+  assert.equal((await find('smaller option')).role, 'user')
 })
 test('quoted phrases, operators, title words, folded graphemes and since retain their meaning',async t=>{
   const f=await fixture(t), app=await service(t,f), id=randomUUID()

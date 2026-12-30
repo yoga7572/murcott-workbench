@@ -190,12 +190,15 @@ test('C20 launch injects key only in folder worktrees and both launch forms put 
     })
     assert.equal('MURCOTT_MEMBER_DOOR' in spec.env, expected); assert.equal('MURCOTT_MEMBER_KEY' in spec.env, expected)
   }
-  const probe = join(s.dir, 'probe')
+  // Only the direct launch takes a path. The login shell resolves a command name
+  // through the member's bin directory, even when the directory contains spaces.
+  const name = 'murcott-test-probe'
+  const probe = join(s.dir, 'bin', name)
   writeFileSync(probe, '#!/bin/sh\nprintf "%s" "$PATH"\n', { mode: 0o700 })
   // The startup file of either shell takes the folder out of PATH; the launch line must put it back first.
   for (const file of ['.zshrc', '.profile']) writeFileSync(join(s.dir, file), 'export PATH=/usr/bin:/bin\n')
   for (const how of [probe, { shell: SHELL_HERE }]) {
-    const args = command(probe, how, { args: [], member: true })
+    const args = command(name, how, { args: [], member: true })
     const child = spawn(args[0], args.slice(1), { env: { ...process.env, HOME: s.dir, ZDOTDIR: s.dir, ...s.env('a') }, stdio: ['ignore', 'pipe', 'ignore'] })
     let text = ''; child.stdout.on('data', b => text += b)
     assert.equal((await once(child, 'close'))[0], 0)

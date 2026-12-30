@@ -15,7 +15,9 @@ export default function BoardPage(): React.JSX.Element {
   const [sheet, edit] = useState<Sheet | null>(null)
   const dragging = useRef<Card | null>(null)
   const [dropTarget, target] = useState<Lane | null>(null)
+  const [waiting, setWaiting] = useState(false)
   const board = data?.board
+  const visibleCards = waiting ? data?.cards.filter((card) => card.needsYou) : data?.cards
   function stop(): void {
     dragging.current = null
     target(null)
@@ -23,7 +25,7 @@ export default function BoardPage(): React.JSX.Element {
   function move(column: Lane, index?: number): void {
     const card = dragging.current
     stop()
-    if (!card || busy) {
+    if (!card || busy || waiting) {
       return
     }
     void act({ action: 'move', ...refOf(card), column, index })
@@ -36,7 +38,26 @@ export default function BoardPage(): React.JSX.Element {
   )
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background" data-desk-board="">
-      <BoardItems />
+      <div className="flex shrink-0 items-center gap-2 border-b px-4 py-1.5">
+        <Button
+          data-needs-you=""
+          size="sm"
+          variant={waiting ? 'secondary' : 'ghost'}
+          aria-pressed={waiting}
+          onClick={() => {
+            stop()
+            setWaiting(!waiting)
+          }}
+        >
+          {t('desk.onlyNeeds', 'Only show requests for me')}
+        </Button>
+        {board?.cwd && (
+          <span className="ml-auto truncate text-xs text-muted-foreground" title={board.cwd}>
+            {t('desk.project', 'Project')} · {board.cwd.split(/[\\/]/).findLast(Boolean)}
+          </span>
+        )}
+      </div>
+      <BoardItems waiting={waiting} />
       {data && !board && (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 overflow-auto py-8">
           <SquareKanban className="size-6 text-muted-foreground/60" />
@@ -74,8 +95,8 @@ export default function BoardPage(): React.JSX.Element {
             </Button>
             <span className="mr-auto text-xs text-muted-foreground" role="status">
               {data.online
-                ? t('desk.online', 'Herdr connected')
-                : t('desk.offline', 'Herdr unavailable · Local board')}
+                ? t('desk.online', 'Terminal connected')
+                : t('desk.offline', 'Terminal offline · Local board')}
             </span>
             <Button
               size="sm"
@@ -98,11 +119,19 @@ export default function BoardPage(): React.JSX.Element {
               {t('desk.add', 'Add card')}
             </Button>
           </div>
-          <div className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto p-3">
+          {waiting && !visibleCards?.length && (
+            <div role="status" className="m-auto p-3 text-sm text-muted-foreground">
+              {t('desk.noneWaiting', 'No cards on this board need your input')}
+            </div>
+          )}
+          <div className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto p-3 empty:hidden">
             {lanes.map((column) => {
-              const cards = data.cards
+              const cards = (visibleCards ?? [])
                 .filter((c) => c.column === column)
                 .sort((a, b) => a.order - b.order)
+              if (waiting && !cards.length) {
+                return null
+              }
               return (
                 <section
                   key={column}
@@ -132,7 +161,7 @@ export default function BoardPage(): React.JSX.Element {
                         key={card.id}
                         type="button"
                         className="flex w-full shrink-0 flex-col gap-1.5 rounded-lg border bg-background p-3 text-left text-sm shadow-sm hover:border-foreground/30"
-                        draggable={!busy}
+                        draggable={!busy && !waiting}
                         disabled={busy}
                         onClick={() => edit({ kind: 'edit', card })}
                         onDragStart={(e) => {

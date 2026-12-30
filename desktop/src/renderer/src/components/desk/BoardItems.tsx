@@ -17,10 +17,12 @@ import { BotItemStatusIcon } from '../bots/items/BotItemStatusIcon'
 
 function Items({
   bot,
+  waiting,
   selected,
   choose
 }: {
   bot: Bot
+  waiting: boolean
   selected: string | null
   choose: (name: string | null) => void
 }): React.JSX.Element | null {
@@ -51,10 +53,11 @@ function Items({
       </div>
     )
   }
-  if (!list.items.length && read.state !== 'failed') {
+  const shown = waiting ? list.items.filter((item) => item.status === 'needs_you') : list.items
+  if (!shown.length && read.state !== 'failed' && !read.refreshFailed) {
     return null
   }
-  const rows = [...list.items].sort(
+  const rows = [...shown].sort(
     (a, b) => Number(b.status === 'needs_you') - Number(a.status === 'needs_you')
   )
   return (
@@ -78,7 +81,7 @@ function Items({
           )}
         </button>
       ))}
-      {list.loadMoreClosed && (
+      {!waiting && list.loadMoreClosed && (
         <button
           type="button"
           className="text-xs underline"
@@ -95,7 +98,7 @@ function Items({
     </div>
   )
 }
-export function BoardItems(): React.JSX.Element {
+export function BoardItems({ waiting }: { waiting: boolean }): React.JSX.Element {
   const bots = useBots()
   const [active, choose] = useState<string | null>(null)
   const selected = bots.some((b) => botRefKey(b) === active) ? active : null
@@ -105,7 +108,13 @@ export function BoardItems(): React.JSX.Element {
       data-desk-sources=""
     >
       {bots.map((bot) => (
-        <Items key={botRefKey(bot)} bot={bot} selected={selected} choose={choose} />
+        <Items
+          key={botRefKey(bot)}
+          bot={bot}
+          waiting={waiting}
+          selected={selected}
+          choose={choose}
+        />
       ))}
     </div>
   )

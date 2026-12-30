@@ -109,3 +109,19 @@ test('the dialog precedes the RPC and a confirmation only covers one exact answe
   assert.equal(await ask(permit), 'stale')
   assert.deepEqual(calls, [{ uid:card.uid, revision:'1', text:'Keep' }])
 })
+
+test('cancelling a reply cannot generate a permit or post the answer', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'link-'))
+  t.after(() => rmSync(directory, { recursive:true, force:true }))
+  const child = new EventEmitter()
+  const card = { uid:'one', title:'Check', revision:'1', question:'Keep it?' }
+  const source = await boardChannel({ directory, board:{
+    sync: () => [card], decide: () => assert.fail('unexpected reply')
+  } })
+  t.after(source.close)
+  child.connected = true
+  child.send = () => {}
+  t.after(() => child.emit('exit'))
+  const confirm = connectItems(child, source.config, async () => false)
+  assert.equal(await confirm({ uid:card.uid, text:'Keep' }), false)
+})

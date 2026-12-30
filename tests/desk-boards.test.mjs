@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { boardCommand } from '../core/agent/cli.mjs'
 import { attachBoards, boardWindow, openBoards } from '../core/board/service.mjs'
 
 function sandbox(t) {
@@ -14,7 +17,7 @@ function sandbox(t) {
   const file=join(base,'state','boards.json')
   const counts={created:0,asked:[],sent:[]}
   const shell=join(base,'shell')
-  writeFileSync(shell,'#!/bin/sh\nprintf "__murcott_answer__%s__murcott_answer__" "$HOME"\n',{mode:0o700})
+  writeFileSync(shell,'#!/bin/sh\nprintf "__murcott_answer__found__murcott_answer__"\n',{mode:0o700})
   writeFileSync(join(base,'codex'),'#!/bin/sh\nexit 1\n',{mode:0o700})
   const handles=[{label:'unrelated',address:'t1',created:1}]
   const backend={
@@ -28,7 +31,7 @@ function sandbox(t) {
     confirm:async detail=>{counts.asked.push(detail);return counts.allow===true}}
   let boards
   t.after(()=>{boards?.close();rmSync(base,{recursive:true,force:true})})
-  return {file,root,counts,open(){boards?.close();boards=openBoards(options);return q=>boards.run(q)}}
+  return {file,root,counts,options,open(){boards?.close();boards=openBoards(options);return q=>boards.run(q)}}
 }
 const ref=(snap,i=0)=>({board:snap.board.id,card:snap.cards[i].id,at:snap.cards[i].updatedAt})
 test('the window receives the matching snapshot for each queued board action', async t=>{
@@ -90,6 +93,7 @@ test('no launch before confirmation and no neighboring titles, CLI instructions 
   const started=await run({action:'run',...ref(denied)})
   const row=ref(started,started.cards.findIndex(c=>c.title==='one'))
   assert.equal(s.counts.created,1)
+  assert.ok(s.counts.argv.includes('-ilc'))
   assert.equal(s.counts.argv.at(-1),'one\n\nnotes')
   await assert.rejects(run({action:'run',...row}),/already exists/)
   assert.equal((await run({action:'screen',...row})).text,'captured')
@@ -103,4 +107,65 @@ test('unreadable persisted boards are never treated as a blank board',t=>{
   writeFileSync(s.file,'{broken')
   assert.throws(s.open,SyntaxError)
   assert.equal(readFileSync(s.file,'utf8'),'{broken')
+})
+
+test('opening a local board with a custom remote never probes forge account files', async t=>{
+  const s=sandbox(t)
+  mkdirSync(join(s.root,'.git'))
+  writeFileSync(join(s.root,'.git','config'),'[remote "origin"]\n url = https://code.example.invalid/org/work.git\n')
+  const probes=[]
+  const read=fs.readFileSync
+  t.mock.method(fs,'readFileSync',function(file,...args) {
+    if (/(?:hosts|config|tea)\.yml$/.test(String(file))) {
+      probes.push(String(file))
+      throw Error('No account file is available')
+    }
+    return read(file,...args)
+  })
+  const run=s.open()
+  await run({action:'new',name:'Local',project:'one'})
+  const view=await run({action:'list'})
+  assert.equal(view.board.name,'Local')
+  assert.equal(view.board.issueRemote,undefined)
+  assert.deepEqual(probes,[])
+  assert.equal(s.counts.created,0)
+})
+
+test('a login function receives only the approved argument in the chosen directory', async t=>{
+  const {root}=sandbox(t)
+  const dir=join(root,'a project')
+  mkdirSync(dir)
+  const env={HOME:root,ZDOTDIR:root,PATH:'/usr/bin:/bin',SHELL:'/bin/bash'}
+  writeFileSync(join(root,'.bashrc'), 'codex() { printf "%s\\n" "$PWD" "$#" "$1" "$2"; }\n')
+  // A local wrapper supplies the interactive login profile on platforms whose
+  // system profile overrides HOME. Never fall back to an installed provider.
+  const shell=join(root,'test-bash')
+  writeFileSync(shell, '#!/bin/sh\n[ "$1" = -ilc ] || exit 2\nshift\nexec /bin/bash --noprofile --rcfile "$HOME/.bashrc" -ic "$@"\n',{mode:0o700})
+  env.SHELL=shell
+  const text='--flag "$(echo injected)"\nsecond line'
+  const {argv}=await boardCommand('codex',dir,text,env)
+  const child=spawnSync(argv[0],argv.slice(1),{encoding:'utf8',env})
+  assert.equal(child.status,0,child.stderr)
+  assert.equal(child.stdout,dir+'\n2\n--\n'+text+'\n')
+})
+
+test('a late confirmation after the board timeout cannot launch a terminal', async t=>{
+  const s=sandbox(t)
+  const host=new EventEmitter(), child=new EventEmitter()
+  host.connected=child.connected=true
+  child.send=m=>queueMicrotask(()=>host.emit('message',m))
+  host.send=m=>queueMicrotask(()=>child.emit('message',m))
+  const open=Promise.withResolvers(), answer=Promise.withResolvers()
+  const run=boardWindow(child,async()=>{open.resolve();return answer.promise},()=>{})
+  const close=attachBoards({peer:host,...s.options})
+  t.after(close)
+  const {board:{id:board}}=await run({action:'new',name:'Test',agent:'codex',project:'one'})
+  const view=await run({action:'add',board,title:'Never start'})
+  t.mock.timers.enable({apis:['setTimeout']})
+  const pending=run({action:'run',...ref(view)})
+  await open.promise
+  t.mock.timers.tick(90000)
+  answer.resolve(true)
+  assert.equal((await pending).problem,'Cancelled')
+  assert.equal(s.counts.created,0)
 })

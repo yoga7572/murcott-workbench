@@ -1,10 +1,10 @@
 // BoardHerdrHost for Alma's board engine. Only terminals started by THIS board host are visible.
 // Never send a task to an existing tab or either of the person's running conversations.
-import { accessSync, constants, realpathSync, statSync } from 'node:fs'
-import { basename, delimiter, isAbsolute, join } from 'node:path'
+import { realpathSync, statSync } from 'node:fs'
+import { basename, isAbsolute } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { personsOwn, without } from '../terminal/without.mjs'
-import { pathOf } from '../agent/cli.mjs'
+import { boardCommand } from '../agent/cli.mjs'
 
 const prefix = 'murboard-'
 const labelOf = h => h.label.replace(/^murboard-(claude|codex)-/, '')
@@ -26,7 +26,7 @@ export function boardHost({ backend, places, env, confirm, namespace }) {
       const found = (await backend.list()).filter(h => botOf(h) && labelOf(h).startsWith(tag))
       for (const h of found) {
         const fact = await backend.inspect(h)
-        if (fact.alive === null) throw Error('Herdr could not check a terminal.')
+        if (fact.alive === null) throw Error('Could not check a terminal.')
         if (fact.alive) next.set(paneOf(h), { h, fact })
       }
       const fresh = [...next].map(([pane_id,{ h, fact }]) => ({
@@ -62,22 +62,17 @@ export function boardHost({ backend, places, env, confirm, namespace }) {
     if (agent !== 'codex' && agent !== 'claude') throw Error('Choose Codex or Claude for this card.')
     const project = local().find(p => (!workspace || p.id === workspace) && (!cwd || p.root === cwd))
     if (!project || (!workspace && !cwd)) throw Error('Choose an open local project first.')
-    const path = await pathOf({env})
-    const program = path.split(delimiter).filter(isAbsolute).map(dir=>join(dir,agent)).find(file=>{
-      try { accessSync(file,constants.X_OK);return statSync(file).isFile() } catch {return false}
-    })
-    if (!program) throw Error(agent+' is not installed on this computer.')
     const directory = realpathSync(project.root), before = statSync(directory)
-    const executable = realpathSync(program)
+    const { executable, argv, check } = await boardCommand(agent, directory, text, env)
     if (!await confirm({text,agent,cwd:directory,title,executable})) throw Error('Cancelled')
     const now = statSync(project.root)
     if (!local().some(p=>p.id===project.id && p.root===project.root) ||
         realpathSync(project.root) !== directory || now.dev!==before.dev || now.ino!==before.ino ||
-        realpathSync(program)!==executable) throw Error('The project or CLI changed. Check it before starting.')
+        !check()) throw Error('The project or CLI changed. Check it before starting.')
     const {base,unset} = personsOwn(env)
     const label = prefix+agent+'-'+tag+randomBytes(10).toString('hex')
-    const handle = await backend.create({label, name:label, cwd:project.root, env:{...base,PATH:path},
-      argv:without(unset,[program,'--',text],project.root)})
+    const handle = await backend.create({label, name:label, cwd:directory, env:base,
+      argv:without(unset,argv,directory)})
     const id = paneOf(handle)
     handles.set(id,handle)
     panes = [...panes.filter(p=>p.pane_id!==id),{pane_id:id,agent,agent_status:'working'}]

@@ -56,7 +56,7 @@ under the same licence and copyright. The faces of the agents there are Murcott'
 
 ## Alma
 
-The board service, placement and task rules in `core/board/alma.generated.mjs`
+The board service, placement and task rules in `core/board/lib/board.generated.mjs`
 are built from `electron/board/{board,issues,place,project,projects}.ts` in
 [Alma](https://github.com/yetone/alma/tree/58fc18ed5bec98a74d9150f26079643c634d3f61).
 The desktop board and the switch between conversations and projects adapt the native

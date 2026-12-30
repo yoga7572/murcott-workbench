@@ -1,6 +1,6 @@
 // Only the first-party window can edit boards. The agent's member door never registers this channel.
 import { createHash, randomUUID } from 'node:crypto'
-import { BoardService } from './alma.generated.mjs'
+import { BoardService } from './lib/board.generated.mjs'
 import { boardHost } from './herdr.mjs'
 
 const channel = 'murcott-board-v1'

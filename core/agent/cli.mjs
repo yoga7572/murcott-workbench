@@ -2,7 +2,7 @@
 // that a function or an alias of theirs runs just as when they type it. The window is started without a
 // login, so nothing of its own environment says either.
 import { spawn } from 'node:child_process'
-import { constants } from 'node:fs'
+import { constants, realpathSync } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
 import { basename, delimiter, isAbsolute, join } from 'node:path'
 import { after as wait } from '../after.mjs'
@@ -50,6 +50,20 @@ function ask(words, { env = process.env, timeoutMs = 10_000, after = wait } = {}
 const say = value => `printf '\\n%s%s%s\\n' ${MARK} "${value}" ${MARK}`
 // The PATH a terminal of theirs has.
 export const pathOf = (options = {}) => ask(say('$PATH'), options)
+
+// Resolve aliases in the person's shell. Neither an alias definition nor the
+// card is logged or substituted into the shell program.
+export async function boardCommand(agent, directory, text, env) {
+  const shell = shellOf(env)
+  if (!isAbsolute(shell) || FOREIGN.has(basename(shell))) throw Error('Choose a compatible login shell.')
+  if (agent !== 'claude' && agent !== 'codex') throw Error('Unknown agent.')
+  const original = realpathSync(shell)
+  const available = await ask(`if command -v ${agent} >/dev/null 2>&1; then ${say('found')}; else ${say('missing')}; fi`, {env})
+  if (available !== 'found') throw Error(agent + ' is unavailable in your login shell.')
+  const start = `cd -- "$1" || exit 1\nshift\n${agent} -- "$@"`
+  return {executable: shell + ' · ' + agent, check: () => realpathSync(shell) === original,
+    argv: [shell, '-ilc', start, 'murcott-board', directory, text]}
+}
 
 async function lookup(name, path) {
   for (const dir of path.split(delimiter)) {

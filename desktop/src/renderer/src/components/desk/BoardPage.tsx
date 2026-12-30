@@ -275,15 +275,14 @@ export default function BoardPage(): React.JSX.Element {
                     <h2 className="flex h-10 shrink-0 items-center gap-2 px-1 text-sm font-medium">
                       <span
                         aria-hidden="true"
-                        className={
-                          'size-2 rounded-full ' +
+                        className={`size-2 rounded-full ${
                           {
                             todo: 'bg-zinc-400',
                             doing: 'bg-blue-500',
                             review: 'bg-amber-500',
                             done: 'bg-emerald-500'
                           }[column]
-                        }
+                        }`}
                       />
                       {names[column]}
                       <span className="text-xs text-muted-foreground">{cards.length}</span>

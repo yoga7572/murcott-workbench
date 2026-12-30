@@ -35,7 +35,7 @@ const isFile = file => existsSync(file) && statSync(file).isFile()
 for (const file of [
   'LICENSE', 'THIRD_PARTY.md', 'desktop/LICENSE', 'core/agent/LICENSE-alma',
   'desktop/resources/licenses/heic-to/LICENSE', 'desktop/resources/licenses/heic-to/GPL-3.0.txt',
-  'desktop/resources/licenses/heic-to/README.md'
+  'desktop/resources/licenses/heic-to/README.md', 'desktop/resources/licenses/upcomputer-MIT.txt'
 ]) test('the app carries ' + file, () => {
   assert.ok(isFile(path.join(repo, file)), 'not in the repository')
   assert.ok(packed(file), 'not in the pack list')

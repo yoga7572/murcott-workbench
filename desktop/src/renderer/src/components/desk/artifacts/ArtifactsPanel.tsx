@@ -67,7 +67,9 @@ export default function ArtifactsPanel({
     show(undefined)
   }
   async function save() {
-    if (!board || !card || !text.trim() || tooLong) return
+    if (!board || !card || !text.trim() || tooLong) {
+      return
+    }
     if (await act({ action: 'saveResult', board: board.id, ...refOf(card), text })) {
       compose(false)
       write('')

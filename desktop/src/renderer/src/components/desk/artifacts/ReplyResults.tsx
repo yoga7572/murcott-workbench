@@ -1,4 +1,12 @@
-import { createContext, lazy, Suspense, useContext, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useState,
+  type ReactNode
+} from 'react'
 import { PanelRightOpen } from 'lucide-react'
 import { windowBridge } from '@/web/window-bridge'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,15 +15,21 @@ export const Results = lazy(() => import('./ArtifactsPanel'))
 const OpenReply = createContext<((text: string) => void) | null>(null)
 
 export function ReplyResults({ scope, children }: { scope: string; children: ReactNode }) {
-  const [selection, set] = useState<{ scope: string; text: string }>()
-  if (!windowBridge()?.board) return <>{children}</>
+  const [selection, set] = useState<{ scope: string; text: string; revision: number }>()
+  const open = useCallback(
+    (text: string) => set((last) => ({ scope, text, revision: (last?.revision ?? 0) + 1 })),
+    [scope]
+  )
+  if (!windowBridge()?.board) {
+    return <>{children}</>
+  }
   return (
-    <OpenReply.Provider value={(text) => set({ scope, text })}>
+    <OpenReply.Provider value={open}>
       <div className="@container/results relative flex min-h-0 min-w-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1">{children}</div>
         {selection?.scope === scope && (
           <Suspense fallback={null}>
-            <Results key={scope} reply={selection.text} close={() => set(undefined)} />
+            <Results key={selection.revision} reply={selection.text} close={() => set(undefined)} />
           </Suspense>
         )}
       </div>
@@ -25,7 +39,9 @@ export function ReplyResults({ scope, children }: { scope: string; children: Rea
 export function ViewReply({ text }: { text: string }) {
   const open = useContext(OpenReply)
   const t = useTranslate()
-  if (!open || !text.trim()) return null
+  if (!open || !text.trim()) {
+    return null
+  }
   const label = t('desk.side', 'Open reply on the right')
   return (
     <button

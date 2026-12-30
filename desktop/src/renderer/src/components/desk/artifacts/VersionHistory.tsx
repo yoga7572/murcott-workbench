@@ -50,7 +50,7 @@ export function VersionList(props: {
             </li>
           )
         })
-        .reverse()}
+        .toReversed()}
     </ol>
   )
 }

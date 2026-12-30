@@ -21,6 +21,7 @@ export default defineConfig({
       'src/renderer/src/web/preload-api/workspaces/web-workspace-session-host-tabs.spec.ts',
       'src/renderer/src/web/preload-api/app/web-notifications-api.spec.ts',
       'src/renderer/src/web/window-awake.spec.ts',
+      'src/renderer/src/components/desk/artifacts/*.spec.tsx',
       'src/renderer/src/components/bots/bot-cli-missing.spec.ts',
       'src/renderer/src/components/bots/BotHomeChat.shared-agent.spec.tsx',
       'src/renderer/src/runtime/files/imports/dropped-on-this-computer.spec.ts',

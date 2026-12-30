@@ -28,7 +28,9 @@ export function ArtifactVersionBadge(props: {
 export function ArtifactRow(props: { artifact: Card; onOpen: () => void }) {
   const { artifact } = props
   const latest = artifact.results?.at(-1)
-  if (!latest) return null
+  if (!latest) {
+    return null
+  }
   return (
     <button
       type="button"

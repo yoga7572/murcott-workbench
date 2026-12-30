@@ -44,7 +44,7 @@ export function itemMethods(service, bots) {
         ...(p.needsYouOnly && { skipCounts: true }), uids: p.uids, limit: p.uids.length })
       const views = await service.views(named.items, p.summary, false, !p.needsYouOnly)
       return { items: p.needsYouOnly ? views.filter(item => item.status === 'needs_you') : views,
-        counts: p.needsYouOnly ? {} : named.counts, seenEventId: seenEventId() }
+        counts: p.needsYouOnly ? {} : service.projectedCounts(scope,named.counts), seenEventId: seenEventId() }
     }
     if (p.needsYouOnly) {
       const rows = allOpenItems(store, scope, ['needs_you'])
@@ -56,7 +56,7 @@ export function itemMethods(service, bots) {
     const closed = store.list({ ...scope, statuses: ['done', 'canceled'], limit: size + 1, ...(cursor && { cursor }) })
     const page = closed.items.slice(0, size), last = page.at(-1), uids = new Set(page.map(row => row.uid))
     return { items: await service.views([...open.filter(row => !uids.has(row.uid)), ...page], p.summary),
-      counts: closed.counts, seenEventId: seenEventId(),
+      counts: service.projectedCounts(scope,closed.counts), seenEventId: seenEventId(),
       ...(closed.items.length > size && last ? { nextClosedCursor: `${last.lastActivityAt}:${last.number}` } : {}) }
   })
   register('show', params.BotItemsOwnerShow, async (p, store) => {

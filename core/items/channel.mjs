@@ -4,6 +4,7 @@ import { createConnection, createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { chmodSync } from 'node:fs'
+import { referenceAnswers } from './references.mjs'
 const limit = 2 * 1024 * 1024
 
 const unavailable = { status:'unavailable' }
@@ -52,7 +53,7 @@ function exchange({ socket, key }, action, input) {
 
 // Send changed views only. The companion checks the revision against the original
 // source once more after the macOS confirmation, before committing the answer.
-export function connectItems(child, config, confirm) {
+export function connectItems(child, config, confirm, requestBoard = exchange) {
   const channel = 'linked-items', binding = JSON.parse(config)
   let last, grant, refreshing = false, answering = false, closed = false, prompting = false
   function send(reply, request) {
@@ -66,7 +67,7 @@ export function connectItems(child, config, confirm) {
     if (refreshing || answering || closed) return
     refreshing = true
     try {
-      const result = await exchange(binding, 'board')
+      const result = await requestBoard(binding, 'board')
       if (!answering) send(result)
     } catch { send(unavailable) }
     finally { refreshing = false }
@@ -80,7 +81,10 @@ export function connectItems(child, config, confirm) {
       if (!grant || permit !== grant.permit || uid !== grant.uid || revision !== grant.revision ||
           text !== grant.text) return send({ status:'stale', cards:[] }, msg.request)
       grant = undefined
-      if (!closed) send(await exchange(binding, 'decide', { uid, revision, text }), msg.request)
+      const current = await requestBoard(binding, 'board')
+      if (current.status !== 'ready') return send(unavailable,msg.request)
+      if (referenceAnswers(current.cards).has(uid)) return send({ ...current, status:'stale' },msg.request)
+      if (!closed) send(await requestBoard(binding, 'decide', { uid, revision, text }), msg.request)
     } catch { send(unavailable, msg.request) }
     finally { answering = false }
   })
@@ -94,11 +98,11 @@ export function connectItems(child, config, confirm) {
     prompting = true
     grant = undefined
     try {
-      const current = await exchange(binding, 'board')
+      const current = await requestBoard(binding, 'board')
       if (current.status !== 'ready') throw Error('The linked source is unavailable.')
       const card = current.cards.find(c => c.uid === uid)
       if (!card) return null
-      if (card.decision || !text.trim() || text.length > 600)
+      if (card.decision || referenceAnswers(current.cards).has(uid) || !text.trim() || text.length > 600)
         throw Error('Only a short text reply to an open question is supported.')
       if (!await confirm([card.title, card.question, text.trim()].join('\n\n'))) return false
       const permit = randomBytes(24).toString('hex')

@@ -2,12 +2,13 @@
 // from a file chosen by a project. Only the parent window can attach a source.
 // Use a fresh profile: never associate a local member solely by matching a name.
 import { createHash, randomUUID } from 'node:crypto'
+import { referenceAnswers } from './references.mjs'
 import { BotItemError, items } from './lib/items-lib.generated.mjs'
 
 const changed = reason => { throw new BotItemError('item_changed', reason) }
 export function linkedItems(service, bots, parent) {
   const store = service.store(), people = new Map(), seen = new Map(), waiting = new Map()
-  let ready = false
+  let ready = false, closed = false
   function participant(person) {
     if (!people.has(person.session)) {
       const face = person.agent === 'codex' ? { avatar:'f:squircle:keen', avatarColor:'#44777b' }
@@ -43,7 +44,7 @@ export function linkedItems(service, bots, parent) {
     }).map(m => m.id))
     const answered = card.decision && store.ownerCommentByRequest(row.uid, card.decision.id) !== null
       ? card.decision.id : null
-    return { owner, maker, ids, title:card.title, question:card.question, ask:row.questionEvent, answered }
+    return { owner, maker, ids, title:card.title, question:card.question, source, ask:row.questionEvent, answered }
   }
   function apply(card) {
     const { uid, title, description, doneMeans, question, options, messages, decision } = card
@@ -55,6 +56,7 @@ export function linkedItems(service, bots, parent) {
       known = restore(store.get(uid), card, source)
       seen.set(uid, known)
     }
+    if (known && (known.source !== source || known.title !== title)) changed('Different linked item.')
     if (!known) {
       const maker = participant(card.creator), owner = participant(card.reviewer)
       if (maker === owner) changed('The two members must be different.')
@@ -63,7 +65,7 @@ export function linkedItems(service, bots, parent) {
       store.add({ uid, ownerBotId:owner.botId, chatId:owner.chatId,
         madeBy:{ botId:maker.botId, chatId:maker.chatId }, source:{ kind:'chat', title:source },
         title, description, doneMeans, links:[], status:'working' }, maker, created)
-      known = { owner, maker, ids:new Set(), question, title }
+      known = { owner, maker, ids:new Set(), question, title, source }
       seen.set(uid,known)
     }
     let dirty = false
@@ -92,38 +94,64 @@ export function linkedItems(service, bots, parent) {
     if (known.receipt !== card.receipt) dirty = true
     known.receipt = card.receipt
     known.revision = card.revision
-    if (dirty) service.changed([store.get(uid)])
+    return dirty ? store.get(uid) : null
   }
 
   const onMessage = msg => {
-    if (msg?.channel !== 'linked-items') return
+    if (closed || msg?.channel !== 'linked-items') return
     const pending = waiting.get(msg.request)
+    const rows = []
     try {
-      if (msg.cards) {
-        for (const card of msg.cards) apply(card)
+      if (msg.status !== 'offline' && Array.isArray(msg.cards)) {
+        for (const card of msg.cards) {
+          const row = apply(card)
+          if (row) rows.push(row)
+        }
+        const next = new Map()
+        for (const [uid,ref] of referenceAnswers(msg.cards)) {
+          const known = seen.get(uid), row = store.get(uid)
+          if (known && !known.answered && row?.status === 'needs_you' && Number.isSafeInteger(known.ask) && known.ask > 0 && known.ask === row.questionEvent)
+            next.set(uid,{ ref, ask:known.ask })
+        }
+        rows.push(...service.replaceReferences(next))
         ready = true
-      } else if (msg.status === 'offline') ready = false
+      } else if (msg.status === 'offline') {
+        ready = false
+        rows.push(...service.replaceReferences(new Map()))
+      }
+      if (rows.length) service.changed(rows)
       if (pending) pending(msg.status)
     } catch (error) {
       ready = false
+      rows.push(...service.replaceReferences(new Map()))
+      if (rows.length) service.changed(rows)
       console.error('linked items:', error.message)
       pending?.('offline')
     }
   }
   parent.on('message', onMessage)
   const close = () => {
+    if (closed) return
+    closed = true
     ready = false
+    const rows = service.replaceReferences(new Map())
+    if (rows.length) service.changed(rows)
     parent.off('message', onMessage)
     parent.off('disconnect', close)
     for (const finish of waiting.values()) finish('offline')
   }
   parent.once('disconnect', close)
-  service.isLinked = uid => seen.has(uid)
+  service.isLinked = uid => {
+    if (seen.has(uid)) return true
+    const row = store.get(uid)
+    return row?.source.kind === 'chat' && !!row.madeBy && /^link-[0-9a-f]{64}$/.test(row.source.title)
+  }
   service.receipt = uid => seen.get(uid)?.receipt
   service.answer = async input => {
     const { item:uid, botId, text, questionId } = input
     const known = seen.get(uid)
     if (!ready || !known || known.owner.botId !== botId || known.answered ||
+        service.referenceOf(store.get(uid)) ||
         input.plain || input.skills || input.images || input.skipped || !text.trim() || text.length > 600 ||
         /[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(text) ||
         (questionId && questionId !== items.botItemEventId(known.ask)) ||

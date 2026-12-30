@@ -1,3 +1,4 @@
+import { MURCOTT_SILHOUETTE } from '@/components/murcott-identity/mark'
 import type {
   ClaudeUsageDailyPoint,
   ClaudeUsageSummary
@@ -142,11 +143,11 @@ export function MurcottLogo(): React.JSX.Element {
     <svg
       width={26}
       height={26}
-      viewBox="0 0 64 64"
+      viewBox="4 4 120 120"
       xmlns="http://www.w3.org/2000/svg"
       style={{ opacity: 0.9, verticalAlign: 'middle' }}
     >
-      <path fill="#ffffff" fillRule="evenodd" d="M32 12a25 25 0 1 1 0 50a25 25 0 1 1 0 -50ZM30.2 17L33.8 17L33.8 34.52L50.46 29.11L51.58 32.53L34.91 37.95L45.21 52.12L42.3 54.24L32 40.06L21.7 54.24L18.79 52.12L29.09 37.95L12.42 32.53L13.54 29.11L30.2 34.52ZM34 10C36 1 45 -1 53 1C51 9 43 13 34 10Z" />
+      <path fill="#ffffff" fillRule="evenodd" d={MURCOTT_SILHOUETTE} />
     </svg>
   )
 }

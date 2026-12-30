@@ -112,6 +112,9 @@ ripgrep (MIT or Unlicense) and of what is built into it are in
 - The emoji names of GitLab, MIT, Copyright (c) 2021 GitLab B.V.:
   [licence](desktop/resources/licenses/gitlab-emoji-names/LICENSE)
 - shadcn/ui, MIT, Copyright (c) 2023 shadcn: [licence](desktop/resources/licenses/shadcn/LICENSE-MIT)
+- Geist 1.802, the typeface of the pages (`desktop/src/renderer/src/assets/fonts/Geist-Variable.woff2`),
+  https://github.com/vercel/geist-font, SIL Open Font License 1.1, Copyright 2024 The Geist Project Authors:
+  [licence](desktop/resources/licenses/geist/OFL.txt)
 - SCOWL word lists, Copyright 2000-2018 by Kevin Atkinson and others:
   [licence](desktop/resources/licenses/scowl/Copyright)
 

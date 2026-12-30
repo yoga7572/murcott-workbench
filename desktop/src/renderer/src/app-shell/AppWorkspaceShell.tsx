@@ -39,6 +39,8 @@ const PendingNativeChatCreation = lazy(
   () => import('../components/worktree-creation/PendingNativeChatCreation')
 )
 const MurcottTasksPage = lazy(() => import('../components/murcott-tasks/MurcottTasksPage'))
+const BoardPage = lazy(() => import('../components/desk/BoardPage'))
+const ChatStart = lazy(() => import('../components/desk/ChatStart'))
 const AutomationsPage = lazy(() => import('../components/automations/AutomationsPage'))
 const ActivityPrototypePage = lazy(() => import('../components/activity/ActivityPrototypePage'))
 const Settings = lazy(() => import('../components/settings/Settings'))
@@ -136,6 +138,8 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
         />
       ) : null}
       {layout.showLanding ? <Landing /> : null}
+      {layout.deskPage === 'board' ? <BoardPage /> : null}
+      {layout.deskPage === 'chat' ? <ChatStart /> : null}
     </>
   )
 }

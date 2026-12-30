@@ -25,6 +25,10 @@ import {
   subscribeBackgroundTerminalWorktreeMountRequests
 } from '../../components/terminal/workspace-mounting/background-terminal-worktree-mount'
 
+import { useSurfaceMode } from '@/components/desk/surface'
+import { isProjectWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '@/components/bots/bot-workspace'
+
 export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 
 /** Derive titlebar, tab-strip ownership and surface mount decisions from store state. */
@@ -32,12 +36,26 @@ export function useAppChromeLayout() {
   const workspaceWindowMode = isSingleWorkspaceWindow()
   const botWindowMode = isBotWindow()
   const activeView = useAppStoreKey('activeView')
+  const mode = useSurfaceMode()
+  const desk =
+    !botWindowMode &&
+    !workspaceWindowMode &&
+    !isProjectWindow() &&
+    !isTabWindow() &&
+    activeView === 'terminal'
+  const chat = desk && mode === 'chat'
+  const selectedId = useAppStoreKey('activeWorktreeId')
+  const currentBot = useBotForWorkspace(chat ? selectedId : null)
+  const currentRoom = useBotGroupForWorkspace(chat && !currentBot ? selectedId : null)
+  const deskPage =
+    desk && mode === 'board' ? 'board' : chat && !currentBot && !currentRoom ? 'chat' : null
   const savedSidebarOpen = useAppStoreKey('sidebarOpen')
   const sidebarWidth = useAppStoreKey('sidebarWidth')
   // With the rail on, a rail page fills the width: the list collapses for layout only and the saved state is kept.
   const listHiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   const sidebarOpen = savedSidebarOpen && !listHiddenByRailPage
-  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const savedRightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarOpen = savedRightSidebarOpen && !(desk && mode !== 'workspace')
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const isFullScreen = useAppStoreKey('isFullScreen')
@@ -113,7 +131,7 @@ export function useAppChromeLayout() {
   // Creation owns faux chrome throughout; retain the previous workspace without its real chrome.
   const creationLayoutActive = useAppStore(selectWorktreeCreationSurfaceShown)
   const workspaceChromeActive =
-    activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
+    activeView === 'terminal' && !deskPage && hasActiveWorktree && !creationLayoutActive
   // Activity/Space own full pages and hide the workspace sidebar; popped-out windows show a scoped sidebar.
   const showSidebar = showsWorkspaceSidebarForView(activeView)
   // Tasks/Landing keep sidebar-width chrome when open; creation suppresses stacked chrome.
@@ -166,7 +184,8 @@ export function useAppChromeLayout() {
     0,
     collapsedSidebarHeaderWidth - appRailWidth
   )
-  const showRightSidebarControls = canShowRightSidebarForView(activeView)
+  const showRightSidebarControls =
+    !(desk && mode !== 'workspace') && canShowRightSidebarForView(activeView)
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
   const statusBarShown = statusBarVisible && !workspaceWindowMode
 
@@ -182,7 +201,9 @@ export function useAppChromeLayout() {
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
       creationLayoutActive,
       // Until the session restore picks the active workspace, "none" only means "not yet": no empty-state flash.
+      deskPage: !creationLayoutActive && startupSessionHydrated ? deskPage : null,
       showLanding:
+        !deskPage &&
         activeView === 'terminal' &&
         startupSessionHydrated &&
         !hasActiveWorktree &&
@@ -234,6 +255,7 @@ export function useAppChromeLayout() {
       rightSidebarTab,
       savedSidebarOpen,
       shouldMountTerminalWorkbench,
+      deskPage,
       showRightSidebarControls,
       showSidebar,
       showTitlebarAppName,

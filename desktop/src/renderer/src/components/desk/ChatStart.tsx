@@ -60,28 +60,28 @@ export default function ChatStart(): React.JSX.Element {
                 'desk.hint',
                 'Bring an idea or a draft into a private chat. You can edit it before sending.'
               )
-            : t('desk.first', 'Create a bot to start a conversation.')}
+            : t('desk.first', 'Write your draft first. Add a member when you are ready.')}
         </p>
-        {bot && (
-          <div className="w-full rounded-2xl border bg-background px-3 py-2 shadow-sm focus-within:border-foreground/40">
-            <Textarea
-              variant="composite"
-              value={draft}
-              disabled={pending}
-              placeholder={t('desk.idea', 'Write a message…')}
-              rows={3}
-              onChange={(e) => {
-                unsent = e.target.value
-                setDraft(unsent)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  void start()
-                }
-              }}
-            />
-            <div className="flex items-center gap-2">
+        <div className="w-full rounded-2xl border bg-background px-3 py-2 shadow-sm focus-within:border-foreground/40">
+          <Textarea
+            variant="composite"
+            value={draft}
+            disabled={pending}
+            placeholder={t('desk.idea', 'Write a message…')}
+            rows={3}
+            onChange={(e) => {
+              unsent = e.target.value
+              setDraft(unsent)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                void start()
+              }
+            }}
+          />
+          <div className="flex items-center gap-2">
+            {bot ? (
               <select
                 aria-label={t('desk.recipient', 'Chat with')}
                 disabled={pending}
@@ -95,18 +95,22 @@ export default function ChatStart(): React.JSX.Element {
                   </option>
                 ))}
               </select>
-              <Button
-                className="ml-auto rounded-full gap-1"
-                size="sm"
-                disabled={pending}
-                onClick={() => void start()}
-              >
-                {t('desk.open', 'Open chat')}
-                <ArrowRight className="size-4" />
-              </Button>
-            </div>
+            ) : (
+              <span className="text-sm text-muted-foreground">
+                {t('desk.noAgent', 'Unassigned')}
+              </span>
+            )}
+            <Button
+              className="ml-auto rounded-full gap-1"
+              size="sm"
+              disabled={!bot || pending}
+              onClick={() => void start()}
+            >
+              {t('desk.open', 'Open chat')}
+              <ArrowRight className="size-4" />
+            </Button>
           </div>
-        )}
+        </div>
         {failed && (
           <p role="alert" className="text-sm text-destructive">
             {t('desk.failed', 'Could not open this chat. Your draft is still here.')}
@@ -115,7 +119,7 @@ export default function ChatStart(): React.JSX.Element {
         <div className="flex flex-wrap justify-center gap-2">
           <Button size="sm" variant={bot ? 'ghost' : 'default'} onClick={() => show('new')}>
             <Plus className="size-4" />
-            {t('desk.newBot', 'New bot')}
+            {t('desk.newBot', 'Add member')}
           </Button>
           {bots.length > 1 && (
             <Button size="sm" variant="ghost" onClick={() => show('group')}>

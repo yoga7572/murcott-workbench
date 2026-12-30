@@ -1,5 +1,12 @@
 # Third-party notices
 
+## Up.computer
+
+The local results panel adapts ArtifactRow, ArtifactPill, ArtifactsPanel and
+VersionHistory from [Up.computer](https://github.com/krl-gr/upcomputer/tree/c9b87f679c9eb75456a23079f47e33cafdd9ef6b/packages/tasks-web/src/artifacts/ui).
+Copyright (c) 2026 T3 Tools Inc. and Kirill Gurianov. MIT license included at
+`desktop/resources/licenses/upcomputer-MIT.txt`.
+
 ## Lucide 0.468.0
 
 `web/icons.mjs` holds the geometry of some Lucide icons. https://lucide.dev

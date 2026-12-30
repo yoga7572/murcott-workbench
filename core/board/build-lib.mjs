@@ -26,7 +26,39 @@ const offline = local
   .replace(/; run .*?alma board.*?(?=`\);)/g, '. Refresh the board.')
 if (!offline.includes('private remoteOf(): null { return null; }') ||
     /issueRemote\(|this\.syncIssuesDue\(|; run .*alma board/.test(offline)) throw Error('Check local-only board access')
-modules.set('board', offline)
+// Keep the pinned Alma sources intact. Project context and review notes are local
+// metadata. They are never part of a card's task text or an instruction to a CLI.
+function adaptOnce(code, before, after) {
+  if (code.split(before).length !== 2) throw Error('Recheck Alma board adapter: ' + before)
+  return code.replace(before, after)
+}
+const described = adaptOnce(offline, "setOptional(board, 'agent', agentOf(input.agent));", `
+        setOptional(board, 'goal', optional(input.goal, 'goal'));
+        setOptional(board, 'lead', optional(input.lead, 'lead'));
+        setOptional(board, 'agent', agentOf(input.agent));`)
+const checked = adaptOnce(described, 'if (body !== undefined) card.body = body;', `
+        if (body !== undefined) card.body = body;
+        setOptional(card, 'evidence', optional(input.evidence, 'evidence'));`)
+// Murcott separates moving a card from the explicit, confirmed run action.
+const manual = adaptOnce(checked, "if (column === 'doing' && was !== 'doing' && !live) {",
+  "if (input.startOnMove === true && column === 'doing' && was !== 'doing' && !live) {")
+// Add a separate append-only action. Editing the task through updateCard would clear
+// its error and could touch its live session. Results are not added to a prompt.
+const results = adaptOnce(manual, '    async updateCard(id: string,', `
+    saveResult(id: string, text: string): void {
+        const card = this.findCard(id);
+        const versions = card.results ?? [];
+        if (versions.at(-1)?.text === text) return;
+        if (versions.length >= 50 || versions.reduce((n, v) => n + v.text.length, text.length) > 1000000)
+            throw Error('This card is full. Save the result on a new card.');
+        card.updatedAt = new Date(Math.max(Date.now(), Date.parse(card.updatedAt) + 1)).toISOString();
+        card.results = [...versions, {text, savedAt:card.updatedAt}];
+        this.save();
+        this.options.changed(card.boardId);
+    }
+
+    async updateCard(id: string,`)
+modules.set('board', results)
 const build = await esbuild.build({
   absWorkingDir: root, bundle: true, entryPoints: ['board'], platform: 'node', format: 'esm',
   target: 'node22', write: false, legalComments: 'inline',

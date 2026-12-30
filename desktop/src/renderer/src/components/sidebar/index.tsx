@@ -59,6 +59,10 @@ import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace
 import { appStoreActions } from '@/store/actions'
 import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
 import { SurfaceNav, useDeskSidebar } from '../desk/SurfaceNav'
+import { windowBridge } from '@/web/window-bridge'
+import { selectSurface } from '../desk/surface'
+
+const openProjectBoard = () => selectSurface('board')
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
@@ -91,7 +95,8 @@ function Sidebar({
   )
   const showAgentDashboard = !setScoped && settings?.experimentalAgentDashboardPopout === true
   // Frozen per profile at first load: new profiles get no Workspace board entry point at all.
-  const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
+  const projectBoards = !setScoped && !tabWindow && !!windowBridge()?.board
+  const workspaceBoardAvailable = !projectBoards && isWorkspaceBoardAvailable(settings)
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
   const activityInbox = useAppStore((s) => !setScoped && selectActivityInboxEnabled(s))
   const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
@@ -121,7 +126,7 @@ function Sidebar({
     previewWorkspaceBoardFromDrag,
     solidifyWorkspaceBoardFromDrag,
     cancelWorkspaceBoardDragPreview
-  } = useWorkspaceBoardPanel()
+  } = useWorkspaceBoardPanel(projectBoards ? openProjectBoard : undefined)
 
   const previousRepoCountRef = React.useRef(repoCount)
   useEffect(() => {
@@ -399,7 +404,7 @@ function Sidebar({
       {!setScoped && sidebarOpen ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}
-          open={workspaceBoardRenderedOpen}
+          open={!projectBoards && workspaceBoardRenderedOpen}
           statusBarVisible={statusBarVisible}
           dragPreview={workspaceBoardDragPreviewOpen}
           preserveOpenForMenu={workspaceBoardMenuOpen}

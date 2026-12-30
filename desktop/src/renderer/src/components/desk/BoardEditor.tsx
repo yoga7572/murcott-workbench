@@ -40,6 +40,9 @@ export function BoardEditor({
   const isBoard = sheet.kind === 'new' || sheet.kind === 'rename'
   const [name, setName] = useState(editing?.title ?? board?.name ?? '')
   const [body, setBody] = useState(editing?.body ?? '')
+  const [goal, setGoal] = useState(board?.goal ?? '')
+  const [lead, setLead] = useState(board?.lead ?? '')
+  const [evidence, setEvidence] = useState(editing?.evidence ?? '')
   const [agent, setAgent] = useState(editing?.agent ?? board?.agent ?? '')
   const [project, setProject] = useState(
     data.projects.find((p) => p.root === board?.cwd)?.id ?? (board?.cwd ? 'missing' : '')
@@ -55,7 +58,11 @@ export function BoardEditor({
     edit: t('desk.edit', 'Card details')
   }
   const changed =
-    editing && (name !== editing.title || body !== editing.body || agent !== (editing.agent ?? ''))
+    editing &&
+    (name !== editing.title ||
+      body !== editing.body ||
+      evidence !== (editing.evidence ?? '') ||
+      agent !== (editing.agent ?? ''))
   const moving = editing && column !== editing.column
   const stale =
     editing && data.cards.find((c) => c.id === editing.id)?.updatedAt !== editing.updatedAt
@@ -100,7 +107,7 @@ export function BoardEditor({
               )
             : t(
                 'desk.scope',
-                'Moving a card to In progress asks to start its agent. Done is a board status only.'
+                'Moving a card only changes its status. Confirm separately to start work. Check notes are not sent.'
               )}
         </DialogDescription>
         <form
@@ -112,8 +119,15 @@ export function BoardEditor({
             }
             void submit(
               isBoard
-                ? { action: sheet.kind, name, agent, project }
-                : { action: sheet.kind, title: name, body, agent, ...(moving ? { column } : {}) }
+                ? { action: sheet.kind, name, agent, project, goal, lead }
+                : {
+                    action: sheet.kind,
+                    title: name,
+                    body,
+                    agent,
+                    ...(editing ? { evidence } : {}),
+                    ...(moving ? { column } : {})
+                  }
             )
           }}
         >
@@ -128,6 +142,29 @@ export function BoardEditor({
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
+            {isBoard && (
+              <>
+                <label className="grid gap-1">
+                  {t('desk.goal', 'Project goal')}
+                  <Textarea
+                    data-board-goal=""
+                    rows={2}
+                    maxLength={1000}
+                    value={goal}
+                    onChange={(e) => setGoal(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1">
+                  {t('desk.lead', 'Coordinator · name only')}
+                  <Input
+                    data-board-lead=""
+                    maxLength={100}
+                    value={lead}
+                    onChange={(e) => setLead(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
             {isBoard ? (
               <label className="grid gap-1">
                 {t('desk.project', 'Project')}
@@ -191,6 +228,19 @@ export function BoardEditor({
                 </label>
               )}
             </div>
+            {editing && (
+              <label className="grid gap-1">
+                {t('desk.evidence', 'Verification notes · stored on this Mac')}
+                <Textarea
+                  data-check-notes=""
+                  rows={3}
+                  maxLength={5000}
+                  placeholder={t('desk.checkHint', 'Who checked which version? What happened?')}
+                  value={evidence}
+                  onChange={(e) => setEvidence(e.target.value)}
+                />
+              </label>
+            )}
             {editing?.lastReply && <p className="whitespace-pre-wrap">{editing.lastReply}</p>}
             {live && editing && (
               <>
@@ -280,9 +330,7 @@ export function BoardEditor({
                 type="submit"
                 disabled={!name.trim() || busy || !!stale || project === 'missing'}
               >
-                {moving && column === 'doing' && !live
-                  ? t('desk.run', 'Review and start')
-                  : t('desk.save', 'Save')}
+                {t('desk.save', 'Save')}
               </Button>
             )}
           </div>

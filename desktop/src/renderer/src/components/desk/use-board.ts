@@ -2,11 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { windowBridge } from '@/web/window-bridge'
 export const lanes = ['todo', 'doing', 'review', 'done'] as const
 export type Lane = (typeof lanes)[number]
-export type Board = { id: string; name: string; cwd?: string; agent?: string }
+export type Board = {
+  id: string
+  name: string
+  cwd?: string
+  agent?: string
+  goal?: string
+  lead?: string
+}
 export type Card = {
   id: string
   title: string
   body: string
+  evidence?: string
+  results?: { text: string; savedAt: string }[]
   agent?: string
   column: Lane
   order: number
@@ -26,12 +35,12 @@ export type Snapshot = {
 }
 export type Request = Record<string, unknown>
 export const refOf = (card: Card) => ({ card: card.id, at: card.updatedAt })
-export function useBoard() {
+export function useBoard(initial?: string) {
   const [data, setData] = useState<Snapshot>()
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
-  const current = useRef<string | undefined>(undefined)
+  const current = useRef<string | undefined>(initial)
   const stamp = useRef(0)
   const refresh = useCallback(async (id = current.current) => {
     if (busyRef.current) {

@@ -1376,6 +1376,8 @@ var BoardService = class {
     if (!board.workspaceFolder && !board.cwd && board.projectDir && board.workspace && !folderPath(board.workspace)) board.workspaceFolder = board.projectDir;
     setOptional(board, "workspace", optional(input.workspace, "workspace"));
     setOptional(board, "cwd", optional(input.cwd, "cwd"));
+    setOptional(board, "goal", optional(input.goal, "goal"));
+    setOptional(board, "lead", optional(input.lead, "lead"));
     setOptional(board, "agent", agentOf(input.agent));
     setOptional(board, "model", modelOf(input.model));
     keepFolder(board, optional(input.workspaceFolder, "workspaceFolder"), workspace, () => this.workspaces());
@@ -1563,6 +1565,17 @@ var BoardService = class {
       return first;
     }
   }
+  saveResult(id, text2) {
+    const card = this.findCard(id);
+    const versions = card.results ?? [];
+    if (versions.at(-1)?.text === text2) return;
+    if (versions.length >= 50 || versions.reduce((n, v) => n + v.text.length, text2.length) > 1e6)
+      throw Error("This card is full. Save the result on a new card.");
+    card.updatedAt = new Date(Math.max(Date.now(), Date.parse(card.updatedAt) + 1)).toISOString();
+    card.results = [...versions, { text: text2, savedAt: card.updatedAt }];
+    this.save();
+    this.options.changed(card.boardId);
+  }
   async updateCard(id, input, from) {
     this.syncProjects();
     const card = this.findCard(id);
@@ -1581,6 +1594,7 @@ var BoardService = class {
     if (title) card.title = title;
     const body = text(input.body, "body");
     if (body !== void 0) card.body = body;
+    setOptional(card, "evidence", optional(input.evidence, "evidence"));
     const placed = card.workspace;
     setOptional(card, "workspace", optional(input.workspace, "workspace"));
     setOptional(card, "cwd", optional(input.cwd, "cwd"));
@@ -1595,7 +1609,7 @@ var BoardService = class {
     if (column === "done" && was !== "done") card.finishedAt = card.updatedAt;
     let error;
     const live = this.liveChat(card);
-    if (column === "doing" && was !== "doing" && !live) {
+    if (input.startOnMove === true && column === "doing" && was !== "doing" && !live) {
       error = await this.startCard(card, {}, from);
     } else {
       this.save();

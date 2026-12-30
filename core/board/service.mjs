@@ -14,6 +14,13 @@ const projectInput = (request, places) => {
   if (!p) throw Error('The project is no longer open.')
   return {cwd:p.root}
 }
+function note(value, key, max) {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.length > max || value.includes('\0'))
+    throw Error('Invalid ' + key + '.')
+  return value.trim()
+}
+const details = q => ({ goal:note(q.goal,'goal',1000), lead:note(q.lead,'lead',100) })
 const agentOf = value => {
   if (value === 'claude' || value === 'codex') return value
   if (value == null || value==='') return null
@@ -42,13 +49,13 @@ export function openBoards({file, places, backend, env, confirm, onChange = ()=>
     if (failure) throw failure
     if (q.action === 'list') return snapshot(q.board)
     if (q.action === 'new') {
-      const board = service.createBoard({ name:required(q.name), parallel:0, agent:agentOf(q.agent), ...projectInput(q,places) })
+      const board = service.createBoard({ name:required(q.name), ...details(q), parallel:0, agent:agentOf(q.agent), ...projectInput(q,places) })
       return snapshot(board.id)
     }
     const board = service.get(required(q.board)).board
     if (board.id!==q.board) throw Error('Open this board again.')
     if (q.action==='rename') {
-      service.updateBoard(board.id, {name:required(q.name), agent:agentOf(q.agent), ...projectInput(q,places)})
+      service.updateBoard(board.id, {name:required(q.name), ...details(q), agent:agentOf(q.agent), ...projectInput(q,places)})
       return snapshot(board.id)
     }
     if (q.action==='delete') {
@@ -62,13 +69,18 @@ export function openBoards({file, places, backend, env, confirm, onChange = ()=>
     }
     const card = service.card(required(q.card))
     if (card.boardId!==board.id || card.updatedAt!==q.at) throw Error('Card changed. Reopen it before editing.')
+    if (q.action==='saveResult') {
+      if (!note(q.text,'result',100000)) throw Error('Empty result.')
+      service.saveResult(card.id,q.text)
+      return snapshot(board.id)
+    }
     if (q.action==='screen') return hub.output(required(card.chat?.paneId))
     let result
     if (q.action==='remove') {
       if (card.column==='doing' || card.chat?.status==='working') throw Error('A running card cannot be removed.')
       service.deleteCard(card.id)
     } else if (q.action==='edit') {
-      result = await service.updateCard(card.id,{title:required(q.title),body:q.body,agent:agentOf(q.agent),column:q.column})
+      result = await service.updateCard(card.id,{title:required(q.title),body:q.body,agent:agentOf(q.agent),evidence:note(q.evidence,'evidence',5000),column:q.column})
     } else if (q.action==='move') {
       result = await service.updateCard(card.id,{column:required(q.column),index:q.index})
     } else if (q.action==='run') {

@@ -72,19 +72,17 @@ export function SurfaceNav(): React.JSX.Element {
           {t('desk.workspace', 'Workspace')}
         </ToggleGroupItem>
       </ToggleGroup>
-      {mode !== 'chat' && (
-        <Button
-          data-surface-mode="board"
-          size="sm"
-          variant={inBoard ? 'secondary' : 'ghost'}
-          aria-pressed={inBoard}
-          className="w-full justify-start gap-2"
-          onClick={() => selectSurface(inBoard ? 'workspace' : 'board')}
-        >
-          <SquareKanban className="size-4" />
-          {t('desk.board', 'Board')}
-        </Button>
-      )}
+      <Button
+        data-surface-mode="board"
+        size="sm"
+        variant={inBoard ? 'secondary' : 'ghost'}
+        aria-pressed={inBoard}
+        className="w-full justify-start gap-2"
+        onClick={() => selectSurface(inBoard ? 'workspace' : 'board')}
+      >
+        <SquareKanban className="size-4" />
+        {t('desk.projectBoard', 'Project board')}
+      </Button>
     </nav>
   )
 }

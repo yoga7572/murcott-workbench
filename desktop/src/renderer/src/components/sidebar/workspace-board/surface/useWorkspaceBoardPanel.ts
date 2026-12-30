@@ -46,7 +46,7 @@ export type WorkspaceBoardPanelState = {
   cancelWorkspaceBoardDragPreview: () => void
 }
 
-export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
+export function useWorkspaceBoardPanel(openProjectBoard?: () => void): WorkspaceBoardPanelState {
   const [workspaceBoardOpen, setWorkspaceBoardOpen] = useState(false)
   const [workspaceBoardDragPreviewOpen, setWorkspaceBoardDragPreviewOpen] = useState(false)
   const [workspaceBoardMenuOpen, setWorkspaceBoardMenuOpen] = useState(false)
@@ -91,12 +91,16 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
   )
 
   const toggleWorkspaceBoard = useCallback(() => {
+    if (openProjectBoard) {
+      openProjectBoard()
+      return
+    }
     if (workspaceBoardOpenRef.current) {
       closeWorkspaceBoard()
       return
     }
     openWorkspaceBoard()
-  }, [closeWorkspaceBoard, openWorkspaceBoard])
+  }, [closeWorkspaceBoard, openWorkspaceBoard, openProjectBoard])
 
   const previewWorkspaceBoardFromDrag = useCallback(() => {
     if (workspaceBoardOpenRef.current || workspaceBoardDragPreviewOpenRef.current) {
